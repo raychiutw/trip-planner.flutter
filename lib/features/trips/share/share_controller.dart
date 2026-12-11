@@ -135,7 +135,8 @@ class ShareController extends Notifier<ShareState> {
               error: '載入失敗，請稍後再試',
               loadFailed: true,
             );
-    } on Exception {
+    } catch (_) {
+      // 含回應格式不符的 TypeError 等非 Exception 錯誤:不可讓畫面永遠停在骨架。
       if (_disposed) return;
       state = state.copyWith(
         loading: false,
@@ -153,8 +154,8 @@ class ShareController extends Notifier<ShareState> {
       final shares = await _repo.fetchShares(tripId);
       if (_disposed) return;
       state = state.copyWith(shares: shares);
-    } on Exception {
-      // 保留現況
+    } catch (_) {
+      // 保留現況(含格式不符等非 Exception 錯誤,避免動作卡在進行中)
     }
   }
 

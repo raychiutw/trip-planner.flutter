@@ -1,6 +1,8 @@
 /// 行程公開分享連結(trip_shares)。
 library;
 
+import 'dart:convert';
+
 /// 一筆分享連結(list 回應;不含 token/hash)。
 class TripShare {
   const TripShare({
@@ -33,15 +35,28 @@ class TripShare {
   factory TripShare.fromJson(Map<String, dynamic> json) => TripShare(
     id: (json['id'] as num).toInt(),
     label: json['label'] as String? ?? '',
-    visibleSections: (json['visibleSections'] as List<dynamic>? ?? const [])
-        .map((e) => e.toString())
-        .toList(),
+    visibleSections: _parseSections(json['visibleSections']),
     expiresAt: (json['expiresAt'] as num?)?.toInt(),
     viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
     anonymous: json['anonymous'] == 1 || json['anonymous'] == true,
     createdAt: json['createdAt'] as String?,
     revokedAt: json['revokedAt'] as String?,
   );
+}
+
+/// 清單回應的 visibleSections 是 JSON 字串(DB 欄位原樣,如 `'["flights"]'`),
+/// 建立回應則是陣列;兩種都接受,無法解析時視為空清單。
+List<String> _parseSections(Object? raw) {
+  Object? value = raw;
+  if (value is String) {
+    try {
+      value = jsonDecode(value);
+    } on FormatException {
+      return const [];
+    }
+  }
+  if (value is! List) return const [];
+  return value.whereType<String>().toList();
 }
 
 /// 建立分享連結的回應(raw token 只回一次)。
