@@ -170,21 +170,6 @@ class AuthRepository {
     }
   }
 
-  /// GET /account/ai-authorization。
-  Future<bool> fetchAiAuthorization() async {
-    final body = await _client.get(
-      '/account/ai-authorization',
-      policy: CacheReadPolicy.noStore,
-    );
-    return body is Map && body['authorized'] == true;
-  }
-
-  /// POST /account/ai-authorization。
-  Future<bool> authorizeAi() async {
-    final body = await _client.post('/account/ai-authorization');
-    return body is Map && body['authorized'] == true;
-  }
-
   String? _messageFrom(Object? body) {
     if (body is Map) return body['message']?.toString();
     return null;

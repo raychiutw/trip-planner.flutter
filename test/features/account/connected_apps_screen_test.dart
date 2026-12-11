@@ -56,10 +56,6 @@ void main() {
     mockAccountRepository = MockAccountRepository();
     mockAuthRepository = MockAuthRepository();
     when(
-      mockAuthRepository.fetchAiAuthorization,
-    ).thenAnswer((_) async => false);
-    when(mockAuthRepository.authorizeAi).thenAnswer((_) async => true);
-    when(
       () => mockAccountRepository.fetchConnectedApps(),
     ).thenAnswer((_) async => const [connectedApp]);
     when(
@@ -156,27 +152,10 @@ void main() {
     expect(find.text('已撤銷 Claude'), findsOneWidget);
   });
 
-  testWidgets('顯示 AI owner 授權卡，成功後刷新清單', (tester) async {
+  testWidgets('沒有 AI 授權卡', (tester) async {
     await pumpScreen(tester);
 
-    expect(find.byKey(const ValueKey('ai-authorize-card')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('ai-authorize-btn')));
-    await tester.pumpAndSettle();
-
-    verify(mockAuthRepository.authorizeAi).called(1);
-    verify(() => mockAccountRepository.fetchConnectedApps()).called(2);
-    expect(find.byKey(const ValueKey('ai-authorize-on')), findsOneWidget);
-  });
-
-  testWidgets('AI 授權未完成時保留操作並顯示錯誤', (tester) async {
-    when(mockAuthRepository.authorizeAi).thenAnswer((_) async => false);
-    await pumpScreen(tester);
-
-    await tester.tap(find.byKey(const ValueKey('ai-authorize-btn')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('授權未完成，請再試一次。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('ai-authorize-btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ai-authorize-card')), findsNothing);
   });
 
   testWidgets('撤銷 app 需確認，確認後呼叫 repository 並回到列表', (tester) async {

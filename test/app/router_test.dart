@@ -202,7 +202,6 @@ class _MockCollabRepository extends Mock implements CollabRepository {}
 
 class _MockFavoritesRepository extends Mock implements FavoritesRepository {}
 
-
 class _RecordingPrintActions implements TripPrintActions {
   final printed = <TripPrintData>[];
 
@@ -2384,7 +2383,6 @@ void main() {
   testWidgets('Account 儲存後認證刷新失敗仍保留新草稿，重試與關閉返回原收藏搜尋', (tester) async {
     final auth = _MockAuthRepository();
     when(auth.currentUser).thenAnswer((_) async => _loggedInUser);
-    when(auth.fetchAiAuthorization).thenAnswer((_) async => true);
     final container = _buildContainer(
       currentUser: _loggedInUser,
       authRepository: auth,

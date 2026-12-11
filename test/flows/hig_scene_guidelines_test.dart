@@ -68,7 +68,6 @@ const _knownTapTargetViolations = <String, Set<String>>{
 const _scenesWithDialog = {
   'account-logout-confirm',
   'account-connected-app-revoke-confirm',
-  'account-ai-data-withdraw-confirm',
   'account-delete-dialog',
   'invite-wrong-account-pending',
   'favorites-remove-confirm',

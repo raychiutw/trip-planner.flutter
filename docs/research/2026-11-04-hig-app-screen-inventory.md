@@ -61,7 +61,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | 個人資料 | 已有場景 | `account-settings-profile` |
 | 通知 | 已有場景 | `account-settings-notifications` `ax-account-notifications-2x` |
 | 變更密碼 | 已有場景 | `account-change-password` |
-| AI 與資料（帳號設定，#390） | 已有場景 | `account-ai-data-settings` `account-ai-data-settings-stale` `account-ai-data-withdraw-confirm` |
 
 ### 啟動時的全螢幕狀態
 

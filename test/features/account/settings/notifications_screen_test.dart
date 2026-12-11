@@ -116,6 +116,8 @@ void main() {
     expect(find.byKey(const ValueKey('notifications-page')), findsOneWidget);
     expect(find.text('通知設定'), findsOneWidget);
     expect(find.text('行程更新通知'), findsOneWidget);
+    expect(find.text('旅伴改了行程'), findsOneWidget);
+    expect(find.textContaining('AI'), findsNothing);
     expect(find.text('旅伴邀請'), findsOneWidget);
     expect(find.text('系統通知'), findsOneWidget);
     expect(find.text('這些選項是通知偏好；手機系統若關閉 Tripline 通知，仍不會收到通知。'), findsOneWidget);

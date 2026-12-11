@@ -14,7 +14,6 @@ import '../../../theme/tokens.dart';
 import '../../../ui/tp_chip.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_segmented_control.dart';
-import '../../account/ai_authorize_card.dart';
 import '../trips_list_screen.dart';
 import '../widgets/destination_picker.dart';
 import 'create_trip_controller.dart';
@@ -116,7 +115,7 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen> {
                     if (!basicsReady) ...[
                       const SizedBox(height: TpSpacing.s4),
                       Text(
-                        '先選好目的地與日期，接著可補充偏好並設定 AI。',
+                        '先選好目的地與日期，接著可補充偏好。',
                         key: const ValueKey('create-next-step-hint'),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -158,8 +157,6 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: TpSpacing.s3),
-                      const AiAuthorizeCard(),
                     ],
                     const SizedBox(height: TpSpacing.s4),
                   ],
