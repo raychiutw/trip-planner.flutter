@@ -34,7 +34,6 @@ import 'package:tripline/features/account/settings/theme_mode_controller.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
-import 'package:tripline/features/chat/speech_service.dart';
 import 'package:tripline/main.dart';
 import 'package:tripline/models/ai_data_consent.dart';
 import 'package:tripline/models/segment.dart';
@@ -51,7 +50,6 @@ import 'package:tripline/models/trip_audit.dart';
 import 'package:tripline/models/trip_health.dart';
 import 'package:tripline/models/trip_poi_health.dart';
 import 'package:tripline/models/trip_member.dart';
-import 'package:tripline/models/trip_request.dart';
 import 'package:tripline/models/trip_share.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -353,7 +351,6 @@ class HigFakes {
           (ref) => f.pendingCountStream.stream,
         ),
         mapRepositoryProvider.overrideWithValue(f.map),
-        speechServiceProvider.overrideWithValue(f.speech),
         settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
         tripMapCanvasBuilderProvider.overrideWithValue(f.mapCanvasBuilder),
         appNetworkAvailabilityProvider.overrideWithValue(network),
@@ -1244,36 +1241,6 @@ List<HigScene> higScenes() => [
     ).thenAnswer((_) async => throw _failure),
   ),
 
-  // ── 聊天 ──
-  HigScene(
-    'chat',
-    '#429',
-    location: '/chat',
-    stub: (f) =>
-        when(
-          () => f.requests.fetchRequests(
-            tripId: any(named: 'tripId'),
-            limit: any(named: 'limit'),
-            sort: any(named: 'sort'),
-            before: any(named: 'before'),
-            beforeId: any(named: 'beforeId'),
-          ),
-        ).thenAnswer(
-          (_) async => (
-            items: <TripRequest>[
-              const TripRequest(
-                id: 1,
-                tripId: 'okinawa',
-                message: '第二天下雨怎麼辦？',
-                reply: '建議改去**美麗海水族館**，室內行程不怕雨。\n\n- 09:00 出發\n- 預估車程 90 分鐘',
-                status: RequestStatus.completed,
-              ),
-            ],
-            hasMore: false,
-          ),
-        ),
-  ),
-
   // ── 帳號 ──
   const HigScene('account-home', '#425', location: '/trips?account=home'),
   const HigScene(
@@ -1631,14 +1598,6 @@ List<HigScene> higScenes() => [
     },
     proof: () => find.byType(CupertinoActionSheet),
   ),
-  HigScene(
-    'chat-voice-consent',
-    '#535',
-    location: '/chat',
-    act: (tester, f) async => _tapKey(tester, 'chat-mic-button'),
-    proof: () => find.text('使用語音輸入？'),
-  ),
-
   // ── 彈出層補強（#531 驗證缺口：日期與時間選擇器、sheet、確認框、通知）──
   HigScene(
     'create-trip-date-picker',
@@ -1975,71 +1934,6 @@ List<HigScene> higScenes() => [
     proof: () => find.byKey(const ValueKey('explore-custom-region-field')),
   ),
   HigScene(
-    'chat-ai-consent-sheet',
-    '#531',
-    location: '/chat',
-    stub: (f) => when(
-      f.fixture.auth.fetchAiAuthorization,
-    ).thenAnswer((_) async => false),
-    act: (tester, f) async {
-      await tester.enterText(
-        find.byKey(const ValueKey('chat-input')),
-        '幫我排 Day 1',
-      );
-      await tester.pump();
-      await _tapKey(tester, 'chat-send');
-    },
-    proof: () => find.byKey(const ValueKey('ai-consent-title')),
-  ),
-
-  HigScene(
-    'chat-ai-data-consent-sheet',
-    '#390',
-    location: '/chat',
-    stub: (f) => when(
-      f.consent.fetch,
-    ).thenAnswer((_) async => higConsent(AiDataConsentStatus.none)),
-    act: (tester, f) async {
-      await tester.enterText(
-        find.byKey(const ValueKey('chat-input')),
-        '幫我排 Day 1',
-      );
-      await tester.pump();
-      await _tapKey(tester, 'chat-send');
-    },
-    proof: () => find.byKey(const ValueKey('ai-data-consent-accept')),
-  ),
-  HigScene(
-    'chat-ai-data-owner-missing-sheet',
-    '#390',
-    location: '/chat',
-    stub: (f) {
-      when(
-        f.consent.fetch,
-      ).thenAnswer((_) async => higConsent(AiDataConsentStatus.valid));
-      when(
-        () => f.requests.sendRequest(
-          tripId: any(named: 'tripId'),
-          message: any(named: 'message'),
-        ),
-      ).thenThrow(
-        const AiConsentRequiredException(
-          party: AiConsentParty.owner,
-          requiredVersion: 'ai-data-v1',
-        ),
-      );
-    },
-    act: (tester, f) async {
-      await tester.enterText(
-        find.byKey(const ValueKey('chat-input')),
-        '幫我排 Day 1',
-      );
-      await tester.pump();
-      await _tapKey(tester, 'chat-send');
-    },
-    proof: () => find.byKey(const ValueKey('ai-data-consent-owner-missing')),
-  ),
-  HigScene(
     'trip-health-ai-data-consent-sheet',
     '#390',
     location: '/trips/okinawa/health',
@@ -2355,7 +2249,6 @@ List<HigScene> higScenes() => [
     location: '/favorites/explore',
     textScale: 2.0,
   ),
-  const HigScene('ax-chat-2x', '#422', location: '/chat', textScale: 2.0),
   const HigScene(
     'ax-public-share-2x',
     '#422',

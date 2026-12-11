@@ -374,7 +374,7 @@ Widget _buildScreen(
             extendBody: true,
             body: content,
             bottomNavigationBar: AppleRootTabBar(
-              selectedIndex: 2,
+              selectedIndex: 1,
               onSelected: (_) {},
             ),
           );

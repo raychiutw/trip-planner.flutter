@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../api/providers.dart';
 import '../features/auth/account_flow_screens.dart';
 import '../features/auth/welcome_route.dart';
-import '../features/chat/chat_screen.dart';
+import '../features/bot/bot_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
@@ -198,25 +198,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) => AppShell(
-          navigationShell: navigationShell,
-          showRootTab: isShellContentLocation(state.uri.path),
-          accountPage: state.uri.queryParameters['account'],
-          accountReturnLocation: withoutAccount(state.uri),
+        builder: (context, state, navigationShell) => Consumer(
+          builder: (context, ref, _) => AppShell(
+            navigationShell: navigationShell,
+            showRootTab:
+                isShellContentLocation(state.uri.path) &&
+                ref.watch(authStateProvider).value != null,
+            accountPage: state.uri.queryParameters['account'],
+            accountReturnLocation: withoutAccount(state.uri),
+          ),
         ),
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/chat',
-                builder: (context, state) => ChatScreen(
-                  key: const ValueKey('chat-root'),
-                  initialTripId: state.uri.queryParameters['tripId'],
-                  initialPrefill: state.uri.queryParameters['prefill'],
-                ),
-              ),
-            ],
-          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -321,6 +313,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/bot',
+                builder: (context, state) => const BotScreen(),
               ),
             ],
           ),

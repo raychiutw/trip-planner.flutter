@@ -25,7 +25,6 @@ import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/models/oauth_tokens.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/app_lock.dart';
-import 'package:tripline/api/requests_repository.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/router.dart';
 import 'package:tripline/features/auth/account_flow_screens.dart';
@@ -38,7 +37,7 @@ import 'package:tripline/features/account/developer_apps_screen.dart';
 import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/notifications_screen.dart';
 import 'package:tripline/features/account/settings/profile_edit_screen.dart';
-import 'package:tripline/features/chat/chat_screen.dart';
+import 'package:tripline/features/bot/bot_screen.dart';
 import 'package:tripline/features/favorites/explore/explore_screen.dart';
 import 'package:tripline/features/favorites/add_to_trip/add_to_trip_screen.dart';
 import 'package:tripline/features/invite/invite_screen.dart';
@@ -70,7 +69,6 @@ import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/trip_audit.dart';
 import 'package:tripline/models/trip_poi_health.dart';
 import 'package:tripline/models/trip_member.dart';
-import 'package:tripline/models/trip_request.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
@@ -204,7 +202,6 @@ class _MockCollabRepository extends Mock implements CollabRepository {}
 
 class _MockFavoritesRepository extends Mock implements FavoritesRepository {}
 
-class _MockRequestsRepository extends Mock implements RequestsRepository {}
 
 class _RecordingPrintActions implements TripPrintActions {
   final printed = <TripPrintData>[];
@@ -233,7 +230,6 @@ ProviderContainer _buildContainer({
   List<TripSummary>? trips,
   List<TripDay>? days,
   AuthRepository? authRepository,
-  RequestsRepository? requestsRepository,
   TripPrintActions? printActions,
   bool resolveAuthFromRepository = false,
   bool disableAutomaticRetry = false,
@@ -322,8 +318,6 @@ ProviderContainer _buildContainer({
         authStateProvider.overrideWith(
           authNotifier ?? () => _FakeAuthNotifier(currentUser),
         ),
-      if (requestsRepository != null)
-        requestsRepositoryProvider.overrideWithValue(requestsRepository),
       if (printActions != null)
         tripPrintActionsProvider.overrideWithValue(printActions),
       tripRepositoryProvider.overrideWithValue(mockTripRepository),
@@ -832,7 +826,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final router = container.read(appRouterProvider);
-    router.go('/chat?tripId=trip-1');
+    router.go('/map?tripId=trip-1');
     await tester.pumpAndSettle();
     expect(find.byType(WelcomeScreen), findsOneWidget);
 
@@ -842,7 +836,7 @@ void main() {
     expect(find.byType(WelcomeScreen), findsNothing);
     expect(
       router.routerDelegate.currentConfiguration.uri.toString(),
-      '/chat?tripId=trip-1',
+      '/map?tripId=trip-1',
     );
   });
 
@@ -2005,7 +1999,7 @@ void main() {
     expect(find.byType(TripPrintScreen), findsOneWidget);
   });
 
-  testWidgets('/chat query 會傳給 ChatScreen', (tester) async {
+  testWidgets('分頁順序為行程、地圖、收藏、Bot，冷啟動停在行程', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2017,27 +2011,64 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    container
-        .read(appRouterProvider)
-        .go('/chat?tripId=trip-1&prefill=%E5%AE%89%E6%8E%92%E6%99%9A%E9%A4%90');
-    await tester.pump();
+    final router = container.read(appRouterProvider);
+    expect(router.routerDelegate.currentConfiguration.uri.toString(), '/trips');
+    final tabBar = tester.widget<AppleRootTabBar>(find.byType(AppleRootTabBar));
+    expect(tabBar.selectedIndex, 0);
+    final labels = [
+      for (final label in ['行程', '地圖', '收藏', 'Bot'])
+        tester.getCenter(find.byKey(ValueKey('regular-root-tab-$label'))).dx,
+    ];
+    expect(labels, orderedEquals([...labels]..sort()));
+    expect(find.byKey(const ValueKey('regular-root-tab-聊天')), findsNothing);
 
-    final screen = tester.widget<ChatScreen>(find.byType(ChatScreen));
-    expect(screen.initialTripId, 'trip-1');
-    expect(screen.initialPrefill, '安排晚餐');
-
-    container
-        .read(appRouterProvider)
-        .go('/chat?tripId=trip-2&prefill=%E6%94%B9%E8%A1%8C%E7%A8%8B');
-    await tester.pump();
-
-    final updated = tester.widget<ChatScreen>(find.byType(ChatScreen));
-    expect(updated.initialTripId, 'trip-2');
-    expect(updated.initialPrefill, '改行程');
-    expect(updated.key, screen.key);
-
-    container.read(appRouterProvider).go('/trips');
+    tabBar.onSelected(3);
     await tester.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.uri.toString(), '/bot');
+    expect(find.byType(BotScreen), findsOneWidget);
+  });
+
+  for (final legacy in ['/chat', '/chat?tripId=trip-1', '/manage']) {
+    testWidgets('$legacy 深連結轉到 Bot 頁', (tester) async {
+      final container = _buildContainer(currentUser: _loggedInUser);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TriplineApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final router = container.read(appRouterProvider)..go(legacy);
+      await tester.pumpAndSettle();
+
+      expect(router.routerDelegate.currentConfiguration.uri.toString(), '/bot');
+      expect(find.byType(BotScreen), findsOneWidget);
+    });
+  }
+
+  testWidgets('未登入開 /bot 只看說明與登入，不顯示分頁列', (tester) async {
+    final container = _buildContainer(currentUser: null);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final router = container.read(appRouterProvider)..go('/bot');
+    await tester.pumpAndSettle();
+
+    expect(router.routerDelegate.currentConfiguration.uri.toString(), '/bot');
+    expect(find.byType(BotScreen), findsOneWidget);
+    expect(find.byType(AppleRootTabBar), findsNothing);
+    expect(find.byKey(const ValueKey('bot-login')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bot-create-access-token')), findsNothing);
   });
 
   testWidgets('已登入可進入 /trips/:tripId/notes 與 web alias', (tester) async {
@@ -2152,7 +2183,7 @@ void main() {
       tester
           .widget<AppleRootTabBar>(find.byType(AppleRootTabBar))
           .selectedIndex,
-      2,
+      1,
     );
   });
 
@@ -2319,24 +2350,13 @@ void main() {
     }
   });
 
-  testWidgets('Account 儲存後認證刷新失敗仍保留新草稿，重試與關閉返回原聊天', (tester) async {
+  testWidgets('Account 儲存後認證刷新失敗仍保留新草稿，重試與關閉返回原收藏搜尋', (tester) async {
     final auth = _MockAuthRepository();
-    final requests = _MockRequestsRepository();
     when(auth.currentUser).thenAnswer((_) async => _loggedInUser);
     when(auth.fetchAiAuthorization).thenAnswer((_) async => true);
-    when(
-      () => requests.fetchRequests(
-        tripId: any(named: 'tripId'),
-        limit: any(named: 'limit'),
-        sort: any(named: 'sort'),
-        before: any(named: 'before'),
-        beforeId: any(named: 'beforeId'),
-      ),
-    ).thenAnswer((_) async => (items: <TripRequest>[], hasMore: false));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       authRepository: auth,
-      requestsRepository: requests,
       resolveAuthFromRepository: true,
       extraOverrides: signedInOverrides(),
       // 此測試驗證最終 error 的導航與草稿；自動 retry 不屬於此 seam。
@@ -2356,14 +2376,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     final router = container.read(appRouterProvider);
-    router.go('/chat');
+    router.go('/favorites');
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('chat-input')), '原聊天草稿');
-    router.go('/settings/profile?account_origin=%2Fchat');
+    await tester.enterText(
+      find.byKey(const ValueKey('favorites-search-input')),
+      '原收藏搜尋',
+    );
+    router.go('/settings/profile?account_origin=%2Ffavorites');
     await tester.pumpAndSettle();
     expect(
       router.routeInformationProvider.value.uri.toString(),
-      '/chat?account=profile&account_origin=%2Fchat',
+      '/favorites?account=profile&account_origin=%2Ffavorites',
     );
     final field = find.byKey(const ValueKey('profile-display-name'));
     await tester.enterText(field, 'A');
@@ -2387,7 +2410,7 @@ void main() {
     expect(find.byType(WelcomeScreen), findsNothing);
     expect(
       router.routeInformationProvider.value.uri.toString(),
-      '/chat?account=profile&account_origin=%2Fchat',
+      '/favorites?account=profile&account_origin=%2Ffavorites',
     );
     verify(() => repository.updateProfile(displayName: 'A')).called(1);
     verify(auth.currentUser).called(2);
@@ -2398,7 +2421,12 @@ void main() {
         displayName: 'A',
       ),
     );
-    await tester.tap(find.text('重試'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ProfileEditScreen),
+        matching: find.text('重試'),
+      ),
+    );
     await tester.pumpAndSettle();
     verify(auth.currentUser).called(1);
     expect(find.text('無法載入個人資料'), findsNothing);
@@ -2412,8 +2440,8 @@ void main() {
     expect(find.byType(AccountScreen), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.toString(), '/chat');
-    expect(find.text('原聊天草稿'), findsOneWidget);
+    expect(router.routeInformationProvider.value.uri.toString(), '/favorites');
+    expect(find.text('原收藏搜尋'), findsOneWidget);
     expect(find.byType(WelcomeScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -2503,16 +2531,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final router = container.read(appRouterProvider);
-    for (final origin in ['/chat', '/trips', '/map', '/favorites']) {
+    for (final origin in ['/trips', '/map', '/favorites', '/bot']) {
       router.go(origin);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      if (origin == '/chat') {
-        await tester.enterText(
-          find.byKey(const ValueKey('chat-input')),
-          '保留中的聊天草稿',
-        );
-      }
       router.go('/account?account_origin=${Uri.encodeComponent(origin)}');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -2537,15 +2559,6 @@ void main() {
 
       expect(find.byKey(const ValueKey('app-large-sheet')), findsNothing);
       expect(router.routerDelegate.currentConfiguration.uri.toString(), origin);
-      if (origin == '/chat') {
-        expect(
-          tester
-              .widget<TextField>(find.byKey(const ValueKey('chat-input')))
-              .controller!
-              .text,
-          '保留中的聊天草稿',
-        );
-      }
     }
   });
 
@@ -2596,9 +2609,9 @@ void main() {
     final listOffset = listScroll.position.pixels;
     expect(listOffset, greaterThan(0));
 
-    tester.widget<AppleRootTabBar>(find.byType(AppleRootTabBar)).onSelected(3);
+    tester.widget<AppleRootTabBar>(find.byType(AppleRootTabBar)).onSelected(2);
     await tester.pumpAndSettle();
-    tester.widget<AppleRootTabBar>(find.byType(AppleRootTabBar)).onSelected(1);
+    tester.widget<AppleRootTabBar>(find.byType(AppleRootTabBar)).onSelected(0);
     await tester.pumpAndSettle();
 
     expect(router.routerDelegate.currentConfiguration.uri.toString(), '/trips');
@@ -2804,7 +2817,7 @@ void main() {
     final rootTab = tester.widget<AppleRootTabBar>(
       find.byType(AppleRootTabBar),
     );
-    expect(rootTab.selectedIndex, 2);
+    expect(rootTab.selectedIndex, 1);
     expect(
       tester
           .widget<TpHorizontalSelector<int>>(

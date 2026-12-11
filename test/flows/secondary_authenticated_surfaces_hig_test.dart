@@ -60,7 +60,7 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/auth/welcome_screen.dart': {
     'WelcomeScreen': _HeaderContract.authException,
   },
-  'lib/features/chat/chat_screen.dart': {'ChatScreen': _HeaderContract.root},
+  'lib/features/bot/bot_screen.dart': {'BotScreen': _HeaderContract.root},
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
     'AddToTripRouteScreen': _HeaderContract.modalForm,
     'AddToTripScreen': _HeaderContract.modalForm,

@@ -30,7 +30,6 @@ favorites-load-failed	bytesEqual=false	lumLight=250.3	lumDark=6.8	diffPixels=99.
 explore	bytesEqual=false	lumLight=245.5	lumDark=14.3	diffPixels=99.8%
 explore-empty-results	bytesEqual=false	lumLight=251.0	lumDark=6.3	diffPixels=99.9%
 explore-search-failed	bytesEqual=false	lumLight=249.2	lumDark=8.6	diffPixels=99.9%
-chat	bytesEqual=false	lumLight=248.6	lumDark=9.8	diffPixels=99.9%
 account-home	bytesEqual=false	lumLight=233.7	lumDark=40.2	diffPixels=99.8%
 account-sessions	bytesEqual=false	lumLight=233.3	lumDark=37.3	diffPixels=99.8%
 account-sessions-load-failed	bytesEqual=false	lumLight=244.3	lumDark=28.3	diffPixels=100.0%
@@ -61,7 +60,6 @@ add-to-trip-direct	bytesEqual=false	lumLight=249.7	lumDark=6.9	diffPixels=99.9%
 add-to-trip-missing-data	bytesEqual=false	lumLight=252.4	lumDark=3.8	diffPixels=99.9%
 add-to-trip-invalid-favorite	bytesEqual=false	lumLight=252.8	lumDark=3.5	diffPixels=99.9%
 trip-delete-confirm	bytesEqual=false	lumLight=207.3	lumDark=14.4	diffPixels=99.4%
-chat-voice-consent	bytesEqual=false	lumLight=199.4	lumDark=11.7	diffPixels=99.4%
 invite-signed-in	bytesEqual=false	lumLight=240.4	lumDark=20.7	diffPixels=99.9%
 invite-wrong-account	bytesEqual=false	lumLight=237.7	lumDark=24.1	diffPixels=99.8%
 invite-wrong-account-pending	bytesEqual=false	lumLight=195.0	lumDark=16.8	diffPixels=95.4%
@@ -94,7 +92,6 @@ ax-trip-notes-2x	bytesEqual=false	lumLight=237.5	lumDark=24.9	diffPixels=99.9%
 ax-trip-print-2x	bytesEqual=false	lumLight=235.7	lumDark=26.4	diffPixels=99.8%
 ax-favorites-2x	bytesEqual=false	lumLight=233.2	lumDark=35.7	diffPixels=99.5%
 ax-explore-2x	bytesEqual=false	lumLight=236.7	lumDark=23.9	diffPixels=99.5%
-ax-chat-2x	bytesEqual=false	lumLight=225.3	lumDark=37.8	diffPixels=99.8%
 ax-public-share-2x	bytesEqual=false	lumLight=228.5	lumDark=34.6	diffPixels=99.8%
 ax-trip-create-2x	bytesEqual=false	lumLight=236.8	lumDark=24.4	diffPixels=99.2%
 ax-account-appearance-2x	bytesEqual=false	lumLight=240.1	lumDark=33.0	diffPixels=99.9%

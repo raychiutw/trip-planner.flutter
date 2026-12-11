@@ -35,10 +35,10 @@ iPhone 固定四個 root tabs：
 
 | 順序 | 標籤 | SF Symbol | Selected |
 |---:|---|---|---|
-| 1 | 聊天 | `bubble.left` | `bubble.left.fill` |
-| 2 | 行程 | `suitcase` | `suitcase.fill` |
-| 3 | 地圖 | `map` | `map.fill` |
-| 4 | 收藏 | `heart` | `heart.fill` |
+| 1 | 行程 | `suitcase` | `suitcase.fill` |
+| 2 | 地圖 | `map` | `map.fill` |
+| 3 | 收藏 | `heart` | `heart.fill` |
+| 4 | Bot | `sparkles` | `sparkles` |
 
 - **HIG 必須**：tab bar 只負責頂層導覽，不放搜尋、輸入、POI、建立或其他動作。
 - **HIG 必須**：四個 tab 永遠存在，不因載入、空狀態、權限或目前頁面隱藏、停用或換位置。
@@ -211,7 +211,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 
 ```text
 [目前範圍的行程 POI 橫向卡片列]
-[聊天　行程　地圖　收藏]
+[行程　地圖　收藏　Bot]
 ```
 
 - **Tripline 決策**：目前範圍有行程 POI 時，卡片列持續顯示在 tab bar 上方；沒有 POI 時隱藏 accessory，改在地圖內顯示簡短空狀態。

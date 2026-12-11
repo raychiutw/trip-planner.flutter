@@ -230,7 +230,7 @@ void main() {
       'lib/features/map/global_map_screen.dart',
       'lib/features/trip_detail/trip_map_screen.dart',
       'lib/features/trip_detail/trip_timeline_screen.dart',
-      'lib/features/chat/chat_screen.dart',
+      'lib/features/bot/bot_screen.dart',
       'lib/features/account/account_screen.dart',
       'lib/features/account/account_sessions_screen.dart',
       'lib/features/account/account_sheet.dart',
@@ -358,10 +358,10 @@ void main() {
       hasLength(4),
     );
     for (final path in const [
-      "path: '/chat'",
       "path: '/trips'",
       "path: '/map'",
       "path: '/favorites'",
+      "path: '/bot'",
     ]) {
       expect(source, contains(path), reason: path);
     }

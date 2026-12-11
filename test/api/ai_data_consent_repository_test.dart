@@ -4,7 +4,6 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:tripline/api/ai_data_consent_repository.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/api_error.dart';
-import 'package:tripline/api/requests_repository.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/ai_data_consent.dart';
@@ -199,29 +198,9 @@ void main() {
     });
   });
 
-  group('三個受管制入口的 mutation 邊界把 403 換成型別化例外', () {
+  group('受管制入口的 mutation 邊界把 403 換成型別化例外', () {
     final ownerBody = _gateBody('AI_CONSENT_OWNER_REQUIRED');
     final submitterBody = _gateBody('AI_CONSENT_REQUIRED', status: 'none');
-
-    test('POST /requests（聊天）', () async {
-      adapter.onPost(
-        '/requests',
-        (s) => s.reply(403, submitterBody),
-        data: {'tripId': 't1', 'message': 'hi'},
-      );
-      await expectLater(
-        RequestsRepository(
-          client: ApiClient(dio: dio),
-        ).sendRequest(tripId: 't1', message: 'hi'),
-        throwsA(
-          isA<AiConsentRequiredException>().having(
-            (e) => e.party,
-            'party',
-            AiConsentParty.submitter,
-          ),
-        ),
-      );
-    });
 
     test('POST /trips/:id/health-check（健檢）', () async {
       adapter.onPost('/trips/t1/health-check', (s) => s.reply(403, ownerBody));

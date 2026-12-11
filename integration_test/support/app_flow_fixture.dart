@@ -32,7 +32,6 @@ import 'package:tripline/app/app_version.dart';
 import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/theme_mode_controller.dart';
 import 'package:tripline/features/auth/welcome_screen.dart';
-import 'package:tripline/features/chat/speech_service.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
@@ -47,7 +46,6 @@ import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/trip_member.dart';
-import 'package:tripline/models/trip_request.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
@@ -73,7 +71,6 @@ class MockFavoritesRepository extends Mock implements FavoritesRepository {}
 
 class MockMapRepository extends Mock implements MapRepository {}
 
-class MockSpeechService extends Mock implements SpeechService {}
 
 const releaseSmokeTrip = Trip(id: 'okinawa', name: 'okinawa', title: '沖繩家族之旅');
 const releaseSmokeTokyoTrip = Trip(id: 'tokyo', name: 'tokyo', title: '東京週末旅行');
@@ -255,7 +252,6 @@ class AppFlowFixture {
     required this.favorites,
     required this.map,
     required this.apiClient,
-    required this.speech,
     required this.favoritesStream,
     required this.pendingCountStream,
     required this.mapCanvasBuilder,
@@ -278,7 +274,6 @@ class AppFlowFixture {
     final favorites = MockFavoritesRepository();
     final map = MockMapRepository();
     final apiClient = MockApiClient();
-    final speech = MockSpeechService();
     final session = FixtureSession();
     final favoritesStream = StreamController<List<PoiFavorite>>.broadcast();
     final pendingCountStream = StreamController<int>.broadcast();
@@ -354,41 +349,6 @@ class AppFlowFixture {
     ).thenAnswer((_) async => const <TripInvite>[]);
 
     when(
-      () => requests.fetchRequests(
-        tripId: any(named: 'tripId'),
-        limit: any(named: 'limit'),
-        sort: any(named: 'sort'),
-        before: any(named: 'before'),
-        beforeId: any(named: 'beforeId'),
-      ),
-    ).thenAnswer((_) async => (items: <TripRequest>[], hasMore: false));
-    when(
-      () => requests.sendRequest(
-        tripId: any(named: 'tripId'),
-        message: any(named: 'message'),
-      ),
-    ).thenAnswer(
-      (invocation) async => TripRequest(
-        id: 901,
-        tripId: invocation.namedArguments[#tripId]! as String,
-        message: invocation.namedArguments[#message]! as String,
-        status: RequestStatus.processing,
-      ),
-    );
-    when(() => requests.fetchRequest(901)).thenAnswer(
-      (_) async => const TripRequest(
-        id: 901,
-        tripId: 'okinawa',
-        message: 'device smoke draft',
-        reply: '收到',
-        status: RequestStatus.completed,
-      ),
-    );
-    when(() => speech.isAvailable).thenReturn(false);
-    when(speech.init).thenAnswer((_) async => false);
-    when(() => speech.listen(any())).thenAnswer((_) async {});
-    when(speech.openSettings).thenAnswer((_) async => true);
-    when(
       favorites.watchFavorites,
     ).thenAnswer((_) => Stream.value(releaseSmokeFavorites));
 
@@ -401,7 +361,6 @@ class AppFlowFixture {
       favorites: favorites,
       map: map,
       apiClient: apiClient,
-      speech: speech,
       favoritesStream: favoritesStream,
       pendingCountStream: pendingCountStream,
       mapCanvasBuilder: mapCanvasBuilder,
@@ -418,7 +377,6 @@ class AppFlowFixture {
   final MockFavoritesRepository favorites;
   final MockMapRepository map;
   final MockApiClient apiClient;
-  final MockSpeechService speech;
   final StreamController<List<PoiFavorite>> favoritesStream;
   final StreamController<int> pendingCountStream;
   final TripMapCanvasBuilder mapCanvasBuilder;
@@ -484,7 +442,6 @@ class AppFlowFixture {
           (ref) => pendingCountStream.stream,
         ),
         mapRepositoryProvider.overrideWithValue(map),
-        speechServiceProvider.overrideWithValue(speech),
         settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
         tripMapCanvasBuilderProvider.overrideWithValue(mapCanvasBuilder),
         appNetworkAvailabilityProvider.overrideWithValue(const Stream.empty()),
@@ -705,83 +662,17 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('首里城'), findsOneWidget);
 
-  await tester.tapAt(tester.getCenter(_rootTab('聊天')));
+  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
   await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('chat-input')), findsOneWidget);
-  await typeText(
-    find.byKey(const ValueKey('chat-input')),
-    'device smoke draft',
-  );
-  await tester.pump();
-  final chatInput = tester.widget<EditableText>(
-    find.descendant(
-      of: find.byKey(const ValueKey('chat-input')),
-      matching: find.byType(EditableText),
-    ),
-  );
-  expect(find.text('device smoke draft'), findsOneWidget);
-  expect(chatInput.focusNode.hasFocus, isTrue);
-  expect(find.byKey(const ValueKey('chat-send')), findsOneWidget);
-  expect(find.byKey(const ValueKey('chat-mic-button')), findsNothing);
-  if (setKeyboardVisible != null) {
-    final rootNavigationKey =
-        find
-            .byKey(const ValueKey('apple-regular-root-tabs'))
-            .evaluate()
-            .isNotEmpty
-        ? const ValueKey('apple-regular-root-tabs')
-        : const ValueKey('apple-root-tab-bar');
-    await setKeyboardVisible(true);
-    expect(find.byKey(rootNavigationKey), findsNothing);
-    expect(
-      tester
-          .getBottomLeft(find.byKey(const ValueKey('chat-composer-glass')))
-          .dy,
-      lessThanOrEqualTo(
-        tester.view.physicalSize.height / tester.view.devicePixelRatio -
-            tester.view.viewInsets.bottom +
-            1,
-      ),
-    );
-    await setKeyboardVisible(false);
-    expect(find.byKey(rootNavigationKey), findsOneWidget);
-  }
-
-  await tester.tap(find.byKey(const ValueKey('account-avatar-button')));
-  await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('account-sheet-content')), findsOneWidget);
-  await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
-  await tester.pumpAndSettle();
-  expect(find.text('device smoke draft'), findsOneWidget);
-
-  await tester.tap(find.text('從一個指令開始'));
-  await tester.pump();
-  expect(chatInput.focusNode.hasFocus, isFalse);
-  await tester.tap(find.byKey(const ValueKey('chat-trip-dropdown')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('trip-picker-item-tokyo')));
-  await tester.pumpAndSettle();
-  expect(find.text('東京週末旅行'), findsWidgets);
-  expect(find.byKey(const ValueKey('chat-mic-button')), findsOneWidget);
-  await tester.tap(find.byKey(const ValueKey('chat-mic-button')));
-  await tester.pumpAndSettle();
-  expect(find.text('使用語音輸入？'), findsOneWidget);
-  await tester.tap(find.text('繼續'));
-  await tester.pumpAndSettle();
-  expect(find.text('無法使用語音輸入'), findsOneWidget);
-  await tester.tap(find.text('稍後再說'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('chat-mic-button')));
-  await tester.pumpAndSettle();
-  expect(find.text('使用語音輸入？'), findsNothing);
-  expect(find.text('無法使用語音輸入'), findsOneWidget);
-  await tester.tap(find.text('稍後再說'));
-  await tester.pumpAndSettle();
-  verify(fixture.speech.init).called(1);
-  verifyNever(() => fixture.speech.listen(any()));
-  await captureState('chat');
+  expect(find.byKey(const ValueKey('bot-intro-card')), findsOneWidget);
+  expect(find.byKey(const ValueKey('bot-create-access-token')), findsOneWidget);
+  await captureState('bot');
 
   await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('trip-timeline-trip-picker')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('trip-picker-item-tokyo')));
   await tester.pumpAndSettle();
   expect(
     find.byKey(const ValueKey('trip-timeline-view-day-selector')),
@@ -818,26 +709,6 @@ Future<void> runAppOwnedReleaseFlow(
     Tristate.isTrue,
   );
 
-  await tester.tapAt(tester.getCenter(_rootTab('聊天')));
-  await tester.pumpAndSettle();
-  expect(find.text('沖繩家族之旅'), findsWidgets);
-  expect(find.text('device smoke draft'), findsOneWidget);
-  await tester.tap(find.byKey(const ValueKey('chat-send')));
-  await tester.pumpAndSettle();
-  verify(
-    () => fixture.requests.sendRequest(
-      tripId: 'okinawa',
-      message: 'device smoke draft',
-    ),
-  ).called(1);
-  expect(
-    tester
-        .widget<TextField>(find.byKey(const ValueKey('chat-input')))
-        .controller!
-        .text,
-    isEmpty,
-  );
-
   await tester.tapAt(tester.getCenter(_rootTab('地圖')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('fake-trip-map-canvas')), findsOneWidget);
@@ -854,11 +725,6 @@ Future<void> runAppOwnedReleaseFlow(
   expect(find.text('東京週末旅行'), findsWidgets);
   expect(find.byKey(const ValueKey('day-pill-1')), findsOneWidget);
   expect(find.text('東京車站'), findsOneWidget);
-
-  await tester.tapAt(tester.getCenter(_rootTab('聊天')));
-  await tester.pumpAndSettle();
-  expect(find.text('東京週末旅行'), findsWidgets);
-  expect(find.text('device smoke draft'), findsNothing);
 
   await tester.tapAt(tester.getCenter(_rootTab('收藏')));
   await tester.pump();
@@ -877,16 +743,14 @@ Future<void> runAppOwnedReleaseFlow(
   // 只等 Flutter 幀；鍵盤仍佔住 viewInsets 時 root tab bar 不在樹上。
   await _pumpUntil(
     tester,
-    () => _rootTab('聊天').evaluate().isNotEmpty,
+    () => _rootTab('收藏').evaluate().isNotEmpty,
     reason: '收鍵盤後 root tab bar 未回到畫面（IME 仍佔住 viewInsets）',
     timeout: const Duration(seconds: 10),
   );
   await tester.pumpAndSettle();
 
-  await tester.tapAt(tester.getCenter(_rootTab('聊天')));
+  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('從一個指令開始'));
-  await tester.pump();
   await tester.tapAt(tester.getCenter(_rootTab('收藏')));
   await tester.pumpAndSettle();
   final favoritesSearch = find.byKey(const ValueKey('favorites-search-input'));
@@ -1040,7 +904,7 @@ class _TripMapCanvasEvidenceHost extends StatelessWidget {
 }
 
 /// 真機視覺證據流程：走過 production chrome 與真實地圖背景，每個情境記錄外觀
-/// 與注入的無障礙設定；API／認證／聊天／收藏仍是替身。
+/// 與注入的無障礙設定；API／認證／收藏仍是替身。
 Future<void> runAppOwnedVisualEvidenceFlow(
   WidgetTester tester, {
   required TripMapCanvasEvidence mapEvidence,
@@ -1157,7 +1021,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   writeLog(
     'Tripline visual evidence | start'
     ' | releaseMode=$kReleaseMode | platform=${defaultTargetPlatform.name}'
-    ' | API/認證/聊天/收藏=mock，地圖 canvas 由呼叫端決定'
+    ' | API/認證/收藏=mock，地圖 canvas 由呼叫端決定'
     ' | dwell=${dwell.inMilliseconds}ms',
   );
   await tester.pumpWidget(appWrapper?.call(app) ?? app);
@@ -1257,34 +1121,10 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
   await notesAndAccountScenes('light');
 
-  // 聊天 composer：沒有「＋」入口，空白時麥克風、有字時送出；草稿跨帳號開關保留。
-  await tester.tapAt(tester.getCenter(_rootTab('聊天')));
+  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
   await tester.pumpAndSettle();
-  final composer = find.byKey(const ValueKey('chat-composer-glass'));
-  expect(composer, findsOneWidget);
-  expect(find.byKey(const ValueKey('chat-mic-button')), findsOneWidget);
-  expect(find.byKey(const ValueKey('chat-add-button')), findsNothing);
-  expect(
-    find.descendant(of: composer, matching: find.byIcon(CupertinoIcons.add)),
-    findsNothing,
-  );
-  await scene('light/chat-composer');
-  await enterText(
-    find.byKey(const ValueKey('chat-input')),
-    'visual evidence draft',
-  );
-  await tester.pump();
-  expect(find.byKey(const ValueKey('chat-send')), findsOneWidget);
-  expect(find.byKey(const ValueKey('chat-mic-button')), findsNothing);
-  await scene('light/chat-composer-draft');
-  await _openAccountSheet(tester);
-  await _closeAccountSheet(tester);
-  expect(find.text('visual evidence draft'), findsOneWidget);
-  await scene('light/chat-draft-after-account-close');
-  // 真機鍵盤還開著會藏起 root tab bar；收鍵盤只 unfocus，草稿仍在。
-  await tester.tap(find.text('從一個指令開始'));
-  await tester.pumpAndSettle();
-  expect(find.text('visual evidence draft'), findsOneWidget);
+  expect(find.byKey(const ValueKey('bot-intro-card')), findsOneWidget);
+  await scene('light/bot');
 
   /// 文字列表上的行程卡選單 ＋ 真實地圖，是每個材質情境都要比對的兩種背景；
   /// 降低動態效果另看帳號面板的進場。
@@ -1317,7 +1157,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
   await injectedScenes('light');
 
-  // 深色走 App 外觀設定（帳號 → 外觀），再走一遍列表／選單／帳號／地圖／composer。
+  // 深色走 App 外觀設定（帳號 → 外觀），再走一遍列表／選單／帳號／地圖／Bot。
   await _setAppAppearance(tester, mode: ThemeMode.dark);
   await _openTripsList(tester);
   await scene('dark/trips-list');
@@ -1326,11 +1166,10 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await _openMapTab(tester, mapEvidence);
   await scene('dark/map');
   await notesAndAccountScenes('dark');
-  await tester.tapAt(tester.getCenter(_rootTab('聊天')));
+  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
   await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('chat-composer-glass')), findsOneWidget);
-  expect(find.text('visual evidence draft'), findsOneWidget);
-  await scene('dark/chat-composer');
+  expect(find.byKey(const ValueKey('bot-intro-card')), findsOneWidget);
+  await scene('dark/bot');
 
   await injectedScenes('dark');
 

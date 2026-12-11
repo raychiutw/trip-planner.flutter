@@ -61,9 +61,7 @@ void main() {
         'light/notes-after-map',
         'light/account-after-notes',
         'light/map-after-notes',
-        'light/chat-composer',
-        'light/chat-composer-draft',
-        'light/chat-draft-after-account-close',
+        'light/bot',
         'light+increased-contrast/trip-card-menu',
         'light+increased-contrast/map',
         'light+reduce-transparency/trip-card-menu',
@@ -78,7 +76,7 @@ void main() {
         'dark/notes-after-map',
         'dark/account-after-notes',
         'dark/map-after-notes',
-        'dark/chat-composer',
+        'dark/bot',
         'dark+increased-contrast/trip-card-menu',
         'dark+increased-contrast/map',
         'dark+reduce-transparency/trip-card-menu',
@@ -87,13 +85,6 @@ void main() {
         'dark+reduce-motion/account-sheet',
         'dark+reduce-motion/map',
       ]);
-      expect(
-        textEntries,
-        contains((
-          key: const ValueKey('chat-input'),
-          text: 'visual evidence draft',
-        )),
-      );
       // production 只在 view 建立時回報 onMapReady；回到保留中的地圖不會再回報，
       // 流程不得為了等 ready 而強制重建地圖。
       expect(mapEvidence.readyCount, 1);
@@ -252,7 +243,7 @@ void _expectNavigationForeground(WidgetTester tester, String scene) {
     final label = find
         .descendant(
           of: find.byKey(const ValueKey('apple-root-tab-bar')),
-          matching: find.text('聊天'),
+          matching: find.text('Bot'),
         )
         .first;
     expect(

@@ -5,7 +5,7 @@ trip-planner React SPA 的 iOS/Android 移植版。這份文件只定義本專�
 ## 導覽外框(chrome)
 
 **浮動 header**:
-浮在內容之上、左右內縮、圓角玻璃的頂部列,由 `TpRootScaffold` 提供,只用於 root 分支畫面(聊天、行程列表、時間軸、行程地圖、總覽地圖、收藏)。
+浮在內容之上、左右內縮、圓角玻璃的頂部列,由 `TpRootScaffold` 提供,只用於 root 分支畫面(行程列表、時間軸、行程地圖、總覽地圖、收藏、Bot)。
 _避免_: app bar、標題列、導覽列
 
 **固定 bar**:
@@ -28,7 +28,7 @@ _避免_: action row、button group
 註:選單**內部**的分組分隔線是另一回事,那屬選單語彙,HIG 明文允許。
 
 **root tab bar**:
-底部四個一級分頁(聊天 / 行程 / 地圖 / 收藏)的玻璃列。
+底部四個一級分頁(行程 / 地圖 / 收藏 / Bot)的玻璃列。
 _避免_: bottom nav、navigation bar
 
 **bottom accessory**:

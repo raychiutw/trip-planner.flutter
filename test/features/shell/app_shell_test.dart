@@ -24,16 +24,16 @@ GoRouter buildShellRouter() {
     routes: [GoRoute(path: path, builder: (_, _) => Text(marker))],
   );
   return GoRouter(
-    initialLocation: '/chat',
+    initialLocation: '/bot',
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          probe('/chat', 'PROBE-CHAT'),
           probe('/trips', 'PROBE-TRIPS'),
           probe('/map', 'PROBE-MAP'),
           probe('/favorites', 'PROBE-FAV'),
+          probe('/bot', 'PROBE-BOT'),
         ],
       ),
     ],
@@ -45,14 +45,17 @@ GoRouter buildScrollableShellRouter() {
     routes: [GoRoute(path: path, builder: (_, _) => child)],
   );
   return GoRouter(
-    initialLocation: '/chat',
+    initialLocation: '/bot',
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
+          probe('/trips', const Text('PROBE-TRIPS')),
+          probe('/map', const Text('PROBE-MAP')),
+          probe('/favorites', const Text('PROBE-FAV')),
           probe(
-            '/chat',
+            '/bot',
             ListView.builder(
               key: const ValueKey('root-vertical-list'),
               itemCount: 60,
@@ -60,9 +63,6 @@ GoRouter buildScrollableShellRouter() {
                   SizedBox(height: 56, child: Text('ROW-$index')),
             ),
           ),
-          probe('/trips', const Text('PROBE-TRIPS')),
-          probe('/map', const Text('PROBE-MAP')),
-          probe('/favorites', const Text('PROBE-FAV')),
         ],
       ),
     ],
@@ -74,13 +74,12 @@ GoRouter buildReselectShellRouter() {
     routes: [GoRoute(path: path, builder: (_, _) => child)],
   );
   return GoRouter(
-    initialLocation: '/chat',
+    initialLocation: '/bot',
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          probe('/chat', const _ReselectRootProbe()),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -97,6 +96,7 @@ GoRouter buildReselectShellRouter() {
           ),
           probe('/map', const Text('PROBE-MAP')),
           probe('/favorites', const Text('PROBE-FAV')),
+          probe('/bot', const _ReselectRootProbe()),
         ],
       ),
     ],
@@ -108,21 +108,21 @@ GoRouter buildStateShellRouter() {
     routes: [GoRoute(path: path, builder: (_, _) => child)],
   );
   return GoRouter(
-    initialLocation: '/chat',
+    initialLocation: '/bot',
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
+          probe('/trips', const Text('EMPTY-STATE')),
+          probe('/map', const Text('OFFLINE-STATE')),
+          probe('/favorites', const Text('ERROR-STATE')),
           probe(
-            '/chat',
+            '/bot',
             const CircularProgressIndicator.adaptive(
               key: ValueKey('loading-state'),
             ),
           ),
-          probe('/trips', const Text('EMPTY-STATE')),
-          probe('/map', const Text('OFFLINE-STATE')),
-          probe('/favorites', const Text('ERROR-STATE')),
         ],
       ),
     ],
@@ -140,7 +140,6 @@ GoRouter buildSplitShellRouter() {
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          probe('/chat', 'PROBE-CHAT'),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -160,6 +159,7 @@ GoRouter buildSplitShellRouter() {
           ),
           probe('/map', 'PROBE-MAP'),
           probe('/favorites', 'PROBE-FAV'),
+          probe('/bot', 'PROBE-BOT'),
         ],
       ),
     ],
@@ -250,7 +250,7 @@ void main() {
           );
         }
 
-        for (final label in ['聊天', '行程', '收藏']) {
+        for (final label in ['Bot', '行程', '收藏']) {
           final text = find.descendant(
             of: find.byKey(const ValueKey('apple-root-tab-bar')),
             matching: find.text(label),
@@ -279,9 +279,9 @@ void main() {
           );
         }
         image.dispose();
-        await tester.tapAt(tester.getCenter(find.bySemanticsLabel('聊天')));
+        await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Bot')));
         await tester.pumpAndSettle();
-        expect(find.text('PROBE-CHAT'), findsOneWidget);
+        expect(find.text('PROBE-BOT'), findsOneWidget);
       });
     }
   }
@@ -392,7 +392,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(NavigationRail), findsNothing);
-      for (final label in ['聊天', '行程', '地圖', '收藏']) {
+      for (final label in ['行程', '地圖', '收藏', 'Bot']) {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
     });
@@ -735,7 +735,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 初始 branch 0
-      expect(find.text('PROBE-CHAT'), findsOneWidget);
+      expect(find.text('PROBE-BOT'), findsOneWidget);
       expect(find.byKey(const ValueKey('apple-root-tab-bar')), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
 
@@ -743,7 +743,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('地圖'));
       await tester.pumpAndSettle();
       expect(find.text('PROBE-MAP'), findsOneWidget);
-      expect(find.text('PROBE-CHAT'), findsNothing);
+      expect(find.text('PROBE-BOT'), findsNothing);
 
       // 點「收藏」→ branch 3
       await tester.tap(find.bySemanticsLabel('收藏'));
@@ -818,7 +818,7 @@ void main() {
         find.descendant(
           of: find.descendant(
             of: find.byKey(const ValueKey('apple-root-tab-bar')),
-            matching: find.byIcon(CupertinoIcons.chat_bubble_fill),
+            matching: find.byIcon(CupertinoIcons.sparkles),
           ),
           matching: find.byType(RichText),
         ),
@@ -865,7 +865,7 @@ void main() {
       );
       expect(glass.indicatorSettings?.blur, 0);
       expect(glass.indicatorSettings?.glassColor.a, 1);
-      expect(_selectedPillColor(tester, '聊天').a, 1);
+      expect(_selectedPillColor(tester, 'Bot').a, 1);
     });
 
     testWidgets('root tab 是浮動 Liquid Glass 功能層', (tester) async {
@@ -907,7 +907,7 @@ void main() {
 
       final bar = find.byKey(const ValueKey('apple-root-tab-bar'));
       final restingSize = tester.getSize(bar);
-      expect(find.bySemanticsLabel('聊天'), findsOneWidget);
+      expect(find.bySemanticsLabel('Bot'), findsOneWidget);
 
       await tester.drag(
         find.byKey(const ValueKey('root-vertical-list')),
@@ -916,7 +916,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.getSize(bar), restingSize);
-      expect(find.bySemanticsLabel('聊天'), findsOneWidget);
+      expect(find.bySemanticsLabel('Bot'), findsOneWidget);
       expect(find.bySemanticsLabel('收藏'), findsOneWidget);
 
       await tester.drag(
@@ -926,7 +926,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.getSize(bar), restingSize);
-      expect(find.bySemanticsLabel('聊天'), findsOneWidget);
+      expect(find.bySemanticsLabel('Bot'), findsOneWidget);
     });
 
     testWidgets('重點 detail tab 回 root；重點 root 回頂端且保留輸入', (tester) async {
@@ -950,7 +950,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('PROBE-MAP'), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('聊天'));
+      await tester.tap(find.bySemanticsLabel('Bot'));
       await tester.pumpAndSettle();
       expect(find.text('保留的草稿'), findsOneWidget);
 
@@ -970,7 +970,7 @@ void main() {
       );
       expect(scrollable().position.pixels, greaterThan(0));
 
-      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('聊天')));
+      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Bot')));
       await tester.pumpAndSettle();
 
       expect(find.text('保留的草稿'), findsOneWidget);
@@ -1031,7 +1031,7 @@ void main() {
           find.byKey(const ValueKey('apple-root-tab-bar')),
           findsOneWidget,
         );
-        for (final label in ['聊天', '行程', '地圖', '收藏']) {
+        for (final label in ['行程', '地圖', '收藏', 'Bot']) {
           expect(find.bySemanticsLabel(label), findsOneWidget);
         }
       }
@@ -1051,7 +1051,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final label in ['聊天', '行程', '地圖', '收藏']) {
+      for (final label in ['行程', '地圖', '收藏', 'Bot']) {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
       expect(find.bySemanticsLabel('帳號'), findsNothing);
@@ -1065,7 +1065,7 @@ void main() {
         ),
         findsWidgets,
       );
-      final selected = tester.getSemantics(find.bySemanticsLabel('聊天'));
+      final selected = tester.getSemantics(find.bySemanticsLabel('Bot'));
       expect(
         selected.getSemanticsData().flagsCollection.isSelected,
         Tristate.isTrue,
@@ -1094,7 +1094,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final label in ['聊天', '行程', '地圖', '收藏']) {
+      for (final label in ['行程', '地圖', '收藏', 'Bot']) {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
@@ -1128,7 +1128,7 @@ void main() {
       expect(glass.iconLabelSpacing, 4);
       expect(glass.platformViewBackdrop, isFalse);
       expect(
-        _selectedPillColor(tester, '聊天'),
+        _selectedPillColor(tester, 'Bot'),
         AppTheme.light().colorScheme.surfaceContainerHigh,
       );
       // 新版材質數值由套件決定；幾何、選取及前景語意維持 App 契約。
@@ -1155,7 +1155,7 @@ void main() {
       (double, double, double) rgb(Color c) => (c.r, c.g, c.b);
 
       // 中性選取表面與品牌前景各自保留。
-      final pillColor = _selectedPillColor(tester, '聊天');
+      final pillColor = _selectedPillColor(tester, 'Bot');
       expect(rgb(pillColor), isNot(rgb(scheme.primary)));
       expect(
         rgb(pillColor),
@@ -1173,7 +1173,7 @@ void main() {
         ),
       );
       for (final icon in [
-        CupertinoIcons.chat_bubble_fill,
+        CupertinoIcons.sparkles,
         CupertinoIcons.briefcase_fill,
         CupertinoIcons.map_fill,
         CupertinoIcons.heart_fill,
@@ -1198,7 +1198,7 @@ void main() {
         find.descendant(of: bar, matching: find.byType(GlassTabBar)),
       );
       expect(
-        _selectedPillColor(tester, '聊天'),
+        _selectedPillColor(tester, 'Bot'),
         AppTheme.dark().colorScheme.surfaceContainerHigh,
       );
       expect(glass.selectedIconColor, AppTheme.dark().colorScheme.primary);

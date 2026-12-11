@@ -8,16 +8,15 @@
   <tr>
     <td align="center"><img src="docs/readme/trips-list.png" width="200" alt="我的行程清單"><br>我的行程</td>
     <td align="center"><img src="docs/readme/trip-timeline.png" width="200" alt="每日時間軸"><br>每日時間軸</td>
-    <td align="center"><img src="docs/readme/chat.png" width="200" alt="AI 聊天"><br>問 AI 改行程</td>
     <td align="center"><img src="docs/readme/trip-notes.png" width="200" alt="行程筆記"><br>行程筆記</td>
   </tr>
 </table>
 
 ## 功能特色
 
-### 💬 用說的就能改行程
+### 🤖 讓你的 Bot 管理行程
 
-在聊天分頁輸入或用語音說「第二天下雨怎麼辦？」，AI 會依照你的行程給建議，也能直接幫你調整停留點。
+在 Bot 分頁照著說明，讓 MuseBot、Claude 這類第三方工具透過公開 MCP 以你的身分讀取與調整行程：只能帶固定 header 的工具用存取權杖，支援 OAuth 的工具直接登入授權。
 
 ### 🗓️ 每天去哪裡一目了然
 
@@ -59,7 +58,6 @@
   <tr>
     <td align="center"><img src="docs/readme/trips-list-dark.png" width="200" alt="深色模式：我的行程"></td>
     <td align="center"><img src="docs/readme/trip-timeline-dark.png" width="200" alt="深色模式：每日時間軸"></td>
-    <td align="center"><img src="docs/readme/chat-dark.png" width="200" alt="深色模式：AI 聊天"></td>
     <td align="center"><img src="docs/readme/trip-notes-dark.png" width="200" alt="深色模式：行程筆記"></td>
   </tr>
 </table>
