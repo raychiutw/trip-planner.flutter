@@ -1023,7 +1023,11 @@ List<HigScene> higScenes() => [
     'account-connected-app-revoke-confirm',
     '#534',
     location: '/trips?account=connected-apps',
-    act: (tester, f) async => _tapKeyPrefix(tester, 'connected-app-revoke-'),
+    // 撤銷在詳情頁：先點列表列進詳情，再點撤銷列。
+    act: (tester, f) async {
+      await _tapKeyPrefix(tester, 'connected-app-row-');
+      await _tapKeyPrefix(tester, 'connected-app-revoke-');
+    },
     proof: () => find.byType(CupertinoAlertDialog),
   ),
 

@@ -20,6 +20,7 @@ import '../../app/external_links.dart';
 import '../../models/user.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_settings_group.dart';
+import 'access_tokens_screen.dart';
 import 'account_sessions_screen.dart';
 import '../ai_data_consent/ai_data_consent_controller.dart';
 import '../ai_data_consent/ai_data_settings_screen.dart';
@@ -262,6 +263,12 @@ class _SettingsGroup extends ConsumerWidget {
               leading: const Icon(CupertinoIcons.square_grid_2x2),
               title: '已連結的應用程式',
               onTap: () => open(const ConnectedAppsScreen()),
+            ),
+            TpSettingsRow(
+              key: const ValueKey('settings-access-tokens'),
+              leading: const Icon(CupertinoIcons.lock_shield),
+              title: '存取權杖',
+              onTap: () => open(const AccessTokensScreen()),
             ),
             // 旗標關閉（server 不強制）或讀不到狀態時整列不出現，與沒有這個功能時相同。
             if (ref.watch(aiDataConsentProvider) case AsyncData(

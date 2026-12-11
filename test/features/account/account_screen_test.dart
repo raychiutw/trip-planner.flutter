@@ -515,6 +515,10 @@ void main() {
       find.byKey(const ValueKey('settings-connected-apps')),
       findsOneWidget,
     );
+    final accessTokens = find.byKey(const ValueKey('settings-access-tokens'));
+    expect(accessTokens, findsOneWidget);
+    expect(tester.widget<TpSettingsRow>(accessTokens).title, '存取權杖');
+    expect(tester.widget<TpSettingsRow>(accessTokens).onTap, isNotNull);
     expect(
       find.byKey(const ValueKey('settings-developer-apps')),
       findsOneWidget,

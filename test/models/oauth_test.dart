@@ -64,4 +64,10 @@ void main() {
     expect(oauthScopeLabel('email'), '您的電子郵件地址');
     expect(oauthScopeLabel('unknown'), 'unknown');
   });
+
+  test('行程與收藏的 scope 沿用存取範圍文案，與 MCP client 一致', () {
+    expect(oauthScopeLabel('trips:read'), '查看行程');
+    expect(oauthScopeLabel('trips:write'), '修改行程');
+    expect(oauthScopeLabel('favorites:read'), '查看收藏');
+  });
 }

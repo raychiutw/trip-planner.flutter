@@ -3,6 +3,8 @@ library;
 
 import 'dart:convert';
 
+import 'access_token.dart';
+
 /// User-side granted OAuth client app.
 class ConnectedApp {
   const ConnectedApp({
@@ -14,6 +16,8 @@ class ConnectedApp {
     required this.status,
     required this.scopes,
     required this.grantedAt,
+    this.kind = 'oauth',
+    this.tripRange,
   });
 
   final String clientId;
@@ -25,7 +29,16 @@ class ConnectedApp {
   final List<String> scopes;
   final int grantedAt;
 
+  /// `oauth`（預先註冊的 client）或 `mcp_oauth`（公開 MCP 的 CIMD client，client_id 是網址）。
+  final String kind;
+
+  /// 只有 MCP client 有行程範圍。
+  final TripRange? tripRange;
+
+  bool get isMcp => kind == 'mcp_oauth';
+
   factory ConnectedApp.fromJson(Map<String, dynamic> json) {
+    final kind = _stringFromAnyKey(json, 'kind', 'kind') ?? 'oauth';
     return ConnectedApp(
       clientId: _stringFromAnyKey(json, 'client_id', 'clientId') ?? '',
       appName: _stringFromAnyKey(json, 'app_name', 'appName') ?? '未知應用程式',
@@ -39,6 +52,10 @@ class ConnectedApp {
       status: _stringFromAnyKey(json, 'status', 'status') ?? '',
       scopes: _stringList(json['scopes']),
       grantedAt: _intFromAnyKey(json, 'granted_at', 'grantedAt') ?? 0,
+      kind: kind,
+      tripRange: kind == 'mcp_oauth'
+          ? TripRange.fromJson(json['trip_range'] ?? json['tripRange'])
+          : null,
     );
   }
 
@@ -154,9 +171,7 @@ String oauthScopeLabel(String scope) {
     'profile' => '基本個人資料（名稱、頭像）',
     'email' => '您的電子郵件地址',
     'offline_access' => '即使您離線也可存取（refresh token）',
-    'trips:read' => '讀取您的行程資料',
-    'trips:write' => '建立 / 修改您的行程',
-    _ => scope,
+    _ => accessScopeLabel(scope),
   };
 }
 
