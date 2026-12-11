@@ -1933,28 +1933,6 @@ List<HigScene> higScenes() => [
     },
     proof: () => find.byKey(const ValueKey('explore-custom-region-field')),
   ),
-  HigScene(
-    'trip-health-ai-data-consent-sheet',
-    '#390',
-    location: '/trips/okinawa/health',
-    stub: (f) {
-      _poiHealthOk(f);
-      when(
-        () => f.fixture.trips.fetchHealthReport(any()),
-      ).thenAnswer((_) async => null);
-      when(
-        f.consent.fetch,
-      ).thenAnswer((_) async => higConsent(AiDataConsentStatus.withdrawn));
-    },
-    act: (tester, f) async {
-      await tester.tap(find.byKey(const ValueKey('trip-health-start-button')));
-      // 啟動中按鈕有永不停止的 spinner，不能 pumpAndSettle。
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-    },
-    proof: () => find.byKey(const ValueKey('ai-data-consent-accept')),
-  ),
 
   // ── 邀請 ──
   const HigScene(

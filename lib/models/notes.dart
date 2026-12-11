@@ -5,6 +5,23 @@ library;
 
 import 'note_section.dart';
 
+class NoteBotSource {
+  const NoteBotSource({required this.name, this.writtenAt});
+
+  final String name;
+  final String? writtenAt;
+
+  static NoteBotSource? fromJson(Map<String, dynamic> json) {
+    final name = (json['botName'] as String?)?.trim();
+    if (name == null || name.isEmpty) return null;
+    final writtenAt = (json['botWrittenAt'] as String?)?.trim();
+    return NoteBotSource(
+      name: name,
+      writtenAt: writtenAt == null || writtenAt.isEmpty ? null : writtenAt,
+    );
+  }
+}
+
 /// 航班（trip_flights）。
 class TripFlight {
   const TripFlight({
@@ -19,6 +36,7 @@ class TripFlight {
     this.departAt = '',
     this.arriveAt = '',
     this.note = '',
+    this.botSource,
   });
 
   final int id;
@@ -35,6 +53,8 @@ class TripFlight {
   final String arriveAt;
   final String note;
 
+  final NoteBotSource? botSource;
+
   factory TripFlight.fromJson(Map<String, dynamic> json) {
     return TripFlight(
       id: (json['id'] as num).toInt(),
@@ -48,6 +68,7 @@ class TripFlight {
       departAt: json['departAt'] as String? ?? '',
       arriveAt: json['arriveAt'] as String? ?? '',
       note: json['note'] as String? ?? '',
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -77,6 +98,7 @@ class TripLodging {
     this.bookingNo = '',
     this.phone = '',
     this.note = '',
+    this.botSource,
   });
 
   final int id;
@@ -91,6 +113,8 @@ class TripLodging {
   final String phone;
   final String note;
 
+  final NoteBotSource? botSource;
+
   factory TripLodging.fromJson(Map<String, dynamic> json) {
     return TripLodging(
       id: (json['id'] as num).toInt(),
@@ -104,6 +128,7 @@ class TripLodging {
       bookingNo: json['bookingNo'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       note: json['note'] as String? ?? '',
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -131,6 +156,7 @@ class TripReservation {
     this.reservationNo = '',
     this.phone = '',
     this.note = '',
+    this.botSource,
   });
 
   final int id;
@@ -146,6 +172,8 @@ class TripReservation {
   final String phone;
   final String note;
 
+  final NoteBotSource? botSource;
+
   factory TripReservation.fromJson(Map<String, dynamic> json) {
     return TripReservation(
       id: (json['id'] as num).toInt(),
@@ -158,6 +186,7 @@ class TripReservation {
       reservationNo: json['reservationNo'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       note: json['note'] as String? ?? '',
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -185,6 +214,7 @@ class TripPretripNote {
     this.origin = NoteMaintainer.human,
     this.managedBy = NoteMaintainer.human,
     this.semanticKey,
+    this.botSource,
   });
 
   final int id;
@@ -214,6 +244,8 @@ class TripPretripNote {
   bool get canReassignToAi =>
       origin == NoteMaintainer.ai && managedBy == NoteMaintainer.human;
 
+  final NoteBotSource? botSource;
+
   factory TripPretripNote.fromJson(Map<String, dynamic> json) {
     return TripPretripNote(
       id: (json['id'] as num).toInt(),
@@ -226,6 +258,7 @@ class TripPretripNote {
       origin: parseNoteMaintainer(json['origin']),
       managedBy: parseNoteMaintainer(json['managedBy']),
       semanticKey: json['semanticKey'] as String?,
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -251,6 +284,7 @@ class TripEmergencyContact {
     this.origin = NoteMaintainer.human,
     this.managedBy = NoteMaintainer.human,
     this.semanticKey,
+    this.botSource,
   });
 
   final int id;
@@ -282,6 +316,8 @@ class TripEmergencyContact {
   bool get canReassignToAi =>
       origin == NoteMaintainer.ai && managedBy == NoteMaintainer.human;
 
+  final NoteBotSource? botSource;
+
   factory TripEmergencyContact.fromJson(Map<String, dynamic> json) {
     return TripEmergencyContact(
       id: (json['id'] as num).toInt(),
@@ -296,6 +332,7 @@ class TripEmergencyContact {
       origin: parseNoteMaintainer(json['origin']),
       managedBy: parseNoteMaintainer(json['managedBy']),
       semanticKey: json['semanticKey'] as String?,
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 

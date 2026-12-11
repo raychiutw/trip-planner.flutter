@@ -698,7 +698,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
     );
   }
 
-  /// 卡片「⋯」與長按共用的錨定選單：上排分享／共編／AI 健檢，下方匯出與分組刪除。
+  /// 卡片「⋯」與長按共用的錨定選單：上排分享／共編／行程健檢，下方匯出與分組刪除。
   Widget _tripMenu(
     BuildContext context,
     TripSummary trip,
@@ -726,7 +726,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
         ),
         TpActionItem(
           key: ValueKey('trip-menu-health-${trip.tripId}'),
-          label: 'AI 健檢',
+          label: '行程健檢',
           value: _TripListAction.health,
           icon: CupertinoIcons.sparkles,
         ),

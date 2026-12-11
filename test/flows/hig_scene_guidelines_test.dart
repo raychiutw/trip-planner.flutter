@@ -55,7 +55,6 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'entry-edit-sheet': {'Drag handle 36x4'},
   'travel-edit-sheet': {'Drag handle 36x4'},
   'explore-custom-region-sheet': {'Drag handle 36x4'},
-  'trip-health-ai-data-consent-sheet': {'Drag handle 36x4'},
   // 「匿名分享」勾選框 40x40，與分享頁建立表單同一個元件（'share-manage'）。
   'share-edit-sheet': {'(無標籤) 40x40', 'Drag handle 36x4'},
   'favorites-removed-notice': {'搜尋收藏 361x36'},

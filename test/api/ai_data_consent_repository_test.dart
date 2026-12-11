@@ -4,8 +4,6 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:tripline/api/ai_data_consent_repository.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/api_error.dart';
-import 'package:tripline/api/trip_repository.dart';
-import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/ai_data_consent.dart';
 
 Map<String, dynamic> _state(String status, {bool enforced = true}) => {
@@ -195,51 +193,6 @@ void main() {
         throwsA(isA<ApiError>()),
       );
       expect(await translateAiConsentGate(() async => 7), 7);
-    });
-  });
-
-  group('受管制入口的 mutation 邊界把 403 換成型別化例外', () {
-    final ownerBody = _gateBody('AI_CONSENT_OWNER_REQUIRED');
-    final submitterBody = _gateBody('AI_CONSENT_REQUIRED', status: 'none');
-
-    test('POST /trips/:id/health-check（健檢）', () async {
-      adapter.onPost('/trips/t1/health-check', (s) => s.reply(403, ownerBody));
-      await expectLater(
-        TripRepository(client: ApiClient(dio: dio)).startHealthCheck('t1'),
-        throwsA(
-          isA<AiConsentRequiredException>().having(
-            (e) => e.party,
-            'party',
-            AiConsentParty.owner,
-          ),
-        ),
-      );
-    });
-
-    test('POST /trips/:id/notes/:type/generate（筆記）', () async {
-      adapter.onPost(
-        '/trips/t1/notes/tips/generate',
-        (s) => s.reply(403, submitterBody),
-      );
-      await expectLater(
-        TripRepository(
-          client: ApiClient(dio: dio),
-        ).generateNotes(NoteGenerationType.tips, tripId: 't1'),
-        throwsA(isA<AiConsentRequiredException>()),
-      );
-    });
-
-    test('一般 403（PERM_DENIED）仍是 ApiError', () async {
-      adapter.onPost(
-        '/trips/t1/health-check',
-        (s) => s.reply(403, {
-          'error': {'code': 'PERM_DENIED', 'message': 'm'},
-        }),
-      );
-      await expectLater(
-        TripRepository(client: ApiClient(dio: dio)).startHealthCheck('t1'),
-        throwsA(isA<ApiError>()),
-      );
     });
   });
 }

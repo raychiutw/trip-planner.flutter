@@ -12,7 +12,6 @@ import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/models/destination_input.dart';
 import 'package:tripline/models/note_section.dart';
-import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/trip_audit.dart';
@@ -195,32 +194,6 @@ void main() {
     expect(report.hasIssues, isTrue);
     expect(report.items.single.status, TripPoiHealthStatus.closed);
   });
-
-  test(
-    'startHealthCheck：POST /trips/:id/health-check 回傳 pending report',
-    () async {
-      dioAdapter.onPost(
-        '/trips/okinawa/health-check',
-        (server) => server.reply(202, {
-          'report': {
-            'tripId': 'okinawa',
-            'userId': 'user-1',
-            'status': 'pending',
-            'requestId': 43,
-            'findings': const [],
-            'createdAt': '2026-07-09T10:02:00Z',
-          },
-        }),
-      );
-
-      final report = await tripRepository.startHealthCheck('okinawa');
-
-      expect(report.status, TripHealthStatus.pending);
-      expect(report.status.isTerminal, isFalse);
-      expect(report.requestId, 43);
-      expect(report.findings, isEmpty);
-    },
-  );
 
   test('fetchPublicTripShare：GET /share/:token 解析公開分享 payload', () async {
     dioAdapter.onGet(
@@ -707,60 +680,6 @@ void main() {
         ),
       ],
     );
-  });
-
-  for (final c in const [
-    (type: NoteGenerationType.tips, path: 'tips'),
-    (type: NoteGenerationType.lodgingTips, path: 'lodging-tips'),
-    (type: NoteGenerationType.emergency, path: 'emergency'),
-  ]) {
-    test(
-      'generateNotes：POST /trips/:id/notes/${c.path}/generate 回 AI job',
-      () async {
-        dioAdapter.onPost(
-          '/trips/okinawa/notes/${c.path}/generate',
-          (server) => server.reply(202, {
-            'jobId': 12,
-            'requestId': 34,
-            'status': 'pending',
-            'tripId': 'okinawa',
-            'docType': c.path,
-            'generation': 2,
-            'timeoutAt': '2026-07-25T10:07:00Z',
-          }),
-        );
-
-        final job = await tripRepository.generateNotes(
-          c.type,
-          tripId: 'okinawa',
-        );
-
-        expect(job.jobId, 12);
-        expect(job.requestId, 34);
-        expect(job.status, TripNoteAiJobStatus.pending);
-        expect(job.tripId, 'okinawa');
-        expect(job.docType, c.type);
-        expect(job.generation, 2);
-        expect(job.timeoutAt, '2026-07-25T10:07:00Z');
-      },
-    );
-  }
-
-  test('generateNotes：非預期 body 走預設值而不丟 TypeError', () async {
-    dioAdapter.onPost(
-      '/trips/okinawa/notes/tips/generate',
-      (server) => server.reply(202, {'status': 'pending'}),
-    );
-
-    final job = await tripRepository.generateNotes(
-      NoteGenerationType.tips,
-      tripId: 'okinawa',
-    );
-
-    expect(job.jobId, 0);
-    expect(job.requestId, 0);
-    expect(job.docType, isNull);
-    expect(job.status.isTerminal, isFalse);
   });
 
   test('fetchAuditLog：GET /trips/:id/audit 帶 limit/request_id', () async {

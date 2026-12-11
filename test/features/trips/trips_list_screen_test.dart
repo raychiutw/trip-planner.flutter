@@ -797,7 +797,7 @@ void main() {
     const menuLabels = {
       'trip-menu-share-okinawa-trip-2026': '分享',
       'trip-menu-collab-okinawa-trip-2026': '共編',
-      'trip-menu-health-okinawa-trip-2026': 'AI 健檢',
+      'trip-menu-health-okinawa-trip-2026': '行程健檢',
       'trip-menu-export-okinawa-trip-2026': '匯出 JSON',
       'trip-menu-delete-okinawa-trip-2026': '刪除行程',
     };
@@ -1363,7 +1363,7 @@ void main() {
       expect(find.text('匯出成功'), findsOneWidget);
     });
 
-    testWidgets('長按 → AI 健檢 → 導航到 health route', (tester) async {
+    testWidgets('長按 → 行程健檢 → 導航到 health route', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -1376,7 +1376,7 @@ void main() {
 
       await tester.longPress(find.text('沖繩家族之旅'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('AI 健檢'));
+      await tester.tap(find.text('行程健檢'));
       await tester.pumpAndSettle();
 
       expect(find.text('health:okinawa-trip-2026'), findsOneWidget);

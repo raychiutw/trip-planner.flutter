@@ -1,4 +1,4 @@
-/// AI trip health-check screen.
+/// Trip health-check screen.
 library;
 
 import 'dart:async';
@@ -13,7 +13,6 @@ import '../../../api/providers.dart';
 import '../../../app/adaptive_content.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../app/error_message.dart';
-import '../../../app/app_feedback.dart';
 import '../../../models/display_format.dart';
 import '../../../models/day.dart';
 import '../../../models/trip.dart';
@@ -23,10 +22,9 @@ import '../../../theme/tokens.dart';
 import '../../../ui/tp_tag.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
-import '../../ai_data_consent/ai_data_consent_flow.dart';
-import '../../requests/request_lifecycle.dart';
+import '../../bot/ask_your_bot_card.dart';
 
-/// Shows the latest AI health report and lets the user start a new check.
+/// Shows the latest health report written by the user's Bot.
 class TripHealthScreen extends ConsumerStatefulWidget {
   const TripHealthScreen({super.key, required this.tripId});
 
@@ -38,7 +36,6 @@ class TripHealthScreen extends ConsumerStatefulWidget {
 
 class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
   bool _loading = true;
-  bool _starting = false;
   String? _error;
   Trip? _trip;
   List<TripDay> _days = const [];
@@ -48,54 +45,6 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
 
   int get _entryCount =>
       _days.fold<int>(0, (count, day) => count + day.timeline.length);
-
-  bool get _isPending => _report?.status == TripHealthStatus.pending;
-
-  /// 對應的 request 已終結,但報告表還停在 pending。後端的牆鐘直接 UPDATE
-  /// 不經 PATCH,完成 hook 不跑 —— 這個狀態要同時看兩邊才判斷得出來。
-  bool _requestTerminated = false;
-
-  /// PATCH 還沒回來,停止鈕先停用,連點不會送第二次。
-  bool _stopping = false;
-
-  /// 停止等待 —— 走工單 lifecycle;它不中止 AI,只讓使用者脫身。
-  Future<void> _stopWaiting() async {
-    final requestId = _report?.requestId;
-    if (requestId == null) return;
-    setState(() => _stopping = true);
-    final confirmed = await ref
-        .read(requestLifecycleProvider(requestId).notifier)
-        .stopWaiting();
-    if (!mounted) return;
-    setState(() {
-      _stopping = false;
-      _requestTerminated = true;
-    });
-    if (confirmed) return;
-    showAppError(context, kStopWaitingUnconfirmedMessage);
-  }
-
-  /// 工單終結了 → 再讀一次報告表;還停在 pending 就是後端牆鐘收掉的情況。
-  Future<void> _onRequestTerminal() async {
-    final generation = _generation;
-    final tripId = widget.tripId;
-    final terminatedRequestId = _report?.requestId;
-    // 工單終結是已知事實，不能等報告回來才記住；重新整理可能讓這次讀取作廢。
-    setState(() => _requestTerminated = true);
-    TripHealthReport? next;
-    try {
-      next = await ref.read(tripRepositoryProvider).fetchHealthReport(tripId);
-    } on Object {
-      next = null; // 讀不到就沿用現況
-    }
-    if (!_isCurrent(generation, tripId)) return;
-    setState(() {
-      if (next != null) _report = next;
-      // 讀回來是另一張新工單的 pending(別的裝置又發了一次)→ 照常訂閱它。
-      _requestTerminated =
-          _isPending && _report?.requestId == terminatedRequestId;
-    });
-  }
 
   @override
   void initState() {
@@ -111,7 +60,6 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
       _days = const [];
       _report = null;
       _poiHealth = null;
-      _starting = false;
       _load();
     }
   }
@@ -123,7 +71,7 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
   }
 
   Future<void> _load() async {
-    if (!mounted || _starting) return;
+    if (!mounted) return;
     final generation = ++_generation;
     final tripId = widget.tripId;
     setState(() {
@@ -139,13 +87,10 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
         repository.fetchPoiHealth(tripId),
       ]);
       if (!_isCurrent(generation, tripId)) return;
-      final report = results[2] as TripHealthReport?;
       setState(() {
         _trip = results[0] as Trip;
         _days = results[1] as List<TripDay>;
-        // 同一張工單的停滯判定要留住;換了工單才重來。
-        if (report?.requestId != _report?.requestId) _requestTerminated = false;
-        _report = report;
+        _report = results[2] as TripHealthReport?;
         _poiHealth = results[3] as TripPoiHealthReport;
       });
     } on Exception catch (error) {
@@ -158,59 +103,24 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
     }
   }
 
-  Future<void> _startHealthCheck() async {
-    if (_starting || _isPending || _entryCount == 0) return;
-    final generation = ++_generation;
-    final tripId = widget.tripId;
-    setState(() {
-      _starting = true;
-      _error = null;
-      _requestTerminated = false;
-    });
-    try {
-      // 資料同意先於 AI mutation；取消、owner 未同意或換行程時 report 為 null（沒有啟動）。
-      final report = await runWithAiDataConsent<TripHealthReport>(
-        context,
-        ref,
-        tripId: tripId,
-        isCurrent: () => _isCurrent(generation, tripId),
-        action: () => ref.read(tripRepositoryProvider).startHealthCheck(tripId),
-      );
-      if (!_isCurrent(generation, tripId) || report == null) return;
-      setState(() => _report = report);
-    } on Exception catch (error) {
-      if (!_isCurrent(generation, tripId)) return;
-      setState(() => _error = _healthErrorMessage(error, '觸發健檢失敗，請稍後再試'));
-    } finally {
-      if (_isCurrent(generation, tripId)) {
-        setState(() => _starting = false);
-      }
-    }
-  }
-
   bool _isCurrent(int generation, String tripId) =>
       mounted && generation == _generation && widget.tripId == tripId;
 
   @override
   Widget build(BuildContext context) {
-    final requestId = _report?.requestId;
-    if (_isPending && requestId != null && !_requestTerminated) {
-      ref.listen(requestLifecycleProvider(requestId), (previous, next) {
-        if (previous is! RequestTerminal && next is RequestTerminal) {
-          unawaited(_onRequestTerminal());
-        }
-      });
-    }
     final tripTitle = _trip?.title ?? _trip?.name ?? '行程';
+    final report = _report?.status == TripHealthStatus.completed
+        ? _report
+        : null;
     return Scaffold(
       appBar: TpAppBar(
         role: TpAppBarRole.detail,
-        title: const Text('AI 健檢'),
+        title: const Text('行程健檢'),
         actions: [
           TpToolbarIconButton(
             key: const ValueKey('trip-health-refresh-button'),
             tooltip: '重新整理',
-            onPressed: _loading || _starting ? null : _load,
+            onPressed: _loading ? null : _load,
             icon: CupertinoIcons.refresh,
           ),
         ],
@@ -230,7 +140,7 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
             : _trip == null
             ? _ErrorState(message: _error ?? '載入健檢資料失敗，請稍後重試', onRetry: _load)
             : RefreshIndicator(
-                onRefresh: _starting ? () async {} : _load,
+                onRefresh: _load,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(
@@ -258,7 +168,7 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
                           _Header(
                             title: tripTitle,
                             entryCount: _entryCount,
-                            report: _report,
+                            report: report,
                           ),
                           const SizedBox(height: TpSpacing.s4),
                           if (_error != null) ...[
@@ -269,26 +179,16 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
                             const _EmptyTripGuard(),
                             const SizedBox(height: TpSpacing.s4),
                           ],
-                          _StartButton(
-                            report: _report,
-                            starting: _starting,
-                            enabled:
-                                !_starting && !_isPending && _entryCount > 0,
-                            onPressed: _startHealthCheck,
+                          AskYourBotCard(
+                            command: '幫我健檢『$tripTitle』',
+                            description:
+                                '把這句話貼給你的 Bot，它會讀取行程、檢查時間衝突、距離與餐飲空窗，再把報告寫回這裡。',
                           ),
                           const SizedBox(height: TpSpacing.s4),
                           if (_poiHealth != null)
                             _PoiHealthCard(report: _poiHealth!),
                           const SizedBox(height: TpSpacing.s4),
-                          _ReportSection(
-                            report: _report,
-                            tripId: widget.tripId,
-                            requestTerminated: _requestTerminated,
-                            onStopWaiting:
-                                _report?.requestId == null || _stopping
-                                ? null
-                                : _stopWaiting,
-                          ),
+                          _ReportSection(report: report, tripId: widget.tripId),
                         ],
                       ),
                     ),
@@ -314,7 +214,6 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final completedAt = report?.completedAt ?? report?.createdAt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -324,44 +223,19 @@ class _Header extends StatelessWidget {
           spacing: TpSpacing.s2,
           runSpacing: TpSpacing.s2,
           children: [
-            TpTag(label: _statusLabel(report?.status)),
+            TpTag(label: report == null ? '尚未健檢' : '已有報告'),
             TpTag(label: '$entryCount 個停留點'),
-            if (completedAt != null)
-              TpTag(label: formatUtcTimestamp(completedAt)),
           ],
         ),
+        if (report case final report?) ...[
+          const SizedBox(height: TpSpacing.s2),
+          Text(
+            _reportSourceLabel(report),
+            key: const ValueKey('trip-health-source'),
+            style: textTheme.bodySmall,
+          ),
+        ],
       ],
-    );
-  }
-}
-
-class _StartButton extends StatelessWidget {
-  const _StartButton({
-    required this.report,
-    required this.starting,
-    required this.enabled,
-    required this.onPressed,
-  });
-
-  final TripHealthReport? report;
-  final bool starting;
-  final bool enabled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton.icon(
-      key: const ValueKey('trip-health-start-button'),
-      onPressed: enabled ? onPressed : null,
-      icon: starting
-          ? const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-            )
-          : Icon(
-              report == null ? CupertinoIcons.sparkles : CupertinoIcons.refresh,
-            ),
-      label: Text(_buttonLabel(report, starting)),
     );
   }
 }
@@ -441,41 +315,18 @@ class _PoiHealthCard extends StatelessWidget {
 }
 
 class _ReportSection extends StatelessWidget {
-  const _ReportSection({
-    required this.report,
-    required this.tripId,
-    this.requestTerminated = false,
-    this.onStopWaiting,
-  });
+  const _ReportSection({required this.report, required this.tripId});
 
   final TripHealthReport? report;
   final String tripId;
 
-  /// 對應的 request 已經終結,但報告表還停在 pending。
-  ///
-  /// 後端的牆鐘直接 UPDATE 不經 PATCH,所以完成 hook 不跑、報告不會被更新
-  /// (後端 ADR-0007 自己標成已知缺口)。**這裡只讓畫面說得出這個狀況,
-  /// 不在 app 側修根因。** 這個狀態要同時看請求與報告兩邊才判斷得出來。
-  final bool requestTerminated;
-
-  /// 停止等待 —— 不中止 AI。
-  final VoidCallback? onStopWaiting;
-
   @override
   Widget build(BuildContext context) {
     final report = this.report;
-    if (report == null) {
-      return const _EmptyReport();
-    }
-    return switch (report.status) {
-      TripHealthStatus.pending when requestTerminated => const _StalledReport(),
-      TripHealthStatus.pending => _PendingReport(onStopWaiting: onStopWaiting),
-      TripHealthStatus.failed => _FailedReport(message: report.errorMessage),
-      TripHealthStatus.completed =>
-        report.findings.isEmpty
-            ? const _NoIssuesReport()
-            : _FindingsList(report: report, tripId: tripId),
-    };
+    if (report == null) return const _EmptyReport();
+    return report.findings.isEmpty
+        ? const _NoIssuesReport()
+        : _FindingsList(report: report, tripId: tripId);
   }
 }
 
@@ -486,76 +337,9 @@ class _EmptyReport extends StatelessWidget {
   Widget build(BuildContext context) {
     return const _StatePanel(
       key: ValueKey('trip-health-empty'),
-      icon: CupertinoIcons.sparkles,
+      icon: CupertinoIcons.doc_text_search,
       title: '尚未健檢過此行程',
-      message: '由 AI 檢視時間衝突、距離過遠、餐飲空窗與漏排行程。',
-    );
-  }
-}
-
-class _PendingReport extends StatelessWidget {
-  const _PendingReport({this.onStopWaiting});
-
-  final VoidCallback? onStopWaiting;
-
-  @override
-  Widget build(BuildContext context) {
-    return _StatePanel(
-      key: const ValueKey('trip-health-pending'),
-      icon: CupertinoIcons.hourglass,
-      title: 'AI 健檢進行中',
-      message: '通常 3-7 分鐘完成。你可以先離開，稍後回來查看結果。',
-      liveRegion: true,
-      // 次要文字鈕 —— 不換掉「開始健檢」、不進工具列。
-      action: onStopWaiting == null
-          ? null
-          : Semantics(
-              button: true,
-              label: '停止等待',
-              hint: '停止等待這次健檢。AI 若仍在處理，結果之後仍可能出現。',
-              excludeSemantics: true,
-              child: TextButton(
-                key: const ValueKey('trip-health-stop'),
-                onPressed: onStopWaiting,
-                child: const Text('停止等待'),
-              ),
-            ),
-    );
-  }
-}
-
-/// 請求已終結、報告卻停在 pending。
-///
-/// 後端的牆鐘不經完成 hook,所以報告表不會被更新。使用者重整幾次都一樣 ——
-/// 畫面要說得出來,並給一個重新健檢的出口。
-class _StalledReport extends StatelessWidget {
-  const _StalledReport();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _StatePanel(
-      key: ValueKey('trip-health-stalled'),
-      icon: CupertinoIcons.hourglass,
-      title: '報告暫時沒有更新',
-      message: '這次健檢已經結束，但報告還沒讀到。可以稍後再開一次，或重新健檢。',
-      liveRegion: true,
-    );
-  }
-}
-
-class _FailedReport extends StatelessWidget {
-  const _FailedReport({this.message});
-
-  final String? message;
-
-  @override
-  Widget build(BuildContext context) {
-    return _StatePanel(
-      key: const ValueKey('trip-health-failed'),
-      icon: CupertinoIcons.exclamationmark_circle,
-      title: '健檢失敗',
-      message: message ?? 'AI 處理時發生錯誤，可重新生成再試。',
-      liveRegion: true,
+      message: '請你的 Bot 檢視時間衝突、距離過遠、餐飲空窗與漏排行程，報告會顯示在這裡。',
     );
   }
 }
@@ -569,7 +353,7 @@ class _NoIssuesReport extends StatelessWidget {
       key: ValueKey('trip-health-no-issues'),
       icon: CupertinoIcons.check_mark_circled,
       title: '看起來沒有問題',
-      message: 'AI 沒有找到需要修正的地方。行程安排良好。',
+      message: '沒有找到需要修正的地方。行程安排良好。',
     );
   }
 }
@@ -588,13 +372,12 @@ class _FindingsList extends StatelessWidget {
       key: const ValueKey('trip-health-results'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('AI 建議', style: Theme.of(context).textTheme.titleLarge),
+        Text('健檢建議', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: TpSpacing.s3),
         for (final finding in findings) ...[
           _FindingCard(finding: finding, tripId: tripId),
           const SizedBox(height: TpSpacing.s3),
         ],
-        Text('由 AI 產生，僅供參考。', style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
@@ -707,43 +490,30 @@ class _StatePanel extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
-    this.liveRegion = false,
-    this.action,
   });
 
   final IconData icon;
   final String title;
   final String message;
-  final bool liveRegion;
-
-  /// 次要動作,靠左貼在說明下面 —— 不與主要動作搶位置。
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: liveRegion,
-      child: Card(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(TpRadius.md),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(TpSpacing.s5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: colorScheme.primary),
-              const SizedBox(height: TpSpacing.s3),
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: TpSpacing.s2),
-              Text(message),
-              if (action case final action?) ...[
-                const SizedBox(height: TpSpacing.s2),
-                Align(alignment: Alignment.centerLeft, child: action),
-              ],
-            ],
-          ),
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(TpRadius.md),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(TpSpacing.s5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: colorScheme.primary),
+            const SizedBox(height: TpSpacing.s3),
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: TpSpacing.s2),
+            Text(message),
+          ],
         ),
       ),
     );
@@ -830,20 +600,12 @@ class _ErrorState extends StatelessWidget {
   }
 }
 
-String _buttonLabel(TripHealthReport? report, bool starting) {
-  if (starting) return '送出中';
-  if (report == null) return '開始健檢';
-  if (report.status == TripHealthStatus.pending) return '健檢進行中';
-  return '重新生成';
-}
-
-String _statusLabel(TripHealthStatus? status) {
-  if (status == null) return '尚未健檢';
-  return switch (status) {
-    TripHealthStatus.pending => '進行中',
-    TripHealthStatus.completed => '已完成',
-    TripHealthStatus.failed => '失敗',
-  };
+String _reportSourceLabel(TripHealthReport report) {
+  final at = report.generatedAt ?? report.completedAt ?? report.createdAt;
+  final date = at.isEmpty ? '' : formatUtcTimestamp(at);
+  final bot = report.sourceBotName;
+  if (bot == null) return '產生於 $date';
+  return '由 $bot 產生於 $date';
 }
 
 String _severityLabel(TripHealthSeverity severity) => switch (severity) {
