@@ -555,6 +555,44 @@ void main() {
     expect(find.text('TRIP recovered-trip'), findsOneWidget);
   });
 
+  for (final (label, error, message) in [
+    (
+      '行程數已達上限',
+      const ApiError(
+        status: 400,
+        code: 'DATA_VALIDATION',
+        message: '資料格式不正確',
+        detail: '行程數已達上限（1000）',
+      ),
+      '行程數已達上限（1000）',
+    ),
+    (
+      '限流',
+      const ApiError(status: 429, code: 'SYS_RATE_LIMIT', message: '操作太頻繁，請稍等'),
+      '操作太頻繁，請稍等',
+    ),
+  ]) {
+    testWidgets('新增被$label擋下時顯示原因而非通用失敗訊息', (tester) async {
+      when(
+        () => tripRepo.createTrip(
+          name: any(named: 'name'),
+          startDate: any(named: 'startDate'),
+          endDate: any(named: 'endDate'),
+          description: any(named: 'description'),
+          countries: any(named: 'countries'),
+          destinations: any(named: 'destinations'),
+        ),
+      ).thenThrow(error);
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+      await tester.tap(find.byKey(const ValueKey('create-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('新增失敗，請稍後再試'), findsNothing);
+    });
+  }
+
   for (final fail in [false, true]) {
     testWidgets('離開新增頁後晚到的${fail ? '失敗' : '成功'}不影響目前頁面', (tester) async {
       final pending =

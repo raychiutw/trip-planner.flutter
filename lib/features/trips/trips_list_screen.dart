@@ -520,7 +520,10 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
       _showImportError('不是有效的 JSON 檔');
     } on ApiError catch (error) {
       if (!mounted) return;
-      _showImportError(userFacingApiError(error, fallback: '匯入失敗，請稍後再試'));
+      _showImportError(
+        tripLimitMessage(error) ??
+            userFacingApiError(error, fallback: '匯入失敗，請稍後再試'),
+      );
     } on Exception {
       if (!mounted) return;
       _showImportError('匯入失敗，請稍後再試');

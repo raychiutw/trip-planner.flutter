@@ -32,6 +32,47 @@ void main() {
     test('非 ApiError 一律 fallback', () {
       expect(userFacingApiError(Exception('x'), fallback: 'f'), 'f');
     });
+
+    // 行程數上限的 detail 只由 tripLimitMessage 例外採用；共用函式維持不回 detail，
+    // 其他畫面遇到同一個錯誤時行為不變（#657）。
+    test('行程數上限錯誤仍只回 message，不回 detail', () {
+      expect(userFacingApiError(_tripCap, fallback: 'f'), '資料格式不正確');
+    });
+  });
+
+  group('tripLimitMessage', () {
+    test('行程數已達上限 → 回後端 detail', () {
+      expect(tripLimitMessage(_tripCap), '行程數已達上限（1000）');
+    });
+
+    test('429 → 可理解的限流訊息', () {
+      const zh = ApiError(
+        status: 429,
+        code: 'SYS_RATE_LIMIT',
+        message: '操作太頻繁，請稍等',
+      );
+      expect(tripLimitMessage(zh), '操作太頻繁，請稍等');
+      const en = ApiError(status: 429, code: 'HTTP_429', message: 'HTTP 429');
+      expect(tripLimitMessage(en), '操作太頻繁，請稍後再試');
+    });
+
+    test('其他錯誤回 null，交給呼叫端原本的訊息', () {
+      // 同為 DATA_VALIDATION 但不是上限：detail 是除錯原文，不可外露。
+      const otherValidation = ApiError(
+        status: 400,
+        code: 'DATA_VALIDATION',
+        message: '資料格式不正確',
+        detail: 'endDate must be after startDate',
+      );
+      expect(tripLimitMessage(otherValidation), isNull);
+      const conflict = ApiError(
+        status: 409,
+        code: 'DATA_CONFLICT',
+        message: 'x',
+      );
+      expect(tripLimitMessage(conflict), isNull);
+      expect(tripLimitMessage(Exception('offline')), isNull);
+    });
   });
 
   group('hasCjk', () {
@@ -56,3 +97,10 @@ void main() {
     });
   });
 }
+
+const _tripCap = ApiError(
+  status: 400,
+  code: 'DATA_VALIDATION',
+  message: '資料格式不正確',
+  detail: '行程數已達上限（1000）',
+);

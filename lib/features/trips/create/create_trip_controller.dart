@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../app/draft_session.dart';
+import '../../../app/error_message.dart';
 import '../../../models/destination_input.dart';
 import '../trip_form_logic.dart';
 
@@ -123,7 +124,7 @@ class CreateTripController extends Notifier<CreateTripState> {
       },
       describeError: (error) => error is ApiError && error.status == 409
           ? '行程新增衝突，請再試一次'
-          : '新增失敗，請稍後再試',
+          : tripLimitMessage(error) ?? '新增失敗，請稍後再試',
     );
     // Riverpod 只呈現 session 的草稿，提交與錯誤也由同一 owner 發出通知。
     _session.addListener(() => state = _session.draft);
