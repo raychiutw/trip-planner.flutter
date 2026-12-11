@@ -17,7 +17,8 @@ import '../../../ui/tp_settings_group.dart';
 import 'proto_data.dart';
 
 /// 公開 MCP 的網址（ADR-0014：沿用 workers.dev，是第三方設定裡的 canonical resource）。
-const protoMcpUrl = 'https://trip-planner-api-production.lean-lean.workers.dev/mcp';
+const protoMcpUrl =
+    'https://trip-planner-api-production.lean-lean.workers.dev/mcp';
 
 /// 群組 bot 警告（ADR-0014 Consequences：建立畫面要明確警告，並建議只給讀取）。
 class ProtoGroupBotWarning extends StatelessWidget {
@@ -99,7 +100,11 @@ class ProtoScopeFootnote extends StatelessWidget {
 
 /// 明文權杖框：等寬字、可選取、複製鈕。
 class ProtoSecretBox extends StatelessWidget {
-  const ProtoSecretBox({super.key, required this.secret, required this.onCopied});
+  const ProtoSecretBox({
+    super.key,
+    required this.secret,
+    required this.onCopied,
+  });
 
   final String secret;
   final VoidCallback onCopied;

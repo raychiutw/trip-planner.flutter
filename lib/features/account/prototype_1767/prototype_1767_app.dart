@@ -32,9 +32,21 @@ class _Variant {
 
 final _variants = <ProtoPage, List<_Variant>>{
   ProtoPage.tokens: [
-    _Variant('A', AccessTokensVariantA.label, (_) => const AccessTokensVariantA()),
-    _Variant('B', AccessTokensVariantB.label, (_) => const AccessTokensVariantB()),
-    _Variant('C', AccessTokensVariantC.label, (_) => const AccessTokensVariantC()),
+    _Variant(
+      'A',
+      AccessTokensVariantA.label,
+      (_) => const AccessTokensVariantA(),
+    ),
+    _Variant(
+      'B',
+      AccessTokensVariantB.label,
+      (_) => const AccessTokensVariantB(),
+    ),
+    _Variant(
+      'C',
+      AccessTokensVariantC.label,
+      (_) => const AccessTokensVariantC(),
+    ),
   ],
   ProtoPage.apps: [
     _Variant('A', LinkedAppsVariantA.label, (_) => const LinkedAppsVariantA()),
@@ -54,6 +66,7 @@ class Prototype1767App extends StatefulWidget {
     this.initialVariant = 'A',
     this.themeMode = ThemeMode.system,
     this.openPageOnStart = true,
+    this.themeTransform,
   });
 
   final ProtoPage initialPage;
@@ -62,6 +75,10 @@ class Prototype1767App extends StatefulWidget {
 
   /// true：啟動後直接推進該頁；false：停在模擬的「安全性」設定頁。
   final bool openPageOnStart;
+
+  /// 截圖測試用：flutter_tester 遇到沒指定 fontFamily 的文字會畫成方塊，
+  /// 由測試補上字型；實機走系統字，不需要。
+  final ThemeData Function(ThemeData theme)? themeTransform;
 
   @override
   State<Prototype1767App> createState() => _Prototype1767AppState();
@@ -117,6 +134,8 @@ class _Prototype1767AppState extends State<Prototype1767App> {
     });
   }
 
+  ThemeData _theme(ThemeData base) => widget.themeTransform?.call(base) ?? base;
+
   @override
   Widget build(BuildContext context) {
     final variant = _list[_index];
@@ -125,8 +144,8 @@ class _Prototype1767AppState extends State<Prototype1767App> {
       key: ValueKey('${_page.name}-${variant.key}'),
       title: 'Tripline prototype #1767',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: _theme(AppTheme.light()),
+      darkTheme: _theme(AppTheme.dark()),
       themeMode: widget.themeMode,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('zh', 'TW')],
@@ -183,9 +202,9 @@ class _MockSecuritySettingsState extends State<_MockSecuritySettings> {
 
   Future<void> _open(ProtoPage page) async {
     if (page != widget.page) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: widget.variant.builder),
-    );
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: widget.variant.builder));
   }
 
   @override
@@ -285,31 +304,39 @@ class _PrototypeSwitcher extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Material(
-          color: const Color(0xE6111111),
-          shape: const StadiumBorder(
-            side: BorderSide(color: Color(0xFFFF2D95), width: 2),
-          ),
-          elevation: 8,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                button(CupertinoIcons.chevron_left, '上一個變體', onPrev),
-                Flexible(
-                  child: Text(
-                    '$pageLabel $variantKey · $variantLabel',
-                    style: textStyle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                button(CupertinoIcons.chevron_right, '下一個變體', onNext),
-                Container(width: 1, height: 20, color: const Color(0x66FFFFFF)),
-                button(CupertinoIcons.arrow_2_squarepath, '切換頁面', onTogglePage),
-              ],
+            color: const Color(0xE6111111),
+            shape: const StadiumBorder(
+              side: BorderSide(color: Color(0xFFFF2D95), width: 2),
             ),
-          ),
+            elevation: 8,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  button(CupertinoIcons.chevron_left, '上一個變體', onPrev),
+                  Flexible(
+                    child: Text(
+                      '$pageLabel $variantKey · $variantLabel',
+                      style: textStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  button(CupertinoIcons.chevron_right, '下一個變體', onNext),
+                  Container(
+                    width: 1,
+                    height: 20,
+                    color: const Color(0x66FFFFFF),
+                  ),
+                  button(
+                    CupertinoIcons.arrow_2_squarepath,
+                    '切換頁面',
+                    onTogglePage,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

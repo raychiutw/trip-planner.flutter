@@ -242,9 +242,7 @@ class _TokenDetailA extends StatelessWidget {
           ),
           TpSettingsGroup(
             title: '行程範圍',
-            children: [
-              TpSettingsRow(title: protoTripSummary(token.tripIds)),
-            ],
+            children: [TpSettingsRow(title: protoTripSummary(token.tripIds))],
           ),
           TpSettingsGroup(
             children: [
@@ -252,7 +250,11 @@ class _TokenDetailA extends StatelessWidget {
                 title: '撤銷存取權杖',
                 destructive: true,
                 onTap: () => unawaited(
-                  _revoke(context, token, () => Navigator.of(context).pop(true)),
+                  _revoke(
+                    context,
+                    token,
+                    () => Navigator.of(context).pop(true),
+                  ),
                 ),
               ),
             ],
@@ -521,10 +523,7 @@ class _AccessTokensVariantBState extends State<AccessTokensVariantB> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const TpAppBar(
-        role: TpAppBarRole.detail,
-        title: Text('存取權杖'),
-      ),
+      appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('存取權杖')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           TpSpacing.s4,
@@ -609,7 +608,9 @@ class _TokenCardB extends StatelessWidget {
                 spacing: TpSpacing.s1,
                 runSpacing: TpSpacing.s1,
                 children: [
-                  for (final s in ProtoScope.values.where(token.scopes.contains))
+                  for (final s in ProtoScope.values.where(
+                    token.scopes.contains,
+                  ))
                     ProtoBadge(label: s.label, emphasis: s.isWrite),
                 ],
               ),
@@ -925,10 +926,7 @@ class _CreateWizardBState extends State<_CreateWizardB> {
     const SizedBox(height: TpSpacing.s5),
     TpGroupedSurface(
       children: [
-        TpSettingsRow(
-          title: '使用者',
-          value: _d.forGroupBot ? '群組 bot' : '只有我',
-        ),
+        TpSettingsRow(title: '使用者', value: _d.forGroupBot ? '群組 bot' : '只有我'),
         TpSettingsRow(title: '存取範圍', subtitle: protoScopeSummary(_d.scopes)),
         TpSettingsRow(title: '行程範圍', value: protoTripSummary(_d.tripIds)),
       ],
@@ -981,7 +979,9 @@ class _ChoiceCardB extends StatelessWidget {
       selected: selected,
       inMutuallyExclusiveGroup: true,
       child: Material(
-        color: selected ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
+        color: selected
+            ? scheme.surfaceContainerHigh
+            : scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(TpRadius.xl),
         child: InkWell(
           borderRadius: BorderRadius.circular(TpRadius.xl),
@@ -1347,7 +1347,9 @@ class _CreateSheetCState extends State<_CreateSheetC> {
                     label: Text(trip.name),
                     selected: _d.tripIds!.contains(trip.id),
                     onSelected: (on) => setState(() {
-                      on ? _d.tripIds!.add(trip.id) : _d.tripIds!.remove(trip.id);
+                      on
+                          ? _d.tripIds!.add(trip.id)
+                          : _d.tripIds!.remove(trip.id);
                     }),
                   ),
               ],

@@ -17,6 +17,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/features/account/prototype_1767/prototype_1767_app.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 
 const _enabled = bool.fromEnvironment('PROTO_SHOTS');
 const _outDir = String.fromEnvironment(
@@ -80,6 +81,29 @@ Future<void> _shot(WidgetTester tester, GlobalKey key, String name) async {
   });
 }
 
+/// AppTheme 的按鈕字型沒指定 fontFamily（實機走系統字），flutter_tester
+/// 會把這種文字畫成方塊，app bar 的「取消／建立／完成」因此變成 □□。
+/// 只在截圖時把按鈕字型指到已載入 CJK 字的 family。
+ThemeData _withTestFont(ThemeData theme) {
+  ButtonStyle? patch(ButtonStyle? style) => style?.copyWith(
+    textStyle: WidgetStateProperty.resolveWith(
+      (states) => (style.textStyle?.resolve(states) ?? const TextStyle())
+          .copyWith(fontFamily: 'CupertinoSystemText'),
+    ),
+  );
+  return theme.copyWith(
+    textButtonTheme: TextButtonThemeData(
+      style: patch(theme.textButtonTheme.style),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: patch(theme.filledButtonTheme.style),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: patch(theme.outlinedButtonTheme.style),
+    ),
+  );
+}
+
 Future<GlobalKey> _boot(
   WidgetTester tester,
   ProtoPage page,
@@ -98,6 +122,7 @@ Future<GlobalKey> _boot(
         initialPage: page,
         initialVariant: variant,
         themeMode: mode,
+        themeTransform: _withTestFont,
       ),
     ),
   );
@@ -111,33 +136,70 @@ Future<void> _tapText(WidgetTester tester, String text) async {
 }
 
 Future<void> _tapPrimary(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('tp-app-bar-primary-action')).last);
+  await tester.tap(
+    find.byKey(const ValueKey('tp-app-bar-primary-action')).last,
+  );
   await _settle(tester);
 }
 
 void main() {
-  setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
-  tearDown(() => debugDefaultTargetPlatformOverride = null);
+  // 用 variant 切 iOS：在 tearDown 才還原 debugDefaultTargetPlatformOverride
+  // 會被 flutter_test 的 invariant 檢查判失敗。
+  final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     final m = mode.name;
 
-    testWidgets('tokens A ($m)', skip: !_enabled, (tester) async {
+    testWidgets('tokens A ($m)', skip: !_enabled, variant: ios, (tester) async {
       await _loadFonts(tester);
       final key = await _boot(tester, ProtoPage.tokens, 'A', mode);
       await _shot(tester, key, 'tokens-A-1-list-$m');
       await tester.tap(find.byTooltip('建立存取權杖'));
       await _settle(tester);
+      // 預設：只有我自己的工具、只勾「讀取行程」。
+      await tester.enterText(find.byType(TextField).first, '個人行程備份');
+      await _settle(tester);
+      await _shot(tester, key, 'tokens-A-2-create-read-only-$m');
+      // 改成群組 bot，再打開「編輯行程」→ 警告加上寫入提醒。
       await tester.enterText(find.byType(TextField).first, 'MuseBot 旅遊群組');
       await _tapText(tester, '群組裡的 bot（多人共用）');
-      await _shot(tester, key, 'tokens-A-2-create-$m');
+      final writeSwitch = find.descendant(
+        of: find.ancestor(
+          of: find.text('編輯行程'),
+          matching: find.byType(TpSettingsRow),
+        ),
+        matching: find.byType(Switch),
+      );
+      await tester.ensureVisible(writeSwitch);
+      await tester.tap(writeSwitch);
+      await _settle(tester);
+      // 捲回頂端：警告在「誰會使用」下方，ListView 捲動後可能已被回收。
+      await tester.drag(find.byType(ListView).last, const Offset(0, 2000));
+      await _settle(tester);
+      expect(find.text('注意：群組裡的每個人都能用你的身分'), findsOneWidget);
+      await _shot(tester, key, 'tokens-A-3-create-write-group-bot-$m');
       await tester.drag(find.byType(ListView).last, const Offset(0, -700));
-      await _shot(tester, key, 'tokens-A-3-create-scroll-$m');
+      await _shot(tester, key, 'tokens-A-4-create-scroll-$m');
       await _tapPrimary(tester);
-      await _shot(tester, key, 'tokens-A-4-secret-$m');
+      await _shot(tester, key, 'tokens-A-5-secret-$m');
     });
 
-    testWidgets('tokens B ($m)', skip: !_enabled, (tester) async {
+    testWidgets('tokens A detail ($m)', skip: !_enabled, variant: ios, (
+      tester,
+    ) async {
+      await _loadFonts(tester);
+      final key = await _boot(tester, ProtoPage.tokens, 'A', mode);
+      await _tapText(tester, 'MuseBot 旅遊群組');
+      await _shot(tester, key, 'tokens-A-6-detail-$m');
+      final revoke = find.text('撤銷存取權杖');
+      await tester.ensureVisible(revoke);
+      await _settle(tester);
+      await tester.tap(revoke);
+      await _settle(tester);
+      await _shot(tester, key, 'tokens-A-7-revoke-confirm-$m');
+    });
+
+    testWidgets('tokens B ($m)', skip: !_enabled, variant: ios, (tester) async {
       await _loadFonts(tester);
       final key = await _boot(tester, ProtoPage.tokens, 'B', mode);
       await _shot(tester, key, 'tokens-B-1-list-$m');
@@ -154,7 +216,7 @@ void main() {
       await _shot(tester, key, 'tokens-B-5-secret-$m');
     });
 
-    testWidgets('tokens C ($m)', skip: !_enabled, (tester) async {
+    testWidgets('tokens C ($m)', skip: !_enabled, variant: ios, (tester) async {
       await _loadFonts(tester);
       final key = await _boot(tester, ProtoPage.tokens, 'C', mode);
       await _shot(tester, key, 'tokens-C-1-list-$m');
@@ -167,7 +229,7 @@ void main() {
       await _shot(tester, key, 'tokens-C-3-secret-inline-$m');
     });
 
-    testWidgets('apps A ($m)', skip: !_enabled, (tester) async {
+    testWidgets('apps A ($m)', skip: !_enabled, variant: ios, (tester) async {
       await _loadFonts(tester);
       final key = await _boot(tester, ProtoPage.apps, 'A', mode);
       await _shot(tester, key, 'apps-A-1-list-$m');
@@ -178,7 +240,7 @@ void main() {
       await _shot(tester, key, 'apps-A-3-revoke-confirm-$m');
     });
 
-    testWidgets('apps B ($m)', skip: !_enabled, (tester) async {
+    testWidgets('apps B ($m)', skip: !_enabled, variant: ios, (tester) async {
       await _loadFonts(tester);
       final key = await _boot(tester, ProtoPage.apps, 'B', mode);
       await _shot(tester, key, 'apps-B-1-list-$m');

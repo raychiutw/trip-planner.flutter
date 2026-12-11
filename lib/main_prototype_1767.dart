@@ -21,8 +21,14 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'features/account/prototype_1767/prototype_1767_app.dart';
 import 'theme/tokens.dart';
 
-const _definePage = String.fromEnvironment('PROTO_PAGE', defaultValue: 'tokens');
-const _defineVariant = String.fromEnvironment('PROTO_VARIANT', defaultValue: 'A');
+const _definePage = String.fromEnvironment(
+  'PROTO_PAGE',
+  defaultValue: 'tokens',
+);
+const _defineVariant = String.fromEnvironment(
+  'PROTO_VARIANT',
+  defaultValue: 'A',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

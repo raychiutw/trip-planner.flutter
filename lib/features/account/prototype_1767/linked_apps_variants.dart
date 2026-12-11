@@ -95,10 +95,7 @@ class _LinkedAppsVariantAState extends State<LinkedAppsVariantA> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const TpAppBar(
-        role: TpAppBarRole.detail,
-        title: Text('已連結的應用'),
-      ),
+      appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('已連結的應用')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
@@ -115,7 +112,8 @@ class _LinkedAppsVariantAState extends State<LinkedAppsVariantA> {
                   TpSettingsRow(
                     leading: _appIcon(context, app, size: 30),
                     title: app.name,
-                    subtitle: '${app.host} · 上次使用 ${protoRelative(app.lastUsedAt)}',
+                    subtitle:
+                        '${app.host} · 上次使用 ${protoRelative(app.lastUsedAt)}',
                     onTap: () => unawaited(_open(app)),
                   ),
               ],
@@ -214,10 +212,7 @@ class _LinkedAppsVariantBState extends State<LinkedAppsVariantB> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Scaffold(
-      appBar: const TpAppBar(
-        role: TpAppBarRole.detail,
-        title: Text('已連結的應用'),
-      ),
+      appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('已連結的應用')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
@@ -252,7 +247,10 @@ class _LinkedAppsVariantBState extends State<LinkedAppsVariantB> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(app.name, style: theme.textTheme.titleLarge),
+                                Text(
+                                  app.name,
+                                  style: theme.textTheme.titleLarge,
+                                ),
                                 Text(
                                   app.host,
                                   style: theme.textTheme.bodySmall?.copyWith(
@@ -276,10 +274,7 @@ class _LinkedAppsVariantBState extends State<LinkedAppsVariantB> {
                                 setState(() => _apps.remove(app));
                               }
                             },
-                            child: Text(
-                              '撤銷',
-                              semanticsLabel: '撤銷 ${app.name}',
-                            ),
+                            child: Text('撤銷', semanticsLabel: '撤銷 ${app.name}'),
                           ),
                         ],
                       ),
