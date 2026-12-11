@@ -40,10 +40,26 @@ class AppleRootTabBar extends StatelessWidget {
     // ——模擬器實測 60pt 下 `sf_suitcase_fill` 偏右 +9.7pt、`sf_suitcase`
     // +8.8pt,而三個 `CupertinoIcons` 都在 ±0.3pt 內;換算到 24pt 字符約偏
     // 4.8pt,與真機截圖量到的 5pt 吻合。混用兩個字型家族就會有一個對不齊。
-    (label: '行程', icon: CupertinoIcons.briefcase_fill),
-    (label: '地圖', icon: CupertinoIcons.map_fill),
-    (label: '收藏', icon: CupertinoIcons.heart_fill),
-    (label: 'Bot', icon: CupertinoIcons.sparkles),
+    (
+      label: '行程',
+      icon: CupertinoIcons.briefcase_fill,
+      activeIcon: CupertinoIcons.briefcase_fill,
+    ),
+    (
+      label: '地圖',
+      icon: CupertinoIcons.map_fill,
+      activeIcon: CupertinoIcons.map_fill,
+    ),
+    (
+      label: '收藏',
+      icon: CupertinoIcons.heart_fill,
+      activeIcon: CupertinoIcons.heart_fill,
+    ),
+    (
+      label: 'Bot',
+      icon: Icons.smart_toy_outlined,
+      activeIcon: Icons.smart_toy,
+    ),
   ];
 
   @override
@@ -71,6 +87,7 @@ class AppleRootTabBar extends StatelessWidget {
         for (final destination in _destinations)
           GlassTab(
             icon: Icon(destination.icon),
+            activeIcon: Icon(destination.activeIcon),
             label: destination.label,
             semanticLabel: destination.label,
           ),

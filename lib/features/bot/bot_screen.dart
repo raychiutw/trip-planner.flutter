@@ -281,8 +281,8 @@ class _IntroCard extends StatelessWidget {
                 ),
                 const SizedBox(height: TpSpacing.s2),
                 Text(
-                  '讓 MuseBot、Claude 這類第三方工具透過公開 MCP 以你的身分讀取與修改行程。'
-                  '只能帶固定 header 的工具用存取權杖；支援 OAuth 登入的工具直接登入授權，不必建立存取權杖。',
+                  'Tripline 不內建 AI。把 MuseBot、Claude 這類 Bot 接上公開 MCP，'
+                  '它就能以你的身分查看與編輯行程、做健檢、整理筆記，改動立即生效。',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

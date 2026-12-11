@@ -66,6 +66,13 @@ void main() {
     await pumpBot(tester, user: _user);
 
     expect(find.text('讓你的 Bot 管理行程'), findsOneWidget);
+    expect(
+      find.text(
+        'Tripline 不內建 AI。把 MuseBot、Claude 這類 Bot 接上公開 MCP，'
+        '它就能以你的身分查看與編輯行程、做健檢、整理筆記，改動立即生效。',
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('bot-create-access-token')), findsOneWidget);
     expect(find.byKey(const ValueKey('bot-connect-claude')), findsOneWidget);
     expect(find.byKey(const ValueKey('bot-login')), findsNothing);

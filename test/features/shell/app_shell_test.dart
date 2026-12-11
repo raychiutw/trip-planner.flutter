@@ -818,7 +818,7 @@ void main() {
         find.descendant(
           of: find.descendant(
             of: find.byKey(const ValueKey('apple-root-tab-bar')),
-            matching: find.byIcon(CupertinoIcons.sparkles),
+            matching: find.byIcon(Icons.smart_toy_outlined),
           ),
           matching: find.byType(RichText),
         ),
@@ -1134,7 +1134,7 @@ void main() {
       // 新版材質數值由套件決定；幾何、選取及前景語意維持 App 契約。
     });
 
-    testWidgets('root tab bar 選取態是中性膠囊加品牌柔褐字符，兩態同實心字符', (tester) async {
+    testWidgets('root tab bar 選取態是中性膠囊加品牌柔褐字符，Bot 選中時換實心機器人', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -1173,7 +1173,7 @@ void main() {
         ),
       );
       for (final icon in [
-        CupertinoIcons.sparkles,
+        Icons.smart_toy,
         CupertinoIcons.briefcase_fill,
         CupertinoIcons.map_fill,
         CupertinoIcons.heart_fill,

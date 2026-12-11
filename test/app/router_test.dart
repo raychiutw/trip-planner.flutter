@@ -2028,6 +2028,34 @@ void main() {
     expect(find.byType(BotScreen), findsOneWidget);
   });
 
+  testWidgets('Bot 分頁用機器人圖示，選中時換實心', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final container = _buildContainer(currentUser: _loggedInUser);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Finder inTabBar(IconData icon) => find.descendant(
+      of: find.byType(AppleRootTabBar),
+      matching: find.byIcon(icon),
+    );
+    expect(inTabBar(Icons.smart_toy_outlined), findsOneWidget);
+    expect(inTabBar(Icons.smart_toy), findsNothing);
+    expect(find.byKey(const ValueKey('tp-root-tab-band')), findsOneWidget);
+
+    container.read(appRouterProvider).go('/bot');
+    await tester.pumpAndSettle();
+
+    expect(inTabBar(Icons.smart_toy), findsOneWidget);
+  });
+
   for (final legacy in ['/chat', '/chat?tripId=trip-1', '/manage']) {
     testWidgets('$legacy 深連結轉到 Bot 頁', (tester) async {
       final container = _buildContainer(currentUser: _loggedInUser);
@@ -2050,6 +2078,8 @@ void main() {
   }
 
   testWidgets('未登入開 /bot 只看說明與登入，不顯示分頁列', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: null);
     addTearDown(container.dispose);
 
@@ -2067,6 +2097,7 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.toString(), '/bot');
     expect(find.byType(BotScreen), findsOneWidget);
     expect(find.byType(AppleRootTabBar), findsNothing);
+    expect(find.byKey(const ValueKey('tp-root-tab-band')), findsNothing);
     expect(find.byKey(const ValueKey('bot-login')), findsOneWidget);
     expect(find.byKey(const ValueKey('bot-create-access-token')), findsNothing);
   });

@@ -893,7 +893,8 @@ void main() {
         CupertinoIcons.briefcase_fill,
         CupertinoIcons.map_fill,
         CupertinoIcons.heart_fill,
-        CupertinoIcons.sparkles,
+        Icons.smart_toy_outlined,
+        Icons.smart_toy,
       });
 
       // 品牌色改走前景：選取態的標籤是 tint，未選取維持中性次要前景。

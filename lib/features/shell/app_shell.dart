@@ -120,7 +120,12 @@ class _AppShellState extends State<AppShell> {
                     key: const ValueKey('app-shell-content'),
                     child: KeyedSubtree(
                       key: const ValueKey('app-shell-detail'),
-                      child: AppErrorBannerInset(child: widget.navigationShell),
+                      child: TpRootBottomTabsScope(
+                        visible: showRootTab && !regular,
+                        child: AppErrorBannerInset(
+                          child: widget.navigationShell,
+                        ),
+                      ),
                     ),
                   ),
                   const OfflineStatusBanner(),
