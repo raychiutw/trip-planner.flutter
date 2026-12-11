@@ -14,11 +14,13 @@ class TpRootHeaderConfig {
     required this.title,
     this.leading,
     this.actions = const <Widget>[],
+    this.showAccount = true,
   });
 
   final Widget title;
   final Widget? leading;
   final List<Widget> actions;
+  final bool showAccount;
 }
 
 abstract final class TpRootGeometry {
@@ -201,7 +203,7 @@ class TpRootGlassHeader extends StatelessWidget {
                   key: ValueKey('tp-root-header-action-$index'),
                   child: config.actions[index],
                 ),
-              const TpAccountAvatarButton(),
+              if (config.showAccount) const TpAccountAvatarButton(),
             ],
           ),
         ],

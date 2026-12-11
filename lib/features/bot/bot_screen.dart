@@ -83,7 +83,10 @@ class _BotScreenState extends ConsumerState<BotScreen> {
   Widget build(BuildContext context) {
     final loggedIn = ref.watch(authStateProvider).value != null;
     return TpRootScaffold(
-      header: const TpRootHeaderConfig(title: Text('Bot')),
+      header: TpRootHeaderConfig(
+        title: const Text('Bot'),
+        showAccount: loggedIn,
+      ),
       body: TpRootScrollView(
         slivers: [
           SliverToBoxAdapter(

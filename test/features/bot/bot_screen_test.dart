@@ -151,6 +151,7 @@ void main() {
     expect(find.byKey(const ValueKey('bot-create-access-token')), findsNothing);
     expect(find.byKey(const ValueKey('bot-connect-claude')), findsNothing);
     expect(find.byKey(const ValueKey('bot-open-connected-apps')), findsNothing);
+    expect(find.byKey(const ValueKey('account-avatar-button')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('bot-login')));
     await tester.pumpAndSettle();
