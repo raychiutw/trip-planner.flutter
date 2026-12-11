@@ -9,6 +9,41 @@ void main() {
 
   _aiStateContractTests();
 
+  group('筆記來源 Bot', () {
+    const bot = {'botName': 'MuseBot', 'botWrittenAt': '2026-12-11 08:00:00'};
+
+    test('五種筆記都解析 Bot 名稱與寫入時間', () {
+      final sources = [
+        TripFlight.fromJson({'id': 1, ...bot}).botSource,
+        TripLodging.fromJson({'id': 1, ...bot}).botSource,
+        TripReservation.fromJson({'id': 1, ...bot}).botSource,
+        TripPretripNote.fromJson({'id': 1, ...bot}).botSource,
+        TripEmergencyContact.fromJson({'id': 1, ...bot}).botSource,
+      ];
+
+      for (final source in sources) {
+        expect(source?.name, 'MuseBot');
+        expect(source?.writtenAt, '2026-12-11 08:00:00');
+      }
+    });
+
+    test('人工項目沒有來源 Bot', () {
+      expect(TripFlight.fromJson({'id': 1}).botSource, isNull);
+      expect(
+        TripPretripNote.fromJson({
+          'id': 1,
+          'botName': null,
+          'botWrittenAt': null,
+        }).botSource,
+        isNull,
+      );
+      expect(
+        TripLodging.fromJson({'id': 1, 'botName': '  '}).botSource,
+        isNull,
+      );
+    });
+  });
+
   group('TripFlight.fromJson', () {
     test('解析完整欄位', () {
       final flight = TripFlight.fromJson({

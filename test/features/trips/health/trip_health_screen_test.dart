@@ -1,20 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/providers.dart';
-import 'package:tripline/api/requests_repository.dart';
 import 'package:tripline/api/trip_repository.dart';
-import 'package:tripline/features/requests/request_lifecycle.dart';
 import 'package:tripline/features/trips/health/trip_health_screen.dart';
-import 'package:tripline/models/ai_data_consent.dart';
 import 'package:tripline/models/day.dart';
-import 'package:tripline/models/user.dart';
-import '../../../helpers/ai_data_consent_fixtures.dart';
-import 'package:tripline/models/trip_request.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/trip_health.dart';
@@ -25,18 +20,8 @@ import 'package:tripline/ui/tp_tag.dart';
 
 class MockTripRepository extends Mock implements TripRepository {}
 
-class MockRequestsRepository extends Mock implements RequestsRepository {}
-
-class _StubAuth extends AuthNotifier {
-  @override
-  Future<UserInfo?> build() async =>
-      const UserInfo(id: 'u1', email: 'a@b.c', emailVerified: true);
-}
-
 void main() {
   late MockTripRepository repository;
-  late MockRequestsRepository requestsRepo;
-  late StreamController<TripRequestEvent> sseEvents;
 
   const trip = Trip(id: 'trip-1', name: 'okinawa-trip', title: '沖繩家族旅行');
   const nonEmptyDays = [
@@ -57,19 +42,11 @@ void main() {
     ThemeData? theme,
     TextScaler textScaler = TextScaler.noScaling,
     bool settle = true,
-    MockAiDataConsentRepo? consent,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
         retry: (retryCount, error) => null,
-        overrides: [
-          tripRepositoryProvider.overrideWithValue(repository),
-          requestsRepositoryProvider.overrideWithValue(requestsRepo),
-          if (consent != null) ...[
-            authStateProvider.overrideWith(_StubAuth.new),
-            aiDataConsentRepositoryProvider.overrideWithValue(consent),
-          ],
-        ],
+        overrides: [tripRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
           theme: theme ?? AppTheme.light(),
           builder: (context, child) => MediaQuery(
@@ -93,6 +70,10 @@ void main() {
         GoRoute(
           path: '/health',
           builder: (context, state) => const TripHealthScreen(tripId: 'trip-1'),
+        ),
+        GoRoute(
+          path: '/bot',
+          builder: (context, state) => const Scaffold(body: Text('bot page')),
         ),
         GoRoute(
           path: '/trips/:tripId',
@@ -137,19 +118,6 @@ void main() {
 
   setUp(() {
     repository = MockTripRepository();
-    requestsRepo = MockRequestsRepository();
-    when(() => requestsRepo.fetchRequest(any())).thenAnswer(
-      (_) async => const TripRequest(
-        id: 43,
-        tripId: 'trip-1',
-        message: '健檢',
-        status: RequestStatus.processing,
-      ),
-    );
-    sseEvents = StreamController<TripRequestEvent>.broadcast();
-    when(
-      () => requestsRepo.watchRequestEvents(any()),
-    ).thenAnswer((_) => sseEvents.stream);
     when(() => repository.fetchTrip('trip-1')).thenAnswer((_) async => trip);
     when(
       () => repository.fetchDays('trip-1'),
@@ -161,8 +129,6 @@ void main() {
       () => repository.fetchPoiHealth('trip-1'),
     ).thenAnswer((_) async => noPoiIssues);
   });
-
-  tearDown(() => sseEvents.close());
 
   testWidgets('顯示 completed report findings 與 POI health 摘要', (tester) async {
     when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
@@ -202,7 +168,7 @@ void main() {
 
     await pumpScreen(tester);
 
-    expect(find.text('AI 健檢'), findsOneWidget);
+    expect(find.text('行程健檢'), findsOneWidget);
     expect(find.text('沖繩家族旅行'), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-health-results')), findsOneWidget);
     expect(find.text('Day 1 時間太滿'), findsOneWidget);
@@ -322,6 +288,8 @@ void main() {
     );
 
     await pumpScreenWithRouter(tester);
+    await tester.ensureVisible(find.text('前往停留點'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('前往停留點'));
     await tester.pumpAndSettle();
 
@@ -348,311 +316,15 @@ void main() {
     );
 
     await pumpScreenWithRouter(tester);
+    await tester.ensureVisible(find.text('前往第 2 天'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('前往第 2 天'));
     await tester.pumpAndSettle();
 
     expect(find.text('trip trip-1 day 2'), findsOneWidget);
   });
 
-  testWidgets('沒有既有 report 時可啟動 health check 並顯示 pending', (tester) async {
-    when(() => repository.startHealthCheck('trip-1')).thenAnswer(
-      (_) async => const TripHealthReport(
-        tripId: 'trip-1',
-        userId: 'user-1',
-        status: TripHealthStatus.pending,
-        requestId: 43,
-        createdAt: '2026-07-09T10:02:00Z',
-      ),
-    );
-    await pumpScreen(tester);
-
-    expect(find.byKey(const ValueKey('trip-health-empty')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('trip-health-start-button')));
-    await tester.pump();
-    await tester.pump();
-
-    verify(() => repository.startHealthCheck('trip-1')).called(1);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsOneWidget);
-  });
-
-  TripHealthReport pendingReport() => const TripHealthReport(
-    tripId: 'trip-1',
-    userId: 'user-1',
-    status: TripHealthStatus.pending,
-    requestId: 43,
-    createdAt: '2026-07-09T10:02:00Z',
-  );
-
-  testWidgets('app 回前景時補讀工單，已終結的 pending 報告顯示停滯', (tester) async {
-    var terminal = false;
-    when(
-      () => repository.fetchHealthReport('trip-1'),
-    ).thenAnswer((_) async => pendingReport());
-    when(() => requestsRepo.fetchRequest(43)).thenAnswer(
-      (_) async => TripRequest(
-        id: 43,
-        tripId: 'trip-1',
-        message: '健檢',
-        status: terminal ? RequestStatus.failed : RequestStatus.processing,
-        terminalReason: terminal ? TerminalReason.timedOut : null,
-      ),
-    );
-    await pumpScreen(tester);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsOneWidget);
-
-    terminal = true;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsNothing);
-  });
-
-  testWidgets('終態重讀尚未完成時重新整理，同一張 pending 工單仍顯示停滯', (tester) async {
-    final terminalRead = Completer<TripHealthReport?>();
-    final refreshRead = Completer<TripHealthReport?>();
-    var reads = 0;
-    when(() => repository.fetchHealthReport('trip-1')).thenAnswer((_) {
-      reads++;
-      return switch (reads) {
-        1 => Future.value(pendingReport()),
-        2 => terminalRead.future,
-        _ => refreshRead.future,
-      };
-    });
-    when(() => requestsRepo.fetchRequest(43)).thenAnswer(
-      (_) async => const TripRequest(
-        id: 43,
-        tripId: 'trip-1',
-        message: '健檢',
-        status: RequestStatus.processing,
-      ),
-    );
-    await pumpScreen(tester);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsOneWidget);
-
-    sseEvents.add(const TripRequestEvent(status: RequestStatus.completed));
-    await tester.pump();
-    expect(reads, 2, reason: '終態已開始重讀報告，回應尚未放行');
-    await tester.tap(find.byKey(const ValueKey('trip-health-refresh-button')));
-    await tester.pump();
-    refreshRead.complete(pendingReport());
-    await tester.pump();
-    await tester.pump();
-    terminalRead.complete(pendingReport());
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsNothing);
-  });
-
-  testWidgets('健檢進行中可以停止等待', (tester) async {
-    when(
-      () => repository.fetchHealthReport('trip-1'),
-    ).thenAnswer((_) async => pendingReport());
-    when(() => requestsRepo.stopWaiting(any())).thenAnswer((_) async {});
-    await pumpScreen(tester);
-
-    expect(find.byKey(const ValueKey('trip-health-stop')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('trip-health-stop')));
-    await tester.pump();
-    await tester.pump();
-
-    verify(() => requestsRepo.stopWaiting(43)).called(1);
-  });
-
-  testWidgets('請求已終結但報告仍 pending 時,說得出那是什麼狀況', (tester) async {
-    when(
-      () => repository.fetchHealthReport('trip-1'),
-    ).thenAnswer((_) async => pendingReport());
-    // 牆鐘直接 UPDATE 不經 PATCH,所以完成 hook 不跑、報告表停在 pending。
-    when(() => requestsRepo.fetchRequest(43)).thenAnswer(
-      (_) async => const TripRequest(
-        id: 43,
-        tripId: 'trip-1',
-        message: '健檢',
-        status: RequestStatus.failed,
-        terminalReason: TerminalReason.timedOut,
-      ),
-    );
-    await pumpScreen(tester);
-    await tester.pump();
-    await tester.pump();
-
-    expect(
-      find.byKey(const ValueKey('trip-health-stalled')),
-      findsOneWidget,
-      reason: '請求終結但報告 pending —— 要說得出來,不能讓人一直重整',
-    );
-    expect(
-      find.byKey(const ValueKey('trip-health-pending')),
-      findsNothing,
-      reason: '不能再顯示會讓人以為還在跑的提示',
-    );
-  });
-
-  testWidgets('工單終結 → 重讀報告表 → 完成報告取代 pending', (tester) async {
-    var reads = 0;
-    when(() => repository.fetchHealthReport('trip-1')).thenAnswer((_) async {
-      reads++;
-      return reads == 1
-          ? pendingReport()
-          : const TripHealthReport(
-              tripId: 'trip-1',
-              userId: 'user-1',
-              status: TripHealthStatus.completed,
-              requestId: 43,
-              createdAt: '2026-07-09T10:02:00Z',
-            );
-    });
-    await pumpScreen(tester);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsOneWidget);
-
-    sseEvents.add(const TripRequestEvent(status: RequestStatus.completed));
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsNothing);
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsNothing);
-    expect(reads, 2, reason: '終結後只重讀一次,不是輪詢');
-  });
-
-  testWidgets('SSE 終態補齊原因時，同一張工單的報告只重讀一次', (tester) async {
-    var reportReads = 0;
-    when(() => repository.fetchHealthReport('trip-1')).thenAnswer((_) async {
-      reportReads++;
-      return pendingReport();
-    });
-    var requestReads = 0;
-    when(() => requestsRepo.fetchRequest(43)).thenAnswer((_) async {
-      requestReads++;
-      return TripRequest(
-        id: 43,
-        tripId: 'trip-1',
-        message: '健檢',
-        status: requestReads == 1
-            ? RequestStatus.processing
-            : RequestStatus.failed,
-        terminalReason: requestReads == 1 ? null : TerminalReason.timedOut,
-      );
-    });
-    await pumpScreen(tester);
-    sseEvents.add(const TripRequestEvent(status: RequestStatus.failed));
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-    expect(reportReads, 2, reason: '進頁讀取一次，工單終結後只重讀一次');
-  });
-
-  testWidgets('工單終結但報告表讀不到 → 維持現況並標成停滯', (tester) async {
-    var reads = 0;
-    when(() => repository.fetchHealthReport('trip-1')).thenAnswer((_) async {
-      reads++;
-      if (reads > 1) throw Exception('offline');
-      return pendingReport();
-    });
-    await pumpScreen(tester);
-    sseEvents.add(const TripRequestEvent(status: RequestStatus.completed));
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-  });
-
-  testWidgets('停止等待:伺服器沒確認 → 仍換成停滯態,且誠實提示', (tester) async {
-    when(
-      () => repository.fetchHealthReport('trip-1'),
-    ).thenAnswer((_) async => pendingReport());
-    when(() => requestsRepo.stopWaiting(any())).thenThrow(Exception('offline'));
-    await pumpScreen(tester);
-
-    await tester.tap(find.byKey(const ValueKey('trip-health-stop')));
-    await tester.pump();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-    expect(find.text(kStopWaitingUnconfirmedMessage), findsOneWidget);
-  });
-
-  testWidgets('工單終結後讀到另一張新工單的 pending → 不標停滯,改訂閱新工單', (tester) async {
-    var reads = 0;
-    when(() => repository.fetchHealthReport('trip-1')).thenAnswer((_) async {
-      reads++;
-      return reads == 1
-          ? pendingReport()
-          : const TripHealthReport(
-              tripId: 'trip-1',
-              userId: 'user-1',
-              status: TripHealthStatus.pending,
-              requestId: 44,
-              createdAt: '2026-07-09T10:03:00Z',
-            );
-    });
-    await pumpScreen(tester);
-    sseEvents.add(const TripRequestEvent(status: RequestStatus.completed));
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsNothing);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsOneWidget);
-    verify(() => requestsRepo.watchRequestEvents(44)).called(1);
-  });
-
-  testWidgets('停止等待鈕在 PATCH 回來前停用,連點只送一次', (tester) async {
-    when(
-      () => repository.fetchHealthReport('trip-1'),
-    ).thenAnswer((_) async => pendingReport());
-    final stop = Completer<void>();
-    when(() => requestsRepo.stopWaiting(any())).thenAnswer((_) => stop.future);
-    await pumpScreen(tester);
-
-    await tester.tap(find.byKey(const ValueKey('trip-health-stop')));
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-stop')), findsNothing);
-    verify(() => requestsRepo.stopWaiting(43)).called(1);
-    stop.complete();
-    await tester.pump();
-    await tester.pump();
-    expect(find.text(kStopWaitingUnconfirmedMessage), findsNothing);
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-  });
-
-  testWidgets('停止等待後重新整理:報告仍是同一張 pending → 停滯態保留', (tester) async {
-    when(
-      () => repository.fetchHealthReport('trip-1'),
-    ).thenAnswer((_) async => pendingReport());
-    when(() => requestsRepo.stopWaiting(any())).thenAnswer((_) async {});
-    await pumpScreen(tester);
-    await tester.tap(find.byKey(const ValueKey('trip-health-stop')));
-    await tester.pump();
-    await tester.pump();
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-
-    when(
-      () => requestsRepo.fetchRequest(any()),
-    ).thenThrow(Exception('offline'));
-    await tester.tap(find.byKey(const ValueKey('trip-health-refresh-button')));
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('trip-health-stalled')), findsOneWidget);
-    expect(find.byKey(const ValueKey('trip-health-pending')), findsNothing);
-  });
-
-  testWidgets('空行程顯示 guard 並停用開始健檢', (tester) async {
+  testWidgets('空行程顯示 guard', (tester) async {
     when(
       () => repository.fetchDays('trip-1'),
     ).thenAnswer((_) async => const [TripDay(id: 1, dayNum: 1, version: 0)]);
@@ -662,11 +334,115 @@ void main() {
       find.byKey(const ValueKey('trip-health-empty-trip')),
       findsOneWidget,
     );
-    final startButton = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('trip-health-start-button')),
+  });
+
+  testWidgets('請你的 Bot 處理：顯示含行程名稱的指令，可複製', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
     );
-    expect(startButton.onPressed, isNull);
-    verifyNever(() => repository.startHealthCheck(any()));
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await pumpScreen(tester);
+
+    expect(find.text('請你的 Bot 處理'), findsOneWidget);
+    expect(find.text('幫我健檢『沖繩家族旅行』'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('trip-health-start-button')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('ask-bot-copy')));
+    await tester.pump();
+
+    expect(copied, '幫我健檢『沖繩家族旅行』');
+    expect(find.text('已複製指令'), findsOneWidget);
+  });
+
+  testWidgets('還沒接 Bot？導向 Bot 頁', (tester) async {
+    await pumpScreenWithRouter(tester);
+
+    await tester.tap(find.text('還沒接 Bot？'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('bot page'), findsOneWidget);
+  });
+
+  testWidgets('報告標示來源 Bot 與產生日期', (tester) async {
+    when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
+      (_) async => const TripHealthReport(
+        tripId: 'trip-1',
+        userId: 'user-1',
+        status: TripHealthStatus.completed,
+        createdAt: '2026-12-11 12:00:00',
+        completedAt: '2026-12-11 12:00:00',
+        sourceBotName: 'MuseBot',
+        generatedAt: '2026-12-11 12:00:00',
+        findings: [
+          TripHealthFinding(
+            severity: TripHealthSeverity.low,
+            title: '午餐尚未安排',
+            description: '第二天沒有用餐停留點。',
+          ),
+        ],
+      ),
+    );
+
+    await pumpScreen(tester);
+
+    expect(find.textContaining('由 MuseBot 產生於 2026-12-11'), findsOneWidget);
+    expect(find.text('由 AI 產生，僅供參考。'), findsNothing);
+  });
+
+  testWidgets('沒有來源 Bot 的舊報告不標示 Bot 名稱', (tester) async {
+    when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
+      (_) async => const TripHealthReport(
+        tripId: 'trip-1',
+        userId: 'user-1',
+        status: TripHealthStatus.completed,
+        createdAt: '2026-12-11 12:00:00',
+        completedAt: '2026-12-11 12:00:00',
+      ),
+    );
+
+    await pumpScreen(tester);
+
+    expect(find.byKey(const ValueKey('trip-health-no-issues')), findsOneWidget);
+    expect(find.textContaining('產生於 2026-12-11'), findsOneWidget);
+    expect(find.textContaining('由 '), findsNothing);
+  });
+
+  testWidgets('殘留的處理中或失敗報告不顯示 AI 處理狀態', (tester) async {
+    for (final status in [TripHealthStatus.pending, TripHealthStatus.failed]) {
+      when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
+        (_) async => TripHealthReport(
+          tripId: 'trip-1',
+          userId: 'user-1',
+          status: status,
+          requestId: 43,
+          createdAt: '2026-07-09T10:02:00Z',
+          errorMessage: 'timeout',
+        ),
+      );
+
+      await pumpScreen(tester);
+
+      expect(find.byKey(const ValueKey('trip-health-empty')), findsOneWidget);
+      expect(find.byKey(const ValueKey('trip-health-pending')), findsNothing);
+      expect(find.byKey(const ValueKey('trip-health-failed')), findsNothing);
+      expect(find.text('停止等待'), findsNothing);
+    }
   });
 
   testWidgets('載入錯誤持續顯示、live region 且可重試', (tester) async {
@@ -749,132 +525,5 @@ void main() {
 
     expect(find.text('東京旅行'), findsOneWidget);
     expect(find.text('沖繩家族旅行'), findsNothing);
-  });
-
-  group('AI 資料同意', () {
-    const started = TripHealthReport(
-      tripId: 'trip-1',
-      userId: 'user-1',
-      status: TripHealthStatus.pending,
-      requestId: 43,
-      createdAt: '2026-07-09T10:02:00Z',
-    );
-
-    // 啟動中按鈕有永不停止的 spinner，不能 pumpAndSettle。
-    Future<void> settleFixed(WidgetTester tester) async {
-      for (var i = 0; i < 12; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-    }
-
-    Future<void> tapStart(WidgetTester tester) async {
-      await tester.tap(find.byKey(const ValueKey('trip-health-start-button')));
-      await settleFixed(tester);
-    }
-
-    testWidgets('旗標關閉：不跳資料同意，直接啟動健檢', (tester) async {
-      final consent = MockAiDataConsentRepo();
-      when(consent.fetch).thenAnswer(
-        (_) async =>
-            aiConsentFixture(AiDataConsentStatus.none, enforced: false),
-      );
-      when(
-        () => repository.startHealthCheck('trip-1'),
-      ).thenAnswer((_) async => started);
-      await pumpScreen(tester, consent: consent);
-      await tapStart(tester);
-
-      expect(
-        find.byKey(const ValueKey('ai-data-consent-accept')),
-        findsNothing,
-      );
-      verify(() => repository.startHealthCheck('trip-1')).called(1);
-    });
-
-    testWidgets('未同意：先跳資料同意，同意前不發 AI mutation；取消後不啟動', (tester) async {
-      final consent = MockAiDataConsentRepo();
-      when(consent.fetch).thenAnswer(
-        (_) async => aiConsentFixture(AiDataConsentStatus.withdrawn),
-      );
-      await pumpScreen(tester, consent: consent);
-      await tapStart(tester);
-
-      expect(
-        find.byKey(const ValueKey('ai-data-consent-accept')),
-        findsOneWidget,
-      );
-      verifyNever(() => repository.startHealthCheck(any()));
-
-      await tester.tap(find.byKey(const ValueKey('ai-data-consent-cancel')));
-      await settleFixed(tester);
-      verifyNever(() => repository.startHealthCheck(any()));
-      verifyNever(() => consent.accept(any()));
-      expect(find.byKey(const ValueKey('trip-health-empty')), findsOneWidget);
-    });
-
-    testWidgets('同意 → 接續啟動健檢恰好一次', (tester) async {
-      final consent = MockAiDataConsentRepo();
-      when(
-        consent.fetch,
-      ).thenAnswer((_) async => aiConsentFixture(AiDataConsentStatus.none));
-      when(
-        () => consent.accept('ai-data-v1'),
-      ).thenAnswer((_) async => aiConsentFixture(AiDataConsentStatus.valid));
-      when(
-        () => repository.startHealthCheck('trip-1'),
-      ).thenAnswer((_) async => started);
-      await pumpScreen(tester, consent: consent);
-      await tapStart(tester);
-      await tester.tap(find.byKey(const ValueKey('ai-data-consent-accept')));
-      await settleFixed(tester);
-
-      verify(() => repository.startHealthCheck('trip-1')).called(1);
-      expect(find.byKey(const ValueKey('trip-health-pending')), findsOneWidget);
-    });
-
-    testWidgets('server 403 送出者缺同意：就地同意後只重啟一次', (tester) async {
-      final consent = MockAiDataConsentRepo();
-      var reads = 0;
-      when(consent.fetch).thenAnswer(
-        (_) async => reads++ == 0
-            ? aiConsentFixture(AiDataConsentStatus.valid, enforced: false)
-            : aiConsentFixture(AiDataConsentStatus.none),
-      );
-      when(
-        () => consent.accept('ai-data-v1'),
-      ).thenAnswer((_) async => aiConsentFixture(AiDataConsentStatus.valid));
-      var attempt = 0;
-      when(() => repository.startHealthCheck('trip-1')).thenAnswer((_) async {
-        if (attempt++ == 0) throw submitterGate;
-        return started;
-      });
-      await pumpScreen(tester, consent: consent);
-      await tapStart(tester);
-      expect(
-        find.byKey(const ValueKey('ai-data-consent-accept')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const ValueKey('ai-data-consent-accept')));
-      await settleFixed(tester);
-
-      verify(() => repository.startHealthCheck('trip-1')).called(2);
-      expect(find.byKey(const ValueKey('trip-health-pending')), findsOneWidget);
-    });
-
-    testWidgets('旅伴被 owner 擋下：顯示 owner 尚未同意，不顯示失敗、不排隊', (tester) async {
-      final consent = MockAiDataConsentRepo();
-      when(
-        consent.fetch,
-      ).thenAnswer((_) async => aiConsentFixture(AiDataConsentStatus.valid));
-      when(() => repository.startHealthCheck('trip-1')).thenThrow(ownerGate);
-      await pumpScreen(tester, consent: consent);
-      await tapStart(tester);
-
-      expect(find.textContaining('行程擁有者尚未同意 AI 資料處理'), findsWidgets);
-      expect(find.byKey(const ValueKey('trip-health-pending')), findsNothing);
-      expect(find.textContaining('觸發健檢失敗'), findsNothing);
-      verify(() => repository.startHealthCheck('trip-1')).called(1);
-    });
   });
 }

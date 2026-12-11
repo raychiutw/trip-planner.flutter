@@ -344,7 +344,7 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
                   key: ValueKey('trip-action-health'),
                   value: _TripMoreAction.health,
                   icon: CupertinoIcons.sparkles,
-                  label: 'AI 健檢',
+                  label: '行程健檢',
                 ),
                 if (canArchive)
                   TpActionItem(

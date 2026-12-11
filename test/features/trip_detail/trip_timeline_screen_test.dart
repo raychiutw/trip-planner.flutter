@@ -225,9 +225,6 @@ _MockTripRepository _sheetRepo() {
     () => repo.fetchDaySummaries(any(), policy: any(named: 'policy')),
   ).thenAnswer((_) async => _fakeDays);
   when(() => repo.fetchNotes(any())).thenAnswer((_) async => const TripNotes());
-  when(
-    () => repo.fetchNotesAiState(any()),
-  ).thenAnswer((_) async => const TripNoteAiState());
   return repo;
 }
 
@@ -521,7 +518,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('trip-edit-mode')), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-action-notes')), findsOneWidget);
-    // 同一個動作全 App 同一個字符：分享／共編／AI 健檢沿用行程卡，異動紀錄用時鐘。
+    // 同一個動作全 App 同一個字符：分享／共編／行程健檢沿用行程卡，異動紀錄用時鐘。
     for (final entry in {
       'trip-action-share': CupertinoIcons.share,
       'trip-action-collab': CupertinoIcons.person_2,
@@ -915,7 +912,7 @@ void main() {
     expect(find.byKey(const ValueKey('app-large-screen-sheet')), findsNothing);
   });
 
-  testWidgets('更多選單收納行程資料、列印、異動紀錄、分享、共編與 AI 健檢', (tester) async {
+  testWidgets('更多選單收納行程資料、列印、異動紀錄、分享、共編與 行程健檢', (tester) async {
     await _pumpTimeline(tester);
 
     await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
@@ -1059,7 +1056,7 @@ void main() {
     );
   });
 
-  testWidgets('更多選單的 AI 健檢使用共用可關閉 sheet', (tester) async {
+  testWidgets('更多選單的 行程健檢使用共用可關閉 sheet', (tester) async {
     await _pumpTimeline(tester);
     await _expectTripActionOpensClosableSheet(
       tester,
