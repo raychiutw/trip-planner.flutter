@@ -1,14 +1,9 @@
-/// 「接上新的 Bot」流程的設定草稿：依「誰會使用」帶預設，重新建立時帶入原設定。
-library;
-
 import 'package:flutter/foundation.dart';
 
 import '../../../models/access_token.dart';
 
-/// 誰會使用這組存取權杖。
 enum ConnectAudience { self, group }
 
-/// 到期日的預設選項（天）。
 const List<int> kConnectExpiryPresets = [7, 30, 60, 90];
 
 class BotConnectDraft extends ChangeNotifier {
@@ -52,7 +47,6 @@ class BotConnectDraft extends ChangeNotifier {
   int get expiresInDays => _expiresInDays;
   DateTime? get customExpiry => _customExpiry;
 
-  /// 使用者在這次流程裡做過選擇或輸入（離開前要確認）。
   bool get touched => _touched;
 
   TripRange get tripRange => _tripIds == null

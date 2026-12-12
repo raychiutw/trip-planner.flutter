@@ -2,7 +2,7 @@
 /// 行程範圍 → 名稱與到期日 → 完成，登入授權（OAuth）只顯示 MCP 網址與通用步驟。
 ///
 /// 帶 `fromTokenId`（`/bot/connect?from=<id>`）是「重新建立」：帶入原設定從「誰會使用」開始，
-/// 建好後詢問是否撤銷舊的存取權杖（規格 trip-planner#1797 決策 4–7、10、15、16 與業主修正）。
+/// 建好後詢問是否撤銷舊的存取權杖。
 library;
 
 import 'dart:async';
@@ -319,7 +319,6 @@ class _StackDepthObserver extends NavigatorObserver with ChangeNotifier {
       _set(depth - 1);
 }
 
-/// 步驟頁的共同骨架：固定 bar、進度與限寬內容。第一頁的 leading 是關閉或「取消」，其餘是返回。
 class _StepScaffold extends StatelessWidget {
   const _StepScaffold({
     required this.title,
@@ -407,7 +406,6 @@ class _StepScaffold extends StatelessWidget {
   }
 }
 
-/// 第一步：選擇連線方式。
 class _MethodStep extends StatelessWidget {
   const _MethodStep({
     required this.onCancel,
@@ -469,7 +467,6 @@ class _Chevron extends StatelessWidget {
   );
 }
 
-/// 登入授權：MCP 網址與通用步驟，不建立存取權杖。
 class _LoginAuthorizationStep extends StatelessWidget {
   const _LoginAuthorizationStep({required this.onCancel, required this.onDone});
 
@@ -518,7 +515,6 @@ class _LoginAuthorizationStep extends StatelessWidget {
   }
 }
 
-/// 第 1 步：誰會使用。
 class _AudienceStep extends StatelessWidget {
   const _AudienceStep({
     required this.draft,
@@ -582,7 +578,6 @@ class _AudienceStep extends StatelessWidget {
   }
 }
 
-/// 第 2 步：存取範圍。
 class _ScopeStep extends StatelessWidget {
   const _ScopeStep({
     required this.draft,
@@ -639,7 +634,6 @@ class _ScopeStep extends StatelessWidget {
   }
 }
 
-/// 第 3 步：行程範圍。
 class _TripRangeStep extends ConsumerWidget {
   const _TripRangeStep({
     required this.draft,
@@ -728,7 +722,6 @@ class _TripRangeStep extends ConsumerWidget {
   }
 }
 
-/// 第 4 步：名稱與到期日，按「建立」送出。
 class _NameExpiryStep extends ConsumerStatefulWidget {
   const _NameExpiryStep({
     required this.draft,
@@ -904,7 +897,6 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
   }
 }
 
-/// 第 5 步：完成。唯一一次顯示完整的存取權杖與設定片段；重新建立時離開前詢問是否撤銷舊的。
 class _DoneStep extends ConsumerStatefulWidget {
   const _DoneStep({
     required this.created,

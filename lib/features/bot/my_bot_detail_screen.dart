@@ -25,7 +25,6 @@ import '../trips/trips_list_screen.dart';
 import 'bot_widgets.dart';
 import 'my_bot_presentation.dart';
 
-/// 單一 Bot（存取權杖或登入授權）的詳情。
 class MyBotDetailScreen extends ConsumerStatefulWidget {
   const MyBotDetailScreen({super.key, required this.bot});
 
@@ -192,7 +191,6 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
   }
 }
 
-/// 行程範圍一列一個行程；讀不到名稱的（例如已被移出）合成一列只報數量。
 List<String> _tripRangeRows(TripRange range, List<TripSummary> trips) {
   if (range.isAll) return const ['全部行程'];
   if (range.tripIds.isEmpty) return const ['沒有行程'];

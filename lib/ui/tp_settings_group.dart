@@ -111,8 +111,6 @@ class TpSettingsRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-
-  /// 標題下方的唯讀標籤（[TpTag]），在副標之前。
   final List<Widget> tags;
   final String? value;
   final Widget? leading;
