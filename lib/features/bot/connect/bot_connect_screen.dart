@@ -756,7 +756,10 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
                 TpSpacing.s4,
                 0,
               ),
-              child: ThirdPartyErrorPanel(message: _errorText!, onRetry: null),
+              child: ThirdPartyErrorPanel(
+                message: _errorText!,
+                onRetry: _submitting ? null : () => unawaited(_submit()),
+              ),
             ),
           TpSettingsGroup(
             title: '名稱',

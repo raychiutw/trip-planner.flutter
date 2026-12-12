@@ -402,6 +402,43 @@ void main() {
       expect(find.text('我的行程助理'), findsOneWidget);
     });
 
+    testWidgets('建立失敗可直接重試', (tester) async {
+      var attempts = 0;
+      when(
+        () => repository.createAccessToken(
+          name: any(named: 'name'),
+          scopes: any(named: 'scopes'),
+          tripRange: any(named: 'tripRange'),
+          expiresInDays: any(named: 'expiresInDays'),
+        ),
+      ).thenAnswer((invocation) async {
+        attempts++;
+        if (attempts == 1) {
+          throw const ApiError(status: 500, code: 'X', message: 'x');
+        }
+        return createdToken(invocation.namedArguments[#name] as String);
+      });
+      await pumpFlow(tester);
+      await tapKey(tester, 'bot-connect-method-token');
+      await tapKey(tester, 'bot-connect-audience-self');
+      await next(tester);
+      await next(tester);
+      await next(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('bot-connect-name')),
+        '我的行程助理',
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'bot-connect-create');
+      expect(find.byType(ThirdPartyErrorPanel), findsOneWidget);
+
+      await tester.tap(find.text('重試'));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 2);
+      expect(find.text('tripline_pat_SECRET1234'), findsOneWidget);
+    });
+
     testWidgets('沒複製就按完成會提醒', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
