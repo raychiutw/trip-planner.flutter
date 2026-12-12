@@ -5,6 +5,24 @@ library;
 
 import 'note_section.dart';
 
+/// 列上的來源 Bot：寫入這一列的 Bot 名稱與寫入時間（後端 `botName`／`botWrittenAt`）。
+class NoteBotSource {
+  const NoteBotSource({required this.name, this.writtenAt});
+
+  final String name;
+  final String? writtenAt;
+
+  static NoteBotSource? fromJson(Map<String, dynamic> json) {
+    final name = (json['botName'] as String?)?.trim();
+    if (name == null || name.isEmpty) return null;
+    final writtenAt = (json['botWrittenAt'] as String?)?.trim();
+    return NoteBotSource(
+      name: name,
+      writtenAt: writtenAt == null || writtenAt.isEmpty ? null : writtenAt,
+    );
+  }
+}
+
 /// 航班（trip_flights）。
 class TripFlight {
   const TripFlight({
@@ -19,6 +37,7 @@ class TripFlight {
     this.departAt = '',
     this.arriveAt = '',
     this.note = '',
+    this.botSource,
   });
 
   final int id;
@@ -35,6 +54,8 @@ class TripFlight {
   final String arriveAt;
   final String note;
 
+  final NoteBotSource? botSource;
+
   factory TripFlight.fromJson(Map<String, dynamic> json) {
     return TripFlight(
       id: (json['id'] as num).toInt(),
@@ -48,6 +69,7 @@ class TripFlight {
       departAt: json['departAt'] as String? ?? '',
       arriveAt: json['arriveAt'] as String? ?? '',
       note: json['note'] as String? ?? '',
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -77,6 +99,7 @@ class TripLodging {
     this.bookingNo = '',
     this.phone = '',
     this.note = '',
+    this.botSource,
   });
 
   final int id;
@@ -91,6 +114,8 @@ class TripLodging {
   final String phone;
   final String note;
 
+  final NoteBotSource? botSource;
+
   factory TripLodging.fromJson(Map<String, dynamic> json) {
     return TripLodging(
       id: (json['id'] as num).toInt(),
@@ -104,6 +129,7 @@ class TripLodging {
       bookingNo: json['bookingNo'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       note: json['note'] as String? ?? '',
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -131,6 +157,7 @@ class TripReservation {
     this.reservationNo = '',
     this.phone = '',
     this.note = '',
+    this.botSource,
   });
 
   final int id;
@@ -146,6 +173,8 @@ class TripReservation {
   final String phone;
   final String note;
 
+  final NoteBotSource? botSource;
+
   factory TripReservation.fromJson(Map<String, dynamic> json) {
     return TripReservation(
       id: (json['id'] as num).toInt(),
@@ -158,6 +187,7 @@ class TripReservation {
       reservationNo: json['reservationNo'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       note: json['note'] as String? ?? '',
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -185,6 +215,7 @@ class TripPretripNote {
     this.origin = NoteMaintainer.human,
     this.managedBy = NoteMaintainer.human,
     this.semanticKey,
+    this.botSource,
   });
 
   final int id;
@@ -203,7 +234,7 @@ class TripPretripNote {
   /// 這一列**現在**由誰維護。使用者編輯內容後由後端翻成 [NoteMaintainer.human]。
   final NoteMaintainer managedBy;
 
-  /// 後端用來判斷「同一則」的語意鍵;去重與排除靠它。
+  /// 後端用來判斷「同一則」的語意鍵;去重靠它。
   final String? semanticKey;
 
   /// 要不要在列上顯示「AI」標記 —— 看的是**現在誰維護**,不是當初誰產生。
@@ -213,6 +244,8 @@ class TripPretripNote {
   /// 純人工建立的永遠不行(後端會回 `NOTES_AI_NOT_REASSIGNABLE`)。
   bool get canReassignToAi =>
       origin == NoteMaintainer.ai && managedBy == NoteMaintainer.human;
+
+  final NoteBotSource? botSource;
 
   factory TripPretripNote.fromJson(Map<String, dynamic> json) {
     return TripPretripNote(
@@ -226,6 +259,7 @@ class TripPretripNote {
       origin: parseNoteMaintainer(json['origin']),
       managedBy: parseNoteMaintainer(json['managedBy']),
       semanticKey: json['semanticKey'] as String?,
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -251,6 +285,7 @@ class TripEmergencyContact {
     this.origin = NoteMaintainer.human,
     this.managedBy = NoteMaintainer.human,
     this.semanticKey,
+    this.botSource,
   });
 
   final int id;
@@ -271,7 +306,7 @@ class TripEmergencyContact {
   /// 這一列**現在**由誰維護。使用者編輯內容後由後端翻成 [NoteMaintainer.human]。
   final NoteMaintainer managedBy;
 
-  /// 後端用來判斷「同一則」的語意鍵;去重與排除靠它。
+  /// 後端用來判斷「同一則」的語意鍵;去重靠它。
   final String? semanticKey;
 
   /// 要不要在列上顯示「AI」標記 —— 看的是**現在誰維護**,不是當初誰產生。
@@ -281,6 +316,8 @@ class TripEmergencyContact {
   /// 純人工建立的永遠不行(後端會回 `NOTES_AI_NOT_REASSIGNABLE`)。
   bool get canReassignToAi =>
       origin == NoteMaintainer.ai && managedBy == NoteMaintainer.human;
+
+  final NoteBotSource? botSource;
 
   factory TripEmergencyContact.fromJson(Map<String, dynamic> json) {
     return TripEmergencyContact(
@@ -296,6 +333,7 @@ class TripEmergencyContact {
       origin: parseNoteMaintainer(json['origin']),
       managedBy: parseNoteMaintainer(json['managedBy']),
       semanticKey: json['semanticKey'] as String?,
+      botSource: NoteBotSource.fromJson(json),
     );
   }
 
@@ -401,197 +439,3 @@ enum NoteMaintainer { human, ai }
 
 NoteMaintainer parseNoteMaintainer(Object? raw) =>
     raw == 'ai' ? NoteMaintainer.ai : NoteMaintainer.human;
-
-/// job 狀態。契約以後端 `#1216`/`#1217` 原始碼為準:除了 issue 描述的五種,
-/// 實際還會回 `idle`(這種 docType 從沒生成過);`timed_out` 由 server 轉成
-/// `timedOut` 才送出。
-enum TripNoteAiJobStatus {
-  idle,
-  pending,
-  processing,
-  completed,
-  failed,
-  timedOut,
-}
-
-/// 解析 job status;未知字串當成還在跑,不誤判成終止態(比照 `parseRequestStatus`)。
-TripNoteAiJobStatus parseTripNoteAiJobStatus(String? raw) => switch (raw) {
-  'completed' => TripNoteAiJobStatus.completed,
-  'failed' => TripNoteAiJobStatus.failed,
-  'timedOut' => TripNoteAiJobStatus.timedOut,
-  'processing' => TripNoteAiJobStatus.processing,
-  'idle' => TripNoteAiJobStatus.idle,
-  _ => TripNoteAiJobStatus.pending,
-};
-
-extension TripNoteAiJobStatusX on TripNoteAiJobStatus {
-  /// 走到底了沒。`idle` 是「還沒開始」不是「結束」,所以不算終止。
-  bool get isTerminal => switch (this) {
-    TripNoteAiJobStatus.completed ||
-    TripNoteAiJobStatus.failed ||
-    TripNoteAiJobStatus.timedOut => true,
-    TripNoteAiJobStatus.idle ||
-    TripNoteAiJobStatus.pending ||
-    TripNoteAiJobStatus.processing => false,
-  };
-
-  /// 有沒有一個正在跑的 job 值得接上進度通道。
-  bool get isActive =>
-      this == TripNoteAiJobStatus.pending ||
-      this == TripNoteAiJobStatus.processing;
-}
-
-/// `POST /trips/:id/notes/:type/generate` 的回應（啟動一個 AI 生成 job）。
-///
-/// 契約已凍結（後端 `raychiutw/trip-planner#1216` 已上線）:回應是
-/// `jobId`、`requestId`、`status`、`generation`、`timeoutAt`、`tripId`、`docType`
-/// —— **沒有 `createdAt`**（上游 issue 的範例有,三個實際回傳點都沒帶）。
-///
-/// 全部欄位仍給預設值:後端多回或少回欄位時解析不丟例外,契約變動的爆炸半徑
-/// 關在這一層,畫面層不碰 json key 也不做型別 cast。
-class TripNoteAiJob {
-  const TripNoteAiJob({
-    this.jobId = 0,
-    this.requestId = 0,
-    this.status = TripNoteAiJobStatus.pending,
-    this.tripId = '',
-    this.docType,
-    this.generation = 0,
-    this.timeoutAt,
-    this.startedAt,
-    this.completedAt,
-    this.errorCode,
-    this.errorMessage,
-    this.insertedCount = 0,
-    this.replacedCount = 0,
-    this.preservedManualCount = 0,
-    this.duplicateExcludedCount = 0,
-    this.suppressedCount = 0,
-    this.exclusionCount = 0,
-  });
-
-  final int jobId;
-
-  /// 對應 `trip_requests.id`;SSE 進度靠它訂閱。
-  final int requestId;
-  final TripNoteAiJobStatus status;
-  final String tripId;
-
-  /// 後端回的 doc type;未知形解成 `null`（見 [parseNoteGenerationType]）。
-  final NoteGenerationType? docType;
-
-  /// job 的世代序號;同一份文件被重新生成時遞增。
-  final int generation;
-
-  /// job 的逾時時刻（ISO8601 字串;全專案慣例不轉 DateTime）。
-  final String? timeoutAt;
-  final String? startedAt;
-  final String? completedAt;
-
-  /// 失敗原因;契約拆成 code 與 message 兩欄,不是單一 error 物件。
-  final String? errorCode;
-  final String? errorMessage;
-
-  /// 完成摘要的五個 count —— 攤平在 job 上,契約沒有 `summary` 那一層。
-  final int insertedCount;
-  final int replacedCount;
-  final int preservedManualCount;
-  final int duplicateExcludedCount;
-  final int suppressedCount;
-
-  /// 這一種 docType 目前被排除的項目數。
-  final int exclusionCount;
-
-  factory TripNoteAiJob.fromJson(Map<String, dynamic> json) => TripNoteAiJob(
-    jobId: (json['jobId'] as num?)?.toInt() ?? 0,
-    requestId: (json['requestId'] as num?)?.toInt() ?? 0,
-    status: parseTripNoteAiJobStatus(json['status'] as String?),
-    tripId: json['tripId'] as String? ?? '',
-    docType: parseNoteGenerationType(json['docType'] as String?),
-    generation: (json['generation'] as num?)?.toInt() ?? 0,
-    timeoutAt: json['timeoutAt'] as String?,
-    startedAt: json['startedAt'] as String?,
-    completedAt: json['completedAt'] as String?,
-    errorCode: json['errorCode'] as String?,
-    errorMessage: json['errorMessage'] as String?,
-    insertedCount: (json['insertedCount'] as num?)?.toInt() ?? 0,
-    replacedCount: (json['replacedCount'] as num?)?.toInt() ?? 0,
-    preservedManualCount: (json['preservedManualCount'] as num?)?.toInt() ?? 0,
-    duplicateExcludedCount:
-        (json['duplicateExcludedCount'] as num?)?.toInt() ?? 0,
-    suppressedCount: (json['suppressedCount'] as num?)?.toInt() ?? 0,
-    exclusionCount: (json['exclusionCount'] as num?)?.toInt() ?? 0,
-  );
-}
-
-/// 被排除(刪除過)的 AI 項目。刪掉 AI 產生的列時後端留下的 tombstone,
-/// 下次生成不會再長回來,直到使用者恢復它。
-///
-/// 契約:`GET /trips/:tripId/notes/:docType/exclusions` 回 `{ "items": [...] }`。
-class TripNoteExclusion {
-  const TripNoteExclusion({
-    this.id = 0,
-    this.docType,
-    this.semanticKey,
-    this.label = '',
-    this.deletedAt,
-  });
-
-  final int id;
-  final NoteGenerationType? docType;
-  final String? semanticKey;
-
-  /// 給使用者看的標題,讓他認得出刪掉的是什麼。
-  final String label;
-
-  /// 刪除時刻(ISO8601 字串;全專案慣例不轉 DateTime)。
-  final String? deletedAt;
-
-  factory TripNoteExclusion.fromJson(Map<String, dynamic> json) =>
-      TripNoteExclusion(
-        id: (json['id'] as num?)?.toInt() ?? 0,
-        docType: parseNoteGenerationType(json['docType'] as String?),
-        semanticKey: json['semanticKey'] as String?,
-        label: json['label'] as String? ?? '',
-        deletedAt: json['deletedAt'] as String?,
-      );
-
-  static List<TripNoteExclusion> listFromJson(Map<String, dynamic> json) =>
-      ((json['items'] as List?) ?? const [])
-          .whereType<Map>()
-          .map((e) => TripNoteExclusion.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-}
-
-/// `GET /trips/:tripId/notes/ai-state` 的整包回應。
-///
-/// **契約與 issue 描述有出入,以後端原始碼為準**:回應只有 `jobs` 一個 key、
-/// 永遠回三筆(三種 docType 各一,沒生成過也會回一筆 `idle`);五個 count 是
-/// 攤平在 job 上的,沒有 `summary` 那一層;錯誤拆成 `errorCode` 與
-/// `errorMessage` 兩欄;排除數量是每筆 job 上的 `exclusionCount`,頂層沒有
-/// `exclusionCounts` 物件。
-class TripNoteAiState {
-  const TripNoteAiState({this.jobs = const []});
-
-  final List<TripNoteAiJob> jobs;
-
-  /// 取某一種 docType 的 job;沒有就回 null。
-  TripNoteAiJob? jobFor(NoteGenerationType type) {
-    for (final job in jobs) {
-      if (job.docType == type) return job;
-    }
-    return null;
-  }
-
-  /// 目前有正在跑的 job 的那幾種。
-  Iterable<TripNoteAiJob> get activeJobs =>
-      jobs.where((job) => job.docType != null && job.status.isActive);
-
-  factory TripNoteAiState.fromJson(Map<String, dynamic> json) =>
-      TripNoteAiState(
-        jobs: ((json['jobs'] as List?) ?? const [])
-            .whereType<Map>()
-            .map((e) => TripNoteAiJob.fromJson(Map<String, dynamic>.from(e)))
-            .toList(),
-      );
-}

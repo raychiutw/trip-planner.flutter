@@ -94,6 +94,8 @@ class TripHealthReport {
     this.errorMessage,
     required this.createdAt,
     this.completedAt,
+    this.sourceBotName,
+    this.generatedAt,
   });
 
   final String tripId;
@@ -104,6 +106,8 @@ class TripHealthReport {
   final String? errorMessage;
   final String createdAt;
   final String? completedAt;
+  final String? sourceBotName;
+  final String? generatedAt;
 
   factory TripHealthReport.fromJson(Map<String, dynamic> json) =>
       TripHealthReport(
@@ -119,6 +123,8 @@ class TripHealthReport {
         completedAt: _nullableString(
           json['completedAt'] ?? json['completed_at'],
         ),
+        sourceBotName: _nullableString(json['sourceBotName']),
+        generatedAt: _nullableString(json['generatedAt']),
       );
 }
 

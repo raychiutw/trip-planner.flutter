@@ -90,7 +90,8 @@ void main() {
     const params = {'tripId': 't 1', 'entryId': '11'};
     final expected = <String, String>{
       '/admin': '/trips',
-      '/manage': '/chat',
+      '/manage': '/bot',
+      '/chat': '/bot',
       '/trips/new': '/new-trip',
       '/explore': '/favorites/explore',
       '/add-to-trip': '/favorites/add-to-trip?place_id=p1',

@@ -20,7 +20,6 @@ import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
 import '../trips/trips_list_screen.dart';
 import 'account_display.dart';
-import 'ai_authorize_card.dart';
 import 'third_party_access_widgets.dart';
 
 /// 已授權 OAuth app 清單（GET /account/connected-apps）。
@@ -50,7 +49,6 @@ class ConnectedAppsScreen extends ConsumerStatefulWidget {
 class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
   /// 已撤銷的授權時間：離線退回快取時，撤銷前的舊授權不會復活；重新授權（更晚的時間）照常顯示。
   final Map<String, int> _revokedGrantTimes = {};
-  int _aiAuthorizationRevision = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -87,20 +85,6 @@ class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
               padding: const EdgeInsets.only(bottom: TpSpacing.s8),
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    TpSpacing.s4,
-                    TpSpacing.s4,
-                    TpSpacing.s4,
-                    0,
-                  ),
-                  child: AiAuthorizeCard(
-                    key: ValueKey(_aiAuthorizationRevision),
-                    onAuthorized: () {
-                      ref.invalidate(connectedAppsProvider);
-                    },
-                  ),
-                ),
                 const ThirdPartyIntro(
                   '你在網頁上按「允許」授權過的第三方工具（例如 Claude）。新增連結請在該工具裡發起；'
                   '只能帶固定 header 的工具請改用「存取權杖」。',
@@ -143,15 +127,11 @@ class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
     if (revoked != true || !mounted) return;
     setState(() {
       _revokedGrantTimes[app.clientId] = app.grantedAt;
-      _aiAuthorizationRevision++;
     });
     ref.invalidate(connectedAppsProvider);
   }
 
   Future<void> _refreshAll() async {
-    setState(() {
-      _aiAuthorizationRevision++;
-    });
     ref.invalidate(connectedAppsProvider);
     try {
       await ref.read(connectedAppsProvider.future);

@@ -63,7 +63,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('共編設定'), findsOneWidget);
-    expect(find.text('AI 健檢'), findsOneWidget);
+    expect(find.text('行程健檢'), findsOneWidget);
     semantics.dispose();
   });
 }

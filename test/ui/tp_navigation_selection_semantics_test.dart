@@ -34,7 +34,7 @@ void main() {
                               width: 390,
                               child: AppleRootTabBar(
                                 inline: inline,
-                                selectedIndex: 0,
+                                selectedIndex: 3,
                                 onSelected: (_) {},
                               ),
                             ),

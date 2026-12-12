@@ -67,6 +67,48 @@ void main() {
     });
   });
 
+  group('TripHealthReport 來源 Bot', () {
+    test('解析 Bot 名稱與產生時間', () {
+      final report = TripHealthReport.fromJson({
+        'tripId': 'okinawa',
+        'userId': null,
+        'status': 'completed',
+        'findings': const [],
+        'createdAt': '2026-12-11 08:00:00',
+        'completedAt': '2026-12-11 08:00:00',
+        'sourceBotName': 'MuseBot',
+        'generatedAt': '2026-12-11 08:00:00',
+      });
+
+      expect(report.sourceBotName, 'MuseBot');
+      expect(report.generatedAt, '2026-12-11 08:00:00');
+    });
+
+    test('沒有來源 Bot 時為 null', () {
+      final report = TripHealthReport.fromJson({
+        'tripId': 'okinawa',
+        'status': 'completed',
+        'createdAt': '2026-12-11 08:00:00',
+      });
+
+      expect(report.sourceBotName, isNull);
+      expect(report.generatedAt, isNull);
+    });
+
+    test('來源 Bot 欄位只認 camelCase', () {
+      final report = TripHealthReport.fromJson({
+        'tripId': 'okinawa',
+        'status': 'completed',
+        'createdAt': '2026-12-11 08:00:00',
+        'source_bot_name': 'MuseBot',
+        'generated_at': '2026-12-11 08:00:00',
+      });
+
+      expect(report.sourceBotName, isNull);
+      expect(report.generatedAt, isNull);
+    });
+  });
+
   group('trip health parsers', () {
     test('status unknown 保持 pending 以便 UI 繼續輪詢', () {
       expect(parseTripHealthStatus('pending'), TripHealthStatus.pending);

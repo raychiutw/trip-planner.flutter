@@ -37,6 +37,7 @@ void main() {
       expect(redirect(path), isNull, reason: path);
     }
     expect(redirect('/s/abc'), isNull);
+    expect(redirect('/bot'), isNull);
     expect(redirect('/s/abc/extra'), isNotNull);
   });
 
@@ -81,16 +82,16 @@ void main() {
 
   test('shell 內容頁判斷:四個 root 與行程 / 收藏子頁;/trips/new 不算', () {
     for (final p in [
-      '/chat',
       '/map',
       '/trips',
       '/favorites',
       '/trips/t1',
       '/favorites/explore',
+      '/bot',
     ]) {
       expect(isShellContentLocation(p), isTrue, reason: p);
     }
-    for (final p in ['/trips/new', '/edit-trip/t1', '/login']) {
+    for (final p in ['/trips/new', '/edit-trip/t1', '/login', '/chat']) {
       expect(isShellContentLocation(p), isFalse, reason: p);
     }
   });

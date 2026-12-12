@@ -38,9 +38,6 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/account/settings/notifications_screen.dart': {
     'NotificationsScreen': _HeaderContract.accountException,
   },
-  'lib/features/ai_data_consent/ai_data_settings_screen.dart': {
-    'AiDataSettingsScreen': _HeaderContract.authenticatedDetail,
-  },
   'lib/features/account/settings/appearance_screen.dart': {
     'AppearanceScreen': _HeaderContract.authenticatedDetail,
   },
@@ -60,7 +57,7 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/auth/welcome_screen.dart': {
     'WelcomeScreen': _HeaderContract.authException,
   },
-  'lib/features/chat/chat_screen.dart': {'ChatScreen': _HeaderContract.root},
+  'lib/features/bot/bot_screen.dart': {'BotScreen': _HeaderContract.root},
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
     'AddToTripRouteScreen': _HeaderContract.modalForm,
     'AddToTripScreen': _HeaderContract.modalForm,

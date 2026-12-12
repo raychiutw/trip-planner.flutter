@@ -603,27 +603,27 @@ void main() {
       final selectedLabels = tester.widgetList<Text>(
         find.descendant(
           of: find.byKey(const ValueKey('apple-root-tab-bar')),
-          matching: find.text('聊天'),
+          matching: find.text('行程'),
         ),
       );
       expect(
         selectedLabels.map((text) => text.style?.color),
         contains(theme.colorScheme.primary),
       );
-      final firstSelection = await pixel('聊天');
-      final unselected = await pixel('行程');
+      final firstSelection = await pixel('行程');
+      final unselected = await pixel('地圖');
       expect(
         firstSelection,
         theme.colorScheme.surfaceContainerHigh,
         reason: '中性選取底必須真正畫出，不只設定參數',
       );
       expect(firstSelection, isNot(unselected));
-      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('行程')));
+      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('地圖')));
       await tester.pumpAndSettle();
-      expect(await pixel('行程'), firstSelection);
-      expect(await pixel('聊天'), unselected);
+      expect(await pixel('地圖'), firstSelection);
+      expect(await pixel('行程'), unselected);
       expect(selections, 1);
-      final mapNode = tester.getSemantics(find.bySemanticsLabel('地圖'));
+      final mapNode = tester.getSemantics(find.bySemanticsLabel('收藏'));
       mapNode.owner!.performAction(mapNode.id, ui.SemanticsAction.tap);
       await tester.pumpAndSettle();
       expect(selections, 2);
@@ -640,7 +640,7 @@ void main() {
 
       expect(
         tester
-            .getSemantics(find.bySemanticsLabel('收藏'))
+            .getSemantics(find.bySemanticsLabel('Bot'))
             .getSemanticsData()
             .flagsCollection
             .isSelected,
@@ -890,10 +890,11 @@ void main() {
           .map((icon) => icon.icon)
           .toSet();
       expect(icons, {
-        CupertinoIcons.chat_bubble_fill,
         CupertinoIcons.briefcase_fill,
         CupertinoIcons.map_fill,
         CupertinoIcons.heart_fill,
+        Icons.smart_toy_outlined,
+        Icons.smart_toy,
       });
 
       // 品牌色改走前景：選取態的標籤是 tint，未選取維持中性次要前景。

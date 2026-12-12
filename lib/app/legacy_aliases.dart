@@ -138,7 +138,8 @@ int? dayFocusFromQuery(Uri uri) =>
 /// 舊路徑 → 改寫。表本身就是規格。
 final Map<String, AliasLocation> redirectAliases = {
   '/admin': (_, _) => '/trips',
-  '/manage': (_, _) => '/chat',
+  '/manage': (_, _) => '/bot',
+  '/chat': (_, _) => '/bot',
   '/trips/new': (_, _) => '/new-trip',
   '/explore': (_, _) => '/favorites/explore',
   '/add-to-trip': (_, uri) => withQuery('/favorites/add-to-trip', uri),

@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -10,27 +12,44 @@ import 'package:tripline/theme/app_theme.dart';
 
 // #305：以公開語意、實際文字與觸控結果驗證；不限制套件選取膠囊比例。
 
-const _labels = ['聊天', '行程', '地圖', '收藏'];
+const _labels = ['行程', '地圖', '收藏', 'Bot'];
 
 GoRouter _shellRouter() {
   StatefulShellBranch probe(String path, String marker) => StatefulShellBranch(
     routes: [GoRoute(path: path, builder: (_, _) => Text(marker))],
   );
   return GoRouter(
-    initialLocation: '/chat',
+    initialLocation: '/bot',
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          probe('/chat', 'PROBE-CHAT'),
           probe('/trips', 'PROBE-TRIPS'),
           probe('/map', 'PROBE-MAP'),
           probe('/favorites', 'PROBE-FAV'),
+          probe('/bot', 'PROBE-BOT'),
         ],
       ),
     ],
   );
+}
+
+Future<void> _loadLabelFont(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    for (final family in ['Roboto', 'CupertinoSystemText', '.SF Pro Text']) {
+      final loader = FontLoader(family);
+      for (final weight in ['Regular', 'Bold']) {
+        final font = File(
+          'test/fixtures/fonts/noto-sans-tc/NotoSansTC-$weight.ttf',
+        );
+        loader.addFont(
+          Future.value(ByteData.sublistView(font.readAsBytesSync())),
+        );
+      }
+      await loader.load();
+    }
+  });
 }
 
 Future<void> _pumpShell(
@@ -38,6 +57,7 @@ Future<void> _pumpShell(
   Size size = const Size(390, 844),
   double textScale = 1,
 }) async {
+  await _loadLabelFont(tester);
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -67,7 +87,7 @@ void main() {
     await _pumpShell(tester);
     final colors = tester
         .widgetList<Text>(
-          find.descendant(of: _tabBar, matching: find.text('聊天')),
+          find.descendant(of: _tabBar, matching: find.text('Bot')),
         )
         .map((text) => text.style?.color)
         .toSet();
@@ -99,7 +119,7 @@ void main() {
 
   testWidgets('regular root tab 可拖曳選取並顯示目的頁面', (tester) async {
     await _pumpShell(tester, size: const Size(900, 1200));
-    final start = tester.getCenter(find.bySemanticsLabel('聊天'));
+    final start = tester.getCenter(find.bySemanticsLabel('Bot'));
     final end = tester.getCenter(find.bySemanticsLabel('行程'));
     await tester.dragFrom(start, end - start);
     await tester.pumpAndSettle();
@@ -122,7 +142,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find.text(
-              ['PROBE-CHAT', 'PROBE-TRIPS', 'PROBE-MAP', 'PROBE-FAV'][selected],
+              ['PROBE-TRIPS', 'PROBE-MAP', 'PROBE-FAV', 'PROBE-BOT'][selected],
             ),
             findsOneWidget,
           );
@@ -164,7 +184,7 @@ void main() {
     }
   }
 
-  testWidgets('root tab 的字符全部來自同一個字型家族', (tester) async {
+  testWidgets('root tab 的字符除了 Bot 機器人之外都來自 CupertinoIcons', (tester) async {
     // `SFIcons` 的 glyph 墨跡沒有置中在字框裡：在 60pt 下模擬器實測
     // `sf_suitcase_fill` 偏右 **+9.7pt**、`sf_suitcase` 偏右 +8.8pt，而三個
     // `CupertinoIcons`（chat_bubble_fill／map_fill／heart_fill）都在 ±0.3pt
@@ -184,6 +204,9 @@ void main() {
 
     expect(icons, isNotEmpty);
     for (final icon in icons) {
+      if (icon == Icons.smart_toy || icon == Icons.smart_toy_outlined) {
+        continue;
+      }
       expect(
         icon.fontFamily,
         'CupertinoIcons',

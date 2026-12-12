@@ -52,8 +52,6 @@ void main() {
         region: any(named: 'region'),
       ),
     ).thenAnswer((_) async => const [_tokyo]);
-    when(() => authRepo.fetchAiAuthorization()).thenAnswer((_) async => false);
-    when(() => authRepo.authorizeAi()).thenAnswer((_) async => true);
   });
 
   Widget buildApp({Future<bool> Function()? beforeExit}) {
@@ -137,6 +135,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('create-next-step-hint')), findsOneWidget);
+    expect(find.text('先選好目的地與日期，接著可補充偏好。'), findsOneWidget);
     expect(find.byKey(const ValueKey('create-more-needs')), findsNothing);
     expect(find.byKey(const ValueKey('ai-authorize-card')), findsNothing);
 
@@ -154,12 +153,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-more-needs')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('create-desc')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('ai-authorize-card')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.byKey(const ValueKey('ai-authorize-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ai-authorize-card')), findsNothing);
   });
 
   testWidgets('POI 搜尋 → 點結果 → 加入目的地', (tester) async {
@@ -197,66 +191,6 @@ void main() {
     await tester.tap(find.text('大概時間'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('create-flex-count')), findsOneWidget);
-  });
-
-  testWidgets('AI 授權載入時只顯示說明，POST busy 後顯示已授權', (tester) async {
-    final load = Completer<bool>();
-    final authorize = Completer<bool>();
-    when(() => authRepo.fetchAiAuthorization()).thenAnswer((_) => load.future);
-    when(() => authRepo.authorizeAi()).thenAnswer((_) => authorize.future);
-
-    await tester.pumpWidget(buildApp());
-    await tester.pump();
-    await completeBasics(tester);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('ai-authorize-card')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-
-    expect(find.text('讓 AI 幫你把行程填滿'), findsOneWidget);
-    expect(find.byKey(const ValueKey('ai-authorize-btn')), findsNothing);
-
-    load.complete(false);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('ai-authorize-btn')));
-    await tester.pump();
-
-    expect(find.text('授權中⋯'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const ValueKey('ai-authorize-btn')))
-          .onPressed,
-      isNull,
-    );
-
-    authorize.complete(true);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('ai-authorize-on')), findsOneWidget);
-    expect(find.text('已授權 · 可隨時在「已連結應用」撤銷'), findsOneWidget);
-  });
-
-  testWidgets('AI 授權失敗顯示錯誤並可重試', (tester) async {
-    when(() => authRepo.authorizeAi()).thenThrow(Exception('offline'));
-
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
-    await completeBasics(tester);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('ai-authorize-card')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.byKey(const ValueKey('ai-authorize-btn')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('授權失敗，請稍後再試。'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const ValueKey('ai-authorize-btn')))
-          .onPressed,
-      isNotNull,
-    );
   });
 
   testWidgets('新增送出中暫停日期編輯並宣告進度', (tester) async {
@@ -697,7 +631,6 @@ void main() {
   });
 
   testWidgets('加目的地 + 彈性日期 → 送出呼叫 createTrip + 導頁', (tester) async {
-    when(() => authRepo.fetchAiAuthorization()).thenThrow(Exception('offline'));
     when(
       () => tripRepo.createTrip(
         name: any(named: 'name'),

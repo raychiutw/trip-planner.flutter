@@ -14,11 +14,13 @@ class TpRootHeaderConfig {
     required this.title,
     this.leading,
     this.actions = const <Widget>[],
+    this.showAccount = true,
   });
 
   final Widget title;
   final Widget? leading;
   final List<Widget> actions;
+  final bool showAccount;
 }
 
 abstract final class TpRootGeometry {
@@ -49,6 +51,27 @@ abstract final class TpRootGeometry {
       headerBottom(context) + TpSpacing.s3;
 }
 
+/// 告訴子樹底部分頁列目前是否顯示；未包這層時視為顯示。
+class TpRootBottomTabsScope extends InheritedWidget {
+  const TpRootBottomTabsScope({
+    super.key,
+    required this.visible,
+    required super.child,
+  });
+
+  final bool visible;
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<TpRootBottomTabsScope>()
+          ?.visible ??
+      true;
+
+  @override
+  bool updateShouldNotify(TpRootBottomTabsScope oldWidget) =>
+      visible != oldWidget.visible;
+}
+
 class TpRootScaffold extends StatelessWidget {
   const TpRootScaffold({super.key, required this.header, required this.body});
 
@@ -62,6 +85,7 @@ class TpRootScaffold extends StatelessWidget {
     // 把 body 縮到鍵盤上緣，帶會貼在鍵盤上方，把輸入列糊成一團。
     // 外層 AppShell 的 Scaffold 已吃掉 MediaQuery 的 viewInsets，這裡要讀 View。
     final keyboardOpen = View.of(context).viewInsets.bottom > 0;
+    final bottomTabsVisible = TpRootBottomTabsScope.of(context);
     return Scaffold(
       extendBody: true,
       body: Stack(
@@ -86,7 +110,7 @@ class TpRootScaffold extends StatelessWidget {
           // 而且 shader 的模糊在模擬器上不渲染 —— 內容照樣清晰地穿過 tab bar
           // 與「行程」「地圖」的文字疊在一起（#167 之後的真機與模擬器皆可見）。
           // 帶狀遮蔽是內容側的處理，與 tab bar 自己的材質不互相取代。
-          if (!keyboardOpen)
+          if (!keyboardOpen && bottomTabsVisible)
             Positioned(
               bottom: 0,
               left: 0,
@@ -201,7 +225,7 @@ class TpRootGlassHeader extends StatelessWidget {
                   key: ValueKey('tp-root-header-action-$index'),
                   child: config.actions[index],
                 ),
-              const TpAccountAvatarButton(),
+              if (config.showAccount) const TpAccountAvatarButton(),
             ],
           ),
         ],

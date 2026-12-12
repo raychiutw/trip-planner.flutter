@@ -331,7 +331,7 @@ String _tableLabel(String tableName) => switch (tableName) {
   'poi_relations' => 'POI 關聯',
   'trip_docs' => '文件',
   'trip_doc_entries' => '文件項目',
-  'trip_requests' => 'AI 請求',
+  'trip_requests' => '請求',
   'trip_permissions' => '權限',
   _ => tableName,
 };

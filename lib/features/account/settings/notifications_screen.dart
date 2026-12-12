@@ -227,7 +227,7 @@ class _NotificationsList extends StatelessWidget {
       key: 'trip-updates',
       icon: CupertinoIcons.house,
       title: '行程更新通知',
-      subtitle: '旅伴改了行程、AI 排程完成',
+      subtitle: '旅伴改了行程',
     ),
     _NotificationSetting(
       key: 'invitations',

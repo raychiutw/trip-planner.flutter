@@ -358,20 +358,4 @@ void main() {
       );
     });
   });
-
-  group('AI authorization', () {
-    test('AI authorization GET/POST 回 authorized 狀態', () async {
-      dioAdapter.onGet(
-        '/account/ai-authorization',
-        (server) => server.reply(200, {'authorized': false}),
-      );
-      dioAdapter.onPost(
-        '/account/ai-authorization',
-        (server) => server.reply(200, {'authorized': true}),
-      );
-
-      expect(await authRepository.fetchAiAuthorization(), isFalse);
-      expect(await authRepository.authorizeAi(), isTrue);
-    });
-  });
 }

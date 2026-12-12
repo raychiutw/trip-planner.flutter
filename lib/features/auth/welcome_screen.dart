@@ -179,7 +179,7 @@ class _HeroCopy extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            '行程排壞了，講一句話就好',
+            '你的行程，你的 Bot',
             key: const ValueKey('welcome-headline'),
             style: theme.textTheme.displaySmall,
           ),
@@ -188,7 +188,7 @@ class _HeroCopy extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Text(
-            '「第二天下午排太趕」——說出來，行程自己調整，還會告訴你動了哪些點、車程差多少。不用一格一格拖。',
+            '讓 MuseBot、Claude 這類 Bot 以你的身分查看、編輯與健檢行程。',
             style: theme.textTheme.bodyLarge?.copyWith(
               height: 1.65,
               color: theme.colorScheme.onSurfaceVariant,
@@ -266,8 +266,8 @@ class _Features extends StatelessWidget {
     (
       key: 'chat',
       kind: _LandingArtKind.chat,
-      title: '說一句話就改好',
-      body: '講「第三天太趕」，它會動點、重算車程，然後告訴你改了什麼。不用自己一格一格拖。',
+      title: '接上你的 Bot',
+      body: '讓 MuseBot、Claude 這類 Bot 以你的身分查看與編輯行程。',
       semantics: '一則使用者訊息與一則系統回覆',
     ),
     (
@@ -280,8 +280,8 @@ class _Features extends StatelessWidget {
     (
       key: 'health',
       kind: _LandingArtKind.health,
-      title: '出發前先健檢',
-      body: '時間排太緊、來回繞路、營業時間對不上——五個維度掃一遍，出發前就知道。',
+      title: '讓 Bot 幫你健檢',
+      body: '時間太緊、來回繞路、營業時間對不上，請 Bot 掃一遍，結果留在行程裡。',
       semantics: '三條健檢進度，其中一項需要注意',
     ),
   ];

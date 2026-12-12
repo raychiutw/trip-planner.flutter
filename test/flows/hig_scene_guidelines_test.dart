@@ -44,10 +44,6 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'share-created-card': {'(無標籤) 40x40'},
   'share-create-failed': {'(無標籤) 40x40'},
   'share-list-load-failed': {'(無標籤) 40x40'},
-  // 2 倍字級下建議鈕區（SingleChildScrollView，下緣 611.4）放不下第四個鈕：鈕實際高 96pt、
-  // 上緣 568，只有 43.4pt 在可見範圍內，語意樹的矩形被捲動區裁成 43。這是量測限制（裁切後的
-  // 尺寸，已用渲染尺寸驗證），鈕本身捲得進來；字階對照 HIG 後才出現。
-  'ax-chat-2x': {'加入適合親子的水族館行程 345x43'},
   'offline-banner-network': {'搜尋行程 361x36'},
   'offline-banner-pending': {'搜尋行程 361x36', '立即重試 100x40'},
   // 彈出層場景：sheet 頂端的拖曳把手（36x4）來自 liquid_glass_widgets 套件，語意帶 onTap（點了關閉 sheet），
@@ -59,9 +55,6 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'entry-edit-sheet': {'Drag handle 36x4'},
   'travel-edit-sheet': {'Drag handle 36x4'},
   'explore-custom-region-sheet': {'Drag handle 36x4'},
-  'chat-ai-consent-sheet': {'Drag handle 36x4'},
-  'chat-ai-data-consent-sheet': {'Drag handle 36x4'},
-  'trip-health-ai-data-consent-sheet': {'Drag handle 36x4'},
   // 「匿名分享」勾選框 40x40，與分享頁建立表單同一個元件（'share-manage'）。
   'share-edit-sheet': {'(無標籤) 40x40', 'Drag handle 36x4'},
   'favorites-removed-notice': {'搜尋收藏 361x36'},
@@ -75,9 +68,7 @@ const _knownTapTargetViolations = <String, Set<String>>{
 const _scenesWithDialog = {
   'account-logout-confirm',
   'account-connected-app-revoke-confirm',
-  'account-ai-data-withdraw-confirm',
   'account-delete-dialog',
-  'chat-voice-consent',
   'invite-wrong-account-pending',
   'favorites-remove-confirm',
   'account-delete-preview-failed',
@@ -92,8 +83,6 @@ const _scenesWithDialog = {
   'entry-edit-overwrite-confirm',
   'note-edit-overwrite-confirm',
   'travel-edit-overwrite-confirm',
-  // 純告知改成 alert（A27），不再是 sheet。
-  'chat-ai-data-owner-missing-sheet',
 };
 
 /// 走語意樹，回傳所有「可點擊但最短邊小於 [_minTapTarget] pt」的元素。

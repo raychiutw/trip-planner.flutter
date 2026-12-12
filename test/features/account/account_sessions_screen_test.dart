@@ -91,9 +91,6 @@ void main() {
     mockAccountRepository = MockAccountRepository();
     mockAuthRepository = MockAuthRepository();
     logoutCalls = <void>[];
-    when(
-      mockAuthRepository.fetchAiAuthorization,
-    ).thenAnswer((_) async => false);
     when(() => mockAccountRepository.fetchAccountSessions()).thenAnswer(
       (_) async => const AccountSessionsPage(
         currentSid: 'sid-current',

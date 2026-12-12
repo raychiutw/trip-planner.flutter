@@ -48,7 +48,7 @@ void main() {
 
     final rootBar = find.byKey(const ValueKey('apple-root-tab-bar'));
     expect(rootBar, findsOneWidget);
-    for (final tabLabel in ['聊天', '行程', '地圖', '收藏']) {
+    for (final tabLabel in ['行程', '地圖', '收藏', 'Bot']) {
       expect(
         find.descendant(of: rootBar, matching: find.text(tabLabel)),
         findsAtLeast(1),

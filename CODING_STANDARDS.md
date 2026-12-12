@@ -54,11 +54,11 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - `trip`／`days`／`notes`／`entry`／`segments` 一律用 **`StreamProvider.family`**，不是 `FutureProvider.family`（`lib/features/trip_detail/trip_providers.dart:16,32,49,57,125`）。
   > 修正：早期 `AGENTS.md` 曾寫成 `FutureProvider.family`，那是過期敘述。改 `StreamProvider` 是為了 SWR 兩段式發射（stale → fresh，見同檔 `:11-13` 註解），改回 `FutureProvider` 會直接砍掉離線 stale 那一段。測試對應寫法是 `Stream.error(...)` / `Stream.value(...)`（`test/features/favorites/favorites_screen_test.dart:449-452`）。
 - timeline／map／notes 三畫面 watch **同一個 family 實例**共用 fetch：`trip_timeline_screen.dart:209-210`、`trip_map_screen.dart:129`、`trip_notes_screen.dart:141`。新畫面要行程資料時 watch 既有 family，**不得自行呼叫 `tripRepository.fetch*` 重打 API**。
-- 寫入後刷新一律 `ref.invalidate(tripXxxProvider(tripId))`，不是重呼叫 repository（範例：`lib/features/chat/chat_controller.dart:319-321`、`lib/features/trips/edit/edit_trip_controller.dart:244-245`）。
+- 寫入後刷新一律 `ref.invalidate(tripXxxProvider(tripId))`，不是重呼叫 repository（範例：`lib/features/trips/edit/edit_trip_controller.dart:244-245`）。
 
 ### family Notifier 的參數注入
 
-- family Notifier 取自身參數走 **constructor 注入**：`ChatController(this.tripId)` + `NotifierProvider.autoDispose.family<ChatController, ChatState, String>(ChatController.new)`（`lib/features/chat/chat_controller.dart:79-82,327-328`；另見 `lib/features/trips/collab/collab_controller.dart:80-81,217-218`）。
+- family Notifier 取自身參數走 **constructor 注入**：`CollabController(this.tripId)` + `NotifierProvider.autoDispose.family<CollabController, CollabState, String>(CollabController.new)`（`lib/features/trips/collab/collab_controller.dart:80,216-217`）。
 - **禁止 `ref.$arg`**。它是 `@internal`，會噴 `invalid_use_of_internal_member` warning，直接違反「`flutter analyze` 零 error／warning」的完成定義。
   > `lib/` 與 `test/` 全域 grep `$arg` 零命中,規則目前無違反者。
 
@@ -183,7 +183,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 依內容角色以 `AppAdaptiveContent`（`lib/app/adaptive_content.dart:18`）限寬，常數在同檔 `:5`：
   - `AppContentWidth.authCard`（`420`）—— shell 外的登入／註冊／密碼復原卡片
   - `AppContentWidth.form`（`720`）—— 表單、設定、共編、異動紀錄
-  - `AppContentWidth.conversation`（`860`）—— 聊天與搜尋結果
+  - `AppContentWidth.conversation`（`860`）—— 搜尋結果
   - `AppContentWidth.feed`（`920`）—— 卡片流
 - 手機自然維持全寬，不需另外分支。畫面在寬螢幕撐滿全寬 = 沒包 `AppAdaptiveContent`。
 - 根頁底部淨空一律用 `TpRootTabGeometry.clearance(context)`（`lib/theme/tokens.dart:113`），不得寫 magic number。root 捲動用 `TpRootScrollView`（`lib/ui/tp_root_scaffold.dart:237`）時它已經自己補了底部 inset（同檔 `:316`），不要再加一層。
@@ -218,7 +218,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 
 - 掛正式路由改 `lib/app/router.dart`。行程子頁掛在 `/trips` branch 的 `:tripId` 底下。**複數 `/trips/:tripId` 才是真正建畫面的路由**；單數 `/trip/:tripId` 是 web 時代留下的 alias，由 `lib/app/legacy_aliases.dart` 的資料表轉向複數版。地圖 alias 由 `rootMapAlias` 導到 root `/map`，保留 trip／day／entry，不建立行程地圖子頁。一般行程子頁一律加在複數路徑下；path 參數從 `state.pathParameters` 取並以 `Uri.encodeComponent` 編碼。新增 web alias 時更新資料表及其純函式測試。
 - shell 外的整頁（無 root tab bar）加在 `routes` 頂層、`StatefulShellRoute` 之外。
-- 未登入時 shell 內的頁由 `lib/app/auth_redirect_policy.dart` 的 `authRedirect` 導到 **`/welcome`**，不是 `/login`。原始請求路徑保存在 `redirect_after` query。shell 外的新頁若要公開，必須加進同檔的 `publicShellOutsideRoutes`，否則同樣會導到 `/welcome`。
+- 未登入時 shell 內的頁由 `lib/app/auth_redirect_policy.dart` 的 `authRedirect` 導到 **`/welcome`**，不是 `/login`。原始請求路徑保存在 `redirect_after` query。shell 外的新頁若要公開，必須加進同檔的 `publicShellOutsideRoutes`；shell 內（保留 root tab bar）的公開頁加進 `publicShellRoutes`（目前只有 `/bot`）。沒登記的同樣會導到 `/welcome`。
 - widget test 要不 override `authStateProvider`（用假的 `AuthNotifier`），要不就用 `test/helpers/fake_oauth.dart` 的 `signedInOverrides()`／`fakeBrowserLoginOverrides()` 提供登入憑證與假的瀏覽器登入。沒登入憑證時 `authStateProvider` 直接是未登入，不會去打 `currentUser()`。
 - 每個 screen 檔頭加 `///` library doc 說明畫面職責，格式照 `lib/app/router.dart:1-2`。
 
@@ -253,11 +253,10 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 單一政策，不建立每頁專屬 helper：
   1. 可捲動的表單與搜尋結果設 `keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag`。
   2. tap-outside 收合由 app root 的 `AppKeyboardDismissRegion`（`lib/app/adaptive.dart:23`）統一提供，掛在 `MaterialApp.router` 的 `builder`（`lib/main.dart:163`）。
-  3. 欄位附屬的清除、麥克風、送出、日期／時間按鈕用 `TextFieldTapRegion` 包住，避免點控制項時先誤收鍵盤（現有唯一實例：聊天 composer，`lib/features/chat/chat_screen.dart:1000`）。
+  3. 欄位附屬的清除、麥克風、送出、日期／時間按鈕用 `TextFieldTapRegion` 包住，避免點控制項時先誤收鍵盤。
 - **feature 不得再包一層 `AppKeyboardDismissRegion`** —— root 已經包了，重複包會疊出兩層 gesture listener。同理，root 捲動走 `TpRootScrollView` 的畫面不必自己設 `onDrag`，它已經設了（`lib/ui/tp_root_scaffold.dart:310`）；只有不屬於這些共用容器的捲動視圖才在 feature 層自己設（如 `lib/features/trip_detail/widgets/entry_edit_sheet.dart:579`）。
 - 收鍵盤**只准做一件事：`unfocus()`**。不得清空文字、觸發 submit、改 dirty state、關閉 sheet 或取消進行中的 request。實作是 `intent.focusNode.unfocus()`（`lib/app/adaptive.dart:35`）與 `FocusManager.instance.primaryFocus?.unfocus()`（同檔 `:43`），且 `ScrollStartNotification` 回傳 `false` 不吞通知。
 - 拖曳才收，不是任何捲動都收：`notification.dragDetails != null` 才 unfocus（`lib/app/adaptive.dart:42`）—— 程式化捲動（scroll-to-day、scroll-to-top）不得收鍵盤。
-- 聊天草稿屬於行程，收鍵盤與切走再切回都要恢復。
 
 ---
 
@@ -290,7 +289,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 內容卡與內容列上的「⋯」用 `TpMoreMenuButton(plain: true)`(`lib/ui/tp_more_menu.dart`),長按同一張卡以 `TpMoreMenuController.open` 開同一份選單;適用行程卡、收藏卡、停留點卡、共編成員列、分享連結列與筆記列。feature 不得自組 `IconButton` 開 `showAppActionSheet` 當卡片選單;也不得為了有東西可錨定而放看不見但可聚焦的空按鈕 —— 沒有動作的對象就不放入口。
 - 自訂觸發器(`triggerBuilder`)可以是 chip 等需要 `Material` 的元件;overlay 內的複本由 `TpMoreMenuButton` 固定成頁面觸發器的尺寸並提供透明 `Material`,feature 不必自己包。
 - 破壞性項目放在 `actions` 陣列尾端,且 `dividerBefore: true`(`lib/features/trips/trips_list_screen.dart:666`、`lib/features/trips/collab/collab_screen.dart:230`、`lib/features/favorites/favorites_screen.dart:469`)。
-- 圖示走 `CupertinoIcons`。`Icons.*`(Material)只在沒有對應 Cupertino 符號時使用(現存例外:分享連結「撤銷」的 `Icons.link_off_outlined`,Cupertino 沒有 link-off;`travel_pill.dart` 的交通工具圖示〔步行、開車、計程車、公車、火車、電車、飛機、船、單車、路線〕,Cupertino 沒有成套對應,整組維持 Material 以免同一排風格混用)。`test/ui/material_residue_guard_test.dart` 守住已收斂的檔案與例外清單。進度指示器一律 `CircularProgressIndicator.adaptive()`。**`CheckboxListTile` 登記為例外**（匿名分享建立與編輯、註冊隱私同意、開發者應用 scopes 共 4 處）：iOS 對應的 Switch 是即時生效的開／關，會把「我同意」或「勾選項目」變成設定開關，語意不同，故維持核取方塊；其餘多選列表改走圓形選取。
+- 圖示走 `CupertinoIcons`。`Icons.*`(Material)只在沒有對應 Cupertino 符號時使用(現存例外:分享連結「撤銷」的 `Icons.link_off_outlined`,Cupertino 沒有 link-off;`travel_pill.dart` 的交通工具圖示〔步行、開車、計程車、公車、火車、電車、飛機、船、單車、路線〕,Cupertino 沒有成套對應,整組維持 Material 以免同一排風格混用;root tab bar 的 Bot 分頁用 `Icons.smart_toy_outlined`／`Icons.smart_toy`〔`apple_root_tab_bar.dart`〕、筆記列「交還 Bot 維護」選單與「Bot 維護」標記用 `Icons.smart_toy_outlined`〔`trip_notes_screen.dart`〕,Cupertino 沒有機器人符號)。`test/ui/material_residue_guard_test.dart` 守住已收斂的檔案與例外清單。進度指示器一律 `CircularProgressIndicator.adaptive()`。**`CheckboxListTile` 登記為例外**（匿名分享建立與編輯、註冊隱私同意、開發者應用 scopes 共 4 處）：iOS 對應的 Switch 是即時生效的開／關，會把「我同意」或「勾選項目」變成設定開關，語意不同，故維持核取方塊；其餘多選列表改走圓形選取。
 - **Material 控制項改走 Tp 元件**(`lib/ui/`;`test/ui/material_residue_guard_test.dart` 守住全 `lib/` 不得再出現原生版本):
 
   | 不得使用 | 改用 | 備註 |
@@ -353,7 +352,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 ### widget test
 
 - 畫面的 mutation 互動用 mocktail mock 整個 repository，斷言 `verify(() => mock.deleteTrip('okinawa-trip-2026')).called(1)`（`test/features/trips/trips_list_screen_test.dart:864-866,906-908`）。
-- **mutation stub 一律 `thenAnswer((_) async {})`**，漏掉會丟 `Null is not a subtype of Future`（例：`test/features/chat/chat_screen_test.dart:166`）。
+- **mutation stub 一律 `thenAnswer((_) async {})`**，漏掉會丟 `Null is not a subtype of Future`（例：`test/features/trips/trips_list_screen_test.dart:1391`）。
 - 導航斷言鋪假 `GoRouter` 探針路由，不掛真路由表：目的地 route 只回一個帶識別字串的 `Scaffold`，用 `expect(find.text('detail:okinawa-trip-2026'), findsOneWidget)` 收尾（樣板：`test/features/trips/trips_list_screen_test.dart:93-126`）。
   - 自建 `GoRouter` 一律 `addTearDown(router.dispose)`（`test/features/shell/app_shell_test.dart:259-260`）。
 - **畫面上有永不停止的動畫（`CircularProgressIndicator`、思考中氣泡）時不得用 `pumpAndSettle`**，它會 timeout。改固定次數 `pump()`：
@@ -361,7 +360,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
   // 進行中泡泡有一顆永遠在轉的 spinner,pumpAndSettle 會 timeout。
   for (var i = 0; i < 8; i++) { await tester.pump(const Duration(milliseconds: 100)); }
   ```
-  現行用例：`test/features/chat/chat_screen_test.dart:168-170`、`test/features/trip_detail/trip_notes_screen_test.dart:1104-1106`。
+  現行用例：`test/features/favorites/add_to_trip/add_to_trip_screen_test.dart:117-119`、`test/features/trip_detail/trip_notes_screen_test.dart:1104-1106`。
 - 改測試視窗尺寸必須成對還原，兩種寫法擇一，不要混：
   - `tester.view.physicalSize = ...` → 同時設 `tester.view.devicePixelRatio = 1`，並 `addTearDown(tester.view.resetPhysicalSize)` + `addTearDown(tester.view.resetDevicePixelRatio)`（`test/features/shell/app_shell_test.dart:255-258`）。
   - `tester.binding.setSurfaceSize(...)` → `addTearDown(() => tester.binding.setSurfaceSize(null))`（`test/features/trips/trips_list_screen_test.dart:61-64`）。

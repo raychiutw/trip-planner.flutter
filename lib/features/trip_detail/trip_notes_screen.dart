@@ -21,9 +21,8 @@ import '../../ui/tp_app_bar.dart';
 import '../../ui/swipe_to_delete.dart';
 import 'notes/note_edit_sheet.dart';
 import 'notes/note_field_spec.dart';
-import 'notes/notes_ai_controller.dart';
-import '../ai_data_consent/ai_data_consent_flow.dart';
-import '../requests/request_lifecycle.dart';
+import '../bot/ask_your_bot_card.dart';
+import '../bot/bot_source_label.dart';
 import 'reorder_helpers.dart';
 import 'trip_providers.dart';
 import 'widgets/reorderable_row.dart';
@@ -39,21 +38,8 @@ class TripNotesScreen extends ConsumerStatefulWidget {
 }
 
 class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
-  /// 這一幀內完成的 docType;統一在 frame 結束後合成一則提示。
-  /// 兩個 job 幾乎同時完成時各發一則,兩張浮層會疊在同一個位置互相蓋掉。
-  final _aiJustCompleted = <NoteGenerationType>{};
-  bool _aiNoticeScheduled = false;
-
   @override
   Widget build(BuildContext context) {
-    ref.listen(notesAiControllerProvider(widget.tripId), (previous, next) {
-      for (final type in NoteGenerationType.values) {
-        if (previous?.of(type).phase != NotesAiPhase.completed &&
-            next.of(type).phase == NotesAiPhase.completed) {
-          _scheduleAiCompletionNotice(type);
-        }
-      }
-    });
     final notesAsync = ref.watch(tripNotesProvider(widget.tripId));
     return Scaffold(
       appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('行程筆記')),
@@ -102,27 +88,6 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
     TripNotes notes, {
     bool showRefreshError = false,
   }) {
-    final ai = ref.watch(notesAiControllerProvider(widget.tripId));
-    final controller = ref.read(
-      notesAiControllerProvider(widget.tripId).notifier,
-    );
-    NoteGenerationType? firstWith(NotesAiPhase phase) => NoteGenerationType
-        .values
-        .where((t) => ai.of(t).phase == phase)
-        .firstOrNull;
-    final summaryType = NoteGenerationType.values
-        .where(
-          (t) =>
-              ai.of(t).phase == NotesAiPhase.completed &&
-              ai.of(t).summary != null,
-        )
-        .firstOrNull;
-    final timedOutType = firstWith(NotesAiPhase.timedOut);
-    final failedType = firstWith(NotesAiPhase.failed);
-    final pendingTypes = [
-      for (final t in NoteGenerationType.values)
-        if (ai.of(t).phase == NotesAiPhase.pending) t,
-    ];
     return Column(
       children: [
         if (showRefreshError)
@@ -134,92 +99,15 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
             key: const ValueKey('trip-notes-list'),
             padding: const EdgeInsets.all(TpSpacing.s4),
             children: [
-              // 固定佔一個 slot:ListView 的 children 一旦增減,後面每個 slot 的 widget
-              // 都會換位而重建,展開中的 section 會被收合。狀態面板永遠在這個 Column 裡進出。
-              Column(
-                key: const ValueKey('notes-ai-status'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (summaryType case final type?)
-                    _NotesAiSummaryPanel(
-                      key: const ValueKey('notes-ai-summary'),
-                      job: ai.of(type).summary!,
-                      onDismiss: () => controller.dismiss(type),
-                    ),
-                  if (timedOutType case final type?)
-                    _NotesAiErrorPanel(
-                      key: const ValueKey('notes-ai-timeout'),
-                      panelKey: const ValueKey('notes-ai-timeout-panel'),
-                      retryKey: const ValueKey('notes-ai-timeout-retry'),
-                      title: '生成逾時',
-                      message: '這次生成超過 10 分鐘沒有完成，已經停止。可以再試一次。',
-                      onRetry: () {
-                        controller.dismiss(type);
-                        _generateNotesWithConsent(
-                          context,
-                          ref,
-                          tripId: widget.tripId,
-                          type: type,
-                        );
-                      },
-                      onDismiss: () => controller.dismiss(type),
-                    ),
-                  if (ai.stateError case final message?)
-                    _NotesAiErrorPanel(
-                      key: const ValueKey('notes-ai-state-error'),
-                      panelKey: const ValueKey('notes-ai-state-error-panel'),
-                      retryKey: const ValueKey('notes-ai-state-retry'),
-                      message: message,
-                      onRetry: () => unawaited(controller.load()),
-                      onDismiss: () => controller.clearStateError(),
-                    ),
-                  if (failedType case final type?)
-                    _NotesAiErrorPanel(
-                      message:
-                          ai.of(type).failureMessage ?? notesAiFallbackMessage,
-                      onRetry: () {
-                        controller.dismiss(type);
-                        _generateNotesWithConsent(
-                          context,
-                          ref,
-                          tripId: widget.tripId,
-                          type: type,
-                        );
-                      },
-                      onDismiss: () => controller.dismiss(type),
-                    ),
-                  // 進行中的每一種各佔一列,並固定用 enum 的宣告順序,避免先後啟動
-                  // 造成面板上下跳動。
-                  if (pendingTypes.isNotEmpty)
-                    Column(
-                      key: const ValueKey('notes-ai-pending'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final type in pendingTypes)
-                          _NotesAiPendingPanel(
-                            key: ValueKey(
-                              'notes-ai-pending-${type.pathSegment}',
-                            ),
-                            label: type.pendingLabel,
-                            stage: ai.of(type).stage,
-                            stopKey: ValueKey(
-                              'notes-ai-stop-${type.pathSegment}',
-                            ),
-                            onStopWaiting: () => _stopWaitingFor(type),
-                          ),
-                      ],
-                    ),
-                ],
-              ),
               for (final section in NoteSection.values)
                 _NotesSection(
                   tripId: widget.tripId,
                   section: section,
                   // mobile 預設展開航班(對齊 web TripNotesPage 行為)
                   initiallyExpanded: section == NoteSection.flights,
-                  hasLodgings: notes.lodgings.isNotEmpty,
                   rows: _rowsFor(section, notes),
                 ),
+              _buildAskBot(),
             ],
           ),
         ),
@@ -227,14 +115,39 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
     );
   }
 
-  /// 停止等待 —— 走 controller;伺服器沒確認時誠實提示。
-  Future<void> _stopWaitingFor(NoteGenerationType type) async {
-    final confirmed = await ref
-        .read(notesAiControllerProvider(widget.tripId).notifier)
-        .stopWaiting(type);
-    if (!mounted || confirmed) return;
-    showAppError(context, kStopWaitingUnconfirmedMessage);
-  }
+  Widget _buildAskBot() => ref
+      .watch(tripDetailProvider(widget.tripId))
+      .when(
+        loading: () => const SizedBox(
+          height: 160,
+          child: AppListLoadingSkeleton(
+            key: ValueKey('ask-bot-loading'),
+            itemCount: 1,
+          ),
+        ),
+        error: (error, _) => Semantics(
+          liveRegion: true,
+          child: Padding(
+            padding: const EdgeInsets.all(TpSpacing.s4),
+            child: Column(
+              children: [
+                const Text('無法載入行程，請重試。', textAlign: TextAlign.center),
+                const SizedBox(height: TpSpacing.s2),
+                TextButton(
+                  key: const ValueKey('ask-bot-retry'),
+                  onPressed: () =>
+                      ref.invalidate(tripDetailProvider(widget.tripId)),
+                  child: const Text('重試'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (trip) => AskYourBotCard(
+          command: '幫我整理『${trip.title ?? trip.name}』的行前筆記',
+          description: '把這句話貼給你的 Bot，它會讀取行程，把航班、住宿、預訂、行前須知與緊急聯絡寫進筆記。',
+        ),
+      );
 
   List<_NoteRowData> _rowsFor(NoteSection section, TripNotes notes) =>
       switch (section) {
@@ -291,44 +204,7 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
             ),
         ],
       };
-
-  /// 完成提示延到 frame 結束才發:同一幀內完成的合成一則,兩張浮層才不會疊在
-  /// 同一個位置互相蓋掉,也不會連發兩則。
-  void _scheduleAiCompletionNotice(NoteGenerationType type) {
-    _aiJustCompleted.add(type);
-    if (_aiNoticeScheduled) return;
-    _aiNoticeScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _aiNoticeScheduled = false;
-      final completed = _aiJustCompleted.toList()
-        ..sort((a, b) => a.index.compareTo(b.index));
-      _aiJustCompleted.clear();
-      if (!mounted || completed.isEmpty) return;
-      final labels = completed.map((t) => t.pendingLabel).join('、');
-      showAppNotice(context, 'AI 生成完成：$labels');
-    });
-  }
 }
-
-/// 筆記 AI 生成的唯一入口（首次與逾時／失敗重試共用）。
-///
-/// 資料同意先於 AI mutation；取消、owner 未同意時不生成，也不當成失敗。
-void _generateNotesWithConsent(
-  BuildContext context,
-  WidgetRef ref, {
-  required String tripId,
-  required NoteGenerationType type,
-}) => unawaited(
-  runWithAiDataConsent<bool>(
-    context,
-    ref,
-    tripId: tripId,
-    action: () async {
-      await ref.read(notesAiControllerProvider(tripId).notifier).generate(type);
-      return true;
-    },
-  ),
-);
 
 /// 單一筆記 row 的資料：id/version（OCC）、editFields（編輯預填）、display（唯讀卡片）。
 class _NoteRowData {
@@ -349,415 +225,8 @@ class _NoteRowData {
   /// 這筆資料的辨識名稱(航班、住宿名、標題…);刪除確認拿來具名,空字串退回區名。
   final String name;
 
-  /// 原本 AI 產生、目前人工維護 —— 只有這種才給「交還 AI 維護」。
+  /// 原本 AI 產生、目前人工維護 —— 只有這種才給「交還 Bot 維護」。
   final bool canReassignToAi;
-}
-
-/// AI 生成按鈕資料；只在可生成的 section 展開後顯示。
-class _NoteAiAction {
-  const _NoteAiAction({required this.type, this.disabledText});
-
-  final NoteGenerationType type;
-  String get label => type.label;
-  bool get enabled => disabledText == null;
-
-  /// 不能生成的原因;有值就是 disabled。
-  final String? disabledText;
-}
-
-extension _NotesAiStageX on NotesAiStage {
-  /// `label` 是該種生成的中文名(行前須知(一般)/緊急聯絡…)。
-  String message(String label) => switch (this) {
-    NotesAiStage.queued => '已送出$label的生成，正在等待排程。通常需 3-7 分鐘。',
-    NotesAiStage.processing => '正在讀行程並整理$label的內容，完成後會自動更新。',
-  };
-
-  /// 不只靠顏色 —— 灰階下也分得出兩個階段。
-  IconData get icon => switch (this) {
-    NotesAiStage.queued => CupertinoIcons.clock,
-    NotesAiStage.processing => CupertinoIcons.sparkles,
-  };
-}
-
-class _NotesAiPendingPanel extends StatelessWidget {
-  const _NotesAiPendingPanel({
-    super.key,
-    required this.label,
-    required this.stage,
-    required this.stopKey,
-    required this.onStopWaiting,
-  });
-
-  final String label;
-  final NotesAiStage stage;
-  final Key stopKey;
-
-  /// 停止等待 —— 次要文字鈕,不換掉生成按鈕、不進工具列。
-  final VoidCallback onStopWaiting;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final spinner = ExcludeSemantics(
-      child: SizedBox(
-        width: 18,
-        height: 18,
-        child: CircularProgressIndicator.adaptive(
-          strokeWidth: 2,
-          valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
-        ),
-      ),
-    );
-    final stageIcon = Icon(
-      stage.icon,
-      size: 16,
-      color: colors.onSecondaryContainer,
-    );
-    final messageText = Semantics(
-      liveRegion: true,
-      child: Text(
-        stage.message(label),
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: colors.onSecondaryContainer,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-    final stopButton = Semantics(
-      button: true,
-      label: '停止等待$label',
-      hint: '停止等待這次生成。AI 若仍在處理，完成後的結果還是會寫進筆記。',
-      excludeSemantics: true,
-      child: TextButton(
-        key: stopKey,
-        onPressed: onStopWaiting,
-        style: TextButton.styleFrom(
-          minimumSize: const Size(0, TpSpacing.tapMin),
-          padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s2),
-          visualDensity: VisualDensity.compact,
-        ),
-        child: const Text('停止等待'),
-      ),
-    );
-    return Container(
-      margin: const EdgeInsets.only(bottom: TpSpacing.s3),
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      decoration: BoxDecoration(
-        color: colors.secondaryContainer,
-        borderRadius: const BorderRadius.all(Radius.circular(TpRadius.md)),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: isLargeTextScale(context)
-          // AX 字級單列塞不下轉圈、圖示、訊息與按鈕:訊息獨佔一列,停止鈕換到下方。
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    spinner,
-                    const SizedBox(width: TpSpacing.s2),
-                    stageIcon,
-                  ],
-                ),
-                const SizedBox(height: TpSpacing.s2),
-                messageText,
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: stopButton,
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                spinner,
-                const SizedBox(width: TpSpacing.s2),
-                stageIcon,
-                const SizedBox(width: TpSpacing.s2),
-                Expanded(child: messageText),
-                stopButton,
-              ],
-            ),
-    );
-  }
-}
-
-/// 完成摘要:用中文句子講「動了什麼」,不是裸露的數字表格。
-class _NotesAiSummaryPanel extends StatelessWidget {
-  const _NotesAiSummaryPanel({
-    super.key,
-    required this.job,
-    required this.onDismiss,
-  });
-
-  final TripNoteAiJob job;
-  final VoidCallback onDismiss;
-
-  /// 為零或缺漏的 count 直接略過 —— 「抑制 0 則」是雜訊不是資訊。
-  String get _sentence {
-    final parts = <String>[
-      if (job.insertedCount > 0) '新增 ${job.insertedCount} 則',
-      if (job.replacedCount > 0) '替換 ${job.replacedCount} 則',
-      if (job.preservedManualCount > 0)
-        '保留你手動維護的 ${job.preservedManualCount} 則',
-      if (job.duplicateExcludedCount > 0)
-        '略過重複的 ${job.duplicateExcludedCount} 則',
-      if (job.suppressedCount > 0) '略過你排除過的 ${job.suppressedCount} 則',
-    ];
-    if (parts.isEmpty) return '這次生成沒有變更任何項目。';
-    return '這次生成${parts.join('、')}。';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: TpSpacing.s3),
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      decoration: BoxDecoration(
-        color: colors.secondaryContainer,
-        borderRadius: const BorderRadius.all(Radius.circular(TpRadius.md)),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            CupertinoIcons.checkmark_circle,
-            size: 18,
-            color: colors.onSecondaryContainer,
-          ),
-          const SizedBox(width: TpSpacing.s2),
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                _sentence,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSecondaryContainer,
-                ),
-              ),
-            ),
-          ),
-          TextButton(onPressed: onDismiss, child: const Text('關閉')),
-        ],
-      ),
-    );
-  }
-}
-
-class _NotesAiErrorPanel extends StatelessWidget {
-  const _NotesAiErrorPanel({
-    super.key,
-    required this.message,
-    required this.onRetry,
-    required this.onDismiss,
-    this.panelKey = const ValueKey('notes-ai-error'),
-    this.retryKey = const ValueKey('notes-ai-retry'),
-    this.title = 'AI 生成失敗',
-  });
-
-  final String message;
-
-  /// 內層容器的 key。兩個面板(生成失敗 / 狀態讀取失敗)共用這個 widget,
-  /// 但測試要分得出是哪一個。
-  final VoidCallback onRetry;
-  final VoidCallback onDismiss;
-  final Key panelKey;
-  final Key retryKey;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      key: panelKey,
-      margin: const EdgeInsets.only(bottom: TpSpacing.s3),
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      decoration: BoxDecoration(
-        color: colors.errorContainer,
-        borderRadius: const BorderRadius.all(Radius.circular(TpRadius.md)),
-        border: Border.all(color: colors.error),
-      ),
-      child: Semantics(
-        liveRegion: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  CupertinoIcons.exclamationmark_circle,
-                  color: colors.onErrorContainer,
-                ),
-                const SizedBox(width: TpSpacing.s3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: colors.onErrorContainer,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: TpSpacing.s1),
-                      Text(
-                        '$message。可重試或手動填寫。',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onErrorContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: TpSpacing.s1),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(onPressed: onDismiss, child: const Text('關閉')),
-                const SizedBox(width: TpSpacing.s2),
-                FilledButton(
-                  key: retryKey,
-                  onPressed: onRetry,
-                  child: const Text('重試'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 排除清單:被刪掉的 AI 項目,可逐項恢復。
-///
-/// 恢復改的是「下次會不會生成」,不是當下的內容 —— 那一則要等下一次生成
-/// 才會再出現在筆記裡。
-Future<void> showNoteExclusionsSheet(
-  BuildContext context, {
-  required String tripId,
-  required NoteGenerationType docType,
-}) => showAppContentSheet<void>(
-  context,
-  title: '已排除的項目',
-  builder: (sheetContext) =>
-      _NoteExclusionsList(tripId: tripId, docType: docType),
-);
-
-class _NoteExclusionsList extends ConsumerStatefulWidget {
-  const _NoteExclusionsList({required this.tripId, required this.docType});
-
-  final String tripId;
-  final NoteGenerationType docType;
-
-  @override
-  ConsumerState<_NoteExclusionsList> createState() =>
-      _NoteExclusionsListState();
-}
-
-class _NoteExclusionsListState extends ConsumerState<_NoteExclusionsList> {
-  late Future<List<TripNoteExclusion>> _future = _load();
-
-  Future<List<TripNoteExclusion>> _load() => ref
-      .read(tripRepositoryProvider)
-      .fetchNoteExclusions(widget.docType, tripId: widget.tripId);
-
-  Future<void> _restore(TripNoteExclusion exclusion) async {
-    try {
-      await ref
-          .read(tripRepositoryProvider)
-          .restoreNoteExclusion(
-            widget.docType,
-            tripId: widget.tripId,
-            exclusionId: exclusion.id,
-          );
-      if (!mounted) return;
-      setState(() {
-        _future = _load();
-      });
-      ref.invalidate(tripNotesProvider(widget.tripId));
-    } on ApiError catch (error) {
-      if (!mounted) return;
-      showAppError(
-        context,
-        hasCjk(error.message) ? error.message : '目前無法恢復這一則。',
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return FutureBuilder<List<TripNoteExclusion>>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return Semantics(
-            liveRegion: true,
-            label: '正在載入',
-            child: const ExcludeSemantics(
-              child: SizedBox(
-                height: 220,
-                child: AppListLoadingSkeleton(itemCount: 2),
-              ),
-            ),
-          );
-        }
-        final items = snapshot.data ?? const <TripNoteExclusion>[];
-        if (items.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.all(TpSpacing.s6),
-            child: Text('沒有被排除的項目。', style: theme.textTheme.bodyMedium),
-          );
-        }
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final item in items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: TpSpacing.s3),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.label, style: theme.textTheme.bodyLarge),
-                          if (item.deletedAt case final at?)
-                            Text(
-                              '刪除於 $at',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: TpSpacing.s2),
-                    TextButton(
-                      key: ValueKey('notes-exclusion-restore-${item.id}'),
-                      onPressed: () => _restore(item),
-                      child: const Text('恢復'),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
 }
 
 const _sectionIcons = <NoteSection, IconData>{
@@ -776,7 +245,6 @@ class _NotesSection extends ConsumerWidget {
     required this.section,
     required this.rows,
     this.initiallyExpanded = false,
-    this.hasLodgings = false,
   });
 
   final String tripId;
@@ -785,17 +253,6 @@ class _NotesSection extends ConsumerWidget {
   String get title => noteSectionTitles[section]!;
   final List<_NoteRowData> rows;
   final bool initiallyExpanded;
-
-  /// 住宿生成的前置條件;其餘 AI 資料都從 docType 描述子與 controller 查得。
-  final bool hasLodgings;
-
-  List<_NoteAiAction> get aiActions => [
-    for (final type in section.generationTypes)
-      _NoteAiAction(
-        type: type,
-        disabledText: type.disabledReason(hasLodgings: hasLodgings),
-      ),
-  ];
 
   Future<void> _delete(
     BuildContext context,
@@ -846,15 +303,6 @@ class _NotesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    // AI 相關資料全部從 controller 與 docType 描述子查得,不由父層一路手傳。
-    final ai = ref.watch(notesAiControllerProvider(tripId));
-    final aiBusyTypes = ai.busyTypes;
-    final exclusionCounts = {
-      for (final type in section.generationTypes)
-        type: ai.of(type).exclusionCount,
-    };
-    void onGenerateNotes(NoteGenerationType type) =>
-        _generateNotesWithConsent(context, ref, tripId: tripId, type: type);
     return Card(
       key: ValueKey('notes-section-${section.name}'),
       margin: const EdgeInsets.only(bottom: TpSpacing.s3),
@@ -874,58 +322,27 @@ class _NotesSection extends ConsumerWidget {
           iconColor: colors.onSurfaceVariant,
           collapsedIconColor: colors.onSurfaceVariant,
           leading: Icon(icon, size: 20, color: colors.onSurfaceVariant),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          title: Row(
             children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(title, style: theme.textTheme.titleMedium),
+              Flexible(child: Text(title, style: theme.textTheme.titleMedium)),
+              const SizedBox(width: TpSpacing.s2),
+              Container(
+                key: ValueKey('notes-count-${section.name}'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: TpSpacing.s2,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: const BorderRadius.all(Radius.circular(999)),
+                ),
+                child: Text(
+                  '${rows.length}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  const SizedBox(width: TpSpacing.s2),
-                  Container(
-                    key: ValueKey('notes-count-${section.name}'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: TpSpacing.s2,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(999),
-                      ),
-                    ),
-                    child: Text(
-                      '${rows.length}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: TpSpacing.s2,
-                children: [
-                  for (final MapEntry(key: type, value: count)
-                      in exclusionCounts.entries)
-                    if (count > 0)
-                      TextButton(
-                        key: ValueKey('notes-exclusions-${type.pathSegment}'),
-                        onPressed: () => showNoteExclusionsSheet(
-                          context,
-                          tripId: tripId,
-                          docType: type,
-                        ),
-                        // 同一區有兩種生成時,標出是哪一種的排除清單。
-                        child: Text(
-                          exclusionCounts.length > 1
-                              ? '${type.label}已排除 $count 項'
-                              : '已排除 $count 項',
-                        ),
-                      ),
-                ],
+                ),
               ),
             ],
           ),
@@ -936,49 +353,6 @@ class _NotesSection extends ConsumerWidget {
             TpSpacing.s4,
           ),
           children: [
-            if (aiActions.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: TpSpacing.s3),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: TpSpacing.s2,
-                    runSpacing: TpSpacing.s2,
-                    children: [
-                      for (final action in aiActions) ...[
-                        // 只看自己這一種在不在跑:別種在生成不該把這顆一起鎖住。
-                        // `action.enabled` 是按鈕自身的前置條件（例如沒有住宿就
-                        // 不能生成住宿建議），與 AI 忙不忙無關,兩者各自成立。
-                        OutlinedButton.icon(
-                          key: ValueKey('note-ai-${action.type.pathSegment}'),
-                          onPressed:
-                              aiBusyTypes.contains(action.type) ||
-                                  !action.enabled
-                              ? null
-                              : () => onGenerateNotes(action.type),
-                          icon: const Icon(CupertinoIcons.sparkles),
-                          label: Text(
-                            aiBusyTypes.contains(action.type)
-                                ? '生成中…'
-                                : action.label,
-                          ),
-                        ),
-                        if (!action.enabled && action.disabledText != null)
-                          Padding(
-                            padding: const EdgeInsets.only(right: TpSpacing.s2),
-                            child: Text(
-                              action.disabledText!,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
             if (rows.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: TpSpacing.s2),
@@ -1070,7 +444,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
   String get tripId => widget.tripId;
   _NoteRowData get row => widget.row;
 
-  /// 交還 AI 維護。**兩個入口並存** —— 這是列上的捷徑,編輯 sheet 內另有一列
+  /// 交還 Bot 維護。**兩個入口並存** —— 這是列上的捷徑,編輯 sheet 內另有一列
   /// 主介面入口。Apple HIG「Context menus」明文:context menu 的動作在主介面
   /// 也必須拿得到。
   Future<void> _reassign() async {
@@ -1086,7 +460,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
           );
       if (!mounted) return;
       ref.invalidate(tripNotesProvider(tripId));
-      showAppNotice(context, '已交還 AI 維護，下次生成才會更新內容');
+      showAppNotice(context, '已交還 Bot 維護');
     } on ApiError catch (error) {
       if (!mounted) return;
       showAppError(context, _maintenanceErrorMessage(error));
@@ -1095,7 +469,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
 
   static String _maintenanceErrorMessage(ApiError error) =>
       switch (error.code) {
-        'NOTES_AI_NOT_REASSIGNABLE' => '這一則不是 AI 產生的，不能交還 AI 維護。',
+        'NOTES_AI_NOT_REASSIGNABLE' => '這一則不是 Bot 寫入的，不能交還 Bot 維護。',
         'NOTES_AI_JOB_STALE' => '這一則已經被更新過，請重新整理後再試。',
         _ => hasCjk(error.message) ? error.message : '目前無法變更維護方式。',
       };
@@ -1121,8 +495,8 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
         TpActionItem(
           key: ValueKey('note-menu-reassign-${section.name}-${row.id}'),
           value: 0,
-          label: '交還 AI 維護',
-          icon: CupertinoIcons.sparkles,
+          label: '交還 Bot 維護',
+          icon: Icons.smart_toy_outlined,
         ),
       ],
       onSelected: (_) => unawaited(_reassign()),
@@ -1169,9 +543,10 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
 
 /// section 內的唯讀 row 卡片（hairline、radius md）。
 class _NoteRowCard extends StatelessWidget {
-  const _NoteRowCard({required this.children});
+  const _NoteRowCard({required this.children, this.botSource});
 
   final List<Widget> children;
+  final NoteBotSource? botSource;
 
   @override
   Widget build(BuildContext context) {
@@ -1187,7 +562,18 @@ class _NoteRowCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
+        children: [
+          ...children,
+          if (botSource case final source?) ...[
+            const SizedBox(height: TpSpacing.s1),
+            Text(
+              botSourceLabel(botName: source.name, at: source.writtenAt),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1275,6 +661,7 @@ class _FlightRow extends StatelessWidget {
     final theme = Theme.of(context);
     final flightTitle = '${flight.airline} ${flight.flightNo}'.trim();
     return _NoteRowCard(
+      botSource: flight.botSource,
       children: [
         if (flightTitle.isNotEmpty)
           Text(flightTitle, style: theme.textTheme.titleMedium),
@@ -1301,6 +688,7 @@ class _LodgingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return _NoteRowCard(
+      botSource: lodging.botSource,
       children: [
         Text(lodging.name, style: theme.textTheme.titleMedium),
         if (lodging.checkInAt.isNotEmpty || lodging.checkOutAt.isNotEmpty) ...[
@@ -1339,6 +727,7 @@ class _ReservationRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return _NoteRowCard(
+      botSource: reservation.botSource,
       children: [
         Row(
           children: [
@@ -1365,10 +754,7 @@ class _ReservationRow extends StatelessWidget {
   }
 }
 
-/// 「AI 產生」標記。走中性語意層 —— 不另外調色、無 gradient、無 emoji。
-///
-/// **定位一律用 key,不要用 `find.text('AI')`** —— 緊急聯絡那顆生成按鈕的
-/// label 本身就是「AI」,同畫面會有兩個。
+/// 「Bot 維護」標記。走中性語意層 —— 不另外調色、無 gradient、無 emoji。
 class _NoteAiBadge extends StatelessWidget {
   const _NoteAiBadge({required this.rowKey});
 
@@ -1379,7 +765,7 @@ class _NoteAiBadge extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return Semantics(
-      label: 'AI 產生',
+      label: 'Bot 維護',
       container: true,
       excludeSemantics: true,
       child: Padding(
@@ -1388,10 +774,10 @@ class _NoteAiBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(CupertinoIcons.sparkles, size: 13, color: muted),
+            Icon(Icons.smart_toy_outlined, size: 13, color: muted),
             const SizedBox(width: 4),
             Text(
-              'AI',
+              'Bot 維護',
               style: theme.textTheme.labelSmall?.copyWith(color: muted),
             ),
           ],
@@ -1410,8 +796,9 @@ class _PretripNoteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return _NoteRowCard(
+      botSource: pretripNote.botSource,
       children: [
-        if (pretripNote.showsAiBadge)
+        if (pretripNote.showsAiBadge && pretripNote.botSource == null)
           _NoteAiBadge(rowKey: 'pretrip-${pretripNote.id}'),
         if (pretripNote.section.isNotEmpty)
           Text(
@@ -1453,8 +840,9 @@ class _EmergencyContactRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return _NoteRowCard(
+      botSource: contact.botSource,
       children: [
-        if (contact.showsAiBadge)
+        if (contact.showsAiBadge && contact.botSource == null)
           _NoteAiBadge(rowKey: 'emergency-${contact.id}'),
         Row(
           children: [

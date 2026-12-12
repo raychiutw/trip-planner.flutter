@@ -86,7 +86,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpWelcome(tester, onLogin: () {});
 
-    for (final text in ['Tripline', '行程排壞了，講一句話就好', '出發前你會反覆做的三件事']) {
+    for (final text in ['Tripline', '你的行程，你的 Bot', '出發前你會反覆做的三件事']) {
       expect(
         tester
             .getSemantics(find.text(text, findRichText: true).first)
@@ -104,10 +104,16 @@ void main() {
     var loginCount = 0;
     await pumpWelcome(tester, onLogin: () => loginCount++);
 
-    expect(find.text('行程排壞了，講一句話就好', findRichText: true), findsOneWidget);
-    expect(find.text('說一句話就改好'), findsOneWidget);
+    expect(find.text('你的行程，你的 Bot', findRichText: true), findsOneWidget);
+    expect(
+      find.text('讓 MuseBot、Claude 這類 Bot 以你的身分查看、編輯與健檢行程。'),
+      findsOneWidget,
+    );
+    expect(find.text('行程排壞了，講一句話就好'), findsNothing);
+    expect(find.text('接上你的 Bot'), findsOneWidget);
     expect(find.text('每天的路線一眼看完'), findsOneWidget);
-    expect(find.text('出發前先健檢'), findsOneWidget);
+    expect(find.text('讓 Bot 幫你健檢'), findsOneWidget);
+    expect(find.text('說一句話就改好'), findsNothing);
     expect(find.text('隱私權政策'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('welcome-login-hero')));
@@ -233,9 +239,7 @@ void main() {
       AppTheme.light().textTheme.displaySmall?.fontSize,
     );
     expect(headline.style?.letterSpacing, 0);
-    final description = find.text(
-      '「第二天下午排太趕」——說出來，行程自己調整，還會告訴你動了哪些點、車程差多少。不用一格一格拖。',
-    );
+    final description = find.text('讓 MuseBot、Claude 這類 Bot 以你的身分查看、編輯與健檢行程。');
     final richDescription = tester.widget<RichText>(
       find.descendant(of: description, matching: find.byType(RichText)),
     );

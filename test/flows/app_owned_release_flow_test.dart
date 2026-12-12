@@ -47,7 +47,6 @@ void main() {
       },
     );
     expect(textEntries, [
-      (key: const ValueKey('chat-input'), text: 'device smoke draft'),
       (key: const ValueKey('favorites-search-input'), text: '牧志'),
     ]);
     expect(
@@ -62,7 +61,7 @@ void main() {
         'map-native-google-poi',
         'trip-picker',
         'account',
-        'chat',
+        'bot',
         'favorites',
         'offline',
         'error',

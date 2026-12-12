@@ -158,21 +158,23 @@ void main() {
     }
   });
 
-  testWidgets('流程5-c iPad resize：聊天未送出草稿不重置', (tester) async {
+  testWidgets('流程5-c iPad resize：停在 Bot 頁不跳回其他分頁', (tester) async {
     _setView(tester, _compact);
     final fixture = _signedInFixture();
     await _pumpApp(tester, fixture);
     await tester.tapAt(
-      tester.getCenter(find.byKey(const ValueKey('root-tab-聊天'))),
+      tester.getCenter(find.byKey(const ValueKey('root-tab-Bot'))),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('chat-input')), '跨尺寸聊天草稿');
-    await tester.pump();
 
     for (final size in [_regular, _compact]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
-      expect(find.text('跨尺寸聊天草稿'), findsOneWidget, reason: '$size');
+      expect(
+        find.byKey(const ValueKey('bot-intro-card')),
+        findsOneWidget,
+        reason: '$size',
+      );
     }
   });
 

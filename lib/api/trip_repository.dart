@@ -17,7 +17,6 @@ import '../models/trip_audit.dart';
 import '../models/trip_doc.dart';
 import '../models/trip_health.dart';
 import '../models/trip_poi_health.dart';
-import 'ai_data_consent_repository.dart';
 import 'api_client.dart';
 import 'cache_read_policy.dart';
 import 'cache/offline_op.dart';
@@ -190,20 +189,6 @@ class TripRepository {
   Future<TripPoiHealthReport> fetchPoiHealth(String id) async {
     final body = await _client.get('/trips/${Uri.encodeComponent(id)}/health');
     return TripPoiHealthReport.fromJson(body as Map<String, dynamic>);
-  }
-
-  /// POST /trips/:id/health-check（啟動 AI 健檢）。
-  ///
-  /// 受管制 AI 入口：缺 AI 資料同意時丟 [AiConsentRequiredException]。
-  Future<TripHealthReport> startHealthCheck(String id) async {
-    final body = await translateAiConsentGate(
-      () => _client.post('/trips/${Uri.encodeComponent(id)}/health-check'),
-    );
-    final report = _optionalHealthReport(body);
-    if (report == null) {
-      throw const FormatException('Missing health-check report');
-    }
-    return report;
   }
 
   /// GET /trips/:id（SWR stream）。
@@ -429,31 +414,9 @@ class TripRepository {
     );
   }
 
-  /// POST /trips/:id/notes/:type/generate（啟動 AI 產生筆記 job）。
-  ///
-  /// 受管制 AI 入口：缺 AI 資料同意時丟 [AiConsentRequiredException]。
-  ///
-  /// 回應解析全部交給 [TripNoteAiJob.fromJson];非預期 body 走預設值而不是丟
-  /// `TypeError`，畫面層不需要知道任何 json key。
-  Future<TripNoteAiJob> generateNotes(
-    NoteGenerationType type, {
-    required String tripId,
-  }) async {
-    final body = await translateAiConsentGate(
-      () => _client.post(
-        '/trips/${Uri.encodeComponent(tripId)}/notes/${type.pathSegment}/generate',
-      ),
-    );
-    return TripNoteAiJob.fromJson(
-      body is Map ? Map<String, dynamic>.from(body) : const {},
-    );
-  }
-
   /// PATCH /trips/:id/notes/:section/:rowId/maintenance（切換維護者）。
   ///
-  /// **段名走 [NoteSection]** —— 它的 `name` 本來就是 `pretrip`／`emergency`，
-  /// 與排除清單用的 [NoteGenerationType.pathSegment]（`tips`／`lodging-tips`）
-  /// 不是同一組字。
+  /// **段名走 [NoteSection]** —— 它的 `name` 本來就是 `pretrip`／`emergency`。
   ///
   /// 對 `origin != 'ai'` 的列要求 `managedBy: 'ai'` 時後端回
   /// `NOTES_AI_NOT_REASSIGNABLE`；純人工建立的列不該讓使用者看到這個動作。
@@ -470,52 +433,6 @@ class TripRepository {
         'managedBy': managedBy == NoteMaintainer.ai ? 'ai' : 'human',
         'expectedVersion': expectedVersion,
       },
-    );
-  }
-
-  /// GET /trips/:id/notes/:docType/exclusions（被排除的 AI 項目)。
-  ///
-  /// **段名走 [NoteGenerationTypeX.pathSegment]**(`tips`／`lodging-tips`／
-  /// `emergency`)——與維護權的 `NoteSection.name` 不是同一組字。
-  Future<List<TripNoteExclusion>> fetchNoteExclusions(
-    NoteGenerationType docType, {
-    required String tripId,
-  }) async {
-    final body = await _client.get(
-      '/trips/${Uri.encodeComponent(tripId)}/notes/${docType.pathSegment}/exclusions',
-      policy: CacheReadPolicy.noStore,
-    );
-    return TripNoteExclusion.listFromJson(
-      body is Map ? Map<String, dynamic>.from(body) : const {},
-    );
-  }
-
-  /// DELETE /trips/:id/notes/:docType/exclusions/:id（恢復,移除 tombstone)。
-  ///
-  /// 恢復改的是「下次會不會生成」,不是當下的內容 —— 那一則要等下一次生成
-  /// 才會再出現在筆記裡。
-  Future<void> restoreNoteExclusion(
-    NoteGenerationType docType, {
-    required String tripId,
-    required int exclusionId,
-  }) async {
-    await _client.delete(
-      '/trips/${Uri.encodeComponent(tripId)}/notes/${docType.pathSegment}/exclusions/$exclusionId',
-    );
-  }
-
-  /// GET /trips/:id/notes/ai-state（三種 docType 的最新 job 與排除數量）。
-  ///
-  /// **不寫快取、也不回退快取**：job 狀態沒有 stale 價值。照 [ApiClient.get]
-  /// 的預設走，離線或冷啟會拿到早就結束的 job 顯示成生成中，或反過來蓋掉真正
-  /// 在跑的那一個。
-  Future<TripNoteAiState> fetchNotesAiState(String tripId) async {
-    final body = await _client.get(
-      '/trips/${Uri.encodeComponent(tripId)}/notes/ai-state',
-      policy: CacheReadPolicy.noStore,
-    );
-    return TripNoteAiState.fromJson(
-      body is Map ? Map<String, dynamic>.from(body) : const {},
     );
   }
 

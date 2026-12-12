@@ -27,7 +27,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/oauth/consent` | InvalidLinkScreen（固定提示文字） | 已有場景 | `oauth-consent-invalid` |
 | `/invite` | InviteScreen | 已有場景 | `invite-signed-in` `invite-wrong-account` `invite-wrong-account-pending` `invite-load-failed` `invite-logged-out` `ax-invite-2x` |
 | `/s/:token` | PublicShareScreen | 已有場景 | `public-share` `public-share-signed-in` `ax-public-share-2x` |
-| `/chat` | ChatScreen | 已有場景 | `chat` `ax-chat-2x` |
 | `/trips` | TripsListScreen | 已有場景 | `trips-list` `trips-list-load-failed` `trips-list-empty` `offline-banner-network` `offline-banner-pending` `ax-trips-list-2x` `ax-trips-list-3x` |
 | `:tripId` | TripTimelineScreen | 已有場景 | `trip-timeline` `timeline-delete-entry-confirm` `ax-trip-timeline-2x` |
 | `map` | 行程地圖（TripMap） | 已有場景 | `trip-map` `trip-map-route-failed` `ax-trip-map-2x` |
@@ -45,6 +44,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `explore` | ExploreScreen | 已有場景 | `explore` `explore-empty-results` `explore-search-failed` `ax-explore-2x` |
 | `:favoriteId/add-to-trip` | AddToTripRouteScreen | 部分 | `add-to-trip-invalid-favorite`（只有無效 ID 狀態；正常載入狀態沒有場景） |
 | `add-to-trip` | AddToTripRouteScreen | 已有場景 | `add-to-trip-direct` `add-to-trip-missing-data` |
+| `/bot` | BotScreen | 缺口 | 尚無場景（登入／未登入兩態待補） |
 
 ### 帳號畫面（不是獨立路由）
 
@@ -61,7 +61,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | 個人資料 | 已有場景 | `account-settings-profile` |
 | 通知 | 已有場景 | `account-settings-notifications` `ax-account-notifications-2x` |
 | 變更密碼 | 已有場景 | `account-change-password` |
-| AI 與資料（帳號設定，#390） | 已有場景 | `account-ai-data-settings` `account-ai-data-settings-stale` `account-ai-data-withdraw-confirm` |
 
 ### 啟動時的全螢幕狀態
 
@@ -77,14 +76,14 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 |---|---|---|---|
 | `showAppDatePicker` | 建立／編輯行程、分享、筆記編輯 | 部分 | `create-trip-date-picker` `note-edit-date-picker`（建立行程與筆記；編輯行程、分享仍無場景） |
 | `showAppTimePicker` | 筆記編輯 | 已有場景 | `note-edit-time-picker` |
-| `showAppConfirm` | 聊天、帳號、通知設定、停留點異動 | 部分 | `chat-voice-consent`（只覆蓋聊天語音同意；聊天「無法使用語音輸入」、帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」四處仍無場景） |
+| `showAppConfirm` | 帳號、通知設定、停留點異動 | 缺口 | 帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
 | `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、已連結 App、登入裝置 | 部分 | `account-logout-confirm` `account-connected-app-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選的批次移除）|
 | `showAppAlert` | 加入行程、帳號 | 已有場景（兩處呼叫端都有） | `account-delete-preview-failed` `add-to-trip-time-conflict-alert`（帳號與加入行程時段衝突） |
 | `showAppActionSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppSelectionSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppContentSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppScreenSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
-| `showAppFormSheet` | 聊天 AI 同意、收藏、探索、停留點 POI、筆記編輯、交通編輯、衝突解決、分享、停留點編輯 | 已有場景（九處呼叫端都有） | `note-edit-sheet` `favorites-filter-sheet` `chat-ai-consent-sheet` `chat-ai-data-consent-sheet` `chat-ai-data-owner-missing-sheet` `trip-health-ai-data-consent-sheet` `explore-custom-region-sheet` `poi-info-edit-sheet` `travel-edit-sheet` `share-edit-sheet` `entry-edit-sheet` `sync-conflict-sheet` `sync-conflict-sheet-many`（衝突解決 sheet 已有場景）`entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） |
+| `showAppFormSheet` | 收藏、探索、停留點 POI、筆記編輯、交通編輯、衝突解決、分享、停留點編輯 | 已有場景（八處呼叫端都有） | `note-edit-sheet` `favorites-filter-sheet` `explore-custom-region-sheet` `poi-info-edit-sheet` `travel-edit-sheet` `share-edit-sheet` `entry-edit-sheet` `sync-conflict-sheet` `sync-conflict-sheet-many`（衝突解決 sheet 已有場景）`entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） |
 | `showAppNotice` | 幾乎所有可操作的畫面（Snackbar／提示） | 部分 | `favorites-removed-notice`（只覆蓋收藏移除成功；其餘畫面的通知仍無場景） |
 | `confirmAndRunIrreversibleAction` | 協作、分享 | 部分 | `share-revoke-confirm` `collab-remove-member-confirm` `collab-revoke-invite-confirm`（重新產生、刪除分享連結同一支元件，未各拍一張） |
 | `confirmAndDelete` | 停留點 POI、時間軸、筆記 | 已有場景 | `timeline-delete-entry-confirm` `note-delete-confirm` `entry-alternate-remove-confirm` |

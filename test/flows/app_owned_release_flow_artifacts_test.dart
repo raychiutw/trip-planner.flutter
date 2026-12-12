@@ -103,7 +103,7 @@ void main() {
   final output = Directory('build/test-artifacts/app-owned');
   const expected = {
     'welcome',
-    'chat',
+    'bot',
     'itinerary',
     'map-tripline-poi',
     'map-native-google-poi',

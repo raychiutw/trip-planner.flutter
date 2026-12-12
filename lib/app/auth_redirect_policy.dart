@@ -16,6 +16,8 @@ const publicShellOutsideRoutes = {
   '/s/:token',
 };
 
+const publicShellRoutes = {'/bot'};
+
 bool isPublicShellOutsideRoute(Uri uri) {
   if (publicShellOutsideRoutes.contains(uri.path)) return true;
   final segments = uri.pathSegments;
@@ -26,12 +28,12 @@ bool isPublicShellOutsideRoute(Uri uri) {
 
 /// 四個 root 與行程 / 收藏子頁;`/trips/new` 是 shell 外表單。
 bool isShellContentLocation(String path) =>
-    path == '/chat' ||
     path == '/map' ||
     path == '/trips' ||
     path == '/favorites' ||
     (path.startsWith('/trips/') && path != '/trips/new') ||
-    path.startsWith('/favorites/');
+    path.startsWith('/favorites/') ||
+    path == '/bot';
 
 /// GoRouter 全域 redirect 的唯一決策。
 String? authRedirect({
@@ -43,7 +45,10 @@ String? authRedirect({
   if (isLoading) return null;
   final isOnLogin = uri.path == '/login';
   final isOnWelcome = uri.path == '/welcome';
-  if (!isLoggedIn && !isOnLogin && !isPublicShellOutsideRoute(uri)) {
+  if (!isLoggedIn &&
+      !isOnLogin &&
+      !isPublicShellOutsideRoute(uri) &&
+      !publicShellRoutes.contains(uri.path)) {
     return welcomeLocationWithRedirect(uri);
   }
   if (isLoggedIn && (isOnLogin || isOnWelcome)) {

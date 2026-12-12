@@ -1298,6 +1298,16 @@ void showAppNotice(BuildContext context, String message) {
   overlay.insert(entry);
 }
 
+/// 把 [text] 放進剪貼簿，完成後以 [showAppNotice] 顯示 [notice]。
+Future<void> copyWithNotice(
+  BuildContext context,
+  String text, {
+  String notice = '已複製',
+}) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showAppNotice(context, notice);
+}
+
 /// 頂部通知橫幅:下一幀滑入、停留約 2.5 秒後滑出,結束時呼叫 [onDismissed]。
 class _TopNoticeBanner extends StatefulWidget {
   const _TopNoticeBanner({required this.message, required this.onDismissed});
