@@ -184,4 +184,15 @@ void main() {
     expect(await first, isTrue);
     verify(() => repo.rotateShare('t', 1)).called(1);
   });
+
+  test('載入時拋出非 Exception 的錯誤（如回應格式不符）→ 結束載入並標示失敗', () async {
+    when(
+      () => repo.fetchShares(any()),
+    ).thenAnswer((_) async => throw TypeError());
+    final c = makeC();
+    await loaded(c);
+    final s = c.read(shareControllerProvider('t'));
+    expect(s.loading, isFalse);
+    expect(s.loadFailed, isTrue);
+  });
 }
