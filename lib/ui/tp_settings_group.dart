@@ -99,6 +99,7 @@ class TpSettingsRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.tags = const [],
     this.value,
     this.leading,
     this.trailing,
@@ -110,6 +111,7 @@ class TpSettingsRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+  final List<Widget> tags;
   final String? value;
   final Widget? leading;
   final Widget? trailing;
@@ -153,6 +155,14 @@ class TpSettingsRow extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: TpSpacing.s1),
+                    Wrap(
+                      spacing: TpSpacing.s2,
+                      runSpacing: TpSpacing.s1,
+                      children: tags,
+                    ),
+                  ],
                   if (subtitle != null) ...[
                     const SizedBox(height: TpSpacing.s1),
                     // HIG 設定列：標題 Body 17、副標與值 Subheadline 15（bodyMedium），

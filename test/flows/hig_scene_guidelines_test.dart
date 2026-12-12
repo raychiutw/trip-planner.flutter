@@ -67,7 +67,7 @@ const _knownTapTargetViolations = <String, Set<String>>{
 /// （例如已登入場景預設會跳「要用 Face ID 登入嗎？」），截圖與量測都不是畫面本體。
 const _scenesWithDialog = {
   'account-logout-confirm',
-  'account-connected-app-revoke-confirm',
+  'bot-revoke-confirm',
   'account-delete-dialog',
   'invite-wrong-account-pending',
   'favorites-remove-confirm',
@@ -83,6 +83,8 @@ const _scenesWithDialog = {
   'entry-edit-overwrite-confirm',
   'note-edit-overwrite-confirm',
   'travel-edit-overwrite-confirm',
+  'bot-connect-rebuild-revoke-confirm',
+  'bot-connect-discard-confirm',
 };
 
 /// 走語意樹，回傳所有「可點擊但最短邊小於 [_minTapTarget] pt」的元素。

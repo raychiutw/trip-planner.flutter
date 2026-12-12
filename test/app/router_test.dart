@@ -32,12 +32,12 @@ import 'package:tripline/features/auth/welcome_screen.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/account/account_sessions_screen.dart';
 import 'package:tripline/features/account/account_screen.dart';
-import 'package:tripline/features/account/connected_apps_screen.dart';
 import 'package:tripline/features/account/developer_apps_screen.dart';
 import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/notifications_screen.dart';
 import 'package:tripline/features/account/settings/profile_edit_screen.dart';
 import 'package:tripline/features/bot/bot_screen.dart';
+import 'package:tripline/features/bot/connect/bot_connect_screen.dart';
 import 'package:tripline/features/favorites/explore/explore_screen.dart';
 import 'package:tripline/features/favorites/add_to_trip/add_to_trip_screen.dart';
 import 'package:tripline/features/invite/invite_screen.dart';
@@ -502,6 +502,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(EntryEditRouteScreen), findsNothing);
     expect(find.byType(AppleRootTabBar), findsOneWidget);
+  });
+
+  testWidgets('/bot/connect 是 shell 外全螢幕流程，from 帶入要重新建立的存取權杖', (tester) async {
+    final container = _buildContainer(currentUser: _loggedInUser);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final router = container.read(appRouterProvider);
+    router.go('/bot');
+    await tester.pumpAndSettle();
+    unawaited(router.push('/bot/connect?from=at_old'));
+    await tester.pumpAndSettle();
+
+    final screen = tester.widget<BotConnectScreen>(
+      find.byType(BotConnectScreen),
+    );
+    expect(screen.fromTokenId, 'at_old');
+    expect(find.byType(AppleRootTabBar), findsNothing);
+    final page = ModalRoute.of(
+      tester.element(find.byType(BotConnectScreen)),
+    )!.settings;
+    expect((page as MaterialPage<void>).fullscreenDialog, isTrue);
   });
 
   testWidgets('重設新 token 隔離舊請求與成功狀態', (tester) async {
@@ -2492,7 +2519,6 @@ void main() {
 
     for (final target in <(String, Type)>[
       ('/account/sessions', AccountSessionsScreen),
-      ('/account/connected-apps', ConnectedAppsScreen),
       ('/settings/developer-apps', DeveloperAppsScreen),
     ]) {
       router.go('${target.$1}?account_origin=%2Ffavorites');
@@ -3068,14 +3094,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
 
-    container.read(appRouterProvider).go('/account/connected-apps');
-    await tester.pumpAndSettle();
+    for (final legacy in const [
+      '/account/connected-apps',
+      '/account/access-tokens',
+      '/settings/connected-apps',
+    ]) {
+      container.read(appRouterProvider).go(legacy);
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
-    expect(find.byType(ConnectedAppsScreen), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
-    await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-large-sheet')), findsNothing);
+      expect(find.byType(BotScreen), findsOneWidget, reason: legacy);
+      expect(
+        container
+            .read(appRouterProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        '/bot',
+      );
+    }
 
     container.read(appRouterProvider).go('/explore');
     await tester.pump();

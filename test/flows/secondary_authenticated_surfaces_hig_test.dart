@@ -20,16 +20,6 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/account/account_sessions_screen.dart': {
     'AccountSessionsScreen': _HeaderContract.accountException,
   },
-  'lib/features/account/access_tokens_screen.dart': {
-    'AccessTokensScreen': _HeaderContract.accountException,
-    'AccessTokenCreateScreen': _HeaderContract.modalForm,
-    'AccessTokenSecretScreen': _HeaderContract.instantSave,
-    'AccessTokenDetailScreen': _HeaderContract.accountException,
-  },
-  'lib/features/account/connected_apps_screen.dart': {
-    'ConnectedAppsScreen': _HeaderContract.accountException,
-    'ConnectedAppDetailScreen': _HeaderContract.accountException,
-  },
   'lib/features/account/developer_apps_screen.dart': {
     'DeveloperAppsScreen': _HeaderContract.accountException,
     'DeveloperAppNewScreen': _HeaderContract.modalForm,
@@ -58,6 +48,12 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'WelcomeScreen': _HeaderContract.authException,
   },
   'lib/features/bot/bot_screen.dart': {'BotScreen': _HeaderContract.root},
+  'lib/features/bot/connect/bot_connect_screen.dart': {
+    'BotConnectScreen': _HeaderContract.modalForm,
+  },
+  'lib/features/bot/my_bot_detail_screen.dart': {
+    'MyBotDetailScreen': _HeaderContract.authenticatedDetail,
+  },
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
     'AddToTripRouteScreen': _HeaderContract.modalForm,
     'AddToTripScreen': _HeaderContract.modalForm,

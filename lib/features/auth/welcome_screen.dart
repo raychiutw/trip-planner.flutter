@@ -188,7 +188,7 @@ class _HeroCopy extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Text(
-            '讓 MuseBot、Claude 這類 Bot 以你的身分查看、編輯與健檢行程。',
+            '用登入授權或存取權杖接上你的 Bot（例如 Claude、MuseBot），讓它以你的身分查看、編輯與健檢行程。',
             style: theme.textTheme.bodyLarge?.copyWith(
               height: 1.65,
               color: theme.colorScheme.onSurfaceVariant,
@@ -267,7 +267,7 @@ class _Features extends StatelessWidget {
       key: 'chat',
       kind: _LandingArtKind.chat,
       title: '接上你的 Bot',
-      body: '讓 MuseBot、Claude 這類 Bot 以你的身分查看與編輯行程。',
+      body: '用登入授權或存取權杖接上 Bot（例如 Claude、MuseBot），以你的身分查看與編輯行程。',
       semantics: '一則使用者訊息與一則系統回覆',
     ),
     (

@@ -14,9 +14,13 @@ const List<String> kAccessScopes = [
 /// 建立存取權杖時預設只勾「查看行程」。
 const List<String> kDefaultAccessScopes = ['trips:read'];
 
+const List<String> kPersonalBotAccessScopes = ['trips:read', 'trips:write'];
+
 /// 存取權杖到期天數：介面預設 30 天，api 上限 90 天。
 const int kAccessTokenDefaultExpiryDays = 30;
 const int kAccessTokenMaxExpiryDays = 90;
+
+const int kAccessTokenMaxActive = 10;
 
 /// 存取權杖名稱長度上限（api 驗證 1–50 字）。
 const int kAccessTokenNameMaxLength = 50;
