@@ -117,7 +117,7 @@ void main() {
   });
 
   testWidgets('登入授權詳情：授權時間、權限、全部行程，只有撤銷', (tester) async {
-    await pumpDetail(tester, MyBot.fromConnectedApp(_claude));
+    await pumpDetail(tester, MyBot.fromLoginAuthorization(_claude));
 
     expect(find.text('登入授權'), findsOneWidget);
     expect(find.text('2026/7/8'), findsOneWidget);
@@ -186,7 +186,7 @@ void main() {
     when(
       () => repository.revokeConnectedApp(_claude.clientId),
     ).thenAnswer((_) async {});
-    await pumpDetail(tester, MyBot.fromConnectedApp(_claude));
+    await pumpDetail(tester, MyBot.fromLoginAuthorization(_claude));
 
     await tapRevoke(tester);
     expect(find.text('「Claude」會立即失去存取權，已經貼在工具裡的設定會失效，無法復原。'), findsOneWidget);

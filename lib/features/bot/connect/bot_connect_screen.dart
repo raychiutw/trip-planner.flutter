@@ -397,7 +397,7 @@ class _MethodStep extends StatelessWidget {
                   '在 Bot 那邊用 Tripline 帳號登入並同意權限，不用複製權杖。'
                   '適合支援 MCP 登入授權的 AI 助理，例如 Claude、ChatGPT。',
               trailing: const _Chevron(),
-              onTap: () => flow.push(const _OAuthStep()),
+              onTap: () => flow.push(const _LoginAuthorizationStep()),
             ),
             TpSettingsRow(
               key: const ValueKey('bot-connect-method-token'),
@@ -428,8 +428,8 @@ class _Chevron extends StatelessWidget {
 }
 
 /// 登入授權：MCP 網址與通用步驟，不建立存取權杖。
-class _OAuthStep extends StatelessWidget {
-  const _OAuthStep();
+class _LoginAuthorizationStep extends StatelessWidget {
+  const _LoginAuthorizationStep();
 
   @override
   Widget build(BuildContext context) {

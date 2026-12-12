@@ -15,6 +15,6 @@ final myBotsProvider = FutureProvider<List<MyBot>>((ref) async {
   ).wait;
   return [
     for (final token in tokens) MyBot.fromAccessToken(token),
-    for (final app in apps) MyBot.fromConnectedApp(app),
+    for (final app in apps) MyBot.fromLoginAuthorization(app),
   ];
 });

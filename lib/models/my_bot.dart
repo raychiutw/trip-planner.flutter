@@ -20,12 +20,13 @@ List<String> botPermissionSummary(List<String> scopes) => [
     if (scopes.contains(scope)) label,
 ];
 
-/// 我的 Bot 的一筆：存取權杖（[AccessTokenBot]）或登入授權（[OAuthLinkBot]）。
+/// 我的 Bot 的一筆：存取權杖（[AccessTokenBot]）或登入授權（[LoginAuthorizationBot]）。
 sealed class MyBot {
   const MyBot();
 
   factory MyBot.fromAccessToken(AccessToken token) = AccessTokenBot;
-  factory MyBot.fromConnectedApp(ConnectedApp app) = OAuthLinkBot;
+  factory MyBot.fromLoginAuthorization(ConnectedApp app) =
+      LoginAuthorizationBot;
 
   /// 清單內唯一的識別；登入授權含授權時間，重新授權算新的一筆。
   String get key;
@@ -69,8 +70,8 @@ final class AccessTokenBot extends MyBot {
 }
 
 /// 登入授權：使用者在 Bot 那邊登入 Tripline 並同意（OAuth）。
-final class OAuthLinkBot extends MyBot {
-  const OAuthLinkBot(this.app);
+final class LoginAuthorizationBot extends MyBot {
+  const LoginAuthorizationBot(this.app);
 
   final ConnectedApp app;
 

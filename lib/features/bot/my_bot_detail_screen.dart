@@ -58,7 +58,7 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
       switch (bot) {
         case AccessTokenBot(:final token):
           await repository.revokeAccessToken(token.id);
-        case OAuthLinkBot(:final app):
+        case LoginAuthorizationBot(:final app):
           await repository.revokeConnectedApp(app.clientId);
       }
       if (!mounted) return;
@@ -135,7 +135,7 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
                           : humanAccountTime(token.lastUsedAt!),
                     ),
                   ],
-                  OAuthLinkBot(:final app) => [
+                  LoginAuthorizationBot(:final app) => [
                     TpSettingsRow(
                       title: '授權於',
                       value: humanEpochTime(app.grantedAt),
@@ -150,13 +150,14 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
                 style: theme.textTheme.bodySmall,
               ),
             switch (bot) {
-              OAuthLinkBot(:final app) when !app.isMcp => TpSettingsGroup(
-                title: '存取範圍',
-                children: [
-                  for (final scope in app.scopes)
-                    TpSettingsRow(title: oauthScopeLabel(scope)),
-                ],
-              ),
+              LoginAuthorizationBot(:final app) when !app.isMcp =>
+                TpSettingsGroup(
+                  title: '存取範圍',
+                  children: [
+                    for (final scope in app.scopes)
+                      TpSettingsRow(title: oauthScopeLabel(scope)),
+                  ],
+                ),
               _ => AccessScopeGroup(scopes: bot.scopes),
             },
             if (tripRange != null)

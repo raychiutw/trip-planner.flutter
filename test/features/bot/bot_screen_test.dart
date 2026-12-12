@@ -469,6 +469,10 @@ void main() {
       expect(find.text('登入授權（OAuth）'), findsOneWidget);
       expect(find.text('存取權杖'), findsWidgets);
       expect(
+        find.text('存取權杖與登入授權都只能用在這個網址，不能拿來呼叫 Tripline 其他 API。'),
+        findsOneWidget,
+      );
+      expect(
         find.text(
           '適合支援 MCP 登入授權的 AI 助理，例如 Claude、ChatGPT。'
           '不用複製權杖，可隨時在「我的 Bot」撤銷。',

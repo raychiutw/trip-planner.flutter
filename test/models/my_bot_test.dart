@@ -29,22 +29,22 @@ void main() {
   group('MyBot', () {
     test('存取權杖與登入授權各自帶類型、名稱、存取範圍與行程範圍', () {
       final token = MyBot.fromAccessToken(_token());
-      final link = MyBot.fromConnectedApp(_mcpApp);
+      final link = MyBot.fromLoginAuthorization(_mcpApp);
 
       expect(token, isA<AccessTokenBot>());
       expect(token.kindLabel, '存取權杖');
       expect(token.name, 'MuseBot 旅遊群組');
       expect(token.tripRange!.tripIds, ['okinawa', 'kyoto']);
 
-      expect(link, isA<OAuthLinkBot>());
+      expect(link, isA<LoginAuthorizationBot>());
       expect(link.kindLabel, '登入授權');
       expect(link.name, 'Claude');
       expect(link.tripRange!.isAll, isTrue);
     });
 
     test('同一個應用重新授權後是不同的一筆（key 含授權時間）', () {
-      final first = MyBot.fromConnectedApp(_mcpApp);
-      final again = MyBot.fromConnectedApp(
+      final first = MyBot.fromLoginAuthorization(_mcpApp);
+      final again = MyBot.fromLoginAuthorization(
         const ConnectedApp(
           clientId: 'https://claude.ai/mcp.json',
           appName: 'Claude',
@@ -112,7 +112,10 @@ void main() {
         AccessTokenBot(_token(expiresAt: '')).isExpiringSoon(now),
         isFalse,
       );
-      expect(MyBot.fromConnectedApp(_mcpApp).isExpiringSoon(now), isFalse);
+      expect(
+        MyBot.fromLoginAuthorization(_mcpApp).isExpiringSoon(now),
+        isFalse,
+      );
     });
   });
 }

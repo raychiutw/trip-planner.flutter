@@ -160,7 +160,7 @@ class _BotScreenState extends ConsumerState<BotScreen> {
       children: [
         const _Paragraph('每種工具都填這個網址：'),
         _CodeBlock(testKey: 'bot-guide-mcp-url', text: kPublicMcpUrl),
-        const _Paragraph('存取權杖與 OAuth 授權都只能用在這個網址，不能拿來呼叫 Tripline 其他 API。'),
+        const _Paragraph('存取權杖與登入授權都只能用在這個網址，不能拿來呼叫 Tripline 其他 API。'),
       ],
     ),
     _GuideSection(
@@ -321,7 +321,7 @@ String _rowSubtitle(MyBot bot) {
     AccessTokenBot(:final token) =>
       '${token.lastUsedAt == null ? '尚未使用' : '最後使用 ${humanAccountTime(token.lastUsedAt!)}'}'
           ' · ${humanAccountTime(token.expiresAt)} 到期',
-    OAuthLinkBot(:final app) => '授權於 ${humanEpochTime(app.grantedAt)}',
+    LoginAuthorizationBot(:final app) => '授權於 ${humanEpochTime(app.grantedAt)}',
   };
   return [if (reach.isNotEmpty) reach, time].join('\n');
 }
