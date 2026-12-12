@@ -2,6 +2,13 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.45.1] - 2026-12-12
+
+### 修正
+
+- Android：移除 Google Navigation SDK 帶進 release 包、但 App 用不到的權限（背景位置、前景服務與前景服務（位置）、寫入外部儲存、開機完成），上架 Google Play 時不必再填背景位置與前景服務聲明。地圖「目前位置」需要的前景定位權限保留。Google Play 發版流程改為上傳前先用 bundletool 讀出 release AAB 的 manifest，含上述權限或 AD_ID 就中止。
+- iOS：Runner 補上 `PrivacyInfo.xcprivacy`，申報不追蹤，以及 App 打包的 SQLite 用到的檔案時間戳 API（C617.1），避免送審收到 ITMS-91053 警告。
+
 ## [0.45.0] - 2026-12-12
 
 ### 新增
