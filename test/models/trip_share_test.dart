@@ -56,4 +56,17 @@ void main() {
       'https://trip-planner-dby.pages.dev/s/tok456',
     );
   });
+
+  test('TripShare.fromJson：清單回應的 visibleSections 是 JSON 字串', () {
+    final s = TripShare.fromJson(const {
+      'id': 1,
+      'visibleSections': '["flights","lodgings","pretrip"]',
+    });
+    expect(s.visibleSections, ['flights', 'lodgings', 'pretrip']);
+  });
+
+  test('TripShare.fromJson：visibleSections 字串無法解析 → 空清單', () {
+    final s = TripShare.fromJson(const {'id': 1, 'visibleSections': 'oops'});
+    expect(s.visibleSections, isEmpty);
+  });
 }
