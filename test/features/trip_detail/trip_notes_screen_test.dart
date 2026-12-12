@@ -844,7 +844,7 @@ void main() {
     expect(
       find.descendant(
         of: reassign,
-        matching: find.byIcon(CupertinoIcons.sparkles),
+        matching: find.byIcon(Icons.smart_toy_outlined),
       ),
       findsOneWidget,
       reason: '一般動作配語意明確的圖示',
@@ -1048,7 +1048,9 @@ void main() {
       reason: '改過就不再標成 AI 維護',
     );
 
-    expect(find.bySemanticsLabel('AI 產生'), findsOneWidget);
+    expect(find.bySemanticsLabel('Bot 維護'), findsOneWidget);
+    expect(find.text('Bot 維護'), findsOneWidget);
+    expect(find.bySemanticsLabel('AI 產生'), findsNothing);
     semantics.dispose();
   });
 }

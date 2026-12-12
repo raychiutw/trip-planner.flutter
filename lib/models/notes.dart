@@ -234,7 +234,7 @@ class TripPretripNote {
   /// 這一列**現在**由誰維護。使用者編輯內容後由後端翻成 [NoteMaintainer.human]。
   final NoteMaintainer managedBy;
 
-  /// 後端用來判斷「同一則」的語意鍵;去重與排除靠它。
+  /// 後端用來判斷「同一則」的語意鍵;去重靠它。
   final String? semanticKey;
 
   /// 要不要在列上顯示「AI」標記 —— 看的是**現在誰維護**,不是當初誰產生。
@@ -306,7 +306,7 @@ class TripEmergencyContact {
   /// 這一列**現在**由誰維護。使用者編輯內容後由後端翻成 [NoteMaintainer.human]。
   final NoteMaintainer managedBy;
 
-  /// 後端用來判斷「同一則」的語意鍵;去重與排除靠它。
+  /// 後端用來判斷「同一則」的語意鍵;去重靠它。
   final String? semanticKey;
 
   /// 要不要在列上顯示「AI」標記 —— 看的是**現在誰維護**,不是當初誰產生。
@@ -439,42 +439,3 @@ enum NoteMaintainer { human, ai }
 
 NoteMaintainer parseNoteMaintainer(Object? raw) =>
     raw == 'ai' ? NoteMaintainer.ai : NoteMaintainer.human;
-
-/// 被排除(刪除過)的 AI 項目。刪掉 AI 產生的列時後端留下的 tombstone,
-/// 下次生成不會再長回來,直到使用者恢復它。
-///
-/// 契約:`GET /trips/:tripId/notes/:docType/exclusions` 回 `{ "items": [...] }`。
-class TripNoteExclusion {
-  const TripNoteExclusion({
-    this.id = 0,
-    this.docType,
-    this.semanticKey,
-    this.label = '',
-    this.deletedAt,
-  });
-
-  final int id;
-  final NoteGenerationType? docType;
-  final String? semanticKey;
-
-  /// 給使用者看的標題,讓他認得出刪掉的是什麼。
-  final String label;
-
-  /// 刪除時刻(ISO8601 字串;全專案慣例不轉 DateTime)。
-  final String? deletedAt;
-
-  factory TripNoteExclusion.fromJson(Map<String, dynamic> json) =>
-      TripNoteExclusion(
-        id: (json['id'] as num?)?.toInt() ?? 0,
-        docType: parseNoteGenerationType(json['docType'] as String?),
-        semanticKey: json['semanticKey'] as String?,
-        label: json['label'] as String? ?? '',
-        deletedAt: json['deletedAt'] as String?,
-      );
-
-  static List<TripNoteExclusion> listFromJson(Map<String, dynamic> json) =>
-      ((json['items'] as List?) ?? const [])
-          .whereType<Map>()
-          .map((e) => TripNoteExclusion.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-}

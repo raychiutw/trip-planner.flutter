@@ -32,16 +32,26 @@ void main() {
   // 登記於 CODING_STANDARDS 的例外:Cupertino 沒有對應符號。
   final allowed = RegExp(
     r'Icons\.(link_off_outlined|directions_walk|directions_car|local_taxi|'
-    r'directions_bus|train|tram|flight|directions_boat|directions_bike|route|'
-    r'smart_toy|smart_toy_outlined)\b',
+    r'directions_bus|train|tram|flight|directions_boat|directions_bike|route)\b',
   );
+  final allowedByFile = {
+    'lib/features/shell/apple_root_tab_bar.dart': RegExp(
+      r'Icons\.(smart_toy|smart_toy_outlined)\b',
+    ),
+    'lib/features/trip_detail/trip_notes_screen.dart': RegExp(
+      r'Icons\.smart_toy_outlined\b',
+    ),
+  };
 
   test('已收斂的畫面不再使用 Material Icons（登記例外除外）', () {
     final violations = <String>[];
     for (final path in migrated) {
       final lines = File(path).readAsLinesSync();
       for (var i = 0; i < lines.length; i++) {
-        final line = lines[i].replaceAll(allowed, '');
+        var line = lines[i].replaceAll(allowed, '');
+        if (allowedByFile[path] case final fileAllowed?) {
+          line = line.replaceAll(fileAllowed, '');
+        }
         if (RegExp(r'(?<![A-Za-z])Icons\.').hasMatch(line)) {
           violations.add('$path:${i + 1}: ${lines[i].trim()}');
         }

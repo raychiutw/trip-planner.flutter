@@ -496,7 +496,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
           key: ValueKey('note-menu-reassign-${section.name}-${row.id}'),
           value: 0,
           label: '交還 Bot 維護',
-          icon: CupertinoIcons.sparkles,
+          icon: Icons.smart_toy_outlined,
         ),
       ],
       onSelected: (_) => unawaited(_reassign()),
@@ -754,10 +754,7 @@ class _ReservationRow extends StatelessWidget {
   }
 }
 
-/// 「AI 產生」標記。走中性語意層 —— 不另外調色、無 gradient、無 emoji。
-///
-/// **定位一律用 key,不要用 `find.text('AI')`** —— 緊急聯絡那顆生成按鈕的
-/// label 本身就是「AI」,同畫面會有兩個。
+/// 「Bot 維護」標記。走中性語意層 —— 不另外調色、無 gradient、無 emoji。
 class _NoteAiBadge extends StatelessWidget {
   const _NoteAiBadge({required this.rowKey});
 
@@ -768,7 +765,7 @@ class _NoteAiBadge extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return Semantics(
-      label: 'AI 產生',
+      label: 'Bot 維護',
       container: true,
       excludeSemantics: true,
       child: Padding(
@@ -780,7 +777,7 @@ class _NoteAiBadge extends StatelessWidget {
             Icon(CupertinoIcons.sparkles, size: 13, color: muted),
             const SizedBox(width: 4),
             Text(
-              'AI',
+              'Bot 維護',
               style: theme.textTheme.labelSmall?.copyWith(color: muted),
             ),
           ],

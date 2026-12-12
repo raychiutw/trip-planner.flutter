@@ -23,6 +23,7 @@ import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../bot/ask_your_bot_card.dart';
 import '../../bot/bot_source_label.dart';
+import '../trips_list_screen.dart';
 
 /// Shows the latest health report written by the user's Bot.
 class TripHealthScreen extends ConsumerStatefulWidget {
@@ -112,6 +113,13 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
     final report = _report?.status == TripHealthStatus.completed
         ? _report
         : null;
+    final role = ref
+        .watch(myTripsProvider)
+        .value
+        ?.where((trip) => trip.tripId == widget.tripId)
+        .firstOrNull
+        ?.role;
+    final canAskBot = role != 'viewer';
     return Scaffold(
       appBar: TpAppBar(
         role: TpAppBarRole.detail,
@@ -179,16 +187,22 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
                             const _EmptyTripGuard(),
                             const SizedBox(height: TpSpacing.s4),
                           ],
-                          AskYourBotCard(
-                            command: '幫我健檢『$tripTitle』',
-                            description:
-                                '把這句話貼給你的 Bot，它會讀取行程、檢查時間衝突、距離與餐飲空窗，再把報告寫回這裡。',
-                          ),
-                          const SizedBox(height: TpSpacing.s4),
+                          if (canAskBot) ...[
+                            AskYourBotCard(
+                              command: '幫我健檢『$tripTitle』',
+                              description:
+                                  '把這句話貼給你的 Bot，它會讀取行程、檢查時間衝突、距離與餐飲空窗，再把報告寫回這裡。',
+                            ),
+                            const SizedBox(height: TpSpacing.s4),
+                          ],
                           if (_poiHealth != null)
                             _PoiHealthCard(report: _poiHealth!),
                           const SizedBox(height: TpSpacing.s4),
-                          _ReportSection(report: report, tripId: widget.tripId),
+                          _ReportSection(
+                            report: report,
+                            tripId: widget.tripId,
+                            canAskBot: canAskBot,
+                          ),
                         ],
                       ),
                     ),
@@ -318,15 +332,20 @@ class _PoiHealthCard extends StatelessWidget {
 }
 
 class _ReportSection extends StatelessWidget {
-  const _ReportSection({required this.report, required this.tripId});
+  const _ReportSection({
+    required this.report,
+    required this.tripId,
+    required this.canAskBot,
+  });
 
   final TripHealthReport? report;
   final String tripId;
+  final bool canAskBot;
 
   @override
   Widget build(BuildContext context) {
     final report = this.report;
-    if (report == null) return const _EmptyReport();
+    if (report == null) return _EmptyReport(canAskBot: canAskBot);
     return report.findings.isEmpty
         ? const _NoIssuesReport()
         : _FindingsList(report: report, tripId: tripId);
@@ -334,10 +353,19 @@ class _ReportSection extends StatelessWidget {
 }
 
 class _EmptyReport extends StatelessWidget {
-  const _EmptyReport();
+  const _EmptyReport({required this.canAskBot});
+
+  final bool canAskBot;
 
   @override
   Widget build(BuildContext context) {
+    if (!canAskBot) {
+      return const _StatePanel(
+        key: ValueKey('trip-health-empty'),
+        icon: CupertinoIcons.doc_text_search,
+        title: '尚未有健檢報告',
+      );
+    }
     return const _StatePanel(
       key: ValueKey('trip-health-empty'),
       icon: CupertinoIcons.doc_text_search,
@@ -492,12 +520,12 @@ class _StatePanel extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.message,
+    this.message,
   });
 
   final IconData icon;
   final String title;
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -514,8 +542,10 @@ class _StatePanel extends StatelessWidget {
             Icon(icon, color: colorScheme.primary),
             const SizedBox(height: TpSpacing.s3),
             Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: TpSpacing.s2),
-            Text(message),
+            if (message case final message?) ...[
+              const SizedBox(height: TpSpacing.s2),
+              Text(message),
+            ],
           ],
         ),
       ),

@@ -128,6 +128,11 @@ void main() {
     when(
       () => repository.fetchPoiHealth('trip-1'),
     ).thenAnswer((_) async => noPoiIssues);
+    when(repository.watchMyTrips).thenAnswer(
+      (_) => Stream.value(const [
+        TripSummary(tripId: 'trip-1', name: 'okinawa-trip', role: 'owner'),
+      ]),
+    );
   });
 
   testWidgets('顯示 completed report findings 與 POI health 摘要', (tester) async {
@@ -368,6 +373,24 @@ void main() {
 
     expect(copied, '幫我健檢『沖繩家族旅行』');
     expect(find.text('已複製指令'), findsOneWidget);
+  });
+
+  testWidgets('檢視成員：空狀態只寫尚未有健檢報告，不請 Bot', (tester) async {
+    when(repository.watchMyTrips).thenAnswer(
+      (_) => Stream.value(const [
+        TripSummary(tripId: 'trip-1', name: 'okinawa-trip', role: 'viewer'),
+      ]),
+    );
+    await pumpScreen(tester);
+
+    final empty = find.byKey(const ValueKey('trip-health-empty'));
+    expect(
+      find.descendant(of: empty, matching: find.text('尚未有健檢報告')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('請你的 Bot'), findsNothing);
+    expect(find.text('幫我健檢『沖繩家族旅行』'), findsNothing);
+    expect(find.text('還沒接 Bot？'), findsNothing);
   });
 
   testWidgets('還沒接 Bot？導向 Bot 頁', (tester) async {

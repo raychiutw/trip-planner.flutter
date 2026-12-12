@@ -179,7 +179,7 @@ class _HeroCopy extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            '行程排壞了，講一句話就好',
+            '你的行程，你的 Bot',
             key: const ValueKey('welcome-headline'),
             style: theme.textTheme.displaySmall,
           ),
@@ -188,7 +188,7 @@ class _HeroCopy extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Text(
-            '「第二天下午排太趕」——說出來，行程自己調整，還會告訴你動了哪些點、車程差多少。不用一格一格拖。',
+            '讓 MuseBot、Claude 這類 Bot 以你的身分查看、編輯與健檢行程。',
             style: theme.textTheme.bodyLarge?.copyWith(
               height: 1.65,
               color: theme.colorScheme.onSurfaceVariant,
