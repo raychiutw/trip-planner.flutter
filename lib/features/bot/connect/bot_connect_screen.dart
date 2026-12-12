@@ -1105,10 +1105,9 @@ class _CopyButton extends StatelessWidget {
 }
 
 class _NumberedSteps extends StatelessWidget {
-  const _NumberedSteps(this.steps, {this.start = 1});
+  const _NumberedSteps(this.steps);
 
   final List<String> steps;
-  final int start;
 
   @override
   Widget build(BuildContext context) {
@@ -1130,10 +1129,7 @@ class _NumberedSteps extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 24,
-                    child: Text('${start + i}.', style: style),
-                  ),
+                  SizedBox(width: 24, child: Text('${i + 1}.', style: style)),
                   Expanded(child: Text(steps[i], style: style)),
                 ],
               ),
