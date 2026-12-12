@@ -10,8 +10,12 @@ import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/features/account/connected_apps_screen.dart';
+import 'package:tripline/features/trips/trips_list_screen.dart';
+import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/oauth.dart';
+import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -63,53 +67,93 @@ void main() {
     ).thenAnswer((_) async {});
   });
 
-  testWidgets('列出已授權 app、使用者可理解的權限與日期', (tester) async {
+  Future<void> openDetail(WidgetTester tester, String clientId) async {
+    await tester.tap(find.byKey(Key('connected-app-row-$clientId')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> confirmRevoke(WidgetTester tester, String appName) async {
+    final revoke = find.text('撤銷 $appName 的存取');
+    await tester.scrollUntilVisible(
+      revoke,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(revoke);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CupertinoDialogAction, '撤銷'));
+  }
+
+  testWidgets('列表只放名稱與授權日期，點進詳情看使用者可理解的權限', (tester) async {
     await pumpScreen(tester);
 
     expect(find.text('已連結的應用程式'), findsOneWidget);
     expect(find.text('Alpha App'), findsOneWidget);
-    expect(find.text('行程同步工具'), findsOneWidget);
+    expect(find.text('alpha.example.com · 授權於 2026/7/8'), findsOneWidget);
+    expect(find.textContaining('1783500000000'), findsNothing);
+    expect(find.text('您的電子郵件地址'), findsNothing);
+
+    await openDetail(tester, 'tp_alpha');
+
     expect(find.text('識別您的身分（唯一 ID）'), findsOneWidget);
     expect(find.text('您的電子郵件地址'), findsOneWidget);
     expect(find.text('openid'), findsNothing);
-    expect(find.textContaining('1783500000000'), findsNothing);
-    expect(find.textContaining('2026/7/8'), findsOneWidget);
+    expect(find.text('2026/7/8'), findsOneWidget);
+    // 預先註冊的 OAuth client 沒有行程範圍。
+    expect(find.text('行程範圍'), findsNothing);
+    expect(find.text('撤銷 Alpha App 的存取'), findsOneWidget);
   });
 
-  testWidgets('深色 sheet 內 scope 標籤要有自己的膠囊底，不與卡片同色（#544 A6）', (tester) async {
-    // 帳號 sheet 的子樹會把 surface 三階上移一階（AppTheme.elevated）；Chip 的底色
-    // 若取自建主題時的 chipTheme，就會和卡片（上移後的 surfaceContainerLow）同色而隱形。
-    final base = AppTheme.dark();
+  testWidgets('MCP client 詳情顯示存取範圍與行程範圍，撤銷用網址 client_id', (tester) async {
+    const mcpApp = ConnectedApp(
+      clientId: 'https://claude.ai/oauth/mcp-client-metadata',
+      appName: 'Claude',
+      homepageUrl: 'https://claude.ai',
+      status: 'active',
+      scopes: ['trips:read', 'favorites:read'],
+      grantedAt: 1783500000000,
+      kind: 'mcp_oauth',
+      tripRange: TripRange.selected(['okinawa']),
+    );
+    when(
+      () => mockAccountRepository.fetchConnectedApps(),
+    ).thenAnswer((_) async => const [mcpApp]);
     await tester.pumpWidget(
       ProviderScope(
         retry: (retryCount, error) => null,
         overrides: [
           accountRepositoryProvider.overrideWithValue(mockAccountRepository),
           authRepositoryProvider.overrideWithValue(mockAuthRepository),
+          myTripsProvider.overrideWith(
+            (ref) => Stream.value(const [
+              TripSummary(tripId: 'okinawa', name: '沖繩五日自駕'),
+            ]),
+          ),
         ],
         child: MaterialApp(
-          theme: base.copyWith(
-            colorScheme: AppTheme.elevated(base.colorScheme),
-          ),
+          theme: AppTheme.light(),
           home: const ConnectedAppsScreen(),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    final cardColor = AppTheme.elevated(base.colorScheme).surfaceContainerLow;
-    final chip = tester.widget<Chip>(find.byType(Chip).first);
-    expect(
-      chip.backgroundColor,
-      isNotNull,
-      reason: '不能退回 chipTheme（它不會跟著 sheet 的 elevated 配色走）',
-    );
-    expect(chip.backgroundColor, isNot(cardColor));
-    // 明確是目前（elevated）主題的 surfaceContainerHigh，不是任意一個非 null 的色。
-    expect(
-      chip.backgroundColor,
-      AppTheme.elevated(base.colorScheme).surfaceContainerHigh,
-    );
+    expect(find.text('claude.ai · 授權於 2026/7/8'), findsOneWidget);
+    await openDetail(tester, mcpApp.clientId);
+
+    expect(find.text('查看行程'), findsOneWidget);
+    expect(find.text('查看收藏'), findsOneWidget);
+    expect(find.text('行程範圍'), findsOneWidget);
+    expect(find.text('沖繩五日自駕'), findsOneWidget);
+    expect(find.textContaining('存取範圍與你在該行程的角色取交集'), findsOneWidget);
+
+    await confirmRevoke(tester, 'Claude');
+    await tester.pumpAndSettle();
+
+    verify(
+      () => mockAccountRepository.revokeConnectedApp(mcpApp.clientId),
+    ).called(1);
+    expect(find.text('已撤銷 Claude'), findsOneWidget);
   });
 
   testWidgets('顯示 AI owner 授權卡，成功後刷新清單', (tester) async {
@@ -135,21 +179,11 @@ void main() {
     expect(find.byKey(const ValueKey('ai-authorize-btn')), findsOneWidget);
   });
 
-  testWidgets('撤銷鈕語意帶 app 名稱，VoiceOver 分得出對象', (tester) async {
-    final semantics = tester.ensureSemantics();
+  testWidgets('撤銷 app 需確認，確認後呼叫 repository 並回到列表', (tester) async {
     await pumpScreen(tester);
+    await openDetail(tester, 'tp_alpha');
 
-    final label = tester
-        .getSemantics(find.byKey(const Key('connected-app-revoke-tp_alpha')))
-        .label;
-    expect(label, contains('撤銷 Alpha App'));
-    semantics.dispose();
-  });
-
-  testWidgets('撤銷 app 需確認，確認後呼叫 repository', (tester) async {
-    await pumpScreen(tester);
-
-    await tester.tap(find.byKey(const Key('connected-app-revoke-tp_alpha')));
+    await tester.tap(find.text('撤銷 Alpha App 的存取'));
     await tester.pumpAndSettle();
 
     expect(find.byType(CupertinoAlertDialog), findsOneWidget);
@@ -163,15 +197,14 @@ void main() {
       () => mockAccountRepository.revokeConnectedApp('tp_alpha'),
     ).called(1);
     expect(find.text('已撤銷 Alpha App'), findsOneWidget);
+    expect(find.text('已連結的應用程式'), findsOneWidget);
     expect(find.byKey(const Key('connected-app-row-tp_alpha')), findsNothing);
   });
 
   testWidgets('撤銷成功後 manual refresh 不會讓舊快取項目復活', (tester) async {
     await pumpScreen(tester);
-
-    await tester.tap(find.byKey(const Key('connected-app-revoke-tp_alpha')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '撤銷'));
+    await openDetail(tester, 'tp_alpha');
+    await confirmRevoke(tester, 'Alpha App');
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('connected-app-row-tp_alpha')), findsNothing);
@@ -198,10 +231,8 @@ void main() {
       ),
     );
     await pumpScreen(tester);
-
-    await tester.tap(find.byKey(const Key('connected-app-revoke-tp_alpha')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '撤銷'));
+    await openDetail(tester, 'tp_alpha');
+    await confirmRevoke(tester, 'Alpha App');
     await tester.pumpAndSettle();
 
     expect(find.textContaining('D1_ERROR'), findsNothing);
@@ -210,10 +241,8 @@ void main() {
 
   testWidgets('同一應用程式重新授權後，重新整理顯示新的授權', (tester) async {
     await pumpScreen(tester);
-
-    await tester.tap(find.byKey(const Key('connected-app-revoke-tp_alpha')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '撤銷'));
+    await openDetail(tester, 'tp_alpha');
+    await confirmRevoke(tester, 'Alpha App');
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('connected-app-row-tp_alpha')), findsNothing);
@@ -240,22 +269,21 @@ void main() {
     expect(find.byKey(const Key('connected-app-row-tp_alpha')), findsOneWidget);
   });
 
-  testWidgets('撤銷 pending 期間鎖定操作，失敗時保留 app 與重試入口', (tester) async {
+  testWidgets('撤銷 pending 期間鎖定操作，失敗時留在詳情並可重試', (tester) async {
     final revokeCompleter = Completer<void>();
     when(
       () => mockAccountRepository.revokeConnectedApp('tp_alpha'),
     ).thenAnswer((_) => revokeCompleter.future);
     await pumpScreen(tester);
+    await openDetail(tester, 'tp_alpha');
 
     final revokeFinder = find.byKey(const Key('connected-app-revoke-tp_alpha'));
     expect(tester.getSize(revokeFinder).height, greaterThanOrEqualTo(44));
 
-    await tester.tap(revokeFinder);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '撤銷'));
+    await confirmRevoke(tester, 'Alpha App');
     await tester.pump();
 
-    expect(tester.widget<TextButton>(revokeFinder).onPressed, isNull);
+    expect(tester.widget<TpSettingsRow>(revokeFinder).onTap, isNull);
     expect(
       find.descendant(
         of: revokeFinder,
@@ -270,9 +298,8 @@ void main() {
     revokeCompleter.completeError(Exception('offline'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('connected-app-row-tp_alpha')), findsOneWidget);
     expect(find.text('撤銷應用程式失敗，請稍後再試'), findsOneWidget);
-    expect(tester.widget<TextButton>(revokeFinder).onPressed, isNotNull);
+    expect(tester.widget<TpSettingsRow>(revokeFinder).onTap, isNotNull);
     expect(find.widgetWithText(TextButton, '重試'), findsOneWidget);
   });
 

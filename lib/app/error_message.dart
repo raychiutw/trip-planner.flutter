@@ -41,3 +41,23 @@ String userFacingApiError(
     _ => fallback,
   };
 }
+
+/// 新建行程（建立、匯入）被行程數上限或限流擋下時給使用者的原因；其他錯誤回 null，
+/// 由呼叫端沿用原本的訊息。
+///
+/// 上限錯誤的 code 是泛用的 `DATA_VALIDATION`（message 只有「資料格式不正確」），
+/// 真正原因只在 detail。這裡只在 detail 以「行程數已達上限」開頭時例外採用它，
+/// 不放寬 [userFacingApiError]「絕不回傳 detail」的規則。
+String? tripLimitMessage(Object error) {
+  if (error is! ApiError) return null;
+  final detail = error.detail;
+  if (error.code == 'DATA_VALIDATION' &&
+      detail != null &&
+      detail.startsWith('行程數已達上限')) {
+    return detail;
+  }
+  if (error.status == 429) {
+    return userFacingApiError(error, fallback: '操作太頻繁，請稍後再試');
+  }
+  return null;
+}

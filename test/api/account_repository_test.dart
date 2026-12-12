@@ -4,6 +4,7 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/account_repository.dart';
+import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/oauth.dart';
 import 'package:tripline/models/user.dart';
 
@@ -412,4 +413,109 @@ void main() {
       expect(clientId, 'tp_alpha');
     },
   );
+  group('存取權杖', () {
+    const tokenJson = {
+      'id': 'at_1',
+      'name': 'MuseBot',
+      'tokenHint': '3f9a',
+      'scopes': ['trips:read'],
+      'tripRange': {'kind': 'all'},
+      'expiresAt': '2027-01-10T00:00:00.000Z',
+      'lastUsedAt': null,
+      'createdAt': '2026-12-11T00:00:00.000Z',
+    };
+
+    test(
+      'fetchAccessTokens：GET /account/access-tokens 解析 accessTokens',
+      () async {
+        dioAdapter.onGet(
+          '/account/access-tokens',
+          (server) => server.reply(200, {
+            'accessTokens': [tokenJson],
+          }),
+        );
+
+        final tokens = await accountRepository.fetchAccessTokens();
+
+        expect(tokens.single.id, 'at_1');
+        expect(tokens.single.tokenHint, '3f9a');
+      },
+    );
+
+    test('createAccessToken：POST /account/access-tokens 帶必填欄位並回明文', () async {
+      dioAdapter.onPost(
+        '/account/access-tokens',
+        (server) => server.reply(201, {
+          'token': 'tripline_pat_secret',
+          'accessToken': tokenJson,
+        }),
+        data: {
+          'name': 'MuseBot',
+          'scopes': ['trips:read'],
+          'tripRange': {
+            'kind': 'selected',
+            'tripIds': ['okinawa'],
+          },
+          'expiresInDays': 30,
+        },
+      );
+
+      final created = await accountRepository.createAccessToken(
+        name: 'MuseBot',
+        scopes: const ['trips:read'],
+        tripRange: const TripRange.selected(['okinawa']),
+        expiresInDays: 30,
+      );
+
+      expect(created.token, 'tripline_pat_secret');
+      expect(created.accessToken.name, 'MuseBot');
+    });
+
+    test('createAccessToken：已達上限丟 ApiError 並保留錯誤碼', () async {
+      dioAdapter.onPost(
+        '/account/access-tokens',
+        (server) => server.reply(409, {
+          'error': {'code': 'ACCESS_TOKEN_LIMIT_REACHED', 'message': '上限'},
+        }),
+        data: Matchers.any,
+      );
+
+      await expectLater(
+        accountRepository.createAccessToken(
+          name: 'x',
+          scopes: const ['trips:read'],
+          tripRange: const TripRange.all(),
+          expiresInDays: 30,
+        ),
+        throwsA(
+          isA<ApiError>().having(
+            (e) => e.code,
+            'code',
+            'ACCESS_TOKEN_LIMIT_REACHED',
+          ),
+        ),
+      );
+    });
+
+    test('revokeAccessToken：DELETE /account/access-tokens/:id', () async {
+      dioAdapter.onDelete(
+        '/account/access-tokens/at_1',
+        (server) => server.reply(200, {'ok': true, 'revokedId': 'at_1'}),
+      );
+
+      await expectLater(accountRepository.revokeAccessToken('at_1'), completes);
+    });
+  });
+
+  test('revokeConnectedApp：CIMD client_id 是網址，路徑要編碼', () async {
+    dioAdapter.onDelete(
+      '/account/connected-apps/https%3A%2F%2Fclaude.ai%2Fmcp.json',
+      (server) => server.reply(200, {'ok': true}),
+    );
+
+    await expectLater(
+      accountRepository.revokeConnectedApp('https://claude.ai/mcp.json'),
+      completes,
+    );
+  });
 }

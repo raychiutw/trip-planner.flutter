@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/features/trips/trip_card.dart';
@@ -1187,6 +1188,61 @@ void main() {
       expect(find.text('檔案過大（上限 512KB）'), findsOneWidget);
       verifyNever(() => repo.importTripJson(any()));
     });
+
+    for (final (label, error, message) in [
+      (
+        '行程數已達上限',
+        const ApiError(
+          status: 400,
+          code: 'DATA_VALIDATION',
+          message: '資料格式不正確',
+          detail: '行程數已達上限（1000）',
+        ),
+        '行程數已達上限（1000）',
+      ),
+      (
+        '限流',
+        const ApiError(status: 429, code: 'HTTP_429', message: 'HTTP 429'),
+        '操作太頻繁，請稍後再試',
+      ),
+    ]) {
+      testWidgets('匯入被$label擋下時顯示原因而非「資料格式不正確」', (tester) async {
+        await _useWideSurface(tester);
+        final mockTripRepository = MockTripRepository();
+        when(
+          () => mockTripRepository.watchMyTrips(),
+        ).thenAnswer((_) => Stream.value(fakeTrips));
+        when(() => mockTripRepository.importTripJson(any())).thenThrow(error);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              tripRepositoryProvider.overrideWithValue(mockTripRepository),
+              tripImportFilePickerProvider.overrideWithValue(
+                _FakeTripImportFilePicker(
+                  const TripImportFile(
+                    name: 'trip.json',
+                    length: 31,
+                    content: '{"schemaVersion":1,"meta":{}}',
+                  ),
+                ),
+              ),
+            ],
+            child: buildRouterApp(),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('trips-sort-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('trips-list-import-trigger')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('app-error-banner')), findsOneWidget);
+        expect(find.text(message), findsOneWidget);
+        expect(find.text('資料格式不正確'), findsNothing);
+      });
+    }
 
     testWidgets('長按 → 匯出 JSON → 寫入 export 檔名與內容', (tester) async {
       await _useWideSurface(tester);

@@ -1,10 +1,12 @@
-/// 帳號自己的 repository:個人資料、通知偏好、登入裝置、已連結 app、developer
+/// 帳號自己的 repository:個人資料、通知偏好、登入裝置、已連結 app、存取權杖、developer
 /// apps、公開行程 clone。與行程無關,只是共用同一個 [ApiClient]。
 library;
 
+import '../models/access_token.dart';
 import '../models/oauth.dart';
 import '../models/user.dart';
 import 'api_client.dart';
+import 'cache_read_policy.dart';
 
 class AccountRepository {
   AccountRepository({required ApiClient client}) : _client = client;
@@ -109,6 +111,48 @@ class AccountRepository {
     return _client.delete(
       '/account/connected-apps/${Uri.encodeComponent(clientId)}',
     );
+  }
+
+  /// GET /account/access-tokens，列出目前有效的存取權杖（不落地快取）。
+  Future<List<AccessToken>> fetchAccessTokens() async {
+    final responseBody = await _client.get(
+      '/account/access-tokens',
+      policy: CacheReadPolicy.noStore,
+    );
+    final tokensJson =
+        (responseBody as Map<String, dynamic>)['accessTokens']
+            as List<dynamic>? ??
+        const [];
+    return tokensJson
+        .map((json) => AccessToken.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// POST /account/access-tokens，建立存取權杖；回應的明文只出現這一次。
+  ///
+  /// `name` 1–50 字、`expiresInDays` 1–90 必填。已達 10 張上限回 409
+  /// `ACCESS_TOKEN_LIMIT_REACHED`（丟 [ApiError]，由畫面依 code 分支）。
+  Future<CreatedAccessToken> createAccessToken({
+    required String name,
+    required List<String> scopes,
+    required TripRange tripRange,
+    required int expiresInDays,
+  }) async {
+    final responseBody = await _client.post(
+      '/account/access-tokens',
+      body: {
+        'name': name,
+        'scopes': scopes,
+        'tripRange': tripRange.toJson(),
+        'expiresInDays': expiresInDays,
+      },
+    );
+    return CreatedAccessToken.fromJson(responseBody as Map<String, dynamic>);
+  }
+
+  /// DELETE /account/access-tokens/:id，撤銷存取權杖（立即生效）。
+  Future<void> revokeAccessToken(String id) {
+    return _client.delete('/account/access-tokens/${Uri.encodeComponent(id)}');
   }
 
   /// GET /dev/apps，列出目前帳號建立的 OAuth client apps。

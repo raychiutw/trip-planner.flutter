@@ -112,7 +112,12 @@ void main() {
       'lib/features/account/developer_apps_screen.dart',
     ]) {
       final source = stripComments(File(path).readAsStringSync());
-      expect(source, contains('TpGroupedSurface'), reason: path);
+      // TpSettingsGroup 是 TpGroupedSurface 的設定頁包裝，兩者都算共用 surface。
+      expect(
+        RegExp(r'TpGroupedSurface|TpSettingsGroup').hasMatch(source),
+        isTrue,
+        reason: path,
+      );
       expect(
         RegExp(r'(?<![A-Za-z])Card\(').hasMatch(source),
         isFalse,

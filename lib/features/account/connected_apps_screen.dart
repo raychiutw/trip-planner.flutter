@@ -1,10 +1,13 @@
-/// Connected OAuth apps settings screen.
+/// 已連結的應用程式：列表＋詳情。
+///
+/// 列出使用者透過 OAuth 同意畫面授權過的第三方工具（預先註冊的 OAuth client 與公開 MCP 的
+/// CIMD client），列表只放名稱與授權日期，存取範圍、行程範圍與撤銷在詳情頁。
 library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/error_message.dart';
@@ -15,13 +18,25 @@ import '../../models/oauth.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
+import '../trips/trips_list_screen.dart';
 import 'account_display.dart';
 import 'ai_authorize_card.dart';
+import 'third_party_access_widgets.dart';
 
 /// 已授權 OAuth app 清單（GET /account/connected-apps）。
 final connectedAppsProvider = FutureProvider<List<ConnectedApp>>((ref) {
   return ref.watch(accountRepositoryProvider).fetchConnectedApps();
 });
+
+/// 讓使用者辨識來源的網域：首頁網址優先，MCP client 退回 client_id（網址）。
+String? _appHost(ConnectedApp app) {
+  for (final candidate in [app.homepageUrl, if (app.isMcp) app.clientId]) {
+    if (candidate == null) continue;
+    final host = Uri.tryParse(candidate)?.host;
+    if (host != null && host.isNotEmpty) return host;
+  }
+  return null;
+}
 
 /// 使用者管理已授權 app。
 class ConnectedAppsScreen extends ConsumerStatefulWidget {
@@ -33,9 +48,7 @@ class ConnectedAppsScreen extends ConsumerStatefulWidget {
 }
 
 class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
-  String? _busyClientId;
-  String? _mutationError;
-  ConnectedApp? _failedApp;
+  /// 已撤銷的授權時間：離線退回快取時，撤銷前的舊授權不會復活；重新授權（更晚的時間）照常顯示。
   final Map<String, int> _revokedGrantTimes = {};
   int _aiAuthorizationRevision = 0;
 
@@ -52,8 +65,14 @@ class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
           key: ValueKey('connected-apps-loading'),
           itemCount: 3,
         ),
-        error: (error, stackTrace) => _ConnectedAppsLoadError(
-          onRetry: () => ref.invalidate(connectedAppsProvider),
+        error: (error, stackTrace) => ListView(
+          padding: const EdgeInsets.all(TpSpacing.s4),
+          children: [
+            ThirdPartyErrorPanel(
+              message: '無法載入已連結的應用程式',
+              onRetry: () => ref.invalidate(connectedAppsProvider),
+            ),
+          ],
         ),
         data: (apps) {
           final visibleApps = apps
@@ -65,37 +84,45 @@ class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
           return RefreshIndicator.adaptive(
             onRefresh: _refreshAll,
             child: ListView(
-              padding: const EdgeInsets.all(TpSpacing.s4),
+              padding: const EdgeInsets.only(bottom: TpSpacing.s8),
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
-                AiAuthorizeCard(
-                  key: ValueKey(_aiAuthorizationRevision),
-                  onAuthorized: () {
-                    ref.invalidate(connectedAppsProvider);
-                  },
-                ),
-                const SizedBox(height: TpSpacing.s4),
-                if (_mutationError != null) ...[
-                  _InlineErrorPanel(
-                    message: _mutationError!,
-                    onRetry: _failedApp == null
-                        ? () => ref.invalidate(connectedAppsProvider)
-                        : () => unawaited(_confirmRevoke(_failedApp!)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    TpSpacing.s4,
+                    TpSpacing.s4,
+                    TpSpacing.s4,
+                    0,
                   ),
-                  const SizedBox(height: TpSpacing.s4),
-                ],
+                  child: AiAuthorizeCard(
+                    key: ValueKey(_aiAuthorizationRevision),
+                    onAuthorized: () {
+                      ref.invalidate(connectedAppsProvider);
+                    },
+                  ),
+                ),
+                const ThirdPartyIntro(
+                  '你在網頁上按「允許」授權過的第三方工具（例如 Claude）。新增連結請在該工具裡發起；'
+                  '只能帶固定 header 的工具請改用「存取權杖」。',
+                ),
                 if (visibleApps.isEmpty)
-                  const _EmptyConnectedAppsState()
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: TpSpacing.s8),
+                    child: Center(child: Text('目前沒有已連結的應用程式')),
+                  )
                 else
-                  TpGroupedSurface(
-                    separatorIndent: 0,
-                    separatorEndIndent: 0,
+                  TpSettingsGroup(
                     children: [
                       for (final app in visibleApps)
-                        _ConnectedAppTile(
-                          app: app,
-                          isBusy: _busyClientId == app.clientId,
-                          onRevoke: () => unawaited(_confirmRevoke(app)),
+                        TpSettingsRow(
+                          key: Key('connected-app-row-${app.clientId}'),
+                          leading: _AppMonogram(app: app, size: 30),
+                          title: app.appName,
+                          subtitle: [
+                            _appHost(app) ?? app.appDescription,
+                            '授權於 ${humanEpochTime(app.grantedAt)}',
+                          ].whereType<String>().join(' · '),
+                          onTap: () => unawaited(_openDetail(app)),
                         ),
                     ],
                   ),
@@ -105,6 +132,20 @@ class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
         },
       ),
     );
+  }
+
+  Future<void> _openDetail(ConnectedApp app) async {
+    final revoked = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ConnectedAppDetailScreen(app: app),
+      ),
+    );
+    if (revoked != true || !mounted) return;
+    setState(() {
+      _revokedGrantTimes[app.clientId] = app.grantedAt;
+      _aiAuthorizationRevision++;
+    });
+    ref.invalidate(connectedAppsProvider);
   }
 
   Future<void> _refreshAll() async {
@@ -118,9 +159,28 @@ class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
       // 載入錯誤由 provider 的 persistent error state 顯示。
     }
   }
+}
 
-  Future<void> _confirmRevoke(ConnectedApp app) async {
-    final shouldRevoke = await showAppDestructiveConfirm(
+/// 單一已連結應用程式的詳情：存取範圍、行程範圍（MCP client）、授權時間與撤銷。
+/// 撤銷成功時以 `true` pop。
+class ConnectedAppDetailScreen extends ConsumerStatefulWidget {
+  const ConnectedAppDetailScreen({super.key, required this.app});
+
+  final ConnectedApp app;
+
+  @override
+  ConsumerState<ConnectedAppDetailScreen> createState() =>
+      _ConnectedAppDetailScreenState();
+}
+
+class _ConnectedAppDetailScreenState
+    extends ConsumerState<ConnectedAppDetailScreen> {
+  bool _revoking = false;
+  String? _errorText;
+
+  Future<void> _revoke() async {
+    final app = widget.app;
+    final confirmed = await showAppDestructiveConfirm(
       context,
       source: TpDestructiveConfirmSource.direct,
       title: '撤銷 ${app.appName}？',
@@ -128,160 +188,135 @@ class _ConnectedAppsScreenState extends ConsumerState<ConnectedAppsScreen> {
           '這會立即撤銷 ${app.appName} 的存取權與既有授權，應用程式將無法再讀取你的 Tripline 資料。這項操作無法復原；之後必須重新授權。',
       confirmLabel: '撤銷',
     );
-    if (!shouldRevoke || !mounted) return;
-
+    if (!confirmed || !mounted) return;
     setState(() {
-      _busyClientId = app.clientId;
-      _mutationError = null;
-      _failedApp = null;
+      _revoking = true;
+      _errorText = null;
     });
     try {
       await ref
           .read(accountRepositoryProvider)
           .revokeConnectedApp(app.clientId);
       if (!mounted) return;
-      setState(() {
-        _revokedGrantTimes[app.clientId] = app.grantedAt;
-        _aiAuthorizationRevision++;
-      });
-      ref.invalidate(connectedAppsProvider);
       showAppNotice(context, '已撤銷 ${app.appName}');
+      Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _mutationError = _errorMessage(error);
-        _failedApp = app;
+        _revoking = false;
+        _errorText = userFacingApiError(error, fallback: '撤銷應用程式失敗，請稍後再試');
       });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busyClientId = null;
-        });
-      }
     }
   }
 
-  String _errorMessage(Object error) =>
-      userFacingApiError(error, fallback: '撤銷應用程式失敗，請稍後再試');
-}
-
-class _ConnectedAppTile extends StatelessWidget {
-  const _ConnectedAppTile({
-    required this.app,
-    required this.isBusy,
-    required this.onRevoke,
-  });
-
-  final ConnectedApp app;
-  final bool isBusy;
-  final VoidCallback onRevoke;
-
   @override
   Widget build(BuildContext context) {
+    final app = widget.app;
     final theme = Theme.of(context);
-    return ListTile(
-      key: Key('connected-app-row-${app.clientId}'),
-      // 多行內容時圖示對齊標題那一行，不是垂直置中在整列中間。
-      titleAlignment: ListTileTitleAlignment.top,
-      leading: const Icon(CupertinoIcons.square_grid_2x2, size: 22),
-      title: Text(app.appName),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: TpSpacing.s1),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (app.appDescription != null) Text(app.appDescription!),
-            const SizedBox(height: TpSpacing.s2),
-            Wrap(
-              spacing: TpSpacing.s1,
-              runSpacing: TpSpacing.s1,
-              children: [
-                for (final scope in app.scopes)
-                  Chip(
-                    label: Text(oauthScopeLabel(scope)),
-                    visualDensity: VisualDensity.compact,
-                    // 明確取目前主題的 surfaceContainerHigh：chipTheme 在建主題時就定死，
-                    // 不會跟著帳號 sheet 的 elevated 配色上移，深色下會與卡片同色而隱形。
-                    backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                  ),
-              ],
+    final host = _appHost(app);
+    final tripRange = app.tripRange;
+    return Scaffold(
+      appBar: TpAppBar(role: TpAppBarRole.detail, title: Text(app.appName)),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: TpSpacing.s8),
+        children: [
+          if (_errorText != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                TpSpacing.s4,
+                TpSpacing.s3,
+                TpSpacing.s4,
+                0,
+              ),
+              child: ThirdPartyErrorPanel(
+                message: _errorText!,
+                onRetry: _revoking ? null : () => unawaited(_revoke()),
+              ),
             ),
-            const SizedBox(height: TpSpacing.s1),
+          const SizedBox(height: TpSpacing.s4),
+          Center(child: _AppMonogram(app: app, size: 64)),
+          const SizedBox(height: TpSpacing.s2),
+          Text(
+            app.appName,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (host != null)
             Text(
-              '${app.statusLabel} · 授權於 ${humanEpochTime(app.grantedAt)}',
-              style: theme.textTheme.bodySmall?.copyWith(
+              host,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-          ],
-        ),
-      ),
-      trailing: TextButton(
-        key: Key('connected-app-revoke-${app.clientId}'),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-          foregroundColor: theme.colorScheme.error,
-          shape: const StadiumBorder(),
-        ),
-        onPressed: isBusy ? null : onRevoke,
-        child: isBusy
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              )
-            : Text('撤銷', semanticsLabel: '撤銷 ${app.appName}'),
-      ),
-    );
-  }
-}
-
-class _ConnectedAppsLoadError extends StatelessWidget {
-  const _ConnectedAppsLoadError({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(TpSpacing.s4),
-      children: [_InlineErrorPanel(message: '無法載入已連結的應用程式', onRetry: onRetry)],
-    );
-  }
-}
-
-class _InlineErrorPanel extends StatelessWidget {
-  const _InlineErrorPanel({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: TpGroupedSurface(
-        color: colorScheme.errorContainer,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(TpSpacing.s4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (app.appDescription != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                TpSpacing.s7,
+                TpSpacing.s2,
+                TpSpacing.s7,
+                0,
+              ),
+              child: Text(
+                app.appDescription!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (app.isMcp)
+            AccessScopeGroup(scopes: app.scopes)
+          else
+            TpSettingsGroup(
+              title: '存取範圍',
               children: [
-                Icon(
-                  CupertinoIcons.exclamationmark_circle,
-                  color: colorScheme.onErrorContainer,
-                ),
-                const SizedBox(width: TpSpacing.s3),
-                Expanded(
-                  child: Text(
-                    message,
-                    style: TextStyle(color: colorScheme.onErrorContainer),
-                  ),
-                ),
-                TextButton(onPressed: onRetry, child: const Text('重試')),
+                for (final scope in app.scopes)
+                  TpSettingsRow(title: oauthScopeLabel(scope)),
               ],
             ),
+          if (tripRange != null)
+            TpSettingsGroup(
+              title: '行程範圍',
+              children: [
+                TpSettingsRow(
+                  title: tripRangeLabel(
+                    tripRange,
+                    // 只有指定行程需要名稱；全部行程不去讀行程清單。讀不到時只報數量。
+                    tripRange.isAll
+                        ? const []
+                        : ref.watch(myTripsProvider).value ?? const [],
+                  ),
+                ),
+              ],
+            ),
+          TpSettingsGroup(
+            children: [
+              TpSettingsRow(title: '授權於', value: humanEpochTime(app.grantedAt)),
+              if (!app.isMcp)
+                TpSettingsRow(title: '狀態', value: app.statusLabel),
+            ],
+          ),
+          if (app.isMcp) const AccessScopeFootnote(),
+          TpSettingsGroup(
+            children: [
+              TpSettingsRow(
+                key: Key('connected-app-revoke-${app.clientId}'),
+                title: '撤銷 ${app.appName} 的存取',
+                destructive: true,
+                trailing: _revoking
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : null,
+                onTap: _revoking ? null : () => unawaited(_revoke()),
+              ),
+            ],
           ),
         ],
       ),
@@ -289,14 +324,37 @@ class _InlineErrorPanel extends StatelessWidget {
   }
 }
 
-class _EmptyConnectedAppsState extends StatelessWidget {
-  const _EmptyConnectedAppsState();
+/// 應用程式字首圖示（不載入第三方 logo 網址，避免替第三方發出追蹤請求）。
+class _AppMonogram extends StatelessWidget {
+  const _AppMonogram({required this.app, required this.size});
+
+  final ConnectedApp app;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: TpSpacing.s8),
-      child: Center(child: Text('目前沒有已連結的應用程式')),
+    final scheme = Theme.of(context).colorScheme;
+    final name = app.appName.trim();
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(size * 0.25),
+        ),
+        child: name.isEmpty
+            ? Icon(CupertinoIcons.square_grid_2x2, size: size * 0.5)
+            : Text(
+                name.characters.first.toUpperCase(),
+                style: TextStyle(
+                  fontSize: size * 0.45,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.primary,
+                ),
+              ),
+      ),
     );
   }
 }
