@@ -73,12 +73,12 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
     }
   }
 
-  void _recreate(AccessToken token) {
-    unawaited(
-      context.push<void>(
-        '/bot/connect?from=${Uri.encodeQueryComponent(token.id)}',
-      ),
+  Future<void> _recreate(AccessToken token) async {
+    final originalRevoked = await context.push<bool>(
+      '/bot/connect?from=${Uri.encodeQueryComponent(token.id)}',
     );
+    if (originalRevoked == null || !mounted) return;
+    Navigator.of(context).pop(originalRevoked);
   }
 
   @override
@@ -179,7 +179,7 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
                   TpSettingsRow(
                     key: const ValueKey('my-bot-recreate'),
                     title: '重新建立',
-                    onTap: _revoking ? null : () => _recreate(token),
+                    onTap: _revoking ? null : () => unawaited(_recreate(token)),
                   ),
                 TpSettingsRow(
                   key: const ValueKey('my-bot-revoke'),

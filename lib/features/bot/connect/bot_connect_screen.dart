@@ -121,10 +121,10 @@ class _LoadingOrMissing extends StatelessWidget {
   }
 }
 
-void _closeFlow(BuildContext context) {
+void _closeFlow(BuildContext context, {bool? originalRevoked}) {
   final navigator = Navigator.of(context, rootNavigator: true);
   if (navigator.canPop()) {
-    navigator.pop();
+    navigator.pop(originalRevoked);
   } else {
     context.go('/bot');
   }
@@ -173,10 +173,10 @@ class _ConnectFlowState extends ConsumerState<_ConnectFlow> {
       _leaving ||
       (_stackDepth.depth <= 1 && !_doneHandle.active && !_draft.touched);
 
-  Future<void> leave() async {
+  Future<void> leave({bool? originalRevoked}) async {
     setState(() => _leaving = true);
     await WidgetsBinding.instance.endOfFrame;
-    if (mounted) _closeFlow(context);
+    if (mounted) _closeFlow(context, originalRevoked: originalRevoked);
   }
 
   Future<void> requestLeave() async {
@@ -867,6 +867,7 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
       if (!leave || !mounted) return;
     }
     final original = _flow.widget.rebuildOf;
+    var originalRevoked = false;
     if (original != null) {
       final revoke = await showAppDestructiveConfirm(
         context,
@@ -897,12 +898,14 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
           return;
         }
         if (!mounted) return;
-        ref.invalidate(myBotsProvider);
+        originalRevoked = true;
         showAppNotice(context, '已撤銷「${original.name}」');
       }
     }
     ref.invalidate(myBotsProvider);
-    await _flow.leave();
+    await _flow.leave(
+      originalRevoked: original == null ? null : originalRevoked,
+    );
   }
 
   @override

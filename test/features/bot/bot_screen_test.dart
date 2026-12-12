@@ -8,6 +8,7 @@ import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/account/third_party_access_widgets.dart';
 import 'package:tripline/features/bot/bot_screen.dart';
+import 'package:tripline/features/bot/connect/bot_connect_screen.dart';
 import 'package:tripline/features/bot/my_bot_detail_screen.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/access_token.dart';
@@ -66,6 +67,8 @@ AccessToken _expiringToken() => AccessToken(
 void main() {
   late _MockAccountRepository repository;
 
+  setUpAll(() => registerFallbackValue(const TripRange.all()));
+
   setUp(() {
     repository = _MockAccountRepository();
     when(
@@ -80,6 +83,7 @@ void main() {
     WidgetTester tester, {
     UserInfo? user,
     Size size = const Size(390, 844),
+    bool realConnect = false,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -89,7 +93,14 @@ void main() {
         GoRoute(path: '/bot', builder: (_, _) => const BotScreen()),
         GoRoute(
           path: '/bot/connect',
-          builder: (_, state) => Text('connect ${state.uri}'),
+          pageBuilder: (_, state) => MaterialPage<bool>(
+            fullscreenDialog: true,
+            child: realConnect
+                ? BotConnectScreen(
+                    fromTokenId: state.uri.queryParameters['from'],
+                  )
+                : Text('connect ${state.uri}'),
+          ),
         ),
         GoRoute(
           path: '/welcome',
@@ -315,6 +326,122 @@ void main() {
         findsNothing,
       );
       expect(find.text('Claude'), findsOneWidget);
+    });
+
+    group('重新建立完成後', () {
+      late AccessToken expiring;
+
+      setUp(() {
+        expiring = _expiringToken();
+        when(
+          () => repository.fetchAccessTokens(),
+        ).thenAnswer((_) async => [expiring]);
+        when(
+          () => repository.revokeAccessToken(any()),
+        ).thenAnswer((_) async {});
+        when(
+          () => repository.createAccessToken(
+            name: any(named: 'name'),
+            scopes: any(named: 'scopes'),
+            tripRange: any(named: 'tripRange'),
+            expiresInDays: any(named: 'expiresInDays'),
+          ),
+        ).thenAnswer(
+          (_) async => CreatedAccessToken(
+            token: 'tripline_pat_NEW',
+            accessToken: AccessToken(
+              id: 'at_new',
+              name: expiring.name,
+              tokenHint: 'NEW0',
+              scopes: expiring.scopes,
+              tripRange: expiring.tripRange,
+              expiresAt: '2099-01-10T00:00:00.000Z',
+              createdAt: '2026-12-12T00:00:00.000Z',
+            ),
+          ),
+        );
+      });
+
+      Future<void> recreateUntilDone(WidgetTester tester) async {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (_) async => null,
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        await pumpBot(tester, user: _user, realConnect: true);
+        await tester.tap(find.text('個人筆記同步'));
+        await tester.pumpAndSettle();
+        final recreate = find.byKey(const ValueKey('my-bot-recreate'));
+        await tester.ensureVisible(recreate);
+        await tester.tap(recreate);
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(find.byKey(const ValueKey('bot-connect-next')));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byKey(const ValueKey('bot-connect-create')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('複製存取權杖'));
+        await tester.pumpAndSettle();
+        when(() => repository.fetchAccessTokens()).thenAnswer(
+          (_) async => [
+            expiring,
+            AccessToken(
+              id: 'at_new',
+              name: '新的同步',
+              tokenHint: 'NEW0',
+              scopes: const ['trips:read'],
+              tripRange: const TripRange.all(),
+              expiresAt: '2099-01-10T00:00:00.000Z',
+              createdAt: '2026-12-12T00:00:00.000Z',
+            ),
+          ],
+        );
+        await tester.tap(find.byKey(const ValueKey('bot-connect-done')));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('撤銷舊的：回到我的 Bot 清單，舊的不再出現、新的已載入', (tester) async {
+        await recreateUntilDone(tester);
+        await tester.tap(find.text('撤銷'));
+        await tester.pumpAndSettle();
+
+        verify(() => repository.revokeAccessToken('at_soon')).called(1);
+        expect(find.byType(MyBotDetailScreen), findsNothing);
+        expect(find.byType(BotConnectScreen), findsNothing);
+        expect(find.text('我的 Bot'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('my-bot-row-access-token:at_soon')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('my-bot-row-access-token:at_new')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('先保留：回到我的 Bot 清單，新舊並列', (tester) async {
+        await recreateUntilDone(tester);
+        await tester.tap(find.text('先保留'));
+        await tester.pumpAndSettle();
+
+        verifyNever(() => repository.revokeAccessToken(any()));
+        expect(find.byType(MyBotDetailScreen), findsNothing);
+        expect(find.byType(BotConnectScreen), findsNothing);
+        expect(
+          find.byKey(const ValueKey('my-bot-row-access-token:at_soon')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('my-bot-row-access-token:at_new')),
+          findsOneWidget,
+        );
+      });
     });
 
     testWidgets('寬螢幕內容限寬置中', (tester) async {

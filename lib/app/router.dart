@@ -125,7 +125,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/bot/connect',
-        pageBuilder: (context, state) => MaterialPage<void>(
+        pageBuilder: (context, state) => MaterialPage<bool>(
           fullscreenDialog: true,
           child: BotConnectScreen(
             fromTokenId: state.uri.queryParameters['from'],
