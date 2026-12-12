@@ -16,15 +16,14 @@ import '../../app/app_loading_skeleton.dart';
 import '../../app/error_message.dart';
 import '../../models/access_token.dart';
 import '../../models/my_bot.dart';
-import '../../models/oauth.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
-import '../../ui/tp_tag.dart';
-import '../account/account_display.dart';
 import '../account/third_party_access_widgets.dart';
 import '../trips/trips_list_screen.dart';
+import 'bot_widgets.dart';
+import 'my_bot_presentation.dart';
 
 /// 單一 Bot（存取權杖或登入授權）的詳情。
 class MyBotDetailScreen extends ConsumerStatefulWidget {
@@ -55,13 +54,9 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
       _errorText = null;
     });
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      switch (bot) {
-        case AccessTokenBot(:final token):
-          await repository.revokeAccessToken(token.id);
-        case LoginAuthorizationBot(:final app):
-          await repository.revokeConnectedApp(app.clientId);
-      }
+      await bot
+          .present(DateTime.now())
+          .revoke(ref.read(accountRepositoryProvider));
       if (!mounted) return;
       showAppNotice(context, '已撤銷「${bot.name}」');
       Navigator.of(context).pop(true);
@@ -86,8 +81,12 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
   Widget build(BuildContext context) {
     final bot = widget.bot;
     final theme = Theme.of(context);
-    final expiringSoon = bot.isExpiringSoon(DateTime.now());
+    final now = DateTime.now();
+    final presentation = bot.present(now);
+    final expiringSoon = bot.isExpiringSoon(now);
     final tripRange = bot.tripRange;
+    final oauthScopeLabels = presentation.oauthScopeLabels;
+    final recreateFrom = presentation.recreateFrom;
     return Scaffold(
       appBar: TpAppBar(role: TpAppBarRole.detail, title: Text(bot.name)),
       body: AppAdaptiveContent(
@@ -111,38 +110,13 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
               ),
             TpSettingsGroup(
               children: [
-                TpSettingsRow(title: '類型', value: bot.kindLabel),
-                ...switch (bot) {
-                  AccessTokenBot(:final token) => [
-                    TpSettingsRow(
-                      title: '存取權杖',
-                      value: '••••${token.tokenHint}',
-                    ),
-                    TpSettingsRow(
-                      title: '建立於',
-                      value: humanAccountTime(token.createdAt),
-                    ),
-                    TpSettingsRow(
-                      title: '到期日',
-                      value: humanAccountTime(token.expiresAt),
-                      trailing: expiringSoon
-                          ? const TpTag(label: '即將到期', emphasized: true)
-                          : null,
-                    ),
-                    TpSettingsRow(
-                      title: '最後使用',
-                      value: token.lastUsedAt == null
-                          ? '尚未使用'
-                          : humanAccountTime(token.lastUsedAt!),
-                    ),
-                  ],
-                  LoginAuthorizationBot(:final app) => [
-                    TpSettingsRow(
-                      title: '授權於',
-                      value: humanEpochTime(app.grantedAt),
-                    ),
-                  ],
-                },
+                TpSettingsRow(title: '類型', value: presentation.kindLabel),
+                for (final fact in presentation.facts)
+                  TpSettingsRow(
+                    title: fact.title,
+                    value: fact.value,
+                    trailing: fact.expiringSoon ? const BotExpiringTag() : null,
+                  ),
               ],
             ),
             if (expiringSoon)
@@ -150,17 +124,16 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
                 '這組存取權杖快到期了。用「重新建立」做一組新的，再把新的設定換進工具。',
                 style: theme.textTheme.bodySmall,
               ),
-            switch (bot) {
-              LoginAuthorizationBot(:final app) when !app.isMcp =>
-                TpSettingsGroup(
-                  title: '存取範圍',
-                  children: [
-                    for (final scope in app.scopes)
-                      TpSettingsRow(title: oauthScopeLabel(scope)),
-                  ],
-                ),
-              _ => AccessScopeGroup(scopes: bot.scopes),
-            },
+            if (oauthScopeLabels != null)
+              TpSettingsGroup(
+                title: '存取範圍',
+                children: [
+                  for (final label in oauthScopeLabels)
+                    TpSettingsRow(title: label),
+                ],
+              )
+            else
+              AccessScopeGroup(scopes: bot.scopes),
             if (tripRange != null)
               if (tripRange.isAll)
                 _TripRangeGroup(_tripRangeRows(tripRange, const []))
@@ -188,11 +161,13 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
             const AccessScopeFootnote(),
             TpSettingsGroup(
               children: [
-                if (bot case AccessTokenBot(:final token))
+                if (recreateFrom != null)
                   TpSettingsRow(
                     key: const ValueKey('my-bot-recreate'),
                     title: '重新建立',
-                    onTap: _revoking ? null : () => unawaited(_recreate(token)),
+                    onTap: _revoking
+                        ? null
+                        : () => unawaited(_recreate(recreateFrom)),
                   ),
                 TpSettingsRow(
                   key: const ValueKey('my-bot-revoke'),

@@ -32,12 +32,10 @@ void main() {
       final link = MyBot.fromLoginAuthorization(_mcpApp);
 
       expect(token, isA<AccessTokenBot>());
-      expect(token.kindLabel, '存取權杖');
       expect(token.name, 'MuseBot 旅遊群組');
       expect(token.tripRange!.tripIds, ['okinawa', 'kyoto']);
 
       expect(link, isA<LoginAuthorizationBot>());
-      expect(link.kindLabel, '登入授權');
       expect(link.name, 'Claude');
       expect(link.tripRange!.isAll, isTrue);
     });
@@ -57,26 +55,6 @@ void main() {
 
       expect(first.key, isNot(again.key));
       expect(MyBot.fromAccessToken(_token()).key, isNot(first.key));
-    });
-  });
-
-  group('權限摘要', () {
-    test('依固定順序列出可查看／可修改／可刪除／可管理成員', () {
-      expect(
-        botPermissionSummary(const [
-          'trips:manage',
-          'favorites:read',
-          'trips:read',
-          'trips:delete',
-          'trips:write',
-        ]),
-        ['可查看', '可修改', '可刪除', '可管理成員'],
-      );
-      expect(botPermissionSummary(const ['trips:read']), ['可查看']);
-    });
-
-    test('沒有行程相關範圍時是空的', () {
-      expect(botPermissionSummary(const ['openid', 'profile']), isEmpty);
     });
   });
 

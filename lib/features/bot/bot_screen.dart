@@ -5,7 +5,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -14,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../api/providers.dart';
-import '../../app/adaptive.dart';
 import '../../app/adaptive_content.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../models/access_token.dart';
@@ -24,23 +22,14 @@ import '../../ui/tp_filled_button.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_tag.dart';
-import '../account/account_display.dart';
 import '../account/third_party_access_widgets.dart';
+import 'bot_widgets.dart';
 import 'my_bot_detail_screen.dart';
+import 'my_bot_presentation.dart';
 import 'my_bots_provider.dart';
 
 const _tokenPlaceholder = '<你的存取權杖>';
 const _accessTokenIdleDays = 90;
-
-String _mcpJsonExample(String token) =>
-    const JsonEncoder.withIndent('  ').convert({
-      'mcpServers': {
-        'tripline': {
-          'url': kPublicMcpUrl,
-          'headers': {'Authorization': 'Bearer $token'},
-        },
-      },
-    });
 
 class BotScreen extends ConsumerStatefulWidget {
   const BotScreen({super.key});
@@ -159,7 +148,12 @@ class _BotScreenState extends ConsumerState<BotScreen> {
       title: '公開 MCP 網址',
       children: [
         const _Paragraph('每種工具都填這個網址：'),
-        _CodeBlock(testKey: 'bot-guide-mcp-url', text: kPublicMcpUrl),
+        BotCopyableText(
+          textKey: const ValueKey('bot-guide-mcp-url'),
+          text: kPublicMcpUrl,
+          monospace: true,
+          boxed: true,
+        ),
         const _Paragraph('存取權杖與登入授權都只能用在這個網址，不能拿來呼叫 Tripline 其他 API。'),
       ],
     ),
@@ -171,7 +165,7 @@ class _BotScreenState extends ConsumerState<BotScreen> {
           '適合支援 MCP 登入授權的 AI 助理，例如 Claude、ChatGPT。'
           '不用複製權杖，可隨時在「我的 Bot」撤銷。',
         ),
-        const _Steps([
+        const BotListItems.numbered([
           '在 Bot 的連接器或 MCP 設定加入上面的公開 MCP 網址，不必填 client ID 或 secret。',
           '連線時會跳出 Tripline 登入，登入後確認要給的存取範圍與行程範圍，按同意。',
           '完成後它會出現在「我的 Bot」。',
@@ -185,18 +179,22 @@ class _BotScreenState extends ConsumerState<BotScreen> {
         const _Paragraph(
           '適合只能填固定 header 的 Bot 或自動化工具，例如 MuseBot、群組聊天 bot、自己寫的腳本。',
         ),
-        const _Steps([
+        const BotListItems.numbered([
           '建立一組存取權杖，複製只顯示一次的明文。',
           '在 Bot 的 MCP 設定填公開 MCP 網址，並在每個請求帶上這個 header，把 $_tokenPlaceholder 換成剛才複製的明文：',
         ]),
-        _CodeBlock(
-          testKey: 'bot-guide-auth-header',
+        BotCopyableText(
+          monospace: true,
+          boxed: true,
+          textKey: const ValueKey('bot-guide-auth-header'),
           text: 'Authorization: Bearer $_tokenPlaceholder',
         ),
         const _Paragraph('範例：常見的 mcp.json 格式'),
-        _CodeBlock(
-          testKey: 'bot-guide-mcp-json-example',
-          text: _mcpJsonExample(_tokenPlaceholder),
+        BotCopyableText(
+          monospace: true,
+          boxed: true,
+          textKey: const ValueKey('bot-guide-mcp-json-example'),
+          text: mcpJsonExample(_tokenPlaceholder),
         ),
         const _Paragraph('權杖以明文存在 Bot 的設定裡，請只讓信任的人存取那台主機與設定檔。'),
       ],
@@ -224,7 +222,7 @@ class _BotScreenState extends ConsumerState<BotScreen> {
       id: 'expiry',
       title: '有效期限',
       children: [
-        _Bullets([
+        BotListItems.bulleted([
           '存取權杖預設 $kAccessTokenDefaultExpiryDays 天到期，'
               '最長 $kAccessTokenMaxExpiryDays 天，不能設成永不過期。',
           '連續 $_accessTokenIdleDays 天沒有使用會自動失效。',
@@ -241,7 +239,7 @@ class _BotScreenState extends ConsumerState<BotScreen> {
       id: 'group-risk',
       title: '群組 bot 的風險',
       children: [
-        _Bullets([
+        BotListItems.bulleted([
           '給群組 bot 用時，只勾「查看行程」，行程範圍選「指定行程」。',
           '每個 bot 各建一組存取權杖，不再使用或懷疑外流就立刻撤銷。',
         ]),
@@ -293,17 +291,7 @@ class _MyBotsSection extends ConsumerWidget {
                     ]
                   : [
                       for (final bot in visible)
-                        TpSettingsRow(
-                          key: ValueKey('my-bot-row-${bot.key}'),
-                          title: bot.name,
-                          tags: [
-                            TpTag(label: bot.kindLabel),
-                            if (bot.isExpiringSoon(now))
-                              const TpTag(label: '即將到期', emphasized: true),
-                          ],
-                          subtitle: _rowSubtitle(bot),
-                          onTap: () => onOpen(bot),
-                        ),
+                        _MyBotRow(bot: bot, now: now, onTap: () => onOpen(bot)),
                     ],
             );
           },
@@ -311,23 +299,27 @@ class _MyBotsSection extends ConsumerWidget {
   }
 }
 
-String _rowSubtitle(MyBot bot) {
-  final range = bot.tripRange;
-  final reach = [
-    ?botPermissionSummary(bot.scopes).join('、').nonEmpty,
-    if (range != null) range.isAll ? '全部行程' : '${range.tripIds.length} 個行程',
-  ].join(' · ');
-  final time = switch (bot) {
-    AccessTokenBot(:final token) =>
-      '${token.lastUsedAt == null ? '尚未使用' : '最後使用 ${humanAccountTime(token.lastUsedAt!)}'}'
-          ' · ${humanAccountTime(token.expiresAt)} 到期',
-    LoginAuthorizationBot(:final app) => '授權於 ${humanEpochTime(app.grantedAt)}',
-  };
-  return [if (reach.isNotEmpty) reach, time].join('\n');
-}
+class _MyBotRow extends StatelessWidget {
+  const _MyBotRow({required this.bot, required this.now, required this.onTap});
 
-extension on String {
-  String? get nonEmpty => isEmpty ? null : this;
+  final MyBot bot;
+  final DateTime now;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final presentation = bot.present(now);
+    return TpSettingsRow(
+      key: ValueKey('my-bot-row-${bot.key}'),
+      title: bot.name,
+      tags: [
+        TpTag(label: presentation.kindLabel),
+        if (bot.isExpiringSoon(now)) const BotExpiringTag(),
+      ],
+      subtitle: presentation.listSubtitle,
+      onTap: onTap,
+    );
+  }
 }
 
 class _IntroCard extends StatelessWidget {
@@ -461,99 +453,4 @@ class _Paragraph extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: Theme.of(context).textTheme.bodyMedium);
-}
-
-class _Steps extends StatelessWidget {
-  const _Steps(this.items);
-
-  final List<String> items;
-
-  @override
-  Widget build(BuildContext context) =>
-      _ListItems(items: items, marker: (index) => '${index + 1}.');
-}
-
-class _Bullets extends StatelessWidget {
-  const _Bullets(this.items);
-
-  final List<String> items;
-
-  @override
-  Widget build(BuildContext context) =>
-      _ListItems(items: items, marker: (_) => '•');
-}
-
-class _ListItems extends StatelessWidget {
-  const _ListItems({required this.items, required this.marker});
-
-  final List<String> items;
-  final String Function(int index) marker;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyMedium;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: TpSpacing.s2,
-      children: [
-        for (var index = 0; index < items.length; index++)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 20, child: Text(marker(index), style: style)),
-              Expanded(child: Text(items[index], style: style)),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _CodeBlock extends StatelessWidget {
-  const _CodeBlock({required this.testKey, required this.text});
-
-  final String testKey;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(
-          TpSpacing.s3,
-          TpSpacing.s1,
-          0,
-          TpSpacing.s1,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: SelectableText(
-                text,
-                key: ValueKey(testKey),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'Menlo',
-                  fontFamilyFallback: const ['Courier', 'monospace'],
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: '複製',
-              constraints: const BoxConstraints(
-                minWidth: TpSpacing.tapMin,
-                minHeight: TpSpacing.tapMin,
-              ),
-              icon: const Icon(CupertinoIcons.doc_on_doc, size: 18),
-              onPressed: () => unawaited(copyWithNotice(context, text)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
