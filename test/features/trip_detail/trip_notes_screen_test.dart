@@ -107,6 +107,7 @@ Widget _buildScreen(
   TripNotes notes, {
   _MockTripRepository? repo,
   Stream<TripNotes> Function(Ref ref, String tripId)? notesBuilder,
+  Stream<Trip> Function(Ref ref, String tripId)? tripBuilder,
   ThemeData? theme,
   TextScaler? textScaler,
   bool disableAnimations = false,
@@ -119,9 +120,10 @@ Widget _buildScreen(
         notesBuilder ?? (ref, tripId) => Stream.value(notes),
       ),
       tripDetailProvider.overrideWith(
-        (ref, tripId) => Stream.value(
-          const Trip(id: 'trip-1', name: 'okinawa-trip', title: '沖繩家族旅行'),
-        ),
+        tripBuilder ??
+            (ref, tripId) => Stream.value(
+              const Trip(id: 'trip-1', name: 'okinawa-trip', title: '沖繩家族旅行'),
+            ),
       ),
       tripRepositoryProvider.overrideWithValue(effectiveRepo),
     ],
@@ -652,6 +654,58 @@ void main() {
     expect(copied, '幫我整理『沖繩家族旅行』的行前筆記');
   });
 
+  testWidgets('行程還在載入時 Bot 說明卡顯示載入版型，不拿預設名稱組指令', (tester) async {
+    _useTallViewport(tester);
+    final trip = StreamController<Trip>();
+    addTearDown(trip.close);
+    await tester.pumpWidget(
+      _buildScreen(_sampleNotes(), tripBuilder: (ref, tripId) => trip.stream),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('ask-bot-loading')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-bot-card')), findsNothing);
+    expect(find.textContaining('這趟行程'), findsNothing);
+
+    trip.add(const Trip(id: 'trip-1', name: 'okinawa-trip', title: '沖繩家族旅行'));
+    await tester.pumpAndSettle();
+    expect(find.text('幫我整理『沖繩家族旅行』的行前筆記'), findsOneWidget);
+  });
+
+  testWidgets('行程讀取失敗時 Bot 說明卡位置顯示錯誤與重試，重試會重抓行程', (tester) async {
+    _useTallViewport(tester);
+    var subscribeCount = 0;
+    await tester.pumpWidget(
+      _buildScreen(
+        _sampleNotes(),
+        tripBuilder: (ref, tripId) {
+          subscribeCount++;
+          return subscribeCount == 1
+              ? Stream.error(Exception('boom'))
+              : Stream.value(
+                  const Trip(
+                    id: 'trip-1',
+                    name: 'okinawa-trip',
+                    title: '沖繩家族旅行',
+                  ),
+                );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('ask-bot-card')), findsNothing);
+    expect(find.textContaining('這趟行程'), findsNothing);
+    final retry = find.byKey(const ValueKey('ask-bot-retry'));
+    expect(retry, findsOneWidget);
+
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(subscribeCount, 2);
+    expect(find.text('幫我整理『沖繩家族旅行』的行前筆記'), findsOneWidget);
+  });
+
   testWidgets('筆記頁不再有 AI 生成按鈕，也不讀取 AI 狀態', (tester) async {
     _useTallViewport(tester);
     final repo = _MockTripRepository();
@@ -784,7 +838,7 @@ void main() {
       const ValueKey('note-menu-reassign-pretrip-11'),
     );
     expect(
-      find.descendant(of: reassign, matching: find.text('交還 AI 維護')),
+      find.descendant(of: reassign, matching: find.text('交還 Bot 維護')),
       findsOneWidget,
     );
     expect(
@@ -800,9 +854,11 @@ void main() {
     expect(itemRect.top, greaterThan(rowRect.top - 120));
     expect(itemRect.top, lessThan(rowRect.bottom + 120));
 
-    await tester.tap(find.text('交還 AI 維護'));
-    await tester.tap(find.text('交還 AI 維護'), warnIfMissed: false);
+    await tester.tap(find.text('交還 Bot 維護'));
+    await tester.tap(find.text('交還 Bot 維護'), warnIfMissed: false);
     await tester.pumpAndSettle();
+    expect(find.text('已交還 Bot 維護'), findsOneWidget);
+    expect(find.textContaining('下次生成'), findsNothing);
 
     verify(
       () => repo.setNoteMaintainer(
@@ -908,7 +964,7 @@ void main() {
     expect(find.byKey(const ValueKey('app-error-banner')), findsOneWidget);
     expect(find.text(failure), findsOneWidget);
     expect(find.text('我改過的 AI 項目'), findsOneWidget);
-    expect(find.textContaining('已交還 AI 維護'), findsNothing);
+    expect(find.textContaining('已交還 Bot 維護'), findsNothing);
     expect(find.textContaining('NOTES_AI_JOB_STALE'), findsNothing);
 
     // 超過短暫通知的顯示時間後，錯誤仍保留；重開選單不會再送一次請求。
@@ -918,7 +974,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(reassign.hitTestable(), findsOneWidget);
     expect(find.text('我改過的 AI 項目'), findsOneWidget);
-    expect(find.textContaining('已交還 AI 維護'), findsNothing);
+    expect(find.textContaining('已交還 Bot 維護'), findsNothing);
     verify(
       () => repo.setNoteMaintainer(
         NoteSection.pretrip,
@@ -942,7 +998,7 @@ void main() {
     await tester.longPress(find.text('我自己建的'));
     await tester.pumpAndSettle();
     expect(find.byType(CupertinoActionSheet), findsNothing);
-    expect(find.text('交還 AI 維護'), findsNothing);
+    expect(find.text('交還 Bot 維護'), findsNothing);
     expect(find.byKey(const ValueKey('note-more-pretrip-12')), findsNothing);
   });
 

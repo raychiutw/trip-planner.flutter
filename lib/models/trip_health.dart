@@ -109,24 +109,23 @@ class TripHealthReport {
   final String? sourceBotName;
   final String? generatedAt;
 
-  factory TripHealthReport.fromJson(
-    Map<String, dynamic> json,
-  ) => TripHealthReport(
-    tripId: _stringValue(json['tripId'] ?? json['trip_id']),
-    userId: _stringValue(json['userId'] ?? json['user_id']),
-    status: parseTripHealthStatus(json['status']?.toString()),
-    requestId: _intOrNull(json['requestId'] ?? json['request_id']),
-    findings: _findings(json['findings']),
-    errorMessage: _nullableString(
-      json['errorMessage'] ?? json['error_message'],
-    ),
-    createdAt: _stringValue(json['createdAt'] ?? json['created_at']),
-    completedAt: _nullableString(json['completedAt'] ?? json['completed_at']),
-    sourceBotName: _nullableString(
-      json['sourceBotName'] ?? json['source_bot_name'],
-    ),
-    generatedAt: _nullableString(json['generatedAt'] ?? json['generated_at']),
-  );
+  factory TripHealthReport.fromJson(Map<String, dynamic> json) =>
+      TripHealthReport(
+        tripId: _stringValue(json['tripId'] ?? json['trip_id']),
+        userId: _stringValue(json['userId'] ?? json['user_id']),
+        status: parseTripHealthStatus(json['status']?.toString()),
+        requestId: _intOrNull(json['requestId'] ?? json['request_id']),
+        findings: _findings(json['findings']),
+        errorMessage: _nullableString(
+          json['errorMessage'] ?? json['error_message'],
+        ),
+        createdAt: _stringValue(json['createdAt'] ?? json['created_at']),
+        completedAt: _nullableString(
+          json['completedAt'] ?? json['completed_at'],
+        ),
+        sourceBotName: _nullableString(json['sourceBotName']),
+        generatedAt: _nullableString(json['generatedAt']),
+      );
 }
 
 List<TripHealthFinding> _findings(Object? value) {

@@ -12,7 +12,6 @@ import '../../app/app_feedback.dart';
 import '../../app/error_message.dart';
 import '../../app/irreversible_action.dart';
 import '../../app/app_loading_skeleton.dart';
-import '../../models/display_format.dart';
 import '../../models/note_section.dart';
 import '../../models/notes.dart';
 import '../../theme/tokens.dart';
@@ -23,6 +22,7 @@ import '../../ui/swipe_to_delete.dart';
 import 'notes/note_edit_sheet.dart';
 import 'notes/note_field_spec.dart';
 import '../bot/ask_your_bot_card.dart';
+import '../bot/bot_source_label.dart';
 import 'reorder_helpers.dart';
 import 'trip_providers.dart';
 import 'widgets/reorderable_row.dart';
@@ -88,8 +88,6 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
     TripNotes notes, {
     bool showRefreshError = false,
   }) {
-    final trip = ref.watch(tripDetailProvider(widget.tripId)).value;
-    final tripTitle = trip?.title ?? trip?.name ?? '這趟行程';
     return Column(
       children: [
         if (showRefreshError)
@@ -109,16 +107,47 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
                   initiallyExpanded: section == NoteSection.flights,
                   rows: _rowsFor(section, notes),
                 ),
-              AskYourBotCard(
-                command: '幫我整理『$tripTitle』的行前筆記',
-                description: '把這句話貼給你的 Bot，它會讀取行程，把航班、住宿、預訂、行前須知與緊急聯絡寫進筆記。',
-              ),
+              _buildAskBot(),
             ],
           ),
         ),
       ],
     );
   }
+
+  Widget _buildAskBot() => ref
+      .watch(tripDetailProvider(widget.tripId))
+      .when(
+        loading: () => const SizedBox(
+          height: 160,
+          child: AppListLoadingSkeleton(
+            key: ValueKey('ask-bot-loading'),
+            itemCount: 1,
+          ),
+        ),
+        error: (error, _) => Semantics(
+          liveRegion: true,
+          child: Padding(
+            padding: const EdgeInsets.all(TpSpacing.s4),
+            child: Column(
+              children: [
+                const Text('無法載入行程，請重試。', textAlign: TextAlign.center),
+                const SizedBox(height: TpSpacing.s2),
+                TextButton(
+                  key: const ValueKey('ask-bot-retry'),
+                  onPressed: () =>
+                      ref.invalidate(tripDetailProvider(widget.tripId)),
+                  child: const Text('重試'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (trip) => AskYourBotCard(
+          command: '幫我整理『${trip.title ?? trip.name}』的行前筆記',
+          description: '把這句話貼給你的 Bot，它會讀取行程，把航班、住宿、預訂、行前須知與緊急聯絡寫進筆記。',
+        ),
+      );
 
   List<_NoteRowData> _rowsFor(NoteSection section, TripNotes notes) =>
       switch (section) {
@@ -196,7 +225,7 @@ class _NoteRowData {
   /// 這筆資料的辨識名稱(航班、住宿名、標題…);刪除確認拿來具名,空字串退回區名。
   final String name;
 
-  /// 原本 AI 產生、目前人工維護 —— 只有這種才給「交還 AI 維護」。
+  /// 原本 AI 產生、目前人工維護 —— 只有這種才給「交還 Bot 維護」。
   final bool canReassignToAi;
 }
 
@@ -415,7 +444,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
   String get tripId => widget.tripId;
   _NoteRowData get row => widget.row;
 
-  /// 交還 AI 維護。**兩個入口並存** —— 這是列上的捷徑,編輯 sheet 內另有一列
+  /// 交還 Bot 維護。**兩個入口並存** —— 這是列上的捷徑,編輯 sheet 內另有一列
   /// 主介面入口。Apple HIG「Context menus」明文:context menu 的動作在主介面
   /// 也必須拿得到。
   Future<void> _reassign() async {
@@ -431,7 +460,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
           );
       if (!mounted) return;
       ref.invalidate(tripNotesProvider(tripId));
-      showAppNotice(context, '已交還 AI 維護，下次生成才會更新內容');
+      showAppNotice(context, '已交還 Bot 維護');
     } on ApiError catch (error) {
       if (!mounted) return;
       showAppError(context, _maintenanceErrorMessage(error));
@@ -440,7 +469,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
 
   static String _maintenanceErrorMessage(ApiError error) =>
       switch (error.code) {
-        'NOTES_AI_NOT_REASSIGNABLE' => '這一則不是 AI 產生的，不能交還 AI 維護。',
+        'NOTES_AI_NOT_REASSIGNABLE' => '這一則不是 Bot 寫入的，不能交還 Bot 維護。',
         'NOTES_AI_JOB_STALE' => '這一則已經被更新過，請重新整理後再試。',
         _ => hasCjk(error.message) ? error.message : '目前無法變更維護方式。',
       };
@@ -466,7 +495,7 @@ class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
         TpActionItem(
           key: ValueKey('note-menu-reassign-${section.name}-${row.id}'),
           value: 0,
-          label: '交還 AI 維護',
+          label: '交還 Bot 維護',
           icon: CupertinoIcons.sparkles,
         ),
       ],
@@ -538,7 +567,7 @@ class _NoteRowCard extends StatelessWidget {
           if (botSource case final source?) ...[
             const SizedBox(height: TpSpacing.s1),
             Text(
-              _botSourceLabel(source),
+              botSourceLabel(botName: source.name, at: source.writtenAt),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -548,12 +577,6 @@ class _NoteRowCard extends StatelessWidget {
       ),
     );
   }
-}
-
-String _botSourceLabel(NoteBotSource source) {
-  final at = source.writtenAt;
-  if (at == null) return '由 ${source.name} 產生';
-  return '由 ${source.name} 產生於 ${formatUtcTimestamp(at)}';
 }
 
 /// 時間/日期文字（tabular figures）。

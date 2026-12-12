@@ -102,7 +102,6 @@ class HigFakes {
   MockAuthRepositoryAlias get auth => fixture.auth;
   MockTripRepository get trips => fixture.trips;
   MockMapRepository get map => fixture.map;
-  MockRequestsRepository get requests => fixture.requests;
   StreamController<List<PoiFavorite>> get favoritesStream =>
       fixture.favoritesStream;
 
@@ -281,7 +280,6 @@ class HigFakes {
         authRepositoryProvider.overrideWithValue(f.auth),
         tripRepositoryProvider.overrideWithValue(f.trips),
         collabRepositoryProvider.overrideWithValue(f.collab),
-        requestsRepositoryProvider.overrideWithValue(f.requests),
         favoritesRepositoryProvider.overrideWithValue(f.favorites),
         favoritesProvider.overrideWith((ref) => f.favoritesStream.stream),
         offlinePendingCountProvider.overrideWith(

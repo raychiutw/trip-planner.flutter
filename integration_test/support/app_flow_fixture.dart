@@ -21,7 +21,6 @@ import 'package:tripline/api/oauth/oauth_repository.dart';
 import 'package:tripline/api/oauth/oauth_token_store.dart';
 import 'package:tripline/api/oauth/stored_bearer_token_source.dart';
 import 'package:tripline/api/providers.dart';
-import 'package:tripline/api/requests_repository.dart';
 import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/accessibility_scope.dart';
@@ -56,8 +55,6 @@ class MockAuthRepository extends Mock implements AuthRepository {}
 class MockTripRepository extends Mock implements TripRepository {}
 
 class MockCollabRepository extends Mock implements CollabRepository {}
-
-class MockRequestsRepository extends Mock implements RequestsRepository {}
 
 class MockFavoritesRepository extends Mock implements FavoritesRepository {}
 
@@ -239,7 +236,6 @@ class AppFlowFixture {
     required this.auth,
     required this.trips,
     required this.collab,
-    required this.requests,
     required this.favorites,
     required this.map,
     required this.apiClient,
@@ -261,7 +257,6 @@ class AppFlowFixture {
     final auth = MockAuthRepository();
     final trips = MockTripRepository();
     final collab = MockCollabRepository();
-    final requests = MockRequestsRepository();
     final favorites = MockFavoritesRepository();
     final map = MockMapRepository();
     final apiClient = MockApiClient();
@@ -282,9 +277,6 @@ class AppFlowFixture {
           : null,
     );
     when(trips.watchMyTrips).thenAnswer((_) => Stream.value(releaseSmokeTrips));
-    when(
-      () => trips.fetchNotesAiState(any()),
-    ).thenAnswer((_) async => const TripNoteAiState());
     when(
       () => trips.watchTrip('okinawa'),
     ).thenAnswer((_) => Stream.value(releaseSmokeTrip));
@@ -345,7 +337,6 @@ class AppFlowFixture {
       auth: auth,
       trips: trips,
       collab: collab,
-      requests: requests,
       favorites: favorites,
       map: map,
       apiClient: apiClient,
@@ -361,7 +352,6 @@ class AppFlowFixture {
   final MockAuthRepository auth;
   final MockTripRepository trips;
   final MockCollabRepository collab;
-  final MockRequestsRepository requests;
   final MockFavoritesRepository favorites;
   final MockMapRepository map;
   final MockApiClient apiClient;
@@ -420,7 +410,6 @@ class AppFlowFixture {
         authRepositoryProvider.overrideWithValue(auth),
         tripRepositoryProvider.overrideWithValue(trips),
         collabRepositoryProvider.overrideWithValue(collab),
-        requestsRepositoryProvider.overrideWithValue(requests),
         favoritesRepositoryProvider.overrideWithValue(favorites),
         favoritesProvider.overrideWith((ref) => favoritesStream.stream),
         offlinePendingCountProvider.overrideWith(

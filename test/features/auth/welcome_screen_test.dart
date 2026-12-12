@@ -105,9 +105,10 @@ void main() {
     await pumpWelcome(tester, onLogin: () => loginCount++);
 
     expect(find.text('行程排壞了，講一句話就好', findRichText: true), findsOneWidget);
-    expect(find.text('說一句話就改好'), findsOneWidget);
+    expect(find.text('接上你的 Bot'), findsOneWidget);
     expect(find.text('每天的路線一眼看完'), findsOneWidget);
-    expect(find.text('出發前先健檢'), findsOneWidget);
+    expect(find.text('讓 Bot 幫你健檢'), findsOneWidget);
+    expect(find.text('說一句話就改好'), findsNothing);
     expect(find.text('隱私權政策'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('welcome-login-hero')));

@@ -13,7 +13,6 @@ import '../../../api/providers.dart';
 import '../../../app/adaptive_content.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../app/error_message.dart';
-import '../../../models/display_format.dart';
 import '../../../models/day.dart';
 import '../../../models/trip.dart';
 import '../../../models/trip_health.dart';
@@ -23,6 +22,7 @@ import '../../../ui/tp_tag.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../bot/ask_your_bot_card.dart';
+import '../../bot/bot_source_label.dart';
 
 /// Shows the latest health report written by the user's Bot.
 class TripHealthScreen extends ConsumerStatefulWidget {
@@ -230,7 +230,10 @@ class _Header extends StatelessWidget {
         if (report case final report?) ...[
           const SizedBox(height: TpSpacing.s2),
           Text(
-            _reportSourceLabel(report),
+            botSourceLabel(
+              botName: report.sourceBotName,
+              at: report.generatedAt ?? report.completedAt ?? report.createdAt,
+            ),
             key: const ValueKey('trip-health-source'),
             style: textTheme.bodySmall,
           ),
@@ -598,14 +601,6 @@ class _ErrorState extends StatelessWidget {
       ),
     );
   }
-}
-
-String _reportSourceLabel(TripHealthReport report) {
-  final at = report.generatedAt ?? report.completedAt ?? report.createdAt;
-  final date = at.isEmpty ? '' : formatUtcTimestamp(at);
-  final bot = report.sourceBotName;
-  if (bot == null) return '產生於 $date';
-  return '由 $bot 產生於 $date';
 }
 
 String _severityLabel(TripHealthSeverity severity) => switch (severity) {

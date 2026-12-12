@@ -33,10 +33,10 @@ class AppleRootTabBar extends StatelessWidget {
     }
   }
 
-  /// 兩態都用實心字符，靠 tint 區分 —— outline↔filled 切換是 Material 作法，
-  /// iOS 系統 app 的 tab bar 不這樣做。
+  /// 行程、地圖、收藏兩態都用實心字符，靠 tint 區分。Bot 沒有對應的
+  /// Cupertino 字符，用登記例外的 Material `smart_toy`：未選取外框、選取實心。
   static const _destinations = [
-    // 整排統一用 `CupertinoIcons`。`SFIcons` 的 glyph 墨跡沒有置中在字框裡
+    // 前三個用 `CupertinoIcons`。`SFIcons` 的 glyph 墨跡沒有置中在字框裡
     // ——模擬器實測 60pt 下 `sf_suitcase_fill` 偏右 +9.7pt、`sf_suitcase`
     // +8.8pt,而三個 `CupertinoIcons` 都在 ±0.3pt 內;換算到 24pt 字符約偏
     // 4.8pt,與真機截圖量到的 5pt 吻合。混用兩個字型家族就會有一個對不齊。
@@ -55,11 +55,7 @@ class AppleRootTabBar extends StatelessWidget {
       icon: CupertinoIcons.heart_fill,
       activeIcon: CupertinoIcons.heart_fill,
     ),
-    (
-      label: 'Bot',
-      icon: Icons.smart_toy_outlined,
-      activeIcon: Icons.smart_toy,
-    ),
+    (label: 'Bot', icon: Icons.smart_toy_outlined, activeIcon: Icons.smart_toy),
   ];
 
   @override

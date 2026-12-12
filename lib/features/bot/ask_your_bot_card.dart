@@ -1,11 +1,11 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/adaptive.dart';
 import '../../theme/tokens.dart';
 
+/// 「請你的 Bot 處理」說明卡：顯示一句可複製的指令，並提供前往 Bot 分頁接入的入口。
 class AskYourBotCard extends StatelessWidget {
   const AskYourBotCard({
     super.key,
@@ -15,11 +15,6 @@ class AskYourBotCard extends StatelessWidget {
 
   final String command;
   final String description;
-
-  Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: command));
-    if (context.mounted) showAppNotice(context, '已複製指令');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +64,8 @@ class AskYourBotCard extends StatelessWidget {
               children: [
                 FilledButton.icon(
                   key: const ValueKey('ask-bot-copy'),
-                  onPressed: () => _copy(context),
+                  onPressed: () =>
+                      copyWithNotice(context, command, notice: '已複製指令'),
                   icon: const Icon(CupertinoIcons.doc_on_doc),
                   label: const Text('複製指令'),
                 ),

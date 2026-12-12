@@ -51,6 +51,7 @@ abstract final class TpRootGeometry {
       headerBottom(context) + TpSpacing.s3;
 }
 
+/// 告訴子樹底部分頁列目前是否顯示；未包這層時視為顯示。
 class TpRootBottomTabsScope extends InheritedWidget {
   const TpRootBottomTabsScope({
     super.key,

@@ -21,7 +21,6 @@ import 'oauth/oauth_login_service.dart';
 import 'oauth/oauth_token_store.dart';
 import 'oauth/oauth_providers.dart';
 import 'oauth/stored_bearer_token_source.dart' show InvalidReason;
-import 'requests_repository.dart';
 import 'reports_repository.dart';
 import 'settings_store.dart';
 import 'share_repository.dart';
@@ -52,10 +51,6 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 
 final tripRepositoryProvider = Provider<TripRepository>(
   (ref) => TripRepository(client: ref.watch(apiClientProvider)),
-);
-
-final requestsRepositoryProvider = Provider<RequestsRepository>(
-  (ref) => RequestsRepository(client: ref.watch(apiClientProvider)),
 );
 
 final reportsRepositoryProvider = Provider<ReportsRepository>(

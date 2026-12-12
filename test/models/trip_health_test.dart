@@ -94,6 +94,19 @@ void main() {
       expect(report.sourceBotName, isNull);
       expect(report.generatedAt, isNull);
     });
+
+    test('來源 Bot 欄位只認 camelCase', () {
+      final report = TripHealthReport.fromJson({
+        'tripId': 'okinawa',
+        'status': 'completed',
+        'createdAt': '2026-12-11 08:00:00',
+        'source_bot_name': 'MuseBot',
+        'generated_at': '2026-12-11 08:00:00',
+      });
+
+      expect(report.sourceBotName, isNull);
+      expect(report.generatedAt, isNull);
+    });
   });
 
   group('trip health parsers', () {

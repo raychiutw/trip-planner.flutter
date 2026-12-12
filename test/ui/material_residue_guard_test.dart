@@ -26,12 +26,14 @@ void main() {
     'lib/features/map/map_canvas_web.dart',
     'lib/features/trip_detail/entry_action_route_screen.dart',
     'lib/features/trip_detail/widgets/entry_edit_sheet.dart',
+    'lib/features/shell/apple_root_tab_bar.dart',
   ];
 
   // 登記於 CODING_STANDARDS 的例外:Cupertino 沒有對應符號。
   final allowed = RegExp(
     r'Icons\.(link_off_outlined|directions_walk|directions_car|local_taxi|'
-    r'directions_bus|train|tram|flight|directions_boat|directions_bike|route)\b',
+    r'directions_bus|train|tram|flight|directions_boat|directions_bike|route|'
+    r'smart_toy|smart_toy_outlined)\b',
   );
 
   test('已收斂的畫面不再使用 Material Icons（登記例外除外）', () {

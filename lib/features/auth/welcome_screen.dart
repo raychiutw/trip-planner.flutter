@@ -266,8 +266,8 @@ class _Features extends StatelessWidget {
     (
       key: 'chat',
       kind: _LandingArtKind.chat,
-      title: '說一句話就改好',
-      body: '講「第三天太趕」，它會動點、重算車程，然後告訴你改了什麼。不用自己一格一格拖。',
+      title: '接上你的 Bot',
+      body: '讓 MuseBot、Claude 這類 Bot 以你的身分查看與編輯行程。',
       semantics: '一則使用者訊息與一則系統回覆',
     ),
     (
@@ -280,8 +280,8 @@ class _Features extends StatelessWidget {
     (
       key: 'health',
       kind: _LandingArtKind.health,
-      title: '出發前先健檢',
-      body: '時間排太緊、來回繞路、營業時間對不上——五個維度掃一遍，出發前就知道。',
+      title: '讓 Bot 幫你健檢',
+      body: '時間太緊、來回繞路、營業時間對不上，請 Bot 掃一遍，結果留在行程裡。',
       semantics: '三條健檢進度，其中一項需要注意',
     ),
   ];

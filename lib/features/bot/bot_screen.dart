@@ -33,8 +33,8 @@ String get _claudeCodeOAuthCommand =>
 String _claudeCodeTokenCommand(String token) =>
     '$_claudeCodeOAuthCommand --header "Authorization: Bearer $token"';
 
-String _museBotMcpJson(String token) => const JsonEncoder.withIndent('  ')
-    .convert({
+String _museBotMcpJson(String token) =>
+    const JsonEncoder.withIndent('  ').convert({
       'mcpServers': {
         'tripline': {
           'url': kPublicMcpUrl,
@@ -118,13 +118,18 @@ class _BotScreenState extends ConsumerState<BotScreen> {
                           ),
                         ],
                 ),
-                const _GuideSection(
+                _GuideSection(
                   id: 'url',
                   title: '公開 MCP 網址',
                   children: [
-                    _Paragraph('每種工具都填這個網址：'),
-                    _CodeBlock(testKey: 'bot-guide-mcp-url'),
-                    _Paragraph('存取權杖與 OAuth 授權都只能用在這個網址，不能拿來呼叫 Tripline 其他 API。'),
+                    const _Paragraph('每種工具都填這個網址：'),
+                    _CodeBlock(
+                      testKey: 'bot-guide-mcp-url',
+                      text: kPublicMcpUrl,
+                    ),
+                    const _Paragraph(
+                      '存取權杖與 OAuth 授權都只能用在這個網址，不能拿來呼叫 Tripline 其他 API。',
+                    ),
                   ],
                 ),
                 _GuideSection(
@@ -154,7 +159,9 @@ class _BotScreenState extends ConsumerState<BotScreen> {
                       '在 Claude 的連接器設定新增自訂連接器，網址填 $kPublicMcpUrl，不必填 client ID 或 secret。',
                       '連線時會開啟 Tripline 的授權頁：登入後確認要給的存取範圍與行程範圍，按同意。',
                     ]),
-                    const _Paragraph('這條路走 OAuth，不需要存取權杖。授權過的工具在「已連結的應用程式」查看與撤銷。'),
+                    const _Paragraph(
+                      '這條路走 OAuth，不需要存取權杖。授權過的工具在「已連結的應用程式」查看與撤銷。',
+                    ),
                     if (loggedIn)
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -172,12 +179,16 @@ class _BotScreenState extends ConsumerState<BotScreen> {
                   id: 'claude-code',
                   title: 'Claude Code（OAuth 或存取權杖）',
                   children: [
-                    const _Paragraph('用 OAuth：加入後在 Claude Code 輸入 /mcp，依提示開瀏覽器登入 Tripline 並同意。'),
+                    const _Paragraph(
+                      '用 OAuth：加入後在 Claude Code 輸入 /mcp，依提示開瀏覽器登入 Tripline 並同意。',
+                    ),
                     _CodeBlock(
                       testKey: 'bot-guide-claude-code-oauth',
                       text: _claudeCodeOAuthCommand,
                     ),
-                    const _Paragraph('或用存取權杖：以 --header 帶上，把 $_tokenPlaceholder 換成明文。'),
+                    const _Paragraph(
+                      '或用存取權杖：以 --header 帶上，把 $_tokenPlaceholder 換成明文。',
+                    ),
                     _CodeBlock(
                       testKey: 'bot-guide-claude-code-token',
                       text: _claudeCodeTokenCommand(_tokenPlaceholder),
@@ -200,7 +211,9 @@ class _BotScreenState extends ConsumerState<BotScreen> {
                   title: '行程範圍',
                   children: [
                     _Paragraph('行程範圍可選「全部行程」（含之後新建或加入的行程）或「指定行程」。'),
-                    _Paragraph('第三方工具看不到其他成員的 email 與緊急聯絡人電話，只看得到顯示名稱；你自己的資料照常提供。'),
+                    _Paragraph(
+                      '第三方工具看不到其他成員的 email 與緊急聯絡人電話，只看得到顯示名稱；你自己的資料照常提供。',
+                    ),
                   ],
                 ),
                 const _GuideSection(
@@ -379,10 +392,8 @@ class _Steps extends StatelessWidget {
   final List<String> items;
 
   @override
-  Widget build(BuildContext context) => _ListItems(
-    items: items,
-    marker: (index) => '${index + 1}.',
-  );
+  Widget build(BuildContext context) =>
+      _ListItems(items: items, marker: (index) => '${index + 1}.');
 }
 
 class _Bullets extends StatelessWidget {
@@ -422,20 +433,14 @@ class _ListItems extends StatelessWidget {
 }
 
 class _CodeBlock extends StatelessWidget {
-  const _CodeBlock({required this.testKey, this.text});
+  const _CodeBlock({required this.testKey, required this.text});
 
   final String testKey;
-  final String? text;
-
-  Future<void> _copy(BuildContext context, String value) async {
-    await Clipboard.setData(ClipboardData(text: value));
-    if (context.mounted) showAppNotice(context, '已複製');
-  }
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final value = text ?? kPublicMcpUrl;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHigh,
@@ -452,7 +457,7 @@ class _CodeBlock extends StatelessWidget {
           children: [
             Expanded(
               child: SelectableText(
-                value,
+                text,
                 key: ValueKey(testKey),
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontFamily: 'Menlo',
@@ -467,7 +472,7 @@ class _CodeBlock extends StatelessWidget {
                 minHeight: TpSpacing.tapMin,
               ),
               icon: const Icon(CupertinoIcons.doc_on_doc, size: 18),
-              onPressed: () => unawaited(_copy(context, value)),
+              onPressed: () => unawaited(copyWithNotice(context, text)),
             ),
           ],
         ),
