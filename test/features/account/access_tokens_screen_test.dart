@@ -8,6 +8,7 @@ import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/account/access_tokens_screen.dart';
+import 'package:tripline/features/bot/my_bots_provider.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/trip.dart';
@@ -63,7 +64,22 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
-          home: const AccessTokensScreen(),
+          home: Consumer(
+            builder: (context, ref, _) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AccessTokenCreateScreen(),
+                    ),
+                  ),
+                  child: Text(
+                    '我的 Bot ${ref.watch(myBotsProvider).value?.length ?? '-'}',
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -75,11 +91,13 @@ void main() {
     when(
       () => repository.fetchAccessTokens(),
     ).thenAnswer((_) async => [groupToken, personalToken]);
-    when(() => repository.revokeAccessToken(any())).thenAnswer((_) async {});
+    when(
+      () => repository.fetchConnectedApps(),
+    ).thenAnswer((_) async => const []);
   });
 
   Future<void> openCreateForm(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('建立存取權杖'));
+    await tester.tap(find.textContaining('我的 Bot'));
     await tester.pumpAndSettle();
     expect(find.text('建立存取權杖'), findsOneWidget);
   }
@@ -101,35 +119,6 @@ void main() {
 
   Switch scopeSwitch(WidgetTester tester, String scope) =>
       tester.widget<Switch>(find.byKey(Key('access-token-scope-$scope')));
-
-  group('列表', () {
-    testWidgets('列出名稱、存取範圍、行程範圍、剩餘天數與上次使用', (tester) async {
-      await pumpScreen(tester);
-
-      expect(find.text('存取權杖'), findsOneWidget);
-      expect(find.text('MuseBot 旅遊群組'), findsOneWidget);
-      expect(find.text('查看行程 · 沖繩五日自駕\n剩 22 天 · 上次使用 2 小時前'), findsOneWidget);
-      expect(find.text('查看行程、修改行程 · 全部行程\n剩 4 天 · 尚未使用'), findsOneWidget);
-      // 列表只有末四碼，沒有明文。
-      expect(find.textContaining('tripline_pat_'), findsNothing);
-    });
-
-    testWidgets('空狀態與載入失敗重試', (tester) async {
-      when(
-        () => repository.fetchAccessTokens(),
-      ).thenAnswer((_) => Future<List<AccessToken>>.error(Exception('x')));
-      await pumpScreen(tester);
-
-      expect(find.text('無法載入存取權杖'), findsOneWidget);
-      when(
-        () => repository.fetchAccessTokens(),
-      ).thenAnswer((_) async => const []);
-      await tester.tap(find.widgetWithText(TextButton, '重試'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('還沒有存取權杖'), findsOneWidget);
-    });
-  });
 
   group('建立', () {
     testWidgets('預設只勾查看行程、全部行程、30 天；建立後明文只顯示在建立完成頁', (tester) async {
@@ -221,8 +210,8 @@ void main() {
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();
 
-      // 回到列表，明文不再出現，清單重新讀取。
-      expect(find.text('存取權杖'), findsOneWidget);
+      // 回到上一頁，明文不再出現，我的 Bot 重新讀取。
+      expect(find.text('我的 Bot 2'), findsOneWidget);
       expect(find.textContaining('tripline_pat_'), findsNothing);
       verify(() => repository.fetchAccessTokens()).called(2);
     });
@@ -331,57 +320,6 @@ void main() {
 
       final submit = find.byKey(const Key('access-token-create-submit'));
       expect(tester.widget<TpToolbarTextButton>(submit).onPressed, isNull);
-    });
-  });
-
-  group('詳情與撤銷', () {
-    testWidgets('詳情顯示末四碼、存取範圍與行程範圍', (tester) async {
-      await pumpScreen(tester);
-      await tester.tap(find.text('MuseBot 旅遊群組'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('tripline_pat_••••3f9a'), findsOneWidget);
-      expect(find.text('2 小時前'), findsOneWidget);
-      expect(find.text('查看行程'), findsOneWidget);
-      expect(find.text('沖繩五日自駕'), findsOneWidget);
-      expect(find.text('撤銷存取權杖'), findsOneWidget);
-    });
-
-    testWidgets('撤銷需確認，成功後回列表且不再列出', (tester) async {
-      await pumpScreen(tester);
-      await tester.tap(find.text('MuseBot 旅遊群組'));
-      await tester.pumpAndSettle();
-
-      when(
-        () => repository.fetchAccessTokens(),
-      ).thenAnswer((_) async => [personalToken]);
-      await tester.tap(find.text('撤銷存取權杖'));
-      await tester.pumpAndSettle();
-      expect(find.text('撤銷「MuseBot 旅遊群組」？'), findsOneWidget);
-      expect(find.textContaining('無法復原'), findsOneWidget);
-      await tester.tap(find.widgetWithText(CupertinoDialogAction, '撤銷'));
-      await tester.pumpAndSettle();
-
-      verify(() => repository.revokeAccessToken('at_group')).called(1);
-      expect(find.text('已撤銷「MuseBot 旅遊群組」'), findsOneWidget);
-      expect(find.text('存取權杖'), findsOneWidget);
-      expect(find.text('MuseBot 旅遊群組'), findsNothing);
-    });
-
-    testWidgets('撤銷失敗留在詳情頁並可重試', (tester) async {
-      when(
-        () => repository.revokeAccessToken(any()),
-      ).thenThrow(Exception('offline'));
-      await pumpScreen(tester);
-      await tester.tap(find.text('MuseBot 旅遊群組'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('撤銷存取權杖'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(CupertinoDialogAction, '撤銷'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('撤銷存取權杖失敗，請稍後再試'), findsOneWidget);
-      expect(find.text('tripline_pat_••••3f9a'), findsOneWidget);
     });
   });
 }

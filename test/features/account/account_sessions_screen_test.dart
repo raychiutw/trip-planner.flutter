@@ -9,7 +9,6 @@ import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/features/account/account_sessions_screen.dart';
-import 'package:tripline/features/account/connected_apps_screen.dart';
 import 'package:tripline/models/oauth.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -169,7 +168,9 @@ void main() {
     expect(find.textContaining('IP 指紋'), findsNothing);
   });
 
-  testWidgets('裝置詳情與已連結應用沿用同一個 Account Navigation Stack', (tester) async {
+  testWidgets('裝置詳情沿用同一個 Account Navigation Stack，第三方工具改到 Bot 分頁管理', (
+    tester,
+  ) async {
     var closeCalls = 0;
     final container = ProviderContainer(
       overrides: [
@@ -215,16 +216,10 @@ void main() {
     expect(find.byType(AccountSessionsScreen), findsOneWidget);
     expect(closeCalls, 0);
 
-    await tester.tap(find.byKey(const Key('account-sessions-connected-apps')));
+    expect(find.text('第三方工具不受影響'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('account-sessions-my-bots')));
     await tester.pumpAndSettle();
-    expect(find.byType(ConnectedAppsScreen), findsOneWidget);
-    expect(find.byKey(const ValueKey('app-large-sheet-back')), findsOneWidget);
-    expect(closeCalls, 0);
-
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
-    await tester.pumpAndSettle();
-    expect(find.byType(AccountSessionsScreen), findsOneWidget);
-    expect(closeCalls, 0);
+    expect(closeCalls, 1);
   });
 
   testWidgets('登出單一非目前裝置會呼叫 repository 並顯示成功提示', (tester) async {
@@ -341,7 +336,7 @@ void main() {
       find.byKey(const Key('account-sessions-oauth-note')),
       findsOneWidget,
     );
-    expect(find.textContaining('OAuth 已連結應用不受影響'), findsOneWidget);
+    expect(find.textContaining('第三方工具不受影響'), findsOneWidget);
     expect(
       find.byKey(const Key('account-sessions-theme-footer')),
       findsNothing,

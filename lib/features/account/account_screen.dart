@@ -20,9 +20,7 @@ import '../../app/external_links.dart';
 import '../../models/user.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_settings_group.dart';
-import 'access_tokens_screen.dart';
 import 'account_sessions_screen.dart';
-import 'connected_apps_screen.dart';
 import 'developer_apps_screen.dart';
 import 'settings/app_lock_row.dart';
 import 'settings/biometric_login_row.dart';
@@ -255,18 +253,6 @@ class _SettingsGroup extends ConsumerWidget {
               leading: const Icon(CupertinoIcons.device_phone_portrait),
               title: '登入裝置',
               onTap: () => open(const AccountSessionsScreen()),
-            ),
-            TpSettingsRow(
-              key: const ValueKey('settings-connected-apps'),
-              leading: const Icon(CupertinoIcons.square_grid_2x2),
-              title: '已連結的應用程式',
-              onTap: () => open(const ConnectedAppsScreen()),
-            ),
-            TpSettingsRow(
-              key: const ValueKey('settings-access-tokens'),
-              leading: const Icon(CupertinoIcons.lock_shield),
-              title: '存取權杖',
-              onTap: () => open(const AccessTokensScreen()),
             ),
             TpSettingsRow(
               key: const ValueKey('settings-developer-apps'),

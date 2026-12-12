@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/error_message.dart';
 import '../../api/providers.dart';
@@ -17,7 +18,6 @@ import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
 import 'account_display.dart';
-import 'connected_apps_screen.dart';
 
 /// 登入裝置清單 provider（GET /account/sessions）。
 final accountSessionsProvider = FutureProvider<AccountSessionsPage>((ref) {
@@ -66,14 +66,10 @@ class _AccountSessionsScreenState extends ConsumerState<AccountSessionsScreen> {
             }
           },
           onRevoke: _revokeSession,
-          onOpenConnectedApps: () {
-            unawaited(
-              Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => const ConnectedAppsScreen(),
-                ),
-              ),
-            );
+          onOpenMyBots: () {
+            final router = GoRouter.maybeOf(context);
+            TpLargeSheetNavigationScope.maybeOf(context)?.onClose();
+            router?.go('/bot');
           },
           onLogout: () => _confirmLogout(context, ref),
         ),
@@ -128,7 +124,7 @@ class _SessionsList extends StatelessWidget {
     required this.onRetry,
     required this.onRefresh,
     required this.onRevoke,
-    required this.onOpenConnectedApps,
+    required this.onOpenMyBots,
     required this.onLogout,
   });
 
@@ -139,7 +135,7 @@ class _SessionsList extends StatelessWidget {
   final VoidCallback onRetry;
   final Future<void> Function() onRefresh;
   final Future<String?> Function(String sid) onRevoke;
-  final VoidCallback onOpenConnectedApps;
+  final VoidCallback onOpenMyBots;
   final VoidCallback onLogout;
 
   @override
@@ -174,7 +170,7 @@ class _SessionsList extends StatelessWidget {
               ],
             ),
           const SizedBox(height: TpSpacing.s4),
-          _SessionsInfoPanel(onOpenConnectedApps: onOpenConnectedApps),
+          _SessionsInfoPanel(onOpenMyBots: onOpenMyBots),
           const SizedBox(height: TpSpacing.s4),
           _SessionsFooter(onLogout: onLogout),
         ],
@@ -217,9 +213,9 @@ class _SessionAccountHeader extends StatelessWidget {
 }
 
 class _SessionsInfoPanel extends StatelessWidget {
-  const _SessionsInfoPanel({required this.onOpenConnectedApps});
+  const _SessionsInfoPanel({required this.onOpenMyBots});
 
-  final VoidCallback onOpenConnectedApps;
+  final VoidCallback onOpenMyBots;
 
   @override
   Widget build(BuildContext context) {
@@ -248,10 +244,10 @@ class _SessionsInfoPanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('OAuth 已連結應用不受影響', style: theme.textTheme.titleSmall),
+                Text('第三方工具不受影響', style: theme.textTheme.titleSmall),
                 const SizedBox(height: TpSpacing.s1),
                 Text(
-                  '登出裝置只會移除瀏覽器或手機的登入狀態；第三方應用請到已連結的應用程式管理。',
+                  '登出裝置只會移除瀏覽器或手機的登入狀態；接上的 Bot 請到 Bot 分頁的「我的 Bot」管理。',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -260,10 +256,10 @@ class _SessionsInfoPanel extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    key: const Key('account-sessions-connected-apps'),
-                    onPressed: onOpenConnectedApps,
+                    key: const Key('account-sessions-my-bots'),
+                    onPressed: onOpenMyBots,
                     icon: const Icon(CupertinoIcons.square_grid_2x2, size: 18),
-                    label: const Text('管理已連結應用'),
+                    label: const Text('前往我的 Bot'),
                   ),
                 ),
               ],

@@ -117,10 +117,10 @@ void main() {
     expect(hits, isEmpty, reason: hits.join('\n'));
   });
 
-  test('登入裝置／已連結應用／開發者應用三頁用 TpGroupedSurface,不自組 Card', () {
+  test('登入裝置／我的 Bot 詳情／開發者應用三頁用 TpGroupedSurface,不自組 Card', () {
     for (final path in [
       'lib/features/account/account_sessions_screen.dart',
-      'lib/features/account/connected_apps_screen.dart',
+      'lib/features/bot/my_bot_detail_screen.dart',
       'lib/features/account/developer_apps_screen.dart',
     ]) {
       final source = stripComments(File(path).readAsStringSync());
