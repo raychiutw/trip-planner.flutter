@@ -220,6 +220,22 @@ jobs:
             --build-number="$version_code"
           test -f build/app/outputs/bundle/release/app-release.aab
 
+      - name: Verify release AAB permissions
+        env:
+          BUNDLETOOL_VERSION: '1.18.1'
+          BUNDLETOOL_SHA256: 675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c822595c
+        run: |
+          set -euo pipefail
+          bundletool="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location \
+            --output "$bundletool" \
+            "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          printf '%s  %s\n' "$BUNDLETOOL_SHA256" "$bundletool" | sha256sum --check
+          java -jar "$bundletool" dump manifest \
+            --bundle build/app/outputs/bundle/release/app-release.aab \
+            > "$RUNNER_TEMP/AndroidManifest.xml"
+          bash tool/check_android_release_permissions.sh "$RUNNER_TEMP/AndroidManifest.xml"
+
       - name: Upload AAB to Google Play internal testing
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
