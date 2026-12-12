@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-12-12
+
+### 修正
+
+- iOS 發版建置失敗：移除語音輸入後，`Package.resolved` 仍鎖著它依賴的 `CwlCatchException`，Xcode 在乾淨環境載入套件時當掉（`count of array (18) differs from count of index set (17)`）。移除過期的鎖定紀錄。
+
 ## [0.44.0] - 2026-12-12
 
 ### 新增
