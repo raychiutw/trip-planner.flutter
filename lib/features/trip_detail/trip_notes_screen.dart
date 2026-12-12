@@ -774,7 +774,7 @@ class _NoteAiBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(CupertinoIcons.sparkles, size: 13, color: muted),
+            Icon(Icons.smart_toy_outlined, size: 13, color: muted),
             const SizedBox(width: 4),
             Text(
               'Bot 維護',

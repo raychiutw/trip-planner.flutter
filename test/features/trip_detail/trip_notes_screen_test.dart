@@ -1050,6 +1050,21 @@ void main() {
 
     expect(find.bySemanticsLabel('Bot 維護'), findsOneWidget);
     expect(find.text('Bot 維護'), findsOneWidget);
+    final badge = find.byKey(const ValueKey('note-ai-badge-pretrip-11'));
+    expect(
+      find.descendant(
+        of: badge,
+        matching: find.byIcon(Icons.smart_toy_outlined),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: badge,
+        matching: find.byIcon(CupertinoIcons.sparkles),
+      ),
+      findsNothing,
+    );
     expect(find.bySemanticsLabel('AI 產生'), findsNothing);
     semantics.dispose();
   });
