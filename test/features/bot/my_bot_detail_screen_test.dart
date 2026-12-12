@@ -47,7 +47,11 @@ void main() {
 
   setUp(() => repository = _MockAccountRepository());
 
-  Future<void> pumpDetail(WidgetTester tester, MyBot bot) async {
+  Future<void> pumpDetail(
+    WidgetTester tester,
+    MyBot bot, {
+    Stream<List<TripSummary>> Function()? trips,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final router = GoRouter(
@@ -79,7 +83,9 @@ void main() {
         retry: (_, _) => null,
         overrides: [
           accountRepositoryProvider.overrideWithValue(repository),
-          myTripsProvider.overrideWith((ref) => Stream.value(_trips)),
+          myTripsProvider.overrideWith(
+            (ref) => trips?.call() ?? Stream.value(_trips),
+          ),
         ],
         child: MaterialApp.router(
           theme: AppTheme.light(),
@@ -114,6 +120,30 @@ void main() {
     expect(find.text('即將到期'), findsNothing);
     expect(find.byKey(const ValueKey('my-bot-recreate')), findsOneWidget);
     expect(find.byKey(const ValueKey('my-bot-revoke')), findsOneWidget);
+  });
+
+  testWidgets('行程名稱載入失敗時說明並可重試', (tester) async {
+    var calls = 0;
+    await pumpDetail(
+      tester,
+      MyBot.fromAccessToken(_museBot),
+      trips: () {
+        calls++;
+        return calls == 1
+            ? Stream.error(Exception('offline'))
+            : Stream.value(_trips);
+      },
+    );
+
+    expect(find.text('無法載入行程名稱'), findsOneWidget);
+    expect(find.text('沖繩五日自駕'), findsNothing);
+    final retry = find.text('重試');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+
+    expect(find.text('無法載入行程名稱'), findsNothing);
+    expect(find.text('沖繩五日自駕'), findsOneWidget);
   });
 
   testWidgets('登入授權詳情：授權時間、權限、全部行程，只有撤銷', (tester) async {

@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/adaptive_content.dart';
+import '../../app/app_loading_skeleton.dart';
 import '../../app/error_message.dart';
 import '../../models/access_token.dart';
 import '../../models/my_bot.dart';
@@ -25,7 +26,7 @@ import '../account/account_display.dart';
 import '../account/third_party_access_widgets.dart';
 import '../trips/trips_list_screen.dart';
 
-/// 單一 Bot（存取權杖或 登入授權）的詳情。
+/// 單一 Bot（存取權杖或登入授權）的詳情。
 class MyBotDetailScreen extends ConsumerStatefulWidget {
   const MyBotDetailScreen({super.key, required this.bot});
 
@@ -161,18 +162,29 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
               _ => AccessScopeGroup(scopes: bot.scopes),
             },
             if (tripRange != null)
-              TpSettingsGroup(
-                title: '行程範圍',
-                children: [
-                  for (final label in _tripRangeRows(
-                    tripRange,
-                    tripRange.isAll
-                        ? const []
-                        : ref.watch(myTripsProvider).value ?? const [],
-                  ))
-                    TpSettingsRow(title: label),
-                ],
-              ),
+              if (tripRange.isAll)
+                _TripRangeGroup(_tripRangeRows(tripRange, const []))
+              else
+                ref
+                    .watch(myTripsProvider)
+                    .when(
+                      loading: () => SizedBox(
+                        height: 120,
+                        child: AppListLoadingSkeleton(
+                          key: const ValueKey('my-bot-trips-loading'),
+                          itemCount: tripRange.tripIds.length.clamp(1, 3),
+                        ),
+                      ),
+                      error: (error, stackTrace) => Padding(
+                        padding: const EdgeInsets.all(TpSpacing.s4),
+                        child: ThirdPartyErrorPanel(
+                          message: '無法載入行程名稱',
+                          onRetry: () => ref.invalidate(myTripsProvider),
+                        ),
+                      ),
+                      data: (trips) =>
+                          _TripRangeGroup(_tripRangeRows(tripRange, trips)),
+                    ),
             const AccessScopeFootnote(),
             TpSettingsGroup(
               children: [
@@ -221,6 +233,18 @@ List<String> _tripRangeRows(TripRange range, List<TripSummary> trips) {
     ...known,
     if (unknown > 0) known.isEmpty ? '$unknown 個行程' : '另有 $unknown 個行程',
   ];
+}
+
+class _TripRangeGroup extends StatelessWidget {
+  const _TripRangeGroup(this.labels);
+
+  final List<String> labels;
+
+  @override
+  Widget build(BuildContext context) => TpSettingsGroup(
+    title: '行程範圍',
+    children: [for (final label in labels) TpSettingsRow(title: label)],
+  );
 }
 
 class _Footnote extends StatelessWidget {
