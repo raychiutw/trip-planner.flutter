@@ -73,7 +73,10 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('bot-create-access-token')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('bot-create-access-token')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('bot-connect-claude')), findsOneWidget);
     expect(find.byKey(const ValueKey('bot-login')), findsNothing);
     final url = tester.widget<SelectableText>(
