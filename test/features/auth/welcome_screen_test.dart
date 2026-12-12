@@ -106,11 +106,15 @@ void main() {
 
     expect(find.text('你的行程，你的 Bot', findRichText: true), findsOneWidget);
     expect(
-      find.text('讓 MuseBot、Claude 這類 Bot 以你的身分查看、編輯與健檢行程。'),
+      find.text('用登入授權或存取權杖接上你的 Bot（例如 Claude、MuseBot），讓它以你的身分查看、編輯與健檢行程。'),
       findsOneWidget,
     );
     expect(find.text('行程排壞了，講一句話就好'), findsNothing);
     expect(find.text('接上你的 Bot'), findsOneWidget);
+    expect(
+      find.text('用登入授權或存取權杖接上 Bot（例如 Claude、MuseBot），以你的身分查看與編輯行程。'),
+      findsOneWidget,
+    );
     expect(find.text('每天的路線一眼看完'), findsOneWidget);
     expect(find.text('讓 Bot 幫你健檢'), findsOneWidget);
     expect(find.text('說一句話就改好'), findsNothing);
@@ -239,7 +243,9 @@ void main() {
       AppTheme.light().textTheme.displaySmall?.fontSize,
     );
     expect(headline.style?.letterSpacing, 0);
-    final description = find.text('讓 MuseBot、Claude 這類 Bot 以你的身分查看、編輯與健檢行程。');
+    final description = find.text(
+      '用登入授權或存取權杖接上你的 Bot（例如 Claude、MuseBot），讓它以你的身分查看、編輯與健檢行程。',
+    );
     final richDescription = tester.widget<RichText>(
       find.descendant(of: description, matching: find.byType(RichText)),
     );

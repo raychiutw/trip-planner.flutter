@@ -60,6 +60,7 @@ void main() {
       () => repository.fetchAccessTokens(),
     ).thenAnswer((_) async => [oldToken]);
     when(() => repository.revokeAccessToken(any())).thenAnswer((_) async {});
+    when(() => repository.fetchConnectedApps()).thenAnswer((_) async => []);
     when(
       () => repository.createAccessToken(
         name: any(named: 'name'),

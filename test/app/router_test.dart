@@ -32,7 +32,6 @@ import 'package:tripline/features/auth/welcome_screen.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/account/account_sessions_screen.dart';
 import 'package:tripline/features/account/account_screen.dart';
-import 'package:tripline/features/account/connected_apps_screen.dart';
 import 'package:tripline/features/account/developer_apps_screen.dart';
 import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/notifications_screen.dart';
@@ -2520,7 +2519,6 @@ void main() {
 
     for (final target in <(String, Type)>[
       ('/account/sessions', AccountSessionsScreen),
-      ('/account/connected-apps', ConnectedAppsScreen),
       ('/settings/developer-apps', DeveloperAppsScreen),
     ]) {
       router.go('${target.$1}?account_origin=%2Ffavorites');
@@ -3096,14 +3094,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
 
-    container.read(appRouterProvider).go('/account/connected-apps');
-    await tester.pumpAndSettle();
+    for (final legacy in const [
+      '/account/connected-apps',
+      '/account/access-tokens',
+      '/settings/connected-apps',
+    ]) {
+      container.read(appRouterProvider).go(legacy);
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
-    expect(find.byType(ConnectedAppsScreen), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
-    await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-large-sheet')), findsNothing);
+      expect(find.byType(BotScreen), findsOneWidget, reason: legacy);
+      expect(
+        container
+            .read(appRouterProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        '/bot',
+      );
+    }
 
     container.read(appRouterProvider).go('/explore');
     await tester.pump();

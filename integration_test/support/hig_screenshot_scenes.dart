@@ -149,35 +149,20 @@ class HigFakes {
     when(() => account.fetchConnectedApps()).thenAnswer(
       (_) async => [
         ConnectedApp.fromJson({
-          'client_id': 'c1',
-          'app_name': '行程助理',
-          'app_description': '把行程同步到月曆',
+          'client_id': 'https://claude.ai/oauth/mcp-client-metadata',
+          'app_name': 'Claude',
+          'kind': 'mcp_oauth',
           'status': 'active',
-          'scopes': ['trips:read', 'trips:write'],
+          'scopes': ['trips:read', 'trips:write', 'favorites:read'],
+          'trip_range': {'kind': 'all'},
           'granted_at': 1760000000000,
         }),
       ],
     );
     registerFallbackValue(const TripRange.all());
-    when(() => account.fetchAccessTokens()).thenAnswer(
-      (_) async => [
-        AccessToken(
-          id: 'at_group',
-          name: '旅遊群組 bot',
-          tokenHint: '3f9a',
-          scopes: const ['trips:read'],
-          tripRange: const TripRange.selected(['okinawa']),
-          expiresAt: DateTime.now()
-              .toUtc()
-              .add(const Duration(days: 5))
-              .toIso8601String(),
-          createdAt: DateTime.now()
-              .toUtc()
-              .subtract(const Duration(days: 25))
-              .toIso8601String(),
-        ),
-      ],
-    );
+    when(
+      () => account.fetchAccessTokens(),
+    ).thenAnswer((_) async => [higAccessToken()]);
     when(
       () => account.createAccessToken(
         name: any(named: 'name'),
@@ -994,14 +979,71 @@ List<HigScene> higScenes() => [
     act: (tester, f) async => _tapKey(tester, 'account-sessions-logout'),
     proof: () => find.text('登出帳號'),
   ),
+
+  // ── Bot（我的 Bot）──
   HigScene(
-    'account-connected-app-revoke-confirm',
-    '#534',
-    location: '/trips?account=connected-apps',
-    // 撤銷在詳情頁：先點列表列進詳情，再點撤銷列。
+    'bot-logged-out',
+    '#664',
+    location: '/bot',
+    loggedIn: false,
+    proof: () => find.byKey(const ValueKey('bot-login')),
+  ),
+  HigScene(
+    'bot-my-bots',
+    '#664',
+    location: '/bot',
+    proof: () => find.byKey(const ValueKey('bot-connect-new')),
+  ),
+  HigScene(
+    'bot-my-bots-empty',
+    '#664',
+    location: '/bot',
+    stub: (f) {
+      when(
+        () => f.account.fetchAccessTokens(),
+      ).thenAnswer((_) async => const []);
+      when(
+        () => f.account.fetchConnectedApps(),
+      ).thenAnswer((_) async => const []);
+    },
+    proof: () => find.byKey(const ValueKey('my-bots-empty')),
+  ),
+  HigScene(
+    'bot-my-bots-expiring',
+    '#664',
+    location: '/bot',
+    stub: _stubExpiringToken,
+    proof: () => find.text('即將到期'),
+  ),
+  HigScene(
+    'bot-detail-token',
+    '#664',
+    location: '/bot',
+    act: (tester, f) async => _tapKeyPrefix(tester, 'my-bot-row-access-token:'),
+    proof: () => find.byKey(const ValueKey('my-bot-recreate')),
+  ),
+  HigScene(
+    'bot-detail-oauth',
+    '#664',
+    location: '/bot',
+    act: (tester, f) async => _tapKeyPrefix(tester, 'my-bot-row-oauth:'),
+    proof: () => find.text('登入授權'),
+  ),
+  HigScene(
+    'bot-detail-expiring',
+    '#664',
+    location: '/bot',
+    stub: _stubExpiringToken,
+    act: (tester, f) async => _tapKeyPrefix(tester, 'my-bot-row-access-token:'),
+    proof: () => find.textContaining('快到期了'),
+  ),
+  HigScene(
+    'bot-revoke-confirm',
+    '#664',
+    location: '/bot',
     act: (tester, f) async {
-      await _tapKeyPrefix(tester, 'connected-app-row-');
-      await _tapKeyPrefix(tester, 'connected-app-revoke-');
+      await _tapKeyPrefix(tester, 'my-bot-row-access-token:');
+      await _tapKey(tester, 'my-bot-revoke');
     },
     proof: () => find.byType(CupertinoAlertDialog),
   ),
@@ -1233,11 +1275,6 @@ List<HigScene> higScenes() => [
     stub: (f) => when(
       () => f.account.fetchAccountSessions(),
     ).thenAnswer((_) async => throw _failure),
-  ),
-  const HigScene(
-    'account-connected-apps',
-    '#425',
-    location: '/trips?account=connected-apps',
   ),
   const HigScene(
     'account-developer-apps',
@@ -2311,7 +2348,7 @@ List<HigScene> higScenes() => [
       await higSettle(tester);
       await _tapKey(tester, 'bot-connect-done');
     },
-    proof: () => find.text('撤銷舊的「旅遊群組 bot」？'),
+    proof: () => find.text('撤銷舊的「MuseBot 旅遊群組」？'),
   ),
   HigScene(
     'bot-connect-discard-confirm',
@@ -2325,7 +2362,7 @@ List<HigScene> higScenes() => [
   ),
 ];
 
-const _botOldTokenId = 'at_group';
+const _botOldTokenId = 'at_musebot';
 
 Future<void> _botConnectCreateFromOld(WidgetTester tester, HigFakes f) async {
   for (var i = 0; i < 3; i++) {
@@ -2411,4 +2448,35 @@ Future<void> runHigComponentsScene(
   );
   await higSettle(tester);
   await capture(name);
+}
+
+/// 我的 Bot 場景的預設存取權杖：60 天後到期，不會標即將到期。
+AccessToken higAccessToken({
+  String id = 'at_musebot',
+  String name = 'MuseBot 旅遊群組',
+  Duration expiresIn = const Duration(days: 60),
+}) {
+  final now = DateTime.now().toUtc();
+  return AccessToken(
+    id: id,
+    name: name,
+    tokenHint: '3f9a',
+    scopes: const ['trips:read'],
+    tripRange: const TripRange.selected(['okinawa']),
+    expiresAt: now.add(expiresIn).toIso8601String(),
+    lastUsedAt: now.subtract(const Duration(hours: 2)).toIso8601String(),
+    createdAt: now.subtract(const Duration(days: 30)).toIso8601String(),
+  );
+}
+
+void _stubExpiringToken(HigFakes f) {
+  when(() => f.account.fetchAccessTokens()).thenAnswer(
+    (_) async => [
+      higAccessToken(
+        id: 'at_notes',
+        name: '個人筆記同步',
+        expiresIn: const Duration(days: 3),
+      ),
+    ],
+  );
 }

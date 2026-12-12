@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../app/adaptive.dart';
 import 'account_screen.dart';
 import 'account_sessions_screen.dart';
-import 'connected_apps_screen.dart';
 import 'developer_apps_screen.dart';
 import 'settings/appearance_screen.dart';
 import 'settings/notifications_screen.dart';
@@ -54,7 +53,6 @@ class _AccountSheetContentState extends State<_AccountSheetContent> {
     'profile' => const [ProfileEditScreen()],
     'notifications' => const [NotificationsScreen()],
     'sessions' => const [AccountSessionsScreen()],
-    'connected-apps' => const [ConnectedAppsScreen()],
     'developer-apps' => const [DeveloperAppsScreen()],
     'developer-apps/new' => const [
       DeveloperAppsScreen(),

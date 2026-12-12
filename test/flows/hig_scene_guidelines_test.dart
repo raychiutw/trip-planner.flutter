@@ -67,7 +67,7 @@ const _knownTapTargetViolations = <String, Set<String>>{
 /// （例如已登入場景預設會跳「要用 Face ID 登入嗎？」），截圖與量測都不是畫面本體。
 const _scenesWithDialog = {
   'account-logout-confirm',
-  'account-connected-app-revoke-confirm',
+  'bot-revoke-confirm',
   'account-delete-dialog',
   'invite-wrong-account-pending',
   'favorites-remove-confirm',

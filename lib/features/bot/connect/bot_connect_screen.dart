@@ -20,13 +20,14 @@ import '../../../app/adaptive_content.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../app/error_message.dart';
 import '../../../models/access_token.dart';
+import '../../../models/my_bot.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_settings_group.dart';
-import '../../account/access_tokens_screen.dart' show accessTokensProvider;
 import '../../account/third_party_access_widgets.dart';
 import '../../trips/trips_list_screen.dart' show myTripsProvider;
+import '../my_bots_provider.dart';
 import 'bot_connect_draft.dart';
 
 const _tokenStepCount = 5;
@@ -41,17 +42,26 @@ String _exampleMcpJson(String token) =>
       },
     });
 
-class BotConnectScreen extends ConsumerWidget {
+class BotConnectScreen extends ConsumerStatefulWidget {
   const BotConnectScreen({super.key, this.fromTokenId});
 
   final String? fromTokenId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final fromId = fromTokenId;
+  ConsumerState<BotConnectScreen> createState() => _BotConnectScreenState();
+}
+
+class _BotConnectScreenState extends ConsumerState<BotConnectScreen> {
+  AccessToken? _original;
+
+  @override
+  Widget build(BuildContext context) {
+    final fromId = widget.fromTokenId;
     if (fromId == null) return const _ConnectFlow(rebuildOf: null);
-    final tokensAsync = ref.watch(accessTokensProvider);
-    return tokensAsync.when(
+    final original = _original;
+    if (original != null) return _ConnectFlow(rebuildOf: original);
+    final botsAsync = ref.watch(myBotsProvider);
+    return botsAsync.when(
       loading: () => const _LoadingOrMissing(
         child: SizedBox(
           height: 240,
@@ -64,12 +74,16 @@ class BotConnectScreen extends ConsumerWidget {
       error: (error, stackTrace) => _LoadingOrMissing(
         child: ThirdPartyErrorPanel(
           message: '無法載入要重新建立的存取權杖',
-          onRetry: () => ref.invalidate(accessTokensProvider),
+          onRetry: () => ref.invalidate(myBotsProvider),
         ),
       ),
-      data: (tokens) {
-        final original = tokens.where((token) => token.id == fromId);
-        if (original.isEmpty) {
+      data: (bots) {
+        final found = [
+          for (final bot in bots)
+            if (bot case AccessTokenBot(:final token) when token.id == fromId)
+              token,
+        ];
+        if (found.isEmpty) {
           return const _LoadingOrMissing(
             child: ThirdPartyErrorPanel(
               message: '找不到這組存取權杖，可能已撤銷或過期。請改用「接上新的 Bot」建立一組。',
@@ -77,7 +91,8 @@ class BotConnectScreen extends ConsumerWidget {
             ),
           );
         }
-        return _ConnectFlow(rebuildOf: original.first);
+        _original = found.first;
+        return _ConnectFlow(rebuildOf: found.first);
       },
     );
   }
@@ -700,7 +715,7 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
             expiresInDays: draft.expiresInDays,
           );
       if (!mounted) return;
-      ref.invalidate(accessTokensProvider);
+      ref.invalidate(myBotsProvider);
       HapticFeedback.lightImpact();
       _flow.showDone(created);
     } catch (error) {
@@ -882,11 +897,11 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
           return;
         }
         if (!mounted) return;
-        ref.invalidate(accessTokensProvider);
+        ref.invalidate(myBotsProvider);
         showAppNotice(context, '已撤銷「${original.name}」');
       }
     }
-    ref.invalidate(accessTokensProvider);
+    ref.invalidate(myBotsProvider);
     await _flow.leave();
   }
 

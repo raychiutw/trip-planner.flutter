@@ -44,7 +44,8 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `explore` | ExploreScreen | 已有場景 | `explore` `explore-empty-results` `explore-search-failed` `ax-explore-2x` |
 | `:favoriteId/add-to-trip` | AddToTripRouteScreen | 部分 | `add-to-trip-invalid-favorite`（只有無效 ID 狀態；正常載入狀態沒有場景） |
 | `add-to-trip` | AddToTripRouteScreen | 已有場景 | `add-to-trip-direct` `add-to-trip-missing-data` |
-| `/bot` | BotScreen | 缺口 | 尚無場景（登入／未登入兩態待補） |
+| `/bot` | BotScreen | 已有場景 | `bot-logged-out` `bot-my-bots` `bot-my-bots-empty` `bot-my-bots-expiring` |
+| （由 `/bot` 推入） | MyBotDetailScreen | 已有場景 | `bot-detail-token` `bot-detail-oauth` `bot-detail-expiring` `bot-revoke-confirm` |
 | `/bot/connect` | BotConnectScreen | 已有場景 | `bot-connect-method` `bot-connect-oauth` `bot-connect-audience-group` `bot-connect-scopes` `bot-connect-trip-range` `bot-connect-name-expiry` `bot-connect-limit-reached` `bot-connect-done` `bot-connect-rebuild-revoke-confirm` `bot-connect-discard-confirm`（`?from=` 重新建立的流程與一般流程共用畫面） |
 
 ### 帳號畫面（不是獨立路由）
@@ -55,7 +56,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 |---|---|---|
 | 首頁 | 已有場景 | `account-home` `account-home-security` `ax-account-home-2x` `ax-account-home-2x-bottom` |
 | 登入裝置 | 已有場景 | `account-sessions` `account-sessions-load-failed` |
-| 已連結的 App | 已有場景 | `account-connected-apps` |
 | 開發者 App | 已有場景 | `account-developer-apps` |
 | 新增開發者 App | 已有場景 | `account-developer-app-new` |
 | 外觀 | 已有場景 | `account-settings-appearance` `ax-account-appearance-2x` |
@@ -78,7 +78,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `showAppDatePicker` | 建立／編輯行程、分享、筆記編輯 | 部分 | `create-trip-date-picker` `note-edit-date-picker`（建立行程與筆記；編輯行程、分享仍無場景） |
 | `showAppTimePicker` | 筆記編輯 | 已有場景 | `note-edit-time-picker` |
 | `showAppConfirm` | 帳號、通知設定、停留點異動 | 缺口 | 帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
-| `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、已連結 App、登入裝置 | 部分 | `account-logout-confirm` `account-connected-app-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選的批次移除）|
+| `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、我的 Bot、登入裝置 | 部分 | `account-logout-confirm` `bot-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選的批次移除）|
 | `showAppAlert` | 加入行程、帳號 | 已有場景（兩處呼叫端都有） | `account-delete-preview-failed` `add-to-trip-time-conflict-alert`（帳號與加入行程時段衝突） |
 | `showAppActionSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppSelectionSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |

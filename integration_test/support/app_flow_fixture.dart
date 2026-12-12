@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/cache_read_policy.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/cache/cache_store.dart';
@@ -267,6 +268,15 @@ class AppFlowFixture {
     when(
       () => apiClient.queueFlushRequests,
     ).thenAnswer((_) => const Stream<void>.empty());
+    when(
+      () => apiClient.get(
+        '/account/access-tokens',
+        policy: CacheReadPolicy.noStore,
+      ),
+    ).thenAnswer((_) async => {'accessTokens': <Object>[]});
+    when(
+      () => apiClient.get('/account/connected-apps'),
+    ).thenAnswer((_) async => {'apps': <Object>[]});
     when(auth.currentUser).thenAnswer(
       (_) async => session.signedIn
           ? const UserInfo(
@@ -638,8 +648,8 @@ Future<void> runAppOwnedReleaseFlow(
 
   await tester.tapAt(tester.getCenter(_rootTab('Bot')));
   await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('bot-intro-card')), findsOneWidget);
-  expect(find.byKey(const ValueKey('bot-create-access-token')), findsOneWidget);
+  expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
+  expect(find.byKey(const ValueKey('my-bots-empty')), findsOneWidget);
   await captureState('bot');
 
   await tester.tapAt(tester.getCenter(_rootTab('行程')));
@@ -1097,7 +1107,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
   await tester.tapAt(tester.getCenter(_rootTab('Bot')));
   await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('bot-intro-card')), findsOneWidget);
+  expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   await scene('light/bot');
 
   /// 文字列表上的行程卡選單 ＋ 真實地圖，是每個材質情境都要比對的兩種背景；
@@ -1142,7 +1152,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await notesAndAccountScenes('dark');
   await tester.tapAt(tester.getCenter(_rootTab('Bot')));
   await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('bot-intro-card')), findsOneWidget);
+  expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   await scene('dark/bot');
 
   await injectedScenes('dark');

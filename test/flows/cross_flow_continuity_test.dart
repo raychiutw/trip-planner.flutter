@@ -171,7 +171,7 @@ void main() {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('bot-intro-card')),
+        find.byKey(const ValueKey('bot-connect-new')),
         findsOneWidget,
         reason: '$size',
       );

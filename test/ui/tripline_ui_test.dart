@@ -19,6 +19,7 @@ import 'package:tripline/ui/tp_horizontal_selector.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 import 'package:tripline/ui/tp_state_view.dart';
+import 'package:tripline/ui/tp_tag.dart';
 
 Widget app(
   Widget child, {
@@ -110,6 +111,30 @@ void main() {
     expect(tester.widget<Text>(find.text('外觀')).style?.fontSize, 17);
     expect(tester.widget<Text>(find.text('跟隨系統')).style?.fontSize, 15);
     expect(tester.widget<Text>(find.text('自動')).style?.fontSize, 15);
+  });
+
+  testWidgets('TpSettingsRow 的標籤排在標題與副標之間', (tester) async {
+    await tester.pumpWidget(
+      app(
+        const Scaffold(
+          body: TpSettingsGroup(
+            children: [
+              TpSettingsRow(
+                title: 'MuseBot',
+                tags: [TpTag(label: '存取權杖')],
+                subtitle: '可查看',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final title = tester.getTopLeft(find.text('MuseBot')).dy;
+    final tag = tester.getTopLeft(find.text('存取權杖')).dy;
+    final subtitle = tester.getTopLeft(find.text('可查看')).dy;
+    expect(tag, greaterThan(title));
+    expect(subtitle, greaterThan(tag));
   });
 
   testWidgets('TpSettingsGroup 分隔線左右各縮排 16pt', (tester) async {
