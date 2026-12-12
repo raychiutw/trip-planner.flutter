@@ -291,6 +291,7 @@ void main() {
       await next(tester);
 
       expect(primaryEnabled(tester, 'bot-connect-next'), isFalse);
+      expect(find.textContaining('你的角色'), findsNothing);
       await tapKey(tester, 'bot-connect-trip-okinawa');
       expect(primaryEnabled(tester, 'bot-connect-next'), isTrue);
       await next(tester);

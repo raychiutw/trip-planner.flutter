@@ -573,13 +573,6 @@ class _ScopeStep extends StatelessWidget {
 class _TripRangeStep extends ConsumerWidget {
   const _TripRangeStep();
 
-  static const _roleLabels = {
-    'owner': '擁有者',
-    'admin': '管理員',
-    'member': '共編成員',
-    'viewer': '檢視成員',
-  };
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final flow = _FlowScope.of(context);
@@ -645,9 +638,6 @@ class _TripRangeStep extends ConsumerWidget {
                             TpSettingsRow(
                               key: ValueKey('bot-connect-trip-${trip.tripId}'),
                               title: trip.name,
-                              subtitle: trip.role == null
-                                  ? null
-                                  : '你的角色：${_roleLabels[trip.role] ?? trip.role}',
                               selected: range.tripIds.contains(trip.tripId),
                               onTap: () => draft.toggleTrip(trip.tripId),
                             ),
