@@ -5,9 +5,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../../models/access_token.dart';
 
-/// 第一步選的工具：MuseBot 與其他只能填 header 的工具走存取權杖，Claude 走 OAuth。
-enum ConnectTool { museBot, claude, headerTool }
-
 /// 誰會使用這組存取權杖。
 enum ConnectAudience { self, group }
 
@@ -29,7 +26,6 @@ class BotConnectDraft extends ChangeNotifier {
           );
     final readOnly = !token.scopes.any(isWriteAccessScope);
     return BotConnectDraft()
-      .._tool = ConnectTool.museBot
       .._audience = readOnly && !token.tripRange.isAll
           ? ConnectAudience.group
           : ConnectAudience.self
@@ -42,7 +38,6 @@ class BotConnectDraft extends ChangeNotifier {
           : today.add(Duration(days: lifetime));
   }
 
-  ConnectTool? _tool;
   ConnectAudience? _audience;
   final Set<String> _scopes = {...kDefaultAccessScopes};
   List<String>? _tripIds;
@@ -51,7 +46,6 @@ class BotConnectDraft extends ChangeNotifier {
   DateTime? _customExpiry;
   bool _touched = false;
 
-  ConnectTool? get tool => _tool;
   ConnectAudience? get audience => _audience;
   Set<String> get scopes => Set.unmodifiable(_scopes);
   String get name => _name;
@@ -74,11 +68,6 @@ class BotConnectDraft extends ChangeNotifier {
   bool get canLeaveScopes => _scopes.isNotEmpty;
   bool get canLeaveTripRange => _tripIds == null || _tripIds!.isNotEmpty;
   bool get canSubmit => _name.trim().isNotEmpty;
-
-  void chooseTool(ConnectTool tool) {
-    _tool = tool;
-    notifyListeners();
-  }
 
   void chooseAudience(ConnectAudience audience) {
     _touched = true;

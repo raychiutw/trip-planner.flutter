@@ -167,37 +167,33 @@ void main() {
       .widget<Switch>(find.byKey(ValueKey('bot-connect-scope-$scope')))
       .value;
 
-  group('第一步選工具', () {
-    testWidgets('列出 MuseBot、Claude 與其他只能填 header 的工具', (tester) async {
+  group('第一步選擇連線方式', () {
+    testWidgets('列出登入授權與存取權杖，各自說明並舉例適合的 Bot', (tester) async {
       await pumpFlow(tester);
 
       expect(find.text('接上新的 Bot'), findsOneWidget);
-      expect(find.text('MuseBot'), findsOneWidget);
-      expect(find.text('Claude'), findsOneWidget);
-      expect(find.text('其他只能填 header 的工具'), findsOneWidget);
+      expect(find.text('選擇連線方式'), findsOneWidget);
+      expect(find.text('登入授權（OAuth）'), findsOneWidget);
+      expect(find.textContaining('例如 Claude、ChatGPT'), findsOneWidget);
+      expect(find.text('存取權杖'), findsOneWidget);
+      expect(find.textContaining('例如 MuseBot、群組聊天 bot、自己寫的腳本'), findsOneWidget);
       expect(find.byKey(const ValueKey('bot-connect-progress')), findsNothing);
     });
 
-    testWidgets('選 Claude：不建立權杖，可複製 MCP 網址、分工具說明，完成回清單', (tester) async {
+    testWidgets('登入授權：不建立權杖，可複製 MCP 網址、通用步驟，完成回清單', (tester) async {
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-claude');
+      await tapKey(tester, 'bot-connect-method-oauth');
 
       expect(find.text(kPublicMcpUrl), findsOneWidget);
       await tester.tap(find.byTooltip('複製 MCP 網址'));
       await tester.pumpAndSettle();
       expect(clipboard, [kPublicMcpUrl]);
 
-      expect(find.textContaining('新增自訂連接器'), findsOneWidget);
-      await tester.tap(find.text('Claude Code'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('claude mcp add --transport http tripline $kPublicMcpUrl'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('其他工具'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('驗證方式選 OAuth'), findsOneWidget);
-      expect(find.text('在工具那邊登入並授權後，它會出現在「我的 Bot」。'), findsOneWidget);
+      expect(find.textContaining('連接器或 MCP 設定加入上面的網址'), findsOneWidget);
+      expect(find.textContaining('跳出 Tripline 登入頁'), findsOneWidget);
+      expect(find.textContaining('按同意'), findsOneWidget);
+      expect(find.textContaining('它會出現在「我的 Bot」'), findsOneWidget);
+      expect(find.textContaining('Claude Code'), findsNothing);
 
       await tapKey(tester, 'bot-connect-oauth-done');
       expect(find.text('bot-list'), findsOneWidget);
@@ -213,9 +209,11 @@ void main() {
   });
 
   group('權杖五步', () {
-    testWidgets('只有我自己：預設查看＋修改、全部行程，建立後顯示一次權杖並可複製設定片段', (tester) async {
+    testWidgets('只有我自己：預設查看＋修改、全部行程，建立後顯示一次權杖與通用設定、範例 mcp.json', (
+      tester,
+    ) async {
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-musebot');
+      await tapKey(tester, 'bot-connect-method-token');
 
       expect(find.text('第 1 步，共 5 步'), findsOneWidget);
       expect(find.textContaining('會建立一組存取權杖'), findsOneWidget);
@@ -238,14 +236,14 @@ void main() {
       expect(primaryEnabled(tester, 'bot-connect-create'), isFalse);
       await tester.enterText(
         find.byKey(const ValueKey('bot-connect-name')),
-        '我的 MuseBot',
+        '我的行程助理',
       );
       await tester.pumpAndSettle();
       await tapKey(tester, 'bot-connect-create');
 
       verify(
         () => repository.createAccessToken(
-          name: '我的 MuseBot',
+          name: '我的行程助理',
           scopes: ['trips:read', 'trips:write'],
           tripRange: any(
             named: 'tripRange',
@@ -257,14 +255,20 @@ void main() {
 
       expect(find.text('第 5 步，共 5 步'), findsOneWidget);
       expect(find.text('tripline_pat_SECRET1234'), findsOneWidget);
-      expect(
-        find.textContaining('"Bearer tripline_pat_SECRET1234"'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byTooltip('複製設定片段'));
+      expect(find.text('Bearer tripline_pat_SECRET1234'), findsOneWidget);
+      expect(find.text('範例：常見的 mcp.json 格式'), findsOneWidget);
+      expect(find.textContaining('MuseBot'), findsNothing);
+      await tester.ensureVisible(find.byTooltip('複製 Authorization header'));
       await tester.pumpAndSettle();
-      expect(clipboard.single, contains('"url": "$kPublicMcpUrl"'));
-      expect(clipboard.single, contains('Bearer tripline_pat_SECRET1234'));
+      await tester.tap(find.byTooltip('複製 Authorization header'));
+      await tester.pumpAndSettle();
+      expect(clipboard.single, 'Bearer tripline_pat_SECRET1234');
+      await tester.ensureVisible(find.byTooltip('複製範例 mcp.json'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('複製範例 mcp.json'));
+      await tester.pumpAndSettle();
+      expect(clipboard.last, contains('"url": "$kPublicMcpUrl"'));
+      expect(clipboard.last, contains('Bearer tripline_pat_SECRET1234'));
 
       await tapKey(tester, 'bot-connect-done');
       expect(find.byType(CupertinoAlertDialog), findsNothing);
@@ -274,7 +278,7 @@ void main() {
 
     testWidgets('群組 bot：只勾查看、顯示警告，指定行程至少挑一個才能下一步', (tester) async {
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-header');
+      await tapKey(tester, 'bot-connect-method-token');
       await tapKey(tester, 'bot-connect-audience-group');
 
       expect(find.byType(GroupBotWarning), findsOneWidget);
@@ -292,14 +296,14 @@ void main() {
 
       await tester.enterText(
         find.byKey(const ValueKey('bot-connect-name')),
-        'MuseBot 旅遊群組',
+        '旅遊群組 bot',
       );
       await tester.pumpAndSettle();
       await tapKey(tester, 'bot-connect-create');
 
       verify(
         () => repository.createAccessToken(
-          name: 'MuseBot 旅遊群組',
+          name: '旅遊群組 bot',
           scopes: ['trips:read'],
           tripRange: any(
             named: 'tripRange',
@@ -310,17 +314,12 @@ void main() {
           expiresInDays: 30,
         ),
       ).called(1);
-      expect(
-        find.text(
-          'URL: $kPublicMcpUrl\nAuthorization: Bearer tripline_pat_SECRET1234',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Bearer tripline_pat_SECRET1234'), findsOneWidget);
     });
 
     testWidgets('存取範圍全部關掉時不能下一步', (tester) async {
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-musebot');
+      await tapKey(tester, 'bot-connect-method-token');
       await tapKey(tester, 'bot-connect-audience-group');
       await next(tester);
       expect(primaryEnabled(tester, 'bot-connect-next'), isTrue);
@@ -334,7 +333,7 @@ void main() {
 
     testWidgets('回上一步保留已選的設定', (tester) async {
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-musebot');
+      await tapKey(tester, 'bot-connect-method-token');
       await tapKey(tester, 'bot-connect-audience-self');
       await next(tester);
       await tester.tap(
@@ -352,7 +351,7 @@ void main() {
 
     testWidgets('系統返回鍵一次退一步，不直接離開流程', (tester) async {
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-musebot');
+      await tapKey(tester, 'bot-connect-method-token');
       await tapKey(tester, 'bot-connect-audience-self');
       await next(tester);
       expect(find.text('第 2 步，共 5 步'), findsOneWidget);
@@ -382,14 +381,14 @@ void main() {
         ),
       );
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-musebot');
+      await tapKey(tester, 'bot-connect-method-token');
       await tapKey(tester, 'bot-connect-audience-self');
       await next(tester);
       await next(tester);
       await next(tester);
       await tester.enterText(
         find.byKey(const ValueKey('bot-connect-name')),
-        '我的 MuseBot',
+        '我的行程助理',
       );
       await tester.pumpAndSettle();
       await tapKey(tester, 'bot-connect-create');
@@ -399,12 +398,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('第 4 步，共 5 步'), findsOneWidget);
-      expect(find.text('我的 MuseBot'), findsOneWidget);
+      expect(find.text('我的行程助理'), findsOneWidget);
     });
 
     testWidgets('沒複製就按完成會提醒', (tester) async {
       await pumpFlow(tester);
-      await tapKey(tester, 'bot-connect-tool-musebot');
+      await tapKey(tester, 'bot-connect-method-token');
       await tapKey(tester, 'bot-connect-audience-self');
       await next(tester);
       await next(tester);
@@ -541,7 +540,7 @@ void main() {
     ]) {
       testWidgets('$label 每一步都不溢位', (tester) async {
         await pumpFlow(tester, size: size, textScale: scale);
-        await tapKey(tester, 'bot-connect-tool-musebot');
+        await tapKey(tester, 'bot-connect-method-token');
         await tapKey(tester, 'bot-connect-audience-group');
         await next(tester);
         await next(tester);
@@ -561,7 +560,7 @@ void main() {
     testWidgets('寬螢幕內容限寬置中', (tester) async {
       await pumpFlow(tester, size: const Size(1024, 768));
       final row = tester.getRect(
-        find.byKey(const ValueKey('bot-connect-tool-musebot')),
+        find.byKey(const ValueKey('bot-connect-method-token')),
       );
       expect(row.width, lessThanOrEqualTo(720));
       expect(row.center.dx, closeTo(512, 1));

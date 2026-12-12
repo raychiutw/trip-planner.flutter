@@ -1,8 +1,8 @@
-/// 「接上新的 Bot」：全螢幕逐步推頁。先選工具；權杖工具走 誰會使用 → 存取範圍 →
-/// 行程範圍 → 名稱與到期日 → 完成，OAuth 工具只顯示 MCP 網址與各工具接法。
+/// 「接上新的 Bot」：全螢幕逐步推頁。先選連線方式；存取權杖走 誰會使用 → 存取範圍 →
+/// 行程範圍 → 名稱與到期日 → 完成，登入授權（OAuth）只顯示 MCP 網址與通用步驟。
 ///
 /// 帶 `fromTokenId`（`/bot/connect?from=<id>`）是「重新建立」：帶入原設定從「誰會使用」開始，
-/// 建好後詢問是否撤銷舊的存取權杖（規格 trip-planner#1797 決策 4–7、10、15、16）。
+/// 建好後詢問是否撤銷舊的存取權杖（規格 trip-planner#1797 決策 4–7、10、15、16 與業主修正）。
 library;
 
 import 'dart:async';
@@ -23,7 +23,6 @@ import '../../../models/access_token.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_progress_bar.dart';
-import '../../../ui/tp_segmented_control.dart';
 import '../../../ui/tp_settings_group.dart';
 import '../../account/access_tokens_screen.dart' show accessTokensProvider;
 import '../../account/third_party_access_widgets.dart';
@@ -32,10 +31,7 @@ import 'bot_connect_draft.dart';
 
 const _tokenStepCount = 5;
 
-String get _claudeCodeOAuthCommand =>
-    'claude mcp add --transport http tripline $kPublicMcpUrl';
-
-String _museBotMcpJson(String token) =>
+String _exampleMcpJson(String token) =>
     const JsonEncoder.withIndent('  ').convert({
       'mcpServers': {
         'tripline': {
@@ -44,9 +40,6 @@ String _museBotMcpJson(String token) =>
         },
       },
     });
-
-String _headerToolSnippet(String token) =>
-    'URL: $kPublicMcpUrl\nAuthorization: Bearer $token';
 
 class BotConnectScreen extends ConsumerWidget {
   const BotConnectScreen({super.key, this.fromTokenId});
@@ -100,7 +93,7 @@ class _LoadingOrMissing extends StatelessWidget {
     return Scaffold(
       appBar: const TpAppBar(
         role: TpAppBarRole.modalContent,
-        title: Text('重新建立'),
+        title: Text('重新建立存取權杖'),
       ),
       body: AppAdaptiveContent(
         maxWidth: AppContentWidth.form,
@@ -230,7 +223,7 @@ class _ConnectFlowState extends ConsumerState<_ConnectFlow> {
           onGenerateInitialRoutes: (_, _) => [
             _route(
               widget.rebuildOf == null
-                  ? const _ToolStep()
+                  ? const _MethodStep()
                   : const _AudienceStep(),
             ),
           ],
@@ -365,56 +358,41 @@ class _StepScaffold extends StatelessWidget {
   }
 }
 
-/// 第一步：選工具。
-class _ToolStep extends StatelessWidget {
-  const _ToolStep();
+/// 第一步：選擇連線方式。
+class _MethodStep extends StatelessWidget {
+  const _MethodStep();
 
   @override
   Widget build(BuildContext context) {
     final flow = _FlowScope.of(context);
-    void choose(ConnectTool tool) {
-      flow._draft.chooseTool(tool);
-      flow.push(
-        tool == ConnectTool.claude ? const _OAuthStep() : const _AudienceStep(),
-      );
-    }
-
     return _StepScaffold(
       title: '接上新的 Bot',
       children: [
-        const ThirdPartyIntro('你要接上哪一種工具？接上後，它就能以你的身分查看或整理行程，之後可隨時撤銷。'),
+        const ThirdPartyIntro('接上後，Bot 就能以你的身分查看或整理行程，之後可隨時在「我的 Bot」撤銷。'),
         TpSettingsGroup(
-          title: '選擇工具',
+          title: '選擇連線方式',
           children: [
             TpSettingsRow(
-              key: const ValueKey('bot-connect-tool-musebot'),
-              leading: const Icon(CupertinoIcons.lock_shield),
-              title: 'MuseBot',
-              subtitle: '會建立一組存取權杖，貼進 MuseBot 的 mcp.json',
-              trailing: const _Chevron(),
-              onTap: () => choose(ConnectTool.museBot),
-            ),
-            TpSettingsRow(
-              key: const ValueKey('bot-connect-tool-claude'),
+              key: const ValueKey('bot-connect-method-oauth'),
               leading: const Icon(
                 CupertinoIcons.person_crop_circle_badge_checkmark,
               ),
-              title: 'Claude',
+              title: '登入授權（OAuth）',
               subtitle:
-                  'Claude.ai、Claude App、Claude Code 或其他支援 OAuth 的工具。'
-                  '在工具裡登入授權，不需要存取權杖',
+                  '在 Bot 那邊用 Tripline 帳號登入並同意權限，不用複製權杖。'
+                  '適合支援 MCP 登入授權的 AI 助理，例如 Claude、ChatGPT。',
               trailing: const _Chevron(),
-              onTap: () => choose(ConnectTool.claude),
+              onTap: () => flow.push(const _OAuthStep()),
             ),
             TpSettingsRow(
-              key: const ValueKey('bot-connect-tool-header'),
-              leading: const Icon(
-                CupertinoIcons.chevron_left_slash_chevron_right,
-              ),
-              title: '其他只能填 header 的工具',
-              subtitle: '會建立一組存取權杖，填在工具的 Authorization header',
+              key: const ValueKey('bot-connect-method-token'),
+              leading: const Icon(CupertinoIcons.lock_shield),
+              title: '存取權杖',
+              subtitle:
+                  '建立一組存取權杖，貼進 Bot 設定的 Authorization header。'
+                  '適合只能填固定 header 的 Bot 或自動化工具，例如 MuseBot、群組聊天 bot、自己寫的腳本。',
               trailing: const _Chevron(),
-              onTap: () => choose(ConnectTool.headerTool),
+              onTap: () => flow.push(const _AudienceStep()),
             ),
           ],
         ),
@@ -434,30 +412,21 @@ class _Chevron extends StatelessWidget {
   );
 }
 
-enum _OAuthGuide { claudeConnector, claudeCode, other }
-
-/// OAuth 工具：MCP 網址與各工具接法，不建立存取權杖。
-class _OAuthStep extends StatefulWidget {
+/// 登入授權：MCP 網址與通用步驟，不建立存取權杖。
+class _OAuthStep extends StatelessWidget {
   const _OAuthStep();
-
-  @override
-  State<_OAuthStep> createState() => _OAuthStepState();
-}
-
-class _OAuthStepState extends State<_OAuthStep> {
-  _OAuthGuide _guide = _OAuthGuide.claudeConnector;
 
   @override
   Widget build(BuildContext context) {
     final flow = _FlowScope.of(context);
     return _StepScaffold(
-      title: '用 OAuth 接上',
+      title: '登入授權',
       primaryLabel: '完成',
       primaryKey: const ValueKey('bot-connect-oauth-done'),
       onPrimary: () => unawaited(flow.leave()),
       children: [
         const ThirdPartyIntro(
-          '這條路不會建立存取權杖。把下面的 MCP 網址加進工具，再到工具那邊登入 Tripline 並授權。',
+          '這個方式不會建立存取權杖。把下面的 MCP 網址加進 Bot，再到 Bot 那邊登入 Tripline 並同意權限。',
         ),
         TpSettingsGroup(
           title: 'MCP 網址',
@@ -470,51 +439,12 @@ class _OAuthStepState extends State<_OAuthStep> {
             ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-          child: TpSegmentedControl<_OAuthGuide>(
-            value: _guide,
-            options: const {
-              _OAuthGuide.claudeConnector: 'Claude App',
-              _OAuthGuide.claudeCode: 'Claude Code',
-              _OAuthGuide.other: '其他工具',
-            },
-            onChanged: (guide) => setState(() => _guide = guide),
-          ),
-        ),
-        ...switch (_guide) {
-          _OAuthGuide.claudeConnector => [
-            const _NumberedSteps([
-              '在 Claude.ai 網頁或 Claude App 打開「設定 → 連接器」，新增自訂連接器。',
-              '網址貼上上面的 MCP 網址，不必填 client ID 或 secret。',
-              '連線時會開啟 Tripline 的授權頁：登入後確認要給的存取範圍與行程範圍，按同意。',
-            ]),
-          ],
-          _OAuthGuide.claudeCode => [
-            const _NumberedSteps(['在終端機執行這行指令，把 Tripline 加進 Claude Code：']),
-            TpSettingsGroup(
-              children: [
-                _CopyableText(
-                  text: _claudeCodeOAuthCommand,
-                  textKey: const ValueKey('bot-connect-claude-code-command'),
-                  copyTooltip: '複製指令',
-                  notice: '已複製指令',
-                ),
-              ],
-            ),
-            const _NumberedSteps([
-              '在 Claude Code 輸入 /mcp，依提示開瀏覽器登入 Tripline 並同意。',
-            ], start: 2),
-          ],
-          _OAuthGuide.other => [
-            const _NumberedSteps([
-              '在工具的 MCP 或連接器設定新增伺服器，網址填上面的 MCP 網址。',
-              '驗證方式選 OAuth，不需要 client ID 或 secret。',
-              '依工具提示開啟 Tripline 的授權頁：登入後確認存取範圍與行程範圍，按同意。',
-            ]),
-          ],
-        },
-        const ThirdPartyIntro('在工具那邊登入並授權後，它會出現在「我的 Bot」。'),
+        const _NumberedSteps([
+          '在 Bot 的連接器或 MCP 設定加入上面的網址，不必填 client ID 或 secret。',
+          '連線時會跳出 Tripline 登入頁，用你的帳號登入。',
+          '確認要給的存取範圍與行程範圍，按同意。',
+          '完成後，它會出現在「我的 Bot」，可隨時撤銷。',
+        ]),
       ],
     );
   }
@@ -540,7 +470,7 @@ class _AudienceStep extends StatelessWidget {
         children: [
           ThirdPartyIntro(
             flow.widget.rebuildOf == null
-                ? '這個工具只能帶固定的 header，所以會建立一組存取權杖，讓它以你的身分存取行程。誰會使用這組存取權杖？'
+                ? '會建立一組存取權杖，讓 Bot 以你的身分存取行程。誰會使用這組存取權杖？'
                 : '會用「${flow.widget.rebuildOf!.name}」的設定建立一組新的存取權杖，每一步都可以修改。誰會使用這組存取權杖？',
           ),
           TpSettingsGroup(
@@ -831,8 +761,8 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: draft.audience == ConnectAudience.group
-                        ? '例如「MuseBot 旅遊群組」'
-                        : '例如「我的 MuseBot」',
+                        ? '例如「旅遊群組 bot」'
+                        : '例如「我的行程助理」',
                   ),
                 ),
               ),
@@ -893,9 +823,6 @@ class _DoneStep extends ConsumerStatefulWidget {
 
 class _DoneStepState extends ConsumerState<_DoneStep> {
   late final _ConnectFlowState _flow = _FlowScope.of(context);
-  late ConnectTool _snippetTool = _flow._draft.tool == ConnectTool.headerTool
-      ? ConnectTool.headerTool
-      : ConnectTool.museBot;
   bool _copied = false;
   bool _finishing = false;
   String? _errorText;
@@ -905,10 +832,6 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
     super.initState();
     _flow._doneHandle.finish = _finish;
   }
-
-  String get _snippet => _snippetTool == ConnectTool.headerTool
-      ? _headerToolSnippet(widget.created.token)
-      : _museBotMcpJson(widget.created.token);
 
   Future<void> _copy(String text, String notice) async {
     await copyWithNotice(context, text, notice: notice);
@@ -936,7 +859,7 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
         title: '撤銷舊的「${original.name}」？',
         message:
             '「${original.name}」會立即失去存取權，已經貼在工具裡的設定會失效，無法復原。'
-            '新的存取權杖換進工具後再撤銷也可以。',
+            '也可以先保留，等新的存取權杖換進 Bot 設定後再撤銷。',
         confirmLabel: '撤銷',
         cancelLabel: '先保留',
       );
@@ -1058,33 +981,47 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              child: TpSegmentedControl<ConnectTool>(
-                value: _snippetTool,
-                options: const {
-                  ConnectTool.museBot: 'MuseBot',
-                  ConnectTool.headerTool: '其他工具',
-                },
-                onChanged: (tool) => setState(() => _snippetTool = tool),
-              ),
+            TpSettingsGroup(
+              title: '在 Bot 的 MCP 設定填入',
+              children: [
+                TpSettingsRow(
+                  title: 'MCP 網址',
+                  subtitle: kPublicMcpUrl,
+                  trailing: _CopyButton(
+                    text: kPublicMcpUrl,
+                    tooltip: '複製 MCP 網址',
+                    notice: '已複製 MCP 網址',
+                  ),
+                ),
+                TpSettingsRow(
+                  key: const ValueKey('bot-connect-header'),
+                  title: 'Authorization header',
+                  subtitle: 'Bearer ${widget.created.token}',
+                  trailing: _CopyButton(
+                    text: 'Bearer ${widget.created.token}',
+                    tooltip: '複製 Authorization header',
+                    notice: '已複製 Authorization header',
+                    onCopy: _copy,
+                  ),
+                ),
+              ],
             ),
             TpSettingsGroup(
-              title: _snippetTool == ConnectTool.headerTool
-                  ? '在工具的 MCP 設定填入'
-                  : '加進 MuseBot 的 mcp.json',
+              title: '範例：常見的 mcp.json 格式',
               children: [
                 _CopyableText(
-                  text: _snippet,
-                  textKey: const ValueKey('bot-connect-snippet'),
-                  copyTooltip: '複製設定片段',
-                  notice: '已複製設定片段',
+                  text: _exampleMcpJson(widget.created.token),
+                  textKey: const ValueKey('bot-connect-example-json'),
+                  copyTooltip: '複製範例 mcp.json',
+                  notice: '已複製範例 mcp.json',
                   onCopy: _copy,
                   monospace: true,
                 ),
               ],
             ),
-            const ThirdPartyIntro('設定片段已經帶有存取權杖。貼進工具後，它會出現在「我的 Bot」。'),
+            const ThirdPartyIntro(
+              '實際欄位名稱依 Bot 而定，以 Bot 的說明為準。設定好之後，它會出現在「我的 Bot」。',
+            ),
           ],
         ),
       ),
@@ -1127,22 +1064,44 @@ class _CopyableText extends StatelessWidget {
           Expanded(
             child: SelectableText(text, key: textKey, style: style),
           ),
-          IconButton(
+          _CopyButton(
+            text: text,
             tooltip: copyTooltip,
-            constraints: const BoxConstraints(
-              minWidth: TpSpacing.tapMin,
-              minHeight: TpSpacing.tapMin,
-            ),
-            icon: const Icon(CupertinoIcons.doc_on_doc),
-            onPressed: () => unawaited(
-              onCopy?.call(text, notice) ??
-                  copyWithNotice(context, text, notice: notice),
-            ),
+            notice: notice,
+            onCopy: onCopy,
           ),
         ],
       ),
     );
   }
+}
+
+class _CopyButton extends StatelessWidget {
+  const _CopyButton({
+    required this.text,
+    required this.tooltip,
+    required this.notice,
+    this.onCopy,
+  });
+
+  final String text;
+  final String tooltip;
+  final String notice;
+  final Future<void> Function(String text, String notice)? onCopy;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    constraints: const BoxConstraints(
+      minWidth: TpSpacing.tapMin,
+      minHeight: TpSpacing.tapMin,
+    ),
+    icon: const Icon(CupertinoIcons.doc_on_doc),
+    onPressed: () => unawaited(
+      onCopy?.call(text, notice) ??
+          copyWithNotice(context, text, notice: notice),
+    ),
+  );
 }
 
 class _NumberedSteps extends StatelessWidget {

@@ -163,7 +163,7 @@ class HigFakes {
       (_) async => [
         AccessToken(
           id: 'at_group',
-          name: 'MuseBot 旅遊群組',
+          name: '旅遊群組 bot',
           tokenHint: '3f9a',
           scopes: const ['trips:read'],
           tripRange: const TripRange.selected(['okinawa']),
@@ -2200,7 +2200,7 @@ List<HigScene> higScenes() => [
 
   // ── 接上新的 Bot（flutter#665）──
   HigScene(
-    'bot-connect-tool',
+    'bot-connect-method',
     'flutter#665',
     location: '/bot/connect',
     proof: () => find.text('接上新的 Bot'),
@@ -2209,15 +2209,15 @@ List<HigScene> higScenes() => [
     'bot-connect-oauth',
     'flutter#665',
     location: '/bot/connect',
-    act: (tester, f) async => _tapKey(tester, 'bot-connect-tool-claude'),
-    proof: () => find.text('用 OAuth 接上'),
+    act: (tester, f) async => _tapKey(tester, 'bot-connect-method-oauth'),
+    proof: () => find.text('登入授權'),
   ),
   HigScene(
     'bot-connect-audience-group',
     'flutter#665',
     location: '/bot/connect',
     act: (tester, f) async {
-      await _tapKey(tester, 'bot-connect-tool-musebot');
+      await _tapKey(tester, 'bot-connect-method-token');
       await _tapKey(tester, 'bot-connect-audience-group');
     },
     proof: () => find.text('注意：群組裡的每個人都能用你的身分'),
@@ -2227,7 +2227,7 @@ List<HigScene> higScenes() => [
     'flutter#665',
     location: '/bot/connect',
     act: (tester, f) async {
-      await _tapKey(tester, 'bot-connect-tool-musebot');
+      await _tapKey(tester, 'bot-connect-method-token');
       await _tapKey(tester, 'bot-connect-audience-self');
       await _tapKey(tester, 'bot-connect-next');
     },
@@ -2238,7 +2238,7 @@ List<HigScene> higScenes() => [
     'flutter#665',
     location: '/bot/connect',
     act: (tester, f) async {
-      await _tapKey(tester, 'bot-connect-tool-musebot');
+      await _tapKey(tester, 'bot-connect-method-token');
       await _tapKey(tester, 'bot-connect-audience-group');
       await _tapKey(tester, 'bot-connect-next');
       await _tapKey(tester, 'bot-connect-next');
@@ -2311,7 +2311,7 @@ List<HigScene> higScenes() => [
       await higSettle(tester);
       await _tapKey(tester, 'bot-connect-done');
     },
-    proof: () => find.text('撤銷舊的「MuseBot 旅遊群組」？'),
+    proof: () => find.text('撤銷舊的「旅遊群組 bot」？'),
   ),
   HigScene(
     'bot-connect-discard-confirm',

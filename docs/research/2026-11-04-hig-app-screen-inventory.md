@@ -45,7 +45,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `:favoriteId/add-to-trip` | AddToTripRouteScreen | 部分 | `add-to-trip-invalid-favorite`（只有無效 ID 狀態；正常載入狀態沒有場景） |
 | `add-to-trip` | AddToTripRouteScreen | 已有場景 | `add-to-trip-direct` `add-to-trip-missing-data` |
 | `/bot` | BotScreen | 缺口 | 尚無場景（登入／未登入兩態待補） |
-| `/bot/connect` | BotConnectScreen | 已有場景 | `bot-connect-tool` `bot-connect-oauth` `bot-connect-audience-group` `bot-connect-scopes` `bot-connect-trip-range` `bot-connect-name-expiry` `bot-connect-limit-reached` `bot-connect-done` `bot-connect-rebuild-revoke-confirm` `bot-connect-discard-confirm`（`?from=` 重新建立的流程與一般流程共用畫面） |
+| `/bot/connect` | BotConnectScreen | 已有場景 | `bot-connect-method` `bot-connect-oauth` `bot-connect-audience-group` `bot-connect-scopes` `bot-connect-trip-range` `bot-connect-name-expiry` `bot-connect-limit-reached` `bot-connect-done` `bot-connect-rebuild-revoke-confirm` `bot-connect-discard-confirm`（`?from=` 重新建立的流程與一般流程共用畫面） |
 
 ### 帳號畫面（不是獨立路由）
 
