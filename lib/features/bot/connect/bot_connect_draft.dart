@@ -76,8 +76,8 @@ class BotConnectDraft extends ChangeNotifier {
       _scopes
         ..clear()
         ..addAll(switch (audience) {
-          ConnectAudience.self => const ['trips:read', 'trips:write'],
-          ConnectAudience.group => const ['trips:read'],
+          ConnectAudience.self => kPersonalBotAccessScopes,
+          ConnectAudience.group => kDefaultAccessScopes,
         });
       _tripIds = audience == ConnectAudience.group ? [] : null;
     }

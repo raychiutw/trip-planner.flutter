@@ -715,9 +715,9 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
         _errorText = userFacingApiError(
           error,
           fallback: '建立存取權杖失敗，請稍後再試',
-          byCode: const {
+          byCode: {
             'ACCESS_TOKEN_LIMIT_REACHED':
-                '最多只能有 10 組存取權杖。請先到「我的 Bot」撤銷不用的，再回來建立。',
+                '最多只能有 $kAccessTokenMaxActive 組存取權杖。請先到「我的 Bot」撤銷不用的，再回來建立。',
           },
         );
       });
