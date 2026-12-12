@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
-import 'package:tripline/features/account/access_tokens_screen.dart';
 import 'package:tripline/features/account/third_party_access_widgets.dart';
 import 'package:tripline/features/bot/bot_screen.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
@@ -35,6 +34,7 @@ void main() {
       initialLocation: '/bot',
       routes: [
         GoRoute(path: '/bot', builder: (_, _) => const BotScreen()),
+        GoRoute(path: '/bot/connect', builder: (_, _) => const Text('connect')),
         GoRoute(
           path: '/welcome',
           builder: (_, state) => Text('welcome ${state.uri}'),
@@ -91,7 +91,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('bot-create-access-token')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AccessTokenCreateScreen), findsOneWidget);
+    expect(find.text('connect'), findsOneWidget);
   });
 
   testWidgets('用 Claude 連接捲到 Claude 連接器段落', (tester) async {

@@ -9,6 +9,7 @@ import '../api/providers.dart';
 import '../features/auth/account_flow_screens.dart';
 import '../features/auth/welcome_route.dart';
 import '../features/bot/bot_screen.dart';
+import '../features/bot/connect/bot_connect_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
@@ -120,6 +121,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => MaterialPage<void>(
           fullscreenDialog: true,
           child: EditTripScreen(tripId: state.pathParameters['tripId']!),
+        ),
+      ),
+      GoRoute(
+        path: '/bot/connect',
+        pageBuilder: (context, state) => MaterialPage<void>(
+          fullscreenDialog: true,
+          child: BotConnectScreen(
+            fromTokenId: state.uri.queryParameters['from'],
+          ),
         ),
       ),
       GoRoute(

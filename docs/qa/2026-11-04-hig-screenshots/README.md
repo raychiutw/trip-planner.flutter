@@ -13,6 +13,10 @@ flutter test integration_test/hig_screenshots_test.dart -d <UDID> \
 
 **前置條件（這次卡了 20 分鐘才發現）**：`ios/Flutter/Secrets.xcconfig`（gitignored）必須存在。沒有它，App 一啟動就 `fatalError("Missing GOOGLE_MAPS_IOS_API_KEY build setting")`，`flutter test` 等不到 VM service 而無限等待、沒有任何錯誤輸出。新的 git worktree 不會帶這個檔案。
 
+## 接上新的 Bot（flutter#665）
+
+`bot-connect-*` 10 個場景不是模擬器拍的：本機 Xcode 26.3 缺 iOS 26.2 模擬器平台，建置不了。改用 `flutter test` 渲染同一組 `higScenes()`（字型以 `test/fixtures/fonts/noto-sans-tc` 代替系統字，393×852 pt @3x），再縮到 603×1311。版面與文字可對照，字型、玻璃材質與真機不同。
+
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
 淺色：`entry-edit`、`global-map`、`account-logout-confirm`、`auth-reset-password-success`、`collab`、`trip-health-findings`。

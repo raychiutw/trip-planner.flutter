@@ -19,7 +19,6 @@ import '../../theme/tokens.dart';
 import '../../ui/tp_filled_button.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_settings_group.dart';
-import '../account/access_tokens_screen.dart';
 import '../account/account_sheet.dart';
 import '../account/third_party_access_widgets.dart';
 
@@ -54,14 +53,7 @@ class _BotScreenState extends ConsumerState<BotScreen> {
   final _claudeSectionKey = GlobalKey();
 
   void _createAccessToken() {
-    unawaited(
-      Navigator.of(context, rootNavigator: true).push<void>(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (_) => const AccessTokenCreateScreen(),
-        ),
-      ),
-    );
+    unawaited(context.push<void>('/bot/connect'));
   }
 
   void _showClaudeSection() {

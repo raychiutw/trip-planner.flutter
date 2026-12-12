@@ -13,6 +13,7 @@ import 'package:flutter/cupertino.dart'
         CupertinoDatePickerMode,
         CupertinoDialogAction;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -34,6 +35,7 @@ import 'package:tripline/features/favorites/explore/explore_controller.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/main.dart';
+import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/day.dart' show TripDay;
@@ -156,6 +158,48 @@ class HigFakes {
         }),
       ],
     );
+    registerFallbackValue(const TripRange.all());
+    when(() => account.fetchAccessTokens()).thenAnswer(
+      (_) async => [
+        AccessToken(
+          id: 'at_group',
+          name: 'MuseBot 旅遊群組',
+          tokenHint: '3f9a',
+          scopes: const ['trips:read'],
+          tripRange: const TripRange.selected(['okinawa']),
+          expiresAt: DateTime.now()
+              .toUtc()
+              .add(const Duration(days: 5))
+              .toIso8601String(),
+          createdAt: DateTime.now()
+              .toUtc()
+              .subtract(const Duration(days: 25))
+              .toIso8601String(),
+        ),
+      ],
+    );
+    when(
+      () => account.createAccessToken(
+        name: any(named: 'name'),
+        scopes: any(named: 'scopes'),
+        tripRange: any(named: 'tripRange'),
+        expiresInDays: any(named: 'expiresInDays'),
+      ),
+    ).thenAnswer(
+      (invocation) async => CreatedAccessToken(
+        token: 'tripline_pat_7Hq2xV9mK4pL8nR3sT6wY1zB5cD0eF2g',
+        accessToken: AccessToken(
+          id: 'at_new',
+          name: invocation.namedArguments[#name] as String,
+          tokenHint: 'eF2g',
+          scopes: invocation.namedArguments[#scopes] as List<String>,
+          tripRange: invocation.namedArguments[#tripRange] as TripRange,
+          expiresAt: '2027-01-11T00:00:00Z',
+          createdAt: '2026-12-12T00:00:00Z',
+        ),
+      ),
+    );
+    when(() => account.revokeAccessToken(any())).thenAnswer((_) async {});
     when(() => account.fetchDeveloperApps()).thenAnswer(
       (_) async => [
         DeveloperApp.fromJson({
@@ -2153,7 +2197,142 @@ List<HigScene> higScenes() => [
     location: '/trips?account=notifications',
     textScale: 2.0,
   ),
+
+  // ── 接上新的 Bot（flutter#665）──
+  HigScene(
+    'bot-connect-tool',
+    'flutter#665',
+    location: '/bot/connect',
+    proof: () => find.text('接上新的 Bot'),
+  ),
+  HigScene(
+    'bot-connect-oauth',
+    'flutter#665',
+    location: '/bot/connect',
+    act: (tester, f) async => _tapKey(tester, 'bot-connect-tool-claude'),
+    proof: () => find.text('用 OAuth 接上'),
+  ),
+  HigScene(
+    'bot-connect-audience-group',
+    'flutter#665',
+    location: '/bot/connect',
+    act: (tester, f) async {
+      await _tapKey(tester, 'bot-connect-tool-musebot');
+      await _tapKey(tester, 'bot-connect-audience-group');
+    },
+    proof: () => find.text('注意：群組裡的每個人都能用你的身分'),
+  ),
+  HigScene(
+    'bot-connect-scopes',
+    'flutter#665',
+    location: '/bot/connect',
+    act: (tester, f) async {
+      await _tapKey(tester, 'bot-connect-tool-musebot');
+      await _tapKey(tester, 'bot-connect-audience-self');
+      await _tapKey(tester, 'bot-connect-next');
+    },
+    proof: () => find.text('第 2 步，共 5 步'),
+  ),
+  HigScene(
+    'bot-connect-trip-range',
+    'flutter#665',
+    location: '/bot/connect',
+    act: (tester, f) async {
+      await _tapKey(tester, 'bot-connect-tool-musebot');
+      await _tapKey(tester, 'bot-connect-audience-group');
+      await _tapKey(tester, 'bot-connect-next');
+      await _tapKey(tester, 'bot-connect-next');
+      await _tapKey(tester, 'bot-connect-trip-okinawa');
+    },
+    proof: () => find.text('已選 1 個行程'),
+  ),
+  HigScene(
+    'bot-connect-name-expiry',
+    'flutter#665',
+    location: '/bot/connect?from=$_botOldTokenId',
+    act: (tester, f) async {
+      for (var i = 0; i < 3; i++) {
+        await _tapKey(tester, 'bot-connect-next');
+      }
+    },
+    proof: () => find.text('第 4 步，共 5 步'),
+  ),
+  HigScene(
+    'bot-connect-limit-reached',
+    'flutter#665',
+    location: '/bot/connect?from=$_botOldTokenId',
+    stub: (f) =>
+        when(
+          () => f.account.createAccessToken(
+            name: any(named: 'name'),
+            scopes: any(named: 'scopes'),
+            tripRange: any(named: 'tripRange'),
+            expiresInDays: any(named: 'expiresInDays'),
+          ),
+        ).thenThrow(
+          const ApiError(
+            status: 409,
+            code: 'ACCESS_TOKEN_LIMIT_REACHED',
+            message: 'limit',
+          ),
+        ),
+    act: (tester, f) async {
+      for (var i = 0; i < 3; i++) {
+        await _tapKey(tester, 'bot-connect-next');
+      }
+      await _tapKey(tester, 'bot-connect-create');
+    },
+    proof: () => find.textContaining('最多只能有 10 組存取權杖'),
+  ),
+  HigScene(
+    'bot-connect-done',
+    'flutter#665',
+    location: '/bot/connect?from=$_botOldTokenId',
+    act: _botConnectCreateFromOld,
+    proof: () => find.text('第 5 步，共 5 步'),
+  ),
+  HigScene(
+    'bot-connect-rebuild-revoke-confirm',
+    'flutter#665',
+    location: '/bot/connect?from=$_botOldTokenId',
+    act: (tester, f) async {
+      await _botConnectCreateFromOld(tester, f);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async {
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final copy = find.byTooltip('複製存取權杖');
+      await tester.ensureVisible(copy);
+      await higSettle(tester);
+      await tester.tap(copy);
+      await higSettle(tester);
+      await _tapKey(tester, 'bot-connect-done');
+    },
+    proof: () => find.text('撤銷舊的「MuseBot 旅遊群組」？'),
+  ),
+  HigScene(
+    'bot-connect-discard-confirm',
+    'flutter#665',
+    location: '/bot/connect?from=$_botOldTokenId',
+    act: (tester, f) async {
+      await _tapKey(tester, 'bot-connect-audience-self');
+      await _tapText(tester, '取消');
+    },
+    proof: () => find.text('放棄這次設定？'),
+  ),
 ];
+
+const _botOldTokenId = 'at_group';
+
+Future<void> _botConnectCreateFromOld(WidgetTester tester, HigFakes f) async {
+  for (var i = 0; i < 3; i++) {
+    await _tapKey(tester, 'bot-connect-next');
+  }
+  await _tapKey(tester, 'bot-connect-create');
+}
 
 /// TpChip／TpSegmentedControl／TpPickerField 的元件展示頁（跟隨 [mode]）。
 Future<void> runHigComponentsScene(

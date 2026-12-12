@@ -38,6 +38,7 @@ import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/notifications_screen.dart';
 import 'package:tripline/features/account/settings/profile_edit_screen.dart';
 import 'package:tripline/features/bot/bot_screen.dart';
+import 'package:tripline/features/bot/connect/bot_connect_screen.dart';
 import 'package:tripline/features/favorites/explore/explore_screen.dart';
 import 'package:tripline/features/favorites/add_to_trip/add_to_trip_screen.dart';
 import 'package:tripline/features/invite/invite_screen.dart';
@@ -502,6 +503,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(EntryEditRouteScreen), findsNothing);
     expect(find.byType(AppleRootTabBar), findsOneWidget);
+  });
+
+  testWidgets('/bot/connect 是 shell 外全螢幕流程，from 帶入要重新建立的存取權杖', (tester) async {
+    final container = _buildContainer(currentUser: _loggedInUser);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final router = container.read(appRouterProvider);
+    router.go('/bot');
+    await tester.pumpAndSettle();
+    unawaited(router.push('/bot/connect?from=at_old'));
+    await tester.pumpAndSettle();
+
+    final screen = tester.widget<BotConnectScreen>(
+      find.byType(BotConnectScreen),
+    );
+    expect(screen.fromTokenId, 'at_old');
+    expect(find.byType(AppleRootTabBar), findsNothing);
+    final page = ModalRoute.of(
+      tester.element(find.byType(BotConnectScreen)),
+    )!.settings;
+    expect((page as MaterialPage<void>).fullscreenDialog, isTrue);
   });
 
   testWidgets('重設新 token 隔離舊請求與成功狀態', (tester) async {

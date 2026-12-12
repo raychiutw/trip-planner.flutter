@@ -83,6 +83,8 @@ const _scenesWithDialog = {
   'entry-edit-overwrite-confirm',
   'note-edit-overwrite-confirm',
   'travel-edit-overwrite-confirm',
+  'bot-connect-rebuild-revoke-confirm',
+  'bot-connect-discard-confirm',
 };
 
 /// 走語意樹，回傳所有「可點擊但最短邊小於 [_minTapTarget] pt」的元素。

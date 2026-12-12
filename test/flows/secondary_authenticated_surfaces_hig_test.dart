@@ -22,8 +22,6 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   },
   'lib/features/account/access_tokens_screen.dart': {
     'AccessTokensScreen': _HeaderContract.accountException,
-    'AccessTokenCreateScreen': _HeaderContract.modalForm,
-    'AccessTokenSecretScreen': _HeaderContract.instantSave,
     'AccessTokenDetailScreen': _HeaderContract.accountException,
   },
   'lib/features/account/connected_apps_screen.dart': {
@@ -58,6 +56,9 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'WelcomeScreen': _HeaderContract.authException,
   },
   'lib/features/bot/bot_screen.dart': {'BotScreen': _HeaderContract.root},
+  'lib/features/bot/connect/bot_connect_screen.dart': {
+    'BotConnectScreen': _HeaderContract.modalForm,
+  },
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
     'AddToTripRouteScreen': _HeaderContract.modalForm,
     'AddToTripScreen': _HeaderContract.modalForm,
