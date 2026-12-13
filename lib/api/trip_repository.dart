@@ -10,6 +10,7 @@ import '../models/note_section.dart';
 import '../models/notes.dart';
 import '../models/poi_search_result.dart';
 import '../models/poi_type.dart';
+import '../models/recompute_travel.dart';
 import '../models/segment.dart';
 import '../models/share.dart';
 import '../models/trip.dart';
@@ -627,12 +628,25 @@ class TripRepository {
     );
   }
 
-  /// POST /trips/:id/recompute-travel?day=（reorder/換 POI 後重算交通,fire-and-forget）。
-  Future<void> recomputeTravel({required String tripId, String day = 'all'}) {
-    return _client.post(
-      '/trips/${Uri.encodeComponent(tripId)}/recompute-travel',
-      query: {'day': day},
-    );
+  /// POST /trips/:id/recompute-travel?day=&from=（reorder/換 POI 後重算交通,fire-and-forget）。
+  Future<RecomputeTravelStats> recomputeTravel({
+    required String tripId,
+    String day = 'all',
+  }) async {
+    var stats = const RecomputeTravelStats();
+    String? from;
+    do {
+      final body = await _client.post(
+        '/trips/${Uri.encodeComponent(tripId)}/recompute-travel',
+        query: {'day': day, 'from': ?from},
+      );
+      final page = body is Map<String, dynamic>
+          ? RecomputeTravelPage.fromJson(body)
+          : const RecomputeTravelPage(stats: RecomputeTravelStats());
+      stats = stats.plus(page.stats);
+      from = page.nextFrom;
+    } while (from != null);
+    return stats;
   }
 
   /// GET /trips/:id/segments（交通段;含 id/version 供編輯）。

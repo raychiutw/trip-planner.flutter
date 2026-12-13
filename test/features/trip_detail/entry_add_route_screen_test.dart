@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/ui/tp_progress_bar.dart';
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/favorites_repository.dart';
@@ -86,7 +87,7 @@ Widget _buildScreen(
       tripId: any(named: 'tripId'),
       day: any(named: 'day'),
     ),
-  ).thenAnswer((_) async {});
+  ).thenAnswer((_) async => const RecomputeTravelStats());
   final router = GoRouter(
     routes: [
       GoRoute(

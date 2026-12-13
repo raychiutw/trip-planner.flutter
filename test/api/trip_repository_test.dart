@@ -956,17 +956,137 @@ void main() {
     );
   });
 
-  test('recomputeTravel：POST /recompute-travel?day=all', () async {
-    dioAdapter.onPost(
-      '/trips/okinawa/recompute-travel',
-      (server) => server.reply(200, {'ok': true}),
-      queryParameters: {'day': 'all'},
-    );
+  group('recomputeTravel', () {
+    test('一頁算完：POST /recompute-travel?day=all 一次，回該頁統計', () async {
+      dioAdapter.onPost(
+        '/trips/okinawa/recompute-travel',
+        (server) => server.reply(200, {
+          'ok': true,
+          'pairsComputed': 4,
+          'modeBreakdown': {'driving': 4},
+        }),
+        queryParameters: {'day': 'all'},
+      );
 
-    await expectLater(
-      tripRepository.recomputeTravel(tripId: 'okinawa'),
-      completes,
-    );
+      final stats = await tripRepository.recomputeTravel(tripId: 'okinawa');
+
+      expect(recordedRequests, hasLength(1));
+      expect(stats.pairsComputed, 4);
+      expect(stats.modeBreakdown, {'driving': 4});
+    });
+
+    test('有 nextFrom 時帶同樣的 day 與 from 續算到沒有 nextFrom，統計為各頁加總', () async {
+      dioAdapter
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(200, {
+            'ok': true,
+            'pairsComputed': 30,
+            'segmentsPruned': 2,
+            'sourceBreakdown': {'google': 30},
+            'errorsDetail': [
+              {'entryId': 11, 'message': 'x'},
+            ],
+            'nextFrom': '2-5',
+          }),
+          queryParameters: {'day': '2'},
+        )
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(200, {
+            'ok': true,
+            'pairsComputed': 30,
+            'sourceBreakdown': {'google': 29, 'error': 1},
+            'nextFrom': '2-35',
+          }),
+          queryParameters: {'day': '2', 'from': '2-5'},
+        )
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(200, {
+            'ok': true,
+            'pairsComputed': 3,
+            'pairsSkippedTransit': 1,
+            'sourceBreakdown': {'google': 3},
+            'errorsDetail': [
+              {'entryId': 42, 'message': 'y'},
+            ],
+          }),
+          queryParameters: {'day': '2', 'from': '2-35'},
+        );
+
+      final stats = await tripRepository.recomputeTravel(
+        tripId: 'okinawa',
+        day: '2',
+      );
+
+      expect(recordedRequests.map((r) => r.queryParameters).toList(), [
+        {'day': '2'},
+        {'day': '2', 'from': '2-5'},
+        {'day': '2', 'from': '2-35'},
+      ]);
+      expect(stats.pairsComputed, 63);
+      expect(stats.pairsSkippedTransit, 1);
+      expect(stats.segmentsPruned, 2);
+      expect(stats.sourceBreakdown, {'google': 62, 'error': 1});
+      expect(stats.errorsDetail.map((e) => e.entryId), [11, 42]);
+    });
+
+    test('續算途中回 503 MAPS_QUOTA_EXHAUSTED 就停止續算並丟出該錯誤', () async {
+      dioAdapter
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(200, {
+            'ok': true,
+            'pairsComputed': 30,
+            'nextFrom': '4-9',
+          }),
+          queryParameters: {'day': 'all'},
+        )
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(503, {
+            'error': {'code': 'MAPS_QUOTA_EXHAUSTED', 'message': '本月額度已用完'},
+          }),
+          queryParameters: {'day': 'all', 'from': '4-9'},
+        );
+
+      await expectLater(
+        tripRepository.recomputeTravel(tripId: 'okinawa'),
+        throwsA(
+          isA<ApiError>()
+              .having((e) => e.status, 'status', 503)
+              .having((e) => e.code, 'code', 'MAPS_QUOTA_EXHAUSTED'),
+        ),
+      );
+      expect(recordedRequests, hasLength(2));
+    });
+
+    test('續算途中回 429 就停止續算並丟出該錯誤', () async {
+      dioAdapter
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(200, {
+            'ok': true,
+            'pairsComputed': 30,
+            'nextFrom': '1-31',
+          }),
+          queryParameters: {'day': 'all'},
+        )
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(429, {
+            'error': {'code': 'SYS_RATE_LIMIT', 'message': '太頻繁'},
+          }),
+          queryParameters: {'day': 'all', 'from': '1-31'},
+        );
+
+      await expectLater(
+        tripRepository.recomputeTravel(tripId: 'okinawa'),
+        throwsA(isA<ApiError>().having((e) => e.status, 'status', 429)),
+      );
+      expect(recordedRequests, hasLength(2));
+    });
   });
 
   test('fetchSegments：GET /segments 解析 TripSegment list', () async {

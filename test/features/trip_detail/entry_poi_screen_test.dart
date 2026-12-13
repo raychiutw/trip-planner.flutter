@@ -19,6 +19,7 @@ import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/poi_search_result.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 
@@ -293,7 +294,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pump(
       tester,
       repo,

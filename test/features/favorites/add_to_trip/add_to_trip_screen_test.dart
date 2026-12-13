@@ -21,6 +21,7 @@ import 'package:tripline/models/day.dart';
 import 'package:tripline/models/place_details.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/poi_search_result.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_state_view.dart';
@@ -419,7 +420,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     // 使用正式 ProviderScope 預設 retry；在第一個 200ms 自動重試前操作。
     await tester.pumpWidget(
@@ -536,7 +537,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await tester.pumpWidget(
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
     );
@@ -649,7 +650,7 @@ void main() {
           tripId: any(named: 'tripId'),
           day: any(named: 'day'),
         ),
-      ).thenAnswer((_) async {});
+      ).thenAnswer((_) async => const RecomputeTravelStats());
       await tester.pumpWidget(
         buildScoped(
           const AddToTripScreen(
@@ -800,7 +801,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await tester.pumpWidget(
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
     );
@@ -850,7 +851,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await tester.pumpWidget(
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
     );
@@ -902,7 +903,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await tester.pumpWidget(
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
     );
@@ -954,7 +955,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await tester.pumpWidget(
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
     );
@@ -1283,7 +1284,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
@@ -1334,7 +1335,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(
       buildApp(
@@ -1390,7 +1391,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),

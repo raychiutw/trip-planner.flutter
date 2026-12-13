@@ -15,6 +15,7 @@ import 'package:tripline/main.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/notes.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/user.dart';
 import '../helpers/fake_oauth.dart';
@@ -194,7 +195,7 @@ void main() {
     });
     when(
       () => mockTrips.recomputeTravel(tripId: 'okinawa'),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(
       ProviderScope(
