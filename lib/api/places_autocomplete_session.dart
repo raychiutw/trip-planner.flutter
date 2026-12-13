@@ -1,6 +1,3 @@
-/// 地點建議 session：建議查詢與選定後的地點詳情共用同一個 sessionToken，選定後換新。
-library;
-
 import 'dart:math';
 
 import '../models/place_details.dart';
