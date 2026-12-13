@@ -13,10 +13,9 @@ void main() {
     ).firstMatch(plist);
     expect(match, isNotNull, reason: 'Info.plist 缺 CFBundleLocalizations');
 
-    final languages = RegExp(r'<string>([^<]*)</string>')
-        .allMatches(match!.group(1)!)
-        .map((m) => m.group(1))
-        .toList();
+    final languages = RegExp(
+      r'<string>([^<]*)</string>',
+    ).allMatches(match!.group(1)!).map((m) => m.group(1)).toList();
     expect(languages, ['zh-Hant']);
   });
 
