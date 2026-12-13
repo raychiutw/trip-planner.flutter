@@ -60,6 +60,8 @@ class CustomEntryPoi {
   final String? address;
 }
 
+const _maxRecomputeTravelPages = 20;
+
 /// 對應 `/api/my-trips`、`/api/trips/*`、`/api/account/*`。
 class TripRepository {
   TripRepository({required ApiClient client}) : _client = client;
@@ -634,8 +636,9 @@ class TripRepository {
     String day = 'all',
   }) async {
     var stats = const RecomputeTravelStats();
+    final seen = <String>{};
     String? from;
-    do {
+    for (var pages = 1; ; pages++) {
       final body = await _client.post(
         '/trips/${Uri.encodeComponent(tripId)}/recompute-travel',
         query: {'day': day, 'from': ?from},
@@ -645,8 +648,11 @@ class TripRepository {
           : const RecomputeTravelPage(stats: RecomputeTravelStats());
       stats = stats.plus(page.stats);
       from = page.nextFrom;
-    } while (from != null);
-    return stats;
+      if (from == null) return stats;
+      if (!seen.add(from) || pages >= _maxRecomputeTravelPages) {
+        throw RecomputeTravelIncomplete(nextFrom: from);
+      }
+    }
   }
 
   /// GET /trips/:id/segments（交通段;含 id/version 供編輯）。

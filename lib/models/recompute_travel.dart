@@ -81,3 +81,12 @@ class RecomputeTravelPage {
   final RecomputeTravelStats stats;
   final String? nextFrom;
 }
+
+class RecomputeTravelIncomplete implements Exception {
+  const RecomputeTravelIncomplete({required this.nextFrom});
+
+  final String nextFrom;
+
+  @override
+  String toString() => 'RecomputeTravelIncomplete(nextFrom: $nextFrom)';
+}

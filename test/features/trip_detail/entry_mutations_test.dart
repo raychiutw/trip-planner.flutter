@@ -399,6 +399,17 @@ void main() {
     verify(() => repo.recomputeTravel(tripId: 't', day: 'all')).called(1);
   });
 
+  test('recomputeTravel:續算沒收斂與其他失敗一樣回 false 並標記停滯', () async {
+    when(
+      () => repo.recomputeTravel(tripId: 't', day: '2'),
+    ).thenThrow(const RecomputeTravelIncomplete(nextFrom: '2-5'));
+    final c = makeContainer();
+    final m = c.read(entryMutationsProvider('t').notifier);
+
+    expect(await m.recomputeTravel(dayNum: 2, auto: true), isFalse);
+    expect(c.read(entryMutationsProvider('t')).stalledDays, {2});
+  });
+
   test('requestGapRecompute:同一組缺口只請求一次', () async {
     final c = makeContainer();
     final m = c.read(entryMutationsProvider('t').notifier);

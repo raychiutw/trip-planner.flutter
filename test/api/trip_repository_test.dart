@@ -13,6 +13,7 @@ import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/models/destination_input.dart';
 import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/poi_search_result.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/trip_audit.dart';
 import 'package:tripline/models/trip_doc.dart';
@@ -1060,6 +1061,48 @@ void main() {
         ),
       );
       expect(recordedRequests, hasLength(2));
+    });
+
+    test('同一個 nextFrom 重複出現就停止續算並丟出 RecomputeTravelIncomplete', () async {
+      dioAdapter
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(200, {'ok': true, 'nextFrom': '3-1'}),
+          queryParameters: {'day': 'all'},
+        )
+        ..onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) => server.reply(200, {'ok': true, 'nextFrom': '3-1'}),
+          queryParameters: {'day': 'all', 'from': '3-1'},
+        );
+
+      await expectLater(
+        tripRepository.recomputeTravel(tripId: 'okinawa'),
+        throwsA(isA<RecomputeTravelIncomplete>()),
+      );
+      expect(recordedRequests, hasLength(2));
+    });
+
+    test('超過 20 頁就停止續算並丟出 RecomputeTravelIncomplete', () async {
+      dioAdapter.onPost(
+        '/trips/okinawa/recompute-travel',
+        (server) => server.reply(200, {'ok': true, 'nextFrom': '1-31'}),
+        queryParameters: {'day': 'all'},
+      );
+      for (var page = 1; page <= 25; page++) {
+        dioAdapter.onPost(
+          '/trips/okinawa/recompute-travel',
+          (server) =>
+              server.reply(200, {'ok': true, 'nextFrom': '${page + 1}-31'}),
+          queryParameters: {'day': 'all', 'from': '$page-31'},
+        );
+      }
+
+      await expectLater(
+        tripRepository.recomputeTravel(tripId: 'okinawa'),
+        throwsA(isA<RecomputeTravelIncomplete>()),
+      );
+      expect(recordedRequests, hasLength(20));
     });
 
     test('續算途中回 429 就停止續算並丟出該錯誤', () async {
