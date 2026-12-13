@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.45.2] - 2026-12-13
+
+### 修正
+
+- iOS：App 宣告語言改為繁體中文（`CFBundleLocalizations` 只列 `zh-Hant`，開發語言改 `zh-Hant`）。App Store 頁面的「語言」從「英文」改為「繁體中文」，App 內系統提供的介面（例如分享面板、系統確認視窗）也改為中文。
+
 ## [0.45.1] - 2026-12-12
 
 ### 修正
