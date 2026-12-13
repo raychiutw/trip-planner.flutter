@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../integration_test/support/app_flow_fixture.dart';
+import '../support/app_flow_fixture.dart';
 
 void main() {
   test('release fixture 包含 Day fallback 與有座標的行程 POI', () {

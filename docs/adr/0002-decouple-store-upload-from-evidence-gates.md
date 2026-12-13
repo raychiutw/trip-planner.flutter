@@ -2,6 +2,10 @@
 status: accepted
 ---
 
+> **補註：Firebase Test Lab 已移除。** `mobile-e2e.yml`、Patrol 與整合測試已全部刪除（#673），
+> 文中「Test Lab 閘門」與「排程跑 Test Lab」的段落只剩歷史意義；商店上傳不依賴任何前置 job
+> 的決定不變，契約仍由 `test/platform/google_maps_configuration_test.dart` 守住。
+
 # 商店上傳與外部裝置、人工證據解耦
 
 原本 `mobile.yml` 的 `testflight` 與 `android_internal` 兩個 job 都寫 `needs: [ci, external_device_gate, manual_evidence_gate]`:一次發版要先跑完整 CI、再跑 Firebase Test Lab 的實體裝置矩陣、再由 `manual_evidence_gate` 以 `curl` + `jq` 驗證一份 HTTPS 上的人工輔助使用 JSON 報告,三關全綠才會上傳。`3380893 ci: shorten mobile release path` 把這條串接拆開,store job 改為手動 dispatch 直接執行。**維持解耦**是本 ADR 記錄的決定。

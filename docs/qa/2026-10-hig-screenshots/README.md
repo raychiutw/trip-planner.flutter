@@ -3,13 +3,7 @@
 基底 `integ/hig-all`（PR #441）。iOS 模擬器 `tripline-qa`（iOS 27，Debug build，393x852 pt @3x），
 整合測試 `integration_test/hig_screenshots_test.dart` 產生，全程走 mock repository，不碰 prod、不用鍵盤輸入。
 
-重跑：
-
-```bash
-flutter test integration_test/hig_screenshots_test.dart -d <UDID> \
-  --dart-define=HIG_SHOT_DIR=$PWD/docs/qa/2026-10-hig-screenshots
-# 只跑單一情境：--dart-define=HIG_ONLY=<情境名稱子字串>
-```
+截圖產生器（`integration_test/hig_screenshots_test.dart`）已隨整合測試移除（#673），這批截圖無法再以腳本重跑；之後的截圖改為手動拍攝。
 
 ## 範圍與證據
 

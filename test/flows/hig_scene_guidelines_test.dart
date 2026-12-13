@@ -1,7 +1,6 @@
-/// 以 mock 場景（integration_test 的 `higScenes()`）逐畫面量測 HIG 可量化項目。
+/// 以 mock 場景（`test/support` 的 `higScenes()`）逐畫面量測 HIG 可量化項目。
 ///
-/// 與截圖腳本共用同一批場景與 fake repository，但跑在一般 `flutter test`（不需要模擬器、
-/// 不碰 prod），所以能進 CI。截圖給人判讀，這裡只守可量化的底線。
+/// 跑在一般 `flutter test`（不需要模擬器、不碰 prod），所以能進 CI，只守可量化的底線。
 /// 檢查表見 `docs/research/2026-11-04-hig-screen-checklist.md`（A1、A2）。
 ///
 /// 為什麼不用 `meetsGuideline(iOSTapTargetGuideline)`：它在大型語意樹失敗時會卡死
@@ -17,7 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../integration_test/support/hig_screenshot_scenes.dart';
+import '../support/hig_screenshot_scenes.dart';
 
 /// HIG Accessibility 頁：iOS 控制項預設 44×44 pt（檢查表 A1）。
 const _minTapTarget = 44.0;
