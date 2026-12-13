@@ -7,7 +7,7 @@
 | 項目 | 值 |
 |---|---|
 | Build SHA | `43c966197f47d2a400af7fd83d5d0e682c61b708`（origin/master，PR #575 合併後；以下每條流程都以此為準） |
-| 與 master 的差異 | 僅新增測試：`test/flows/cross_flow_continuity_test.dart`、`test/app/router_test.dart` 一則、`integration_test/support/app_flow_fixture.dart` 兩個測試用欄位。`lib/` 無任何改動 |
+| 與 master 的差異 | 僅新增測試：`test/flows/cross_flow_continuity_test.dart`、`test/app/router_test.dart` 一則、`test/support/app_flow_fixture.dart` 兩個測試用欄位。`lib/` 無任何改動 |
 | Host runner | macOS 27.2（Darwin 27.2.0）、Flutter 3.47.9（stable）、`flutter test` 的 flutter_tester（widget test，非真機、非模擬器） |
 | Viewport | compact `390×844`、regular `1024×768`（devicePixelRatio 1，與 `CODING_STANDARDS.md` 的標準尺寸一致） |
 | 字級 | 預設 1.0（所有新測試與重跑的測試；大字級另有既有專屬測試，本票未重跑） |

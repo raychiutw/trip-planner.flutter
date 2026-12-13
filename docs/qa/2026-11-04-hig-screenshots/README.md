@@ -5,13 +5,7 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 **#664 的八個 `bot-*` 場景是主機渲染**：本機沒有 iOS 26 模擬器 runtime（Xcode SDK 23C57 只接受 26.x），整合測試建不起來。改在 `flutter test`（flutter_tester）以同一批 `higScenes()` 場景、393×852 pt @3x 渲染根圖層存成 PNG，中文字與系統字一律用 `test/fixtures/fonts/noto-sans-tc` 的 Noto Sans TC，圖示載入 CupertinoIcons 與 MaterialIcons 字型，再縮到寬 603。字型、陰影與玻璃 shader 的細節與模擬器不同；有模擬器時應以整合測試重拍。
 
-重跑：
-
-```bash
-flutter test integration_test/hig_screenshots_test.dart -d <UDID> \
-  --dart-define=HIG_SHOT_DIR=$PWD/docs/qa/2026-11-04-hig-screenshots
-# 只跑單一場景：--dart-define=HIG_ONLY=<場景名稱子字串>
-```
+截圖產生器（`integration_test/hig_screenshots_test.dart`）已隨整合測試移除（#673），這批截圖無法再以腳本重跑；之後的截圖改為手動拍攝。
 
 **前置條件（這次卡了 20 分鐘才發現）**：`ios/Flutter/Secrets.xcconfig`（gitignored）必須存在。沒有它，App 一啟動就 `fatalError("Missing GOOGLE_MAPS_IOS_API_KEY build setting")`，`flutter test` 等不到 VM service 而無限等待、沒有任何錯誤輸出。新的 git worktree 不會帶這個檔案。
 

@@ -9,7 +9,7 @@ void main() {
 
   test('舊 callback 主機不得出現在任何程式、設定、現行文件', () {
     final hits = <String>[];
-    for (final root in ['lib', 'ios', 'android', 'patrol_test', '.github']) {
+    for (final root in ['lib', 'ios', 'android', '.github']) {
       final dir = Directory(root);
       if (!dir.existsSync()) continue;
       for (final f in dir.listSync(recursive: true).whereType<File>()) {
@@ -34,7 +34,6 @@ void main() {
       'CODING_STANDARDS.md',
       'DESIGN.md',
       'GLOSSARY.md',
-      'docs/mobile-e2e.md',
     ]) {
       if (File(doc).existsSync() &&
           File(doc).readAsStringSync().contains(legacyHost)) {
