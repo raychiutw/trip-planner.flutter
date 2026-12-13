@@ -9,7 +9,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../integration_test/support/hig_screenshot_scenes.dart';
+import '../support/hig_screenshot_scenes.dart';
 
 const _only = String.fromEnvironment('HIG_ONLY');
 const _collect = bool.fromEnvironment('HIG_COLLECT');

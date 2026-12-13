@@ -427,9 +427,9 @@ Android adaptive 的前景與 monochrome 圖層用 `tool/gen_android_adaptive_ic
 
 與 CI（`.github/workflows/mobile.yml`）一致，逐項對得上：
 
-- 格式：`git ls-files -z '*.dart' ':!:patrol_test/test_bundle.dart' | xargs -0 dart format --output=none --set-exit-if-changed`（`:58`）。**不要簡寫成 `dart format .`** —— 會撞到 `build/` 的 Gradle 產物，且 `patrol_test/test_bundle.dart` 由 `patrol build` 重新產生、格式不受控，CI 已排除它。
-- `flutter analyze --no-fatal-infos` 零 error／warning（`:61`）
-- `flutter test` 全綠 —— 跑**整個** `test/`，不挑檔（`:69`）
+- 格式：`git ls-files -z '*.dart' | xargs -0 dart format --output=none --set-exit-if-changed`（`:56`）。**不要簡寫成 `dart format .`** —— 會撞到 `build/` 的 Gradle 產物。
+- `flutter analyze --no-fatal-infos` 零 error／warning（`:59`）
+- `flutter test` 全綠 —— 跑**整個** `test/`，不挑檔（`:67`）
 - HIG 十態矩陣：`test/flows/hig_regression_matrix_test.dart` 的 Light／Dark ×（一般字級、2× 字級、Reduce Motion、Increased Contrast、Reduce Transparency），於 390×844 驗證幾何與行為。**新增 chrome 元件要進這支測試。**
 - 畫面證據集：`test/flows/app_owned_release_flow_artifacts_test.dart` 產出 14 畫面 × 10 態 = 140 張 PNG 到 `build/test-artifacts/app-owned`，供人眼比對。**repo 裡沒有 golden 基準檔**（無 `matchesGoldenFile`），所以 golden regression 不是必過項；新增 root 畫面要進 `expected` 集合。
 - 新畫面的 widget test 至少覆蓋 320×568 與 `TextScaler.linear(2)` 以上（範圍分散在各畫面測試，不集中於單一支）

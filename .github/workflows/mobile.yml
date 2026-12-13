@@ -51,10 +51,8 @@ jobs:
         run: flutter pub get
 
       - name: Check formatting
-        # 排除 Patrol 產生的 bundle：它由 `patrol build` 重新產生，格式不受我們
-        # 控制，留在檢查範圍內會讓每一支 PR 的 CI 都紅（與改動內容無關）。
         run: >-
-          git ls-files -z '*.dart' ':!:patrol_test/test_bundle.dart'
+          git ls-files -z '*.dart'
           | xargs -0 dart format --output=none --set-exit-if-changed
 
       - name: Analyze
@@ -69,8 +67,7 @@ jobs:
         # 跑整個 test/ 目錄。先前只挑三個檔，1643 條裡絕大多數從未在 CI 執行 ——
         # PR #151 因此帶著一支紅測試合進 master（改了 `buildEntryUri` 的行為，
         # 但另一支測試把舊行為鎖成契約）。整套約多花 3~4 分鐘，換掉一個假的
-        # 綠燈是划算的。`patrol_test/` 不在 `flutter test` 預設範圍，仍由
-        # mobile-e2e.yml 在 Firebase Test Lab 上跑。
+        # 綠燈是划算的。
         run: flutter test
 
   testflight:

@@ -78,7 +78,7 @@
 
 **PASS：原有 `integration_test/app_smoke_test.dart` 的整套 app-owned flow**，1 項整合測試、2 分 17 秒，process exit 0。裝置為本任務新建 `Tripline_LiquidGlass_310` AVD／`sdk_gphone64_x86_64`，Android 15／API 35，APK `0.25.8+33`，執行邏輯基準為 `c2d267d4f6b5e8c175165270e05856ec71057bd6`；本票 Dart 差異只有註解。SDK 為 `C:/flutter` 3.44.7／Dart 3.12.2，debug build 156.9 秒、安裝 24.9 秒。執行旗標 `--no-enable-impeller`，emulator 使用 OpenGL SwiftShader 並停用 Vulkan；這是本次命令的 Skia 降級驗證，沒有修改 App 預設 renderer。
 
-沿用[既有 fixture](../integration_test/support/app_flow_fixture.dart)，通過 Welcome／Login、四個 root tabs、行程／Day、筆記、地圖／時間軸切換、行程及外部 POI、Account 與外觀切換、聊天草稿、收藏分支恢復、表單、刪除確認、離線／錯誤／恢復。repositories 與 map canvas 為既有 fake，不呼叫正式服務，故此結果不證明原生圖磚。fixture 的鍵盤視窗注入是可選參數，此裝置入口未傳入，不能將此 PASS 擴稱完整鍵盤避讓驗收；該行為由既有 shell／chat／畫面矩陣測試及待完成的實機操作分別覆蓋。
+沿用[既有 fixture](../test/support/app_flow_fixture.dart)，通過 Welcome／Login、四個 root tabs、行程／Day、筆記、地圖／時間軸切換、行程及外部 POI、Account 與外觀切換、聊天草稿、收藏分支恢復、表單、刪除確認、離線／錯誤／恢復。repositories 與 map canvas 為既有 fake，不呼叫正式服務，故此結果不證明原生圖磚。fixture 的鍵盤視窗注入是可選參數，此裝置入口未傳入，不能將此 PASS 擴稱完整鍵盤避讓驗收；該行為由既有 shell／chat／畫面矩陣測試及待完成的實機操作分別覆蓋。
 
 前面嘗試的失敗均保留，沒有被最後的 debug PASS 抹除：
 
@@ -130,10 +130,10 @@
 
 ### 0.26.7 重驗與 0.26.8 待驗（run 34582660390）
 
-- source master `30f05063a913427b1188f45ef453e064a8f45c51`（PR #321 合併）；App 內帳號頁尾實際讀到 `0.26.7 (38)`；run [34582660390](https://github.com/raychiutw/trip-planner.flutter/actions/runs/34582660390)（platform=all），同一 iPhone 14 Pro／iOS 16.6 與同一量法。`test_result_0.xml` 4 tests 全過（267.1 秒），Test Lab 外層 5 分鐘逾時由 0.26.8 的預算放寬處理（見 [mobile-e2e.md](mobile-e2e.md)）。深色一般情境多落在 thermalDegradation 後的 standard 品質窗，premium 對照只來自 reduce-motion 注入的三景。
+- source master `30f05063a913427b1188f45ef453e064a8f45c51`（PR #321 合併）；App 內帳號頁尾實際讀到 `0.26.7 (38)`；run [34582660390](https://github.com/raychiutw/trip-planner.flutter/actions/runs/34582660390)（platform=all），同一 iPhone 14 Pro／iOS 16.6 與同一量法。`test_result_0.xml` 4 tests 全過（267.1 秒），Test Lab 外層 5 分鐘逾時由 0.26.8 的預算放寬處理（見原 `docs/mobile-e2e.md`，已移除）。深色一般情境多落在 thermalDegradation 後的 standard 品質窗，premium 對照只來自 reduce-motion 注入的三景。
 - 改善成立：選單面板最低亮度 38～45、字形不可辨識（參考 41–42）；提高對比的選單邊界深 44 對 0、淺 230 對 255；深色帳號 sheet 底 27（`#1C1C1E`）、grouped 卡片 44，對黑頁面有邊界。淺色 header 白底維持 +0～+4。
 - 未達預期：`fresnelStrength` 0.5 只讓 header 圓鈕／標題膠囊由 +73～+78 降到 +57～+65（約 −18%），root tab bar 幾乎沒變（+95～+110），仍是全周環。歸因更正與 0.26.8 新增的兩項偏離（`tpNavigationLightIntensityScale` 0.35、深色 `tpNavigationDarkEdgeAbsorption` 0.3）記錄在 `DESIGN.md` §16.2 與 [ADR-0004](adr/0004-neutral-selection-surface-with-tinted-foreground.md)「邊緣光第二次更正」；兩者仍是公式推估，**待 0.26.8 真機重量測 root tab bar 與 header 四邊峰值才算驗收**，本 run 的影像不能當作新光照通過；重驗結果見下節。
-- 未覆蓋範圍與上一 run 相同（OS 設定／VoiceOver、regular／橫向、2× 字級、Bold Text、未逐入口操作的選單）；同 run 的 Android 結果只用於預算推導（見 [mobile-e2e.md](mobile-e2e.md)），不作材質證據。#303／#310 相關驗收項維持未完成。
+- 未覆蓋範圍與上一 run 相同（OS 設定／VoiceOver、regular／橫向、2× 字級、Bold Text、未逐入口操作的選單）；同 run 的 Android 結果只用於預算推導（見原 `docs/mobile-e2e.md`，已移除），不作材質證據。#303／#310 相關驗收項維持未完成。
 
 ### 0.26.8 重驗與 0.26.9 標題前景補修（run 34591742975）
 
@@ -146,7 +146,7 @@
 
 ## 尚未完成的裝置驗收
 
-以下仍需針對同一可追溯 source SHA、版本／build，記錄裝置、OS、設定、步驟、實際觀察與證據位置；不以過往 master build 代替本次 feature build。[完整人工報告格式與必要 case](mobile-e2e.md)維持原契約。
+以下仍需針對同一可追溯 source SHA、版本／build，記錄裝置、OS、設定、步驟、實際觀察與證據位置；不以過往 master build 代替本次 feature build。完整人工報告格式與必要 case（原 `docs/mobile-e2e.md`，已移除）維持原契約。
 
 | 場景 | 裝置／操作 | 通過條件 |
 |---|---|---|

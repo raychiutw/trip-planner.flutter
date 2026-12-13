@@ -21,7 +21,7 @@ import 'package:tripline/app/router.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/entry.dart';
 
-import '../../integration_test/support/app_flow_fixture.dart';
+import '../support/app_flow_fixture.dart';
 
 const _compact = Size(390, 844);
 const _regular = Size(1024, 768);
