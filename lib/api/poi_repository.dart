@@ -71,12 +71,17 @@ class PoiRepository {
         .toList();
   }
 
-  /// GET /places/resolve?placeId=... → Place Details enrichment data.
-  Future<PlaceDetails> resolvePlace(String placeId) async {
-    final responseBody = await _client.get(
-      '/places/resolve',
-      query: {'placeId': placeId.trim()},
-    );
+  /// GET /places/resolve?placeId=&sessionToken=（sessionToken 空白則省略）→ Place Details enrichment data.
+  Future<PlaceDetails> resolvePlace(
+    String placeId, {
+    String? sessionToken,
+  }) async {
+    final query = <String, dynamic>{'placeId': placeId.trim()};
+    final trimmedToken = sessionToken?.trim();
+    if (trimmedToken != null && trimmedToken.isNotEmpty) {
+      query['sessionToken'] = trimmedToken;
+    }
+    final responseBody = await _client.get('/places/resolve', query: query);
     return PlaceDetails.fromJson(responseBody as Map<String, dynamic>);
   }
 

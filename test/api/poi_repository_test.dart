@@ -159,6 +159,21 @@ void main() {
     expect(details.priceLevel, 'PRICE_LEVEL_MODERATE');
   });
 
+  test('resolvePlace：帶 sessionToken → GET query 含 sessionToken', () async {
+    dioAdapter.onGet(
+      '/places/resolve',
+      (server) => server.reply(200, {'placeId': 'p1', 'name': '首里城'}),
+      queryParameters: {'placeId': 'p1', 'sessionToken': 'session-1'},
+    );
+
+    await poiRepository.resolvePlace('p1', sessionToken: ' session-1 ');
+
+    expect(recordedRequests.single.queryParameters, {
+      'placeId': 'p1',
+      'sessionToken': 'session-1',
+    });
+  });
+
   test('enrichPoi：POST /pois/:id/enrich?tripId=... → 解析 refresh 結果', () async {
     dioAdapter.onPost(
       '/pois/42/enrich',
