@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/adaptive.dart';
+import '../../../app/error_message.dart';
 import '../../../models/destination_input.dart';
 import '../../../models/poi_search_result.dart';
 import '../../../theme/tokens.dart';
@@ -71,11 +72,11 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
           _searchStatus = r.isEmpty ? '找不到符合的地點' : null;
         });
       }
-    } on Exception {
+    } on Exception catch (error) {
       if (mounted) {
         setState(() {
           _results = const [];
-          _searchStatus = '搜尋失敗，請稍後再試';
+          _searchStatus = mapsQuotaMessage(error) ?? '搜尋失敗，請稍後再試';
         });
       }
     } finally {

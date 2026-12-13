@@ -29,6 +29,8 @@ String userFacingApiError(
   Map<String, String> byCode = const {},
 }) {
   if (error is! ApiError) return fallback;
+  final mapsQuota = mapsQuotaMessage(error);
+  if (mapsQuota != null) return mapsQuota;
   final mapped = byCode[error.code];
   if (mapped != null) return mapped;
   if (hasCjk(error.message)) return error.message;
@@ -40,6 +42,18 @@ String userFacingApiError(
     >= 500 && < 600 => '伺服器暫時無法處理，請稍後再試',
     _ => fallback,
   };
+}
+
+String? mapsQuotaMessage(Object error) {
+  if (error is! ApiError) return null;
+  if (error.code == 'MAPS_LOCKED') return '地圖查詢暫停中，請稍後再試';
+  if (error.code != 'MAPS_QUOTA_EXHAUSTED') return null;
+  final errorField = error.payload?['error'];
+  final details = errorField is Map ? errorField : const {};
+  if (details['reason'] != 'monthly_limit') return '查詢額度暫時用完，請稍後再試';
+  final resumeDate = DateTime.tryParse(details['resumeDate']?.toString() ?? '');
+  if (resumeDate == null) return '本月查詢額度已用完';
+  return '本月查詢額度已用完，${resumeDate.month} 月 ${resumeDate.day} 日恢復';
 }
 
 /// 新建行程（建立、匯入）被行程數上限或限流擋下時給使用者的原因；其他錯誤回 null，
