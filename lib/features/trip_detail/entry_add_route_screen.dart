@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_loading_skeleton.dart';
+import '../../app/error_message.dart';
 import '../../app/pop_or_go.dart';
 import '../../models/poi_favorite.dart';
 import '../../models/day.dart';
@@ -143,11 +144,11 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
         _searching = false;
         _searchError = results.isEmpty ? '找不到符合的景點' : null;
       });
-    } on Exception {
+    } on Exception catch (error) {
       if (!mounted || request != _searchRequest) return;
       setState(() {
         _searching = false;
-        _searchError = '搜尋失敗，請稍後再試';
+        _searchError = mapsQuotaMessage(error) ?? '搜尋失敗，請稍後再試';
       });
     }
   }

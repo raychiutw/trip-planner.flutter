@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/map_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
@@ -125,6 +126,28 @@ class _FlakyMapRepository extends _StubMapRepository {
       toLat: toLat,
       toLng: toLng,
     );
+  }
+}
+
+class _QuotaExhaustedMapRepository extends _StubMapRepository {
+  @override
+  Future<TripRouteResult> fetchRoute({
+    required double fromLat,
+    required double fromLng,
+    required double toLat,
+    required double toLng,
+    cancelToken,
+  }) async {
+    calls++;
+    throw ApiError.fromResponse(503, {
+      'error': {
+        'code': 'MAPS_QUOTA_EXHAUSTED',
+        'message': '本月查詢額度已用完',
+        'reason': 'monthly_limit',
+        'resumeAt': '2027-01-01T08:00:00.000Z',
+        'resumeDate': '2027-01-01',
+      },
+    });
   }
 }
 
@@ -1689,6 +1712,15 @@ void main() {
 
     expect(find.text('部分路線無法載入'), findsNothing);
     expect(find.byKey(const ValueKey('map-route-day-route-0')), findsOneWidget);
+  });
+
+  testWidgets('路線遇地圖查詢額度用完時提示額度訊息與恢復日期', (tester) async {
+    final repository = _QuotaExhaustedMapRepository();
+    await tester.pumpWidget(_buildScreen([_dayOne], mapRepository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('本月查詢額度已用完，1 月 1 日恢復'), findsOneWidget);
+    expect(find.text('部分路線無法載入'), findsNothing);
   });
 
   testWidgets('路線載入圈帶有語意標籤', (tester) async {

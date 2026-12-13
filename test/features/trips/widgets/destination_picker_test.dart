@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart'
     show poiRepositoryProvider;
@@ -93,6 +94,24 @@ void main() {
           .isLiveRegion,
       isTrue,
     );
+  });
+
+  testWidgets('地圖查詢額度用完時顯示額度訊息與恢復日期', (tester) async {
+    stubSearch(
+      () async => throw ApiError.fromResponse(503, {
+        'error': {
+          'code': 'MAPS_QUOTA_EXHAUSTED',
+          'message': '本月查詢額度已用完',
+          'reason': 'monthly_limit',
+          'resumeAt': '2027-01-01T08:00:00.000Z',
+          'resumeDate': '2027-01-01',
+        },
+      }),
+    );
+    await search(tester);
+
+    expect(find.text('本月查詢額度已用完，1 月 1 日恢復'), findsOneWidget);
+    expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
   });
 
   testWidgets('查無結果顯示空狀態文案；再次搜尋有結果後文案消失', (tester) async {

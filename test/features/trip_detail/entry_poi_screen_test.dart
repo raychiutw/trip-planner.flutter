@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/providers.dart';
@@ -882,6 +883,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
     expect(find.byKey(const ValueKey('alt-result-p9')), findsOneWidget);
+  });
+
+  testWidgets('POI 選擇搜尋遇地圖查詢額度暫時用完時請使用者稍後再試', (tester) async {
+    await openPickerSearch(
+      tester,
+      () async => throw ApiError.fromResponse(503, {
+        'error': {
+          'code': 'MAPS_QUOTA_EXHAUSTED',
+          'message': '查詢額度暫時用完，請稍後再試',
+          'reason': 'upstream_rate_limit',
+          'resumeAt': '2026-12-13T08:01:00.000Z',
+          'resumeDate': '2026-12-13',
+        },
+      }),
+    );
+
+    expect(find.text('查詢額度暫時用完，請稍後再試'), findsOneWidget);
+    expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('poi-picker-search-retry')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('POI 選擇搜尋查無結果顯示空狀態文案', (tester) async {
