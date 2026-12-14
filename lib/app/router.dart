@@ -1,6 +1,7 @@
 /// 全 app 路由：StatefulShellRoute 4 branches + 認證 redirect。
 library;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,7 @@ import '../features/auth/account_flow_screens.dart';
 import '../features/auth/welcome_route.dart';
 import '../features/bot/bot_screen.dart';
 import '../features/bot/connect/bot_connect_screen.dart';
+import '../features/bot/connect/prototype_bot_final_step.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
@@ -132,6 +134,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      if (kDebugMode)
+        GoRoute(
+          path: protoBotFinalStepPath,
+          builder: (context, state) => ProtoBotFinalStepScreen(
+            variant: state.uri.queryParameters['variant'] ?? 'token-a',
+            showSwitcher: state.uri.queryParameters['shots'] != '1',
+          ),
+        ),
       GoRoute(
         path: '/collab/:tripId',
         builder: (context, state) =>
