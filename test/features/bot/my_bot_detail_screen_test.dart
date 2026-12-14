@@ -149,7 +149,7 @@ void main() {
   testWidgets('登入授權詳情：授權時間、權限、全部行程，只有撤銷', (tester) async {
     await pumpDetail(tester, MyBot.fromLoginAuthorization(_claude));
 
-    expect(find.text('登入授權'), findsOneWidget);
+    expect(find.text('帳號登入'), findsOneWidget);
     expect(find.text('2026/7/8'), findsOneWidget);
     expect(find.text('查看行程'), findsOneWidget);
     expect(find.text('查看收藏'), findsOneWidget);

@@ -1027,7 +1027,7 @@ List<HigScene> higScenes() => [
     '#664',
     location: '/bot',
     act: (tester, f) async => _tapKeyPrefix(tester, 'my-bot-row-oauth:'),
-    proof: () => find.text('登入授權'),
+    proof: () => find.text('帳號登入'),
   ),
   HigScene(
     'bot-detail-expiring',
