@@ -13,6 +13,7 @@ import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/features/trip_detail/widgets/entry_edit_sheet.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_compact_time_field.dart';
@@ -131,7 +132,9 @@ void main() {
         endTime: any(named: 'endTime'),
       ),
     ).thenAnswer((_) async {});
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(tester, repo, const EntryEditExisting(_entry));
     expect(find.byKey(const ValueKey('entry-edit-title')), findsNothing);
@@ -354,7 +357,9 @@ void main() {
         endTime: any(named: 'endTime'),
       ),
     ).thenAnswer((_) async {});
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _open(
       tester,
       repo,
@@ -410,7 +415,9 @@ void main() {
         endTime: any(named: 'endTime'),
       ),
     ).thenAnswer((_) async {});
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(
       tester,
@@ -512,7 +519,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(tester, repo, const EntryEditNew(2));
     await tester.enterText(
@@ -585,7 +592,7 @@ void main() {
     final repo = _MockTripRepository();
     when(
       () => repo.recomputeTravel(tripId: 't1', day: '2'),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     when(
       () => repo.addEntryToDay(
         tripId: any(named: 'tripId'),
@@ -660,7 +667,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(
       tester,
@@ -740,7 +747,9 @@ void main() {
         );
       }
     });
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(
       tester,
@@ -811,7 +820,9 @@ void main() {
         endTime: any(named: 'endTime'),
       ),
     ).thenAnswer((_) async {});
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(
       tester,
@@ -881,7 +892,9 @@ void main() {
           ? firstSave.future
           : Future<void>.value();
     });
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(
       tester,
@@ -943,7 +956,9 @@ void main() {
         );
       }
     });
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _open(
       tester,
@@ -1083,7 +1098,9 @@ void main() {
         );
       }
     });
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(
       ProviderScope(
@@ -1294,7 +1311,9 @@ void main() {
         endTime: any(named: 'endTime'),
       ),
     ).thenAnswer((_) async {});
-    when(() => repo.recomputeTravel(tripId: 't1')).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(tripId: 't1'),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     const initial = TimelineEntry(
       id: 11,
       sortOrder: 0,

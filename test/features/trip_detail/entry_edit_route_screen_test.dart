@@ -11,6 +11,7 @@ import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/features/trip_detail/entry_edit_route_screen.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/theme/app_theme.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
@@ -28,7 +29,7 @@ void _stubSuccessfulEntryUpdate(_MockTripRepository repository) {
   ).thenAnswer((_) async {});
   when(
     () => repository.recomputeTravel(tripId: 'trip-1'),
-  ).thenAnswer((_) async {});
+  ).thenAnswer((_) async => const RecomputeTravelStats());
 }
 
 const _entry = TimelineEntry(
@@ -413,7 +414,7 @@ void main() {
     ).thenAnswer((_) => save.future);
     when(
       () => repository.recomputeTravel(tripId: 'trip-1'),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(_buildApp(repository));
     await tester.pumpAndSettle();
@@ -466,7 +467,7 @@ void main() {
     });
     when(
       () => repository.recomputeTravel(tripId: 'trip-1'),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(
       _buildApp(repository, overrideEntry: false, router: router),
@@ -526,7 +527,7 @@ void main() {
     });
     when(
       () => repository.recomputeTravel(tripId: 'trip-1'),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(_buildApp(repository, overrideEntry: false));
     entries.add(_entry);

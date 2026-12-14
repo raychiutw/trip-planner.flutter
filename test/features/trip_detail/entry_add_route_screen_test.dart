@@ -7,8 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/ui/tp_progress_bar.dart';
 import 'package:tripline/ui/tp_chip.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/providers.dart';
@@ -86,7 +88,7 @@ Widget _buildScreen(
       tripId: any(named: 'tripId'),
       day: any(named: 'day'),
     ),
-  ).thenAnswer((_) async {});
+  ).thenAnswer((_) async => const RecomputeTravelStats());
   final router = GoRouter(
     routes: [
       GoRoute(
@@ -673,6 +675,37 @@ void main() {
         source: 'custom',
       ),
     ).called(1);
+  });
+
+  testWidgets('搜尋遇地圖查詢暫停中時顯示暫停訊息', (tester) async {
+    final repo = _MockTripRepository();
+    final poiRepo = _MockPoiRepository();
+    when(
+      () => poiRepo.searchPois(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenThrow(
+      ApiError.fromResponse(503, {
+        'error': {'code': 'MAPS_LOCKED', 'message': '地圖查詢暫停中，請稍後再試'},
+      }),
+    );
+
+    await tester.pumpWidget(
+      _buildScreen(repo, poiRepo: poiRepo, initialMode: EntryAddMode.search),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-add-search-field')),
+      '水族館',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    expect(find.text('地圖查詢暫停中，請稍後再試'), findsOneWidget);
+    expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
   });
 
   testWidgets('搜尋 POI 後可加入指定 day', (tester) async {

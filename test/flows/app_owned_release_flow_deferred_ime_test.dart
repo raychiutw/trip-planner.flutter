@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../integration_test/support/app_flow_fixture.dart';
+import '../support/app_flow_fixture.dart';
 
 /// 模擬 Android IME：文字欄取得焦點時鍵盤立刻佔住 viewInsets，失焦後的收合卻是
 /// 平台端非同步動作，viewInsets 要等 [hideLatency] 才歸零，不隨 Flutter 幀推進。

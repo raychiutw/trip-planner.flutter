@@ -114,14 +114,10 @@ void main() {
       workflow.indexOf('  android_internal:'),
     );
 
-    // 解耦：store 上傳不再等待任何前置 job，Test Lab 與人工證據各自獨立驗證。
+    // 解耦：store 上傳不再等待任何前置 job，人工證據獨立驗證。
     // 決策與取捨見 docs/adr/0002-decouple-store-upload-from-evidence-gates.md。
     expect(workflow, isNot(contains('external_device_gate')));
     expect(workflow, isNot(contains('manual_evidence_gate')));
-    expect(
-      workflow,
-      isNot(contains('uses: ./.github/workflows/mobile-e2e.yml')),
-    );
     expect(testflightJob, isNot(contains('needs:')));
     expect(androidJob, isNot(contains('needs:')));
 

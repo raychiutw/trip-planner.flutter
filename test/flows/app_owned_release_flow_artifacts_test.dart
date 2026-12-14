@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 
-import '../../integration_test/support/app_flow_fixture.dart';
+import '../support/app_flow_fixture.dart';
 
 class _ArtifactState {
   const _ArtifactState({

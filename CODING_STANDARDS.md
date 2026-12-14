@@ -376,14 +376,13 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 ### 格式與 CI 閘門
 
 - **不要跑 `dart format .`** —— 會遞迴進 `build/` 的 Gradle 產物並崩潰。
-- 本機格式化指定目錄：`dart format lib test`（視改動加上 `integration_test`、`tool`）。
-- CI 的格式閘門是 git 追蹤檔清單，不是目錄（`.github/workflows/mobile.yml:56-58`）：
+- 本機格式化指定目錄：`dart format lib test`（視改動加上 `tool`）。
+- CI 的格式閘門是 git 追蹤檔清單，不是目錄（`.github/workflows/mobile.yml:54-56`）：
   ```bash
-  git ls-files -z '*.dart' ':!:patrol_test/test_bundle.dart' \
+  git ls-files -z '*.dart' \
     | xargs -0 dart format --output=none --set-exit-if-changed
   ```
-  `patrol_test/test_bundle.dart` 由 `patrol build` 產生、格式不受控，**排除它是刻意的**，不要把它加回檢查範圍。
-- 完成定義：`flutter analyze --no-fatal-infos` 零 error/warning + `flutter test`（跑整個 `test/`）全綠。`patrol_test/` 不在 `flutter test` 預設範圍，由 `mobile-e2e.yml` 另跑。
+- 完成定義：`flutter analyze --no-fatal-infos` 零 error/warning + `flutter test`（跑整個 `test/`）全綠。
 
 > **注意三則常見誤述**（舊文件與早期 `CLAUDE.md`／`AGENTS.md` 都寫過，以本節為準）：
 > 1. 「資料 provider 是 `FutureProvider`,override 用 `overrideWith((ref) async => ...)`」—— 實際上 `myTripsProvider`、`tripDetailProvider`、`tripDaysProvider`、`tripNotesProvider` 都已改為 `StreamProvider`，override 必須回 `Stream`。
@@ -396,4 +395,4 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 特別容易假綠的兩類：斷言目標其實不在畫面上（`findsNothing` 恆真）、清單／捲動測試的資料量不足以觸發被測條件。既有測試已用註解標明過這個陷阱：「清單必須長到溢出視窗,否則捲不動、最後一張卡停在畫面中段,斷言會假綠燈」（`test/features/trips/trips_list_screen_test.dart:134`）。
 - **為既有已出貨的 code 補測試時，流程反過來**：寫測試刻畫既有行為 → 跑 → **預期 PASS**。若預期 PASS 卻 FAIL，停下調查（可能是理解錯，也可能既有 code 真有 bug），**不要改測試去遷就實作**。
 - 測試寫完後自然就紅、且紅的原因正是它要抓的東西時，不需要另做 mutation check —— 那已經是真紅燈。例：`test/docs/doc_links_test.dart` 一寫完就抓到 `DESIGN.md` 的兩條懸空連結。
-- PR 描述要寫出實際的 `flutter test` 通過數；沒跑起來的測試（例如缺 device 的 `integration_test`）如實標明環境限制，不得假裝通過。
+- PR 描述要寫出實際的 `flutter test` 通過數；沒跑起來的測試如實標明環境限制，不得假裝通過。

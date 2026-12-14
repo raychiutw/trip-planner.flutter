@@ -22,6 +22,7 @@ import 'package:tripline/features/trip_detail/widgets/travel_pill.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/trip.dart';
@@ -798,7 +799,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await tester.pumpWidget(
       ProviderScope(
@@ -1157,7 +1158,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _pumpTimeline(
       tester,
@@ -1324,7 +1325,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _pumpTimeline(
       tester,
@@ -1347,7 +1348,7 @@ void main() {
     // (既有的 stalled 測試也是這樣各自獨立)。
     const tripId = 'trip-recompute-unmount';
     final repo = _MockTripRepository();
-    final pendingRecompute = Completer<void>();
+    final pendingRecompute = Completer<RecomputeTravelStats>();
     when(
       () => repo.recomputeTravel(
         tripId: any(named: 'tripId'),
@@ -1368,7 +1369,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
 
     // 網路這時才回來。
-    pendingRecompute.complete();
+    pendingRecompute.complete(const RecomputeTravelStats());
     await tester.pump();
 
     expect(tester.takeException(), isNull);
@@ -1405,7 +1406,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
 
     await _pumpTimeline(
       tester,
@@ -1977,7 +1978,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     const alternateDays = [
       TripDay(
         id: 1,
@@ -2231,7 +2232,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
 
     await tester.tap(find.byKey(const ValueKey('entry-more-11')));
@@ -2332,7 +2333,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo, daysStream: days.stream);
     days.add(_fakeDays);
     await tester.pumpAndSettle();
@@ -2441,7 +2442,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
 
     // 選單來源：HIG pull-down-buttons 要求 action sheet，不得用 alert。
@@ -2498,7 +2499,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
 
     await tester.tap(find.byKey(const ValueKey('entry-more-11')));
@@ -2534,7 +2535,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
 
     await tester.tap(find.byKey(const ValueKey('entry-more-11')));
@@ -2594,7 +2595,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
     expect(
       tester
@@ -2660,7 +2661,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
     await _enableTimelineEditing(tester);
 
@@ -2703,7 +2704,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
     await _enableTimelineEditing(tester);
 
@@ -2796,7 +2797,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
     await _enableTimelineEditing(tester);
 
@@ -2858,7 +2859,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
     await _enableTimelineEditing(tester);
 

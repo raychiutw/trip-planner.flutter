@@ -20,8 +20,8 @@ bool hasCjk(String value) => _cjkPattern.hasMatch(value);
 
 /// 把任何錯誤轉成可直接給使用者看的繁中訊息。
 ///
-/// 順序:`byCode` 對照表 → 後端已給的繁中 `message` → 依 HTTP status 的通用訊息
-/// → `fallback`。**絕不回傳 `ApiError.detail`**:那是除錯用的後端原文,可能含
+/// 順序:`byCode` 對照表 → 地圖額度錯誤交給 [mapsQuotaMessage] → 後端已給的繁中
+/// `message` → 依 HTTP status 的通用訊息 → `fallback`。**絕不回傳 `ApiError.detail`**:那是除錯用的後端原文,可能含
 /// SQL、欄位名或內部路徑。
 String userFacingApiError(
   Object error, {
@@ -31,6 +31,8 @@ String userFacingApiError(
   if (error is! ApiError) return fallback;
   final mapped = byCode[error.code];
   if (mapped != null) return mapped;
+  final mapsQuota = mapsQuotaMessage(error);
+  if (mapsQuota != null) return mapsQuota;
   if (hasCjk(error.message)) return error.message;
   return switch (error.status) {
     401 => '登入已過期，請重新登入',
@@ -40,6 +42,28 @@ String userFacingApiError(
     >= 500 && < 600 => '伺服器暫時無法處理，請稍後再試',
     _ => fallback,
   };
+}
+
+/// 地圖查詢額度用完（`MAPS_QUOTA_EXHAUSTED`）或暫停（`MAPS_LOCKED`）時給使用者的訊息；
+/// 其他錯誤回 null。
+///
+/// 後端已給繁中 `message` 就直接採用，沒有才用通用文案；每月額度用完
+/// （`reason` 為 `monthly_limit`）且有 `resumeDate` 時再接「M 月 D 日恢復」。
+String? mapsQuotaMessage(Object error) {
+  if (error is! ApiError) return null;
+  String serverOr(String fallback) =>
+      hasCjk(error.message) ? error.message : fallback;
+  if (error.code == 'MAPS_LOCKED') return serverOr('地圖查詢暫停中，請稍後再試');
+  if (error.code != 'MAPS_QUOTA_EXHAUSTED') return null;
+  final errorField = error.payload?['error'];
+  final details = errorField is Map ? errorField : const {};
+  if (details['reason'] != 'monthly_limit') {
+    return serverOr('查詢額度暫時用完，請稍後再試');
+  }
+  final message = serverOr('本月查詢額度已用完');
+  final resumeDate = DateTime.tryParse(details['resumeDate']?.toString() ?? '');
+  if (resumeDate == null) return message;
+  return '$message，${resumeDate.month} 月 ${resumeDate.day} 日恢復';
 }
 
 /// 新建行程（建立、匯入）被行程數上限或限流擋下時給使用者的原因；其他錯誤回 null，

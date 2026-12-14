@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../api/providers.dart';
 import '../../app/app_feedback.dart';
 import '../../app/app_loading_skeleton.dart';
+import '../../app/error_message.dart';
 import '../../models/day.dart';
 import '../../models/entry.dart';
 import '../../models/poi_type.dart';
@@ -362,7 +363,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
   bool _initialFocusApplied = false;
   List<_RouteSegment> _routeSegments = const [];
   bool _loadingRoutes = false;
-  bool _routeLoadFailed = false;
+  String? _routeError;
   int _routeLoadGeneration = 0;
 
   @override
@@ -571,7 +572,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         setState(() {
           _routeSegments = const [];
           _loadingRoutes = false;
-          _routeLoadFailed = false;
+          _routeError = null;
         });
       }
       return;
@@ -579,9 +580,9 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     setState(() {
       _routeSegments = const [];
       _loadingRoutes = true;
-      _routeLoadFailed = false;
+      _routeError = null;
     });
-    var anyFailed = false;
+    String? routeError;
     final repository = ref.read(mapRepositoryProvider);
     final segments = await Future.wait([
       for (final (index, pair) in pairs.indexed)
@@ -604,11 +605,11 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
               fromEntryId: pair.$1.entry.id,
               toEntryId: pair.$2.entry.id,
             );
-          } catch (_) {
+          } catch (error) {
             // 單段失敗只略過該段（spec：保留 marker／卡片）。這裡必須攔下 Error
             // 而不只是 Exception —— Future.wait 是 fail-fast，漏出去會讓整趟路線
             // 全滅且 _loadingRoutes 永遠卡在 true。
-            anyFailed = true;
+            routeError = mapsQuotaMessage(error) ?? routeError ?? '部分路線無法載入';
             return null;
           }
         }(),
@@ -617,7 +618,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     setState(() {
       _routeSegments = segments.whereType<_RouteSegment>().toList();
       _loadingRoutes = false;
-      _routeLoadFailed = anyFailed;
+      _routeError = routeError;
     });
   }
 
@@ -855,7 +856,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
               ),
             ),
           )
-        else if (_routeLoadFailed)
+        else if (_routeError != null)
           Positioned(
             top:
                 TpRootGeometry.headerBottom(context) +
@@ -872,7 +873,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                 children: [
                   Flexible(
                     child: Text(
-                      '部分路線無法載入',
+                      _routeError!,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),

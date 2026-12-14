@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../integration_test/support/hig_screenshot_scenes.dart';
+import '../support/hig_screenshot_scenes.dart';
 
 const _docPath = 'docs/research/2026-11-04-hig-app-screen-inventory.md';
 

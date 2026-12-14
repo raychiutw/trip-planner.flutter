@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../integration_test/support/hig_screenshot_scenes.dart';
+import '../support/hig_screenshot_scenes.dart';
 
 const _report = 'docs/qa/2026-11-04-hig-screenshot-review-app.md';
 const _shots = 'docs/qa/2026-11-04-hig-screenshots';
@@ -19,7 +19,7 @@ void main() {
           case final m?)
         m.group(1)!,
   ];
-  // 元件示範頁兩個場景由整合測試自己拍（integration_test/hig_screenshots_test.dart），
+  // 元件示範頁兩個場景當初由已移除的整合測試另外拍，
   // 不在 higScenes() 內；實際場景總數 = higScenes() + 這兩個。
   final scenes = {
     for (final s in higScenes()) s.name,

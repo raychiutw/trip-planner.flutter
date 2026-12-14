@@ -1,6 +1,10 @@
 ---
-status: accepted
+status: deprecated
 ---
+
+> **已廢止。** Firebase Test Lab 停用後，Patrol、`patrol_test/`、`integration_test/` 與
+> `RunnerUITests` target 已全部移除（#673），本 ADR 描述的自建 server extension 一併刪除，
+> 原生地圖手勢不再有自動化裝置測試。以下保留原文供追溯，文中的檔案路徑已不存在。
 
 # 原生地圖的多指手勢測試走自建 Patrol server extension
 

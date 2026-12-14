@@ -37,9 +37,6 @@ val hasReleaseSigning = listOf(
     androidKeyAlias,
     androidKeyPassword,
 ).all { !it.isNullOrBlank() }
-val signDebugWithRelease = System.getenv("ANDROID_SIGN_DEBUG_WITH_RELEASE") == "true"
-val standardIntegrationTest =
-    providers.gradleProperty("standardIntegrationTest").orNull == "true"
 
 android {
     namespace = "com.raychiu.tripline"
@@ -75,23 +72,6 @@ android {
         manifestPlaceholders["oauthCallbackPath"] =
             (project.findProperty("oauthCallbackPath") as String?)
                 ?: "/mobile/oauth/callback"
-        testInstrumentationRunner =
-            if (standardIntegrationTest) {
-                "androidx.test.runner.AndroidJUnitRunner"
-            } else {
-                "pl.leancode.patrol.PatrolJUnitRunner"
-            }
-        testInstrumentationRunnerArguments["clearPackageData"] = "true"
-    }
-
-    sourceSets {
-        getByName("androidTest") {
-            if (standardIntegrationTest) {
-                java.setSrcDirs(
-                    listOf("src/standardIntegrationAndroidTest/java"),
-                )
-            }
-        }
     }
 
     signingConfigs {
@@ -106,20 +86,11 @@ android {
     }
 
     buildTypes {
-        debug {
-            if (hasReleaseSigning && signDebugWithRelease) {
-                signingConfig = signingConfigs.getByName("release")
-            }
-        }
         release {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
-    }
-
-    testOptions {
-        execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
 }
 
@@ -137,7 +108,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // App 鎖(local_auth)的 BiometricPrompt 需要 AppCompat 主題資源。
     implementation("androidx.appcompat:appcompat:1.7.0")
-    androidTestUtil("androidx.test:orchestrator:1.5.1")
     // 純轉換（DPoP 金鑰的 DER／座標）的 JVM 單元測試。
     testImplementation("junit:junit:4.13.2")
 }

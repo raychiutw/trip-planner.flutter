@@ -9,6 +9,7 @@ import '../../api/providers.dart';
 import '../../api/trip_repository.dart' show CustomEntryPoi;
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
+import '../../app/error_message.dart';
 import '../../app/irreversible_action.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../models/day.dart';
@@ -847,7 +848,7 @@ class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
   List<PoiFavorite> _favorites = const [];
   bool _searching = false;
   int _searchRequest = 0;
-  bool _searchFailed = false;
+  String? _searchError;
   bool _searchedEmpty = false;
   bool _favoritesLoaded = false;
   bool _favoritesLoading = false;
@@ -877,7 +878,7 @@ class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
         setState(() {
           _results = const [];
           _searching = false;
-          _searchFailed = false;
+          _searchError = null;
           _searchedEmpty = false;
         });
       }
@@ -885,7 +886,7 @@ class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
     }
     setState(() {
       _searching = true;
-      _searchFailed = false;
+      _searchError = null;
     });
     try {
       final results = await ref.read(poiRepositoryProvider).searchPois(q: q);
@@ -896,11 +897,11 @@ class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
           _searchedEmpty = results.isEmpty;
         });
       }
-    } on Exception {
+    } on Exception catch (error) {
       if (mounted && request == _searchRequest) {
         setState(() {
           _searching = false;
-          _searchFailed = true;
+          _searchError = mapsQuotaMessage(error) ?? '搜尋失敗，請稍後再試';
           _searchedEmpty = false;
           _results = const [];
         });
@@ -1091,7 +1092,7 @@ class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
                   const TpProgressBar(height: 2, semanticLabel: '搜尋中'),
                 ],
                 const SizedBox(height: TpSpacing.s3),
-                if (_searchFailed || (_searchedEmpty && !_searching))
+                if (_searchError != null || (_searchedEmpty && !_searching))
                   Semantics(
                     key: const ValueKey('poi-picker-search-status'),
                     liveRegion: true,
@@ -1101,10 +1102,10 @@ class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
                       child: Column(
                         children: [
                           Text(
-                            _searchFailed ? '搜尋失敗，請稍後再試' : '找不到符合的地點',
+                            _searchError ?? '找不到符合的地點',
                             textAlign: TextAlign.center,
                           ),
-                          if (_searchFailed)
+                          if (_searchError != null)
                             TextButton(
                               key: const ValueKey('poi-picker-search-retry'),
                               onPressed: () => unawaited(_search()),

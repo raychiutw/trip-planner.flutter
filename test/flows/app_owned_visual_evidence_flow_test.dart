@@ -5,7 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/theme/tokens.dart';
 
-import '../../integration_test/support/app_flow_fixture.dart';
+import '../support/app_flow_fixture.dart';
 
 void main() {
   testWidgets(

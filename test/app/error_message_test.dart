@@ -40,6 +40,114 @@ void main() {
     });
   });
 
+  group('地圖查詢額度', () {
+    test('每月額度用完 → 告知哪天恢復', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {
+          'code': 'MAPS_QUOTA_EXHAUSTED',
+          'message': '本月查詢額度已用完',
+          'reason': 'monthly_limit',
+          'resumeAt': '2027-01-01T08:00:00.000Z',
+          'resumeDate': '2027-01-01',
+        },
+      });
+      expect(
+        userFacingApiError(error, fallback: '搜尋失敗，請稍後再試'),
+        '本月查詢額度已用完，1 月 1 日恢復',
+      );
+    });
+
+    test('暫時性額度用完 → 請稍後再試，不給日期', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {
+          'code': 'MAPS_QUOTA_EXHAUSTED',
+          'message': 'quota exceeded',
+          'reason': 'upstream_rate_limit',
+          'resumeAt': '2026-12-13T08:01:00.000Z',
+          'resumeDate': '2026-12-13',
+        },
+      });
+      expect(
+        userFacingApiError(error, fallback: '搜尋失敗，請稍後再試'),
+        '查詢額度暫時用完，請稍後再試',
+      );
+    });
+
+    test('每月額度用完但沒有恢復日期 → 只說本月額度已用完', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {'code': 'MAPS_QUOTA_EXHAUSTED', 'reason': 'monthly_limit'},
+      });
+      expect(userFacingApiError(error, fallback: 'f'), '本月查詢額度已用完');
+    });
+
+    test('地圖查詢手動停用 → 暫停中', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {'code': 'MAPS_LOCKED', 'message': 'maps locked'},
+      });
+      expect(userFacingApiError(error, fallback: 'f'), '地圖查詢暫停中，請稍後再試');
+    });
+  });
+
+  group('mapsQuotaMessage', () {
+    test('server 給繁中 message 時直接採用，每月額度再接恢復日', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {
+          'code': 'MAPS_QUOTA_EXHAUSTED',
+          'message': '本月地點搜尋額度已用完',
+          'reason': 'monthly_limit',
+          'resumeDate': '2027-02-01',
+        },
+      });
+      expect(mapsQuotaMessage(error), '本月地點搜尋額度已用完，2 月 1 日恢復');
+    });
+
+    test('暫時性額度用完且 server 給繁中 → 用 server message、不接日期', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {
+          'code': 'MAPS_QUOTA_EXHAUSTED',
+          'message': '查詢太頻繁，請一分鐘後再試',
+          'reason': 'upstream_rate_limit',
+          'resumeDate': '2026-12-13',
+        },
+      });
+      expect(mapsQuotaMessage(error), '查詢太頻繁，請一分鐘後再試');
+    });
+
+    test('地圖查詢暫停且 server 給繁中 → 用 server message', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {'code': 'MAPS_LOCKED', 'message': '地圖查詢已由管理員暫停'},
+      });
+      expect(mapsQuotaMessage(error), '地圖查詢已由管理員暫停');
+    });
+
+    test('非地圖額度錯誤回 null', () {
+      const other = ApiError(status: 503, code: 'X', message: '維護中');
+      expect(mapsQuotaMessage(other), isNull);
+      expect(mapsQuotaMessage(Exception('x')), isNull);
+    });
+  });
+
+  group('userFacingApiError 遇到地圖額度錯誤', () {
+    test('code 對照表仍優先', () {
+      final error = ApiError.fromResponse(503, {
+        'error': {
+          'code': 'MAPS_QUOTA_EXHAUSTED',
+          'message': '本月查詢額度已用完',
+          'reason': 'monthly_limit',
+          'resumeDate': '2027-01-01',
+        },
+      });
+      expect(
+        userFacingApiError(
+          error,
+          fallback: 'f',
+          byCode: {'MAPS_QUOTA_EXHAUSTED': '對照表'},
+        ),
+        '對照表',
+      );
+    });
+  });
+
   group('tripLimitMessage', () {
     test('行程數已達上限 → 回後端 detail', () {
       expect(tripLimitMessage(_tripCap), '行程數已達上限（1000）');

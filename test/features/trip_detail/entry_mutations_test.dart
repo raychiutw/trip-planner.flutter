@@ -12,6 +12,7 @@ import 'package:tripline/features/trip_detail/entry_mutations.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -278,7 +279,7 @@ void main() {
         tripId: any(named: 'tripId'),
         day: any(named: 'day'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
   });
 
   test('refreshAfter:宣告改了什麼,失效表決定重抓哪些 provider', () async {
@@ -390,12 +391,23 @@ void main() {
 
     when(
       () => repo.recomputeTravel(tripId: 't', day: '2'),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     expect(await m.recomputeTravel(dayNum: 2, auto: true), isTrue);
     expect(c.read(entryMutationsProvider('t')).stalledDays, isEmpty);
     // 沒指定 day → 整趟。
     await m.recomputeTravel();
     verify(() => repo.recomputeTravel(tripId: 't', day: 'all')).called(1);
+  });
+
+  test('recomputeTravel:續算沒收斂與其他失敗一樣回 false 並標記停滯', () async {
+    when(
+      () => repo.recomputeTravel(tripId: 't', day: '2'),
+    ).thenThrow(const RecomputeTravelIncomplete(nextFrom: '2-5'));
+    final c = makeContainer();
+    final m = c.read(entryMutationsProvider('t').notifier);
+
+    expect(await m.recomputeTravel(dayNum: 2, auto: true), isFalse);
+    expect(c.read(entryMutationsProvider('t')).stalledDays, {2});
   });
 
   test('requestGapRecompute:同一組缺口只請求一次', () async {
