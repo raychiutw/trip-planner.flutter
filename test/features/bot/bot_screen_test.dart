@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
-import 'package:tripline/features/account/third_party_access_widgets.dart';
 import 'package:tripline/features/bot/bot_screen.dart';
 import 'package:tripline/features/bot/connect/bot_connect_screen.dart';
 import 'package:tripline/features/bot/my_bot_detail_screen.dart';
@@ -129,11 +128,14 @@ void main() {
     return router;
   }
 
-  Future<void> expandGuide(WidgetTester tester) async {
-    final toggle = find.byKey(const ValueKey('bot-guide-toggle'));
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
+  void expectNoTechWords() {
+    for (final word in ['MCP', 'OAuth', 'header', 'mcp.json', '群組 bot']) {
+      expect(
+        find.textContaining(word, findRichText: true),
+        findsNothing,
+        reason: '畫面不該出現「$word」',
+      );
+    }
   }
 
   group('已登入', () {
@@ -204,39 +206,12 @@ void main() {
       expect(find.text('可查看 · 全部行程\n尚未使用 · 2099/1/10 到期'), findsOneWidget);
     });
 
-    testWidgets('接入說明在清單下方，預設收合，點開才看到', (tester) async {
+    testWidgets('清單下方沒有接入說明，也沒有技術字眼', (tester) async {
       await pumpBot(tester, user: _user);
 
-      expect(find.byKey(const ValueKey('bot-guide-url')), findsNothing);
-      final list = tester.getTopLeft(find.text('我的 Bot')).dy;
-      final toggle = find.byKey(const ValueKey('bot-guide-toggle'));
-      expect(tester.getTopLeft(toggle).dy, greaterThan(list));
-      expect(
-        tester.getSemantics(toggle),
-        containsSemantics(
-          isButton: true,
-          hasTapAction: true,
-          hasExpandedState: true,
-          isExpanded: false,
-        ),
-      );
-      expect(tester.getSemantics(toggle).label, startsWith('接入說明'));
-
-      await expandGuide(tester);
-
-      expect(find.byKey(const ValueKey('bot-guide-url')), findsOneWidget);
-      final url = tester.widget<SelectableText>(
-        find.byKey(const ValueKey('bot-guide-mcp-url')),
-      );
-      expect(url.data, kPublicMcpUrl);
-
-      expect(
-        tester.getSemantics(toggle),
-        containsSemantics(hasExpandedState: true, isExpanded: true),
-      );
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('bot-guide-url')), findsNothing);
+      expect(find.byKey(const ValueKey('bot-guide-toggle')), findsNothing);
+      expect(find.text('接入說明'), findsNothing);
+      expectNoTechWords();
     });
 
     testWidgets('空清單引導使用者接上新的 Bot', (tester) async {
@@ -249,10 +224,7 @@ void main() {
       await pumpBot(tester, user: _user);
 
       expect(find.text('還沒有接上任何 Bot'), findsOneWidget);
-      expect(
-        find.text('按「接上新的 Bot」，用登入授權或存取權杖讓你的 Bot 以你的身分查看與編輯行程。'),
-        findsOneWidget,
-      );
+      expect(find.text('按「接上新的 Bot」，讓你的 Bot 以你的身分查看與編輯行程。'), findsOneWidget);
       expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
     });
 
@@ -380,13 +352,13 @@ void main() {
         await tester.ensureVisible(recreate);
         await tester.tap(recreate);
         await tester.pumpAndSettle();
-        for (var i = 0; i < 3; i++) {
+        for (var i = 0; i < 2; i++) {
           await tester.tap(find.byKey(const ValueKey('bot-connect-next')));
           await tester.pumpAndSettle();
         }
         await tester.tap(find.byKey(const ValueKey('bot-connect-create')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('複製存取權杖'));
+        await tester.tap(find.byKey(const ValueKey('bot-connect-copy-token')));
         await tester.pumpAndSettle();
         when(() => repository.fetchAccessTokens()).thenAnswer(
           (_) async => [
@@ -456,107 +428,21 @@ void main() {
         closeTo(512, 1),
       );
     });
-
-    testWidgets('接入說明依連線方式分兩段，各舉例適合的 Bot，不再依工具分段', (tester) async {
-      await pumpBot(tester, user: _user);
-      await expandGuide(tester);
-
-      expect(find.byKey(const ValueKey('bot-guide-oauth')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('bot-guide-access-token')),
-        findsOneWidget,
-      );
-      expect(find.text('登入授權（OAuth）'), findsOneWidget);
-      expect(find.text('存取權杖'), findsWidgets);
-      expect(
-        find.text('存取權杖與登入授權都只能用在這個網址，不能拿來呼叫 Tripline 其他 API。'),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          '適合支援 MCP 登入授權的 AI 助理，例如 Claude、ChatGPT。'
-          '不用複製權杖，可隨時在「我的 Bot」撤銷。',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text('適合只能填固定 header 的 Bot 或自動化工具，例如 MuseBot、群組聊天 bot、自己寫的腳本。'),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('bot-guide-musebot')), findsNothing);
-      expect(find.byKey(const ValueKey('bot-guide-claude')), findsNothing);
-      expect(find.byKey(const ValueKey('bot-guide-claude-code')), findsNothing);
-      final header = tester
-          .widget<SelectableText>(
-            find.byKey(const ValueKey('bot-guide-auth-header')),
-          )
-          .data;
-      expect(header, 'Authorization: Bearer <你的存取權杖>');
-    });
-
-    testWidgets('存取權杖附一份標示範例的 mcp.json', (tester) async {
-      await pumpBot(tester, user: _user);
-      await expandGuide(tester);
-
-      expect(find.text('範例：常見的 mcp.json 格式'), findsOneWidget);
-      final json = tester
-          .widget<SelectableText>(
-            find.byKey(const ValueKey('bot-guide-mcp-json-example')),
-          )
-          .data!;
-      expect(
-        json,
-        '{\n'
-        '  "mcpServers": {\n'
-        '    "tripline": {\n'
-        '      "url": "$kPublicMcpUrl",\n'
-        '      "headers": {\n'
-        '        "Authorization": "Bearer <你的存取權杖>"\n'
-        '      }\n'
-        '    }\n'
-        '  }\n'
-        '}',
-      );
-    });
   });
 
-  testWidgets('複製鈕把網址放進剪貼簿', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    await pumpBot(tester);
-
-    await tester.tap(find.byTooltip('複製').first);
-    await tester.pump();
-
-    expect(copied, kPublicMcpUrl);
-  });
-
-  testWidgets('未登入：維持說明卡、登入鈕與展開的接入說明，登入後回到 Bot 頁', (tester) async {
+  testWidgets('未登入：只有說明卡與登入鈕，沒有接入說明，登入後回到 Bot 頁', (tester) async {
     final router = await pumpBot(tester);
 
     expect(find.text('讓你的 Bot 管理行程'), findsOneWidget);
     expect(
       find.text(
-        'Tripline 不內建 AI。用登入授權或存取權杖把你的 Bot（例如 Claude、MuseBot）接上公開 MCP，'
+        'Tripline 不內建 AI。把你的 Bot（例如 Claude、MuseBot）接上 Tripline，'
         '它就能以你的身分查看與編輯行程、做健檢、整理筆記，改動立即生效。',
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('bot-guide-url')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bot-guide-url')), findsNothing);
+    expectNoTechWords();
     expect(find.text('我的 Bot'), findsNothing);
     expect(find.byKey(const ValueKey('bot-connect-new')), findsNothing);
     expect(find.byKey(const ValueKey('bot-guide-toggle')), findsNothing);

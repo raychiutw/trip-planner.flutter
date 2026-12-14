@@ -98,65 +98,6 @@ class AccessScopeFootnote extends StatelessWidget {
   }
 }
 
-/// 群組 bot 警告（ADR-0014：建立畫面要明確警告，並建議只給查看）。
-class GroupBotWarning extends StatelessWidget {
-  const GroupBotWarning({super.key, this.hasWriteScope = false});
-
-  /// 已勾寫入類範圍時，說明群組成員也能修改。
-  final bool hasWriteScope;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Semantics(
-      liveRegion: true,
-      child: TpGroupedSurface(
-        color: scheme.errorContainer,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(TpSpacing.s4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  CupertinoIcons.exclamationmark_triangle_fill,
-                  color: scheme.onErrorContainer,
-                  size: 20,
-                ),
-                const SizedBox(width: TpSpacing.s3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '注意：群組裡的每個人都能用你的身分',
-                        style: text.bodyLarge?.copyWith(
-                          color: scheme.onErrorContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: TpSpacing.s1),
-                      Text(
-                        '群組 bot 共用這一組存取權杖，群組成員都能透過它'
-                        '${hasWriteScope ? '讀取並修改' : '讀取'}你選的行程。'
-                        '建議只給「查看行程」，並只指定需要的行程。',
-                        style: text.bodyMedium?.copyWith(
-                          color: scheme.onErrorContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 第三方存取頁共用的錯誤面板（持續顯示，附重試）。
 class ThirdPartyErrorPanel extends StatelessWidget {
   const ThirdPartyErrorPanel({

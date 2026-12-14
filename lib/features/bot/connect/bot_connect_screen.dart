@@ -1,7 +1,7 @@
-/// 「接上新的 Bot」：全螢幕逐步推頁。先選連線方式；存取權杖走 誰會使用 → 存取範圍 →
-/// 行程範圍 → 名稱與到期日 → 完成，登入授權（OAuth）只顯示 MCP 網址與通用步驟。
+/// 「接上新的 Bot」：全螢幕逐步推頁。先選連線方式；存取權杖走 存取範圍 → 行程範圍 →
+/// 名稱與到期日 → 完成，用 Tripline 帳號登入只顯示網址。
 ///
-/// 帶 `fromTokenId`（`/bot/connect?from=<id>`）是「重新建立」：帶入原設定從「誰會使用」開始，
+/// 帶 `fromTokenId`（`/bot/connect?from=<id>`）是「重新建立」：帶入原設定從「存取範圍」開始，
 /// 建好後詢問是否撤銷舊的存取權杖。
 library;
 
@@ -26,11 +26,11 @@ import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_settings_group.dart';
 import '../../account/third_party_access_widgets.dart';
 import '../../trips/trips_list_screen.dart' show myTripsProvider;
-import '../bot_widgets.dart';
 import '../my_bots_provider.dart';
 import 'bot_connect_draft.dart';
+import 'bot_final_step.dart';
 
-const _tokenStepCount = 5;
+const _tokenStepCount = 4;
 
 class BotConnectScreen extends ConsumerStatefulWidget {
   const BotConnectScreen({super.key, this.fromTokenId});
@@ -224,34 +224,24 @@ class _ConnectFlowState extends ConsumerState<_ConnectFlow> {
 
   Widget _methodStep() => _MethodStep(
     onCancel: _cancel,
-    onChooseLoginAuthorization: () => _push(
-      _LoginAuthorizationStep(
-        onCancel: _cancel,
-        onDone: () => unawaited(leave()),
-      ),
-    ),
-    onChooseAccessToken: () => _push(_audienceStep()),
+    onChooseLoginAuthorization: () =>
+        _push(_LoginAuthorizationStep(onDone: () => unawaited(leave()))),
+    onChooseAccessToken: () => _push(_scopeStep()),
   );
 
-  Widget _audienceStep() => _AudienceStep(
+  Widget _scopeStep() => _ScopeStep(
     draft: _draft,
     rebuildName: widget.rebuildOf?.name,
     onCancel: _cancel,
     onNext: () => _push(
-      _ScopeStep(
+      _TripRangeStep(
         draft: _draft,
         onCancel: _cancel,
         onNext: () => _push(
-          _TripRangeStep(
+          _NameExpiryStep(
             draft: _draft,
             onCancel: _cancel,
-            onNext: () => _push(
-              _NameExpiryStep(
-                draft: _draft,
-                onCancel: _cancel,
-                onCreated: _showDone,
-              ),
-            ),
+            onCreated: _showDone,
           ),
         ),
       ),
@@ -286,7 +276,7 @@ class _ConnectFlowState extends ConsumerState<_ConnectFlow> {
         key: _navigatorKey,
         observers: [_stackDepth],
         onGenerateInitialRoutes: (_, _) => [
-          _route(widget.rebuildOf == null ? _methodStep() : _audienceStep()),
+          _route(widget.rebuildOf == null ? _methodStep() : _scopeStep()),
         ],
       ),
     );
@@ -432,20 +422,16 @@ class _MethodStep extends StatelessWidget {
               leading: const Icon(
                 CupertinoIcons.person_crop_circle_badge_checkmark,
               ),
-              title: '登入授權（OAuth）',
-              subtitle:
-                  '在 Bot 那邊用 Tripline 帳號登入並同意權限，不用複製權杖。'
-                  '適合支援 MCP 登入授權的 AI 助理，例如 Claude、ChatGPT。',
+              title: '用 Tripline 帳號登入',
+              subtitle: '在 Bot 那邊登入 Tripline 帳號並同意權限，不用複製存取權杖。',
               trailing: const _Chevron(),
               onTap: onChooseLoginAuthorization,
             ),
             TpSettingsRow(
               key: const ValueKey('bot-connect-method-token'),
               leading: const Icon(CupertinoIcons.lock_shield),
-              title: '存取權杖',
-              subtitle:
-                  '建立一組存取權杖，貼進 Bot 設定的 Authorization header。'
-                  '適合只能填固定 header 的 Bot 或自動化工具，例如 MuseBot、群組聊天 bot、自己寫的腳本。',
+              title: '用存取權杖',
+              subtitle: '建立一組存取權杖，填進 Bot 的連線設定。',
               trailing: const _Chevron(),
               onTap: onChooseAccessToken,
             ),
@@ -468,55 +454,27 @@ class _Chevron extends StatelessWidget {
 }
 
 class _LoginAuthorizationStep extends StatelessWidget {
-  const _LoginAuthorizationStep({required this.onCancel, required this.onDone});
+  const _LoginAuthorizationStep({required this.onDone});
 
-  final VoidCallback onCancel;
   final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
-    return _StepScaffold(
-      title: '登入授權',
-      onCancel: onCancel,
-      primaryLabel: '完成',
-      primaryKey: const ValueKey('bot-connect-oauth-done'),
-      onPrimary: onDone,
-      children: [
-        const ThirdPartyIntro(
-          '這個方式不會建立存取權杖。把下面的 MCP 網址加進 Bot，再到 Bot 那邊登入 Tripline 並同意權限。',
-        ),
-        TpSettingsGroup(
-          title: 'MCP 網址',
-          children: [
-            BotCopyableText(
-              text: kPublicMcpUrl,
-              textKey: const ValueKey('bot-connect-mcp-url'),
-              tooltip: '複製 MCP 網址',
-              notice: '已複製 MCP 網址',
-            ),
-          ],
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(
-            TpSpacing.s7,
-            TpSpacing.s4,
-            TpSpacing.s7,
-            0,
-          ),
-          child: BotListItems.numbered([
-            '在 Bot 的連接器或 MCP 設定加入上面的網址，不必填 client ID 或 secret。',
-            '連線時會跳出 Tripline 登入頁，用你的帳號登入。',
-            '確認要給的存取範圍與行程範圍，按同意。',
-            '完成後，它會出現在「我的 Bot」，可隨時撤銷。',
-          ]),
-        ),
-      ],
+    return Scaffold(
+      appBar: TpAppBar(
+        role: TpAppBarRole.detail,
+        title: const Text('用 Tripline 帳號登入'),
+        primaryActionLabel: '完成',
+        primaryActionKey: const ValueKey('bot-connect-oauth-done'),
+        onPrimaryAction: onDone,
+      ),
+      body: BotFinalStepView(url: kPublicMcpUrl),
     );
   }
 }
 
-class _AudienceStep extends StatelessWidget {
-  const _AudienceStep({
+class _ScopeStep extends StatelessWidget {
+  const _ScopeStep({
     required this.draft,
     required this.rebuildName,
     required this.onCancel,
@@ -534,85 +492,19 @@ class _AudienceStep extends StatelessWidget {
     return ListenableBuilder(
       listenable: draft,
       builder: (context, _) => _StepScaffold(
-        title: rebuildName == null ? '誰會使用' : '重新建立：誰會使用',
+        title: rebuildName == null ? '存取範圍' : '重新建立：存取範圍',
         onCancel: onCancel,
         step: 1,
-        primaryLabel: '下一步',
-        primaryKey: const ValueKey('bot-connect-next'),
-        primaryEnabled: draft.audience != null,
-        onPrimary: onNext,
-        children: [
-          ThirdPartyIntro(
-            rebuildName == null
-                ? '會建立一組存取權杖，讓 Bot 以你的身分存取行程。誰會使用這組存取權杖？'
-                : '會用「$rebuildName」的設定建立一組新的存取權杖，每一步都可以修改。誰會使用這組存取權杖？',
-          ),
-          TpSettingsGroup(
-            children: [
-              TpSettingsRow(
-                key: const ValueKey('bot-connect-audience-self'),
-                title: '只有我自己',
-                subtitle: '個人用的 Bot，預設可查看與修改全部行程',
-                selected: draft.audience == ConnectAudience.self,
-                inMutuallyExclusiveGroup: true,
-                onTap: () => draft.chooseAudience(ConnectAudience.self),
-              ),
-              TpSettingsRow(
-                key: const ValueKey('bot-connect-audience-group'),
-                title: '群組裡的 bot（多人共用）',
-                subtitle: '群組成員都能用它，預設只能查看指定的行程',
-                selected: draft.audience == ConnectAudience.group,
-                inMutuallyExclusiveGroup: true,
-                onTap: () => draft.chooseAudience(ConnectAudience.group),
-              ),
-            ],
-          ),
-          if (draft.audience == ConnectAudience.group)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              child: GroupBotWarning(hasWriteScope: draft.hasWriteScope),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ScopeStep extends StatelessWidget {
-  const _ScopeStep({
-    required this.draft,
-    required this.onCancel,
-    required this.onNext,
-  });
-
-  final BotConnectDraft draft;
-  final VoidCallback onCancel;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: draft,
-      builder: (context, _) => _StepScaffold(
-        title: '存取範圍',
-        onCancel: onCancel,
-        step: 2,
         primaryLabel: '下一步',
         primaryKey: const ValueKey('bot-connect-next'),
         primaryEnabled: draft.canLeaveScopes,
         onPrimary: onNext,
         children: [
-          const ThirdPartyIntro('這組存取權杖可以做哪些事？至少要選一項。'),
-          if (draft.audience == ConnectAudience.group)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TpSpacing.s4,
-                TpSpacing.s3,
-                TpSpacing.s4,
-                0,
-              ),
-              child: GroupBotWarning(hasWriteScope: draft.hasWriteScope),
-            ),
+          ThirdPartyIntro(
+            rebuildName == null
+                ? '這組存取權杖可以做哪些事？至少要選一項。'
+                : '會用「$rebuildName」的設定建立一組新的存取權杖，每一步都可以修改。這組存取權杖可以做哪些事？至少要選一項。',
+          ),
           TpSettingsGroup(
             children: [
               for (final scope in kAccessScopes)
@@ -655,7 +547,7 @@ class _TripRangeStep extends ConsumerWidget {
         return _StepScaffold(
           title: '行程範圍',
           onCancel: onCancel,
-          step: 3,
+          step: 2,
           primaryLabel: '下一步',
           primaryKey: const ValueKey('bot-connect-next'),
           primaryEnabled: draft.canLeaveTripRange,
@@ -810,7 +702,7 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
       builder: (context, _) => _StepScaffold(
         title: '名稱與到期日',
         onCancel: widget.onCancel,
-        step: 4,
+        step: 3,
         primaryLabel: '建立',
         primaryKey: const ValueKey('bot-connect-create'),
         primaryEnabled: !_submitting && draft.canSubmit,
@@ -846,9 +738,7 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     border: InputBorder.none,
-                    hintText: draft.audience == ConnectAudience.group
-                        ? '例如「旅遊群組 bot」'
-                        : '例如「我的行程助理」',
+                    hintText: '例如「我的行程助理」',
                   ),
                 ),
               ),
@@ -925,11 +815,6 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
     widget.handle.finish = _finish;
   }
 
-  Future<void> _copy(String text, String notice) async {
-    await copyWithNotice(context, text, notice: notice);
-    if (mounted) setState(() => _copied = true);
-  }
-
   Future<void> _finish() async {
     if (_finishing) return;
     if (!_copied) {
@@ -987,7 +872,6 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: TpAppBar(
         role: TpAppBarRole.modalInstant,
@@ -997,128 +881,16 @@ class _DoneStepState extends ConsumerState<_DoneStep> {
         primaryActionEnabled: !_finishing,
         onPrimaryAction: () => unawaited(_finish()),
       ),
-      body: AppAdaptiveContent(
-        maxWidth: AppContentWidth.form,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: TpSpacing.s8),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TpSpacing.s7,
-                TpSpacing.s3,
-                TpSpacing.s7,
-                0,
+      body: BotFinalStepView(
+        url: kPublicMcpUrl,
+        token: widget.created.token,
+        onTokenCopied: () => setState(() => _copied = true),
+        top: _errorText == null
+            ? null
+            : ThirdPartyErrorPanel(
+                message: _errorText!,
+                onRetry: _finishing ? null : () => unawaited(_finish()),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '第 $_tokenStepCount 步，共 $_tokenStepCount 步',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: TpSpacing.s2),
-                  const TpProgressBar(value: 1, semanticLabel: null),
-                ],
-              ),
-            ),
-            if (_errorText != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  TpSpacing.s4,
-                  TpSpacing.s3,
-                  TpSpacing.s4,
-                  0,
-                ),
-                child: ThirdPartyErrorPanel(
-                  message: _errorText!,
-                  onRetry: _finishing ? null : () => unawaited(_finish()),
-                ),
-              ),
-            const SizedBox(height: TpSpacing.s4),
-            Icon(
-              CupertinoIcons.checkmark_seal_fill,
-              size: 48,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: TpSpacing.s3),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              child: Text(
-                '現在複製「${widget.created.accessToken.name}」',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(height: TpSpacing.s2),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              child: Text(
-                '這是唯一一次顯示完整的存取權杖。離開這頁後只看得到末四碼；遺失了就撤銷再建立一組。',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            TpSettingsGroup(
-              title: '存取權杖',
-              children: [
-                BotCopyableText(
-                  text: widget.created.token,
-                  textKey: const ValueKey('bot-connect-secret'),
-                  tooltip: '複製存取權杖',
-                  notice: '已複製存取權杖',
-                  onCopy: _copy,
-                ),
-              ],
-            ),
-            TpSettingsGroup(
-              title: '在 Bot 的 MCP 設定填入',
-              children: [
-                TpSettingsRow(
-                  title: 'MCP 網址',
-                  subtitle: kPublicMcpUrl,
-                  trailing: BotCopyButton(
-                    text: kPublicMcpUrl,
-                    tooltip: '複製 MCP 網址',
-                    notice: '已複製 MCP 網址',
-                  ),
-                ),
-                TpSettingsRow(
-                  key: const ValueKey('bot-connect-header'),
-                  title: 'Authorization header',
-                  subtitle: 'Bearer ${widget.created.token}',
-                  trailing: BotCopyButton(
-                    text: 'Bearer ${widget.created.token}',
-                    tooltip: '複製 Authorization header',
-                    notice: '已複製 Authorization header',
-                    onCopy: _copy,
-                  ),
-                ),
-              ],
-            ),
-            TpSettingsGroup(
-              title: '範例：常見的 mcp.json 格式',
-              children: [
-                BotCopyableText(
-                  text: mcpJsonExample(widget.created.token),
-                  textKey: const ValueKey('bot-connect-example-json'),
-                  tooltip: '複製範例 mcp.json',
-                  notice: '已複製範例 mcp.json',
-                  onCopy: _copy,
-                  monospace: true,
-                ),
-              ],
-            ),
-            const ThirdPartyIntro(
-              '實際欄位名稱依 Bot 而定，以 Bot 的說明為準。設定好之後，它會出現在「我的 Bot」。',
-            ),
-          ],
-        ),
       ),
     );
   }
