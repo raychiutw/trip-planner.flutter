@@ -138,7 +138,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         GoRoute(
           path: protoBotFinalStepPath,
           builder: (context, state) => ProtoBotFinalStepScreen(
-            variant: state.uri.queryParameters['variant'] ?? 'token-c1',
+            variant: state.uri.queryParameters['variant'] ?? 'token-d',
             showSwitcher: state.uri.queryParameters['shots'] != '1',
           ),
         ),
