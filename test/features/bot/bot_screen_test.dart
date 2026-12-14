@@ -166,7 +166,7 @@ void main() {
         ValueKey('my-bot-row-oauth:${_claude.clientId}@${_claude.grantedAt}'),
       );
       expect(
-        find.descendant(of: link, matching: find.text('登入授權')),
+        find.descendant(of: link, matching: find.text('帳號登入')),
         findsOneWidget,
       );
       expect(
@@ -224,7 +224,10 @@ void main() {
       await pumpBot(tester, user: _user);
 
       expect(find.text('還沒有接上任何 Bot'), findsOneWidget);
-      expect(find.text('按「接上新的 Bot」，讓你的 Bot 以你的身分查看與編輯行程。'), findsOneWidget);
+      expect(
+        find.text('按「接上新的 Bot」，選用 Tripline 帳號登入或用存取權杖，照步驟設定好，它就會出現在這裡。'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
     });
 
@@ -436,7 +439,7 @@ void main() {
     expect(find.text('讓你的 Bot 管理行程'), findsOneWidget);
     expect(
       find.text(
-        'Tripline 不內建 AI。把你的 Bot（例如 Claude、MuseBot）接上 Tripline，'
+        'Tripline 不內建 AI。用 Tripline 帳號登入或存取權杖把你的 Bot（例如 Claude、MuseBot）接上 Tripline，'
         '它就能以你的身分查看與編輯行程、做健檢、整理筆記，改動立即生效。',
       ),
       findsOneWidget,

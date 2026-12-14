@@ -93,7 +93,7 @@ void main() {
       final repository = _MockAccountRepository();
       when(() => repository.revokeConnectedApp(any())).thenAnswer((_) async {});
 
-      expect(presentation.kindLabel, '登入授權');
+      expect(presentation.kindLabel, '帳號登入');
       expect(
         presentation.listSubtitle,
         startsWith('可查看、可刪除、可管理成員 · 全部行程\n授權於 '),

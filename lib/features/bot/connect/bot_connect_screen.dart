@@ -738,7 +738,7 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     border: InputBorder.none,
-                    hintText: '例如「我的行程助理」',
+                    hintText: '例如：旅行小幫手',
                   ),
                 ),
               ),

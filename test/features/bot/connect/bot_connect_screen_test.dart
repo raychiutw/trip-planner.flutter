@@ -288,6 +288,7 @@ void main() {
       await next(tester);
 
       expect(find.text('第 3 步，共 4 步'), findsOneWidget);
+      expect(find.text('例如：旅行小幫手'), findsOneWidget);
       expect(primaryEnabled(tester, 'bot-connect-create'), isFalse);
       expectNoTechWords();
       await tester.enterText(
