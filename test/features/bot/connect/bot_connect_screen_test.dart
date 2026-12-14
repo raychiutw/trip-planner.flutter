@@ -10,10 +10,12 @@ import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/account/third_party_access_widgets.dart';
 import 'package:tripline/features/bot/connect/bot_connect_screen.dart';
+import 'package:tripline/features/bot/connect/bot_final_step.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_filled_button.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -154,6 +156,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> tapText(WidgetTester tester, String text) async {
+    final finder = find.text(text);
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pump();
+  }
+
   Future<void> next(WidgetTester tester) => tapKey(tester, 'bot-connect-next');
 
   bool primaryEnabled(WidgetTester tester, String key) {
@@ -168,33 +178,66 @@ void main() {
       .widget<Switch>(find.byKey(ValueKey('bot-connect-scope-$scope')))
       .value;
 
+  void expectNoTechWords() {
+    for (final word in [
+      'MCP',
+      'OAuth',
+      'header',
+      'mcp.json',
+      '群組',
+      '誰會使用',
+      '其他 API',
+    ]) {
+      expect(
+        find.textContaining(word, findRichText: true),
+        findsNothing,
+        reason: '畫面不該出現「$word」',
+      );
+    }
+  }
+
   group('第一步選擇連線方式', () {
-    testWidgets('列出登入授權與存取權杖，各自說明並舉例適合的 Bot', (tester) async {
+    testWidgets('第一步就是兩種連線方式，只講操作、不出現技術字眼', (tester) async {
       await pumpFlow(tester);
 
       expect(find.text('接上新的 Bot'), findsOneWidget);
       expect(find.text('選擇連線方式'), findsOneWidget);
-      expect(find.text('登入授權（OAuth）'), findsOneWidget);
-      expect(find.textContaining('例如 Claude、ChatGPT'), findsOneWidget);
-      expect(find.text('存取權杖'), findsOneWidget);
-      expect(find.textContaining('例如 MuseBot、群組聊天 bot、自己寫的腳本'), findsOneWidget);
+      expect(find.text('用 Tripline 帳號登入'), findsOneWidget);
+      expect(
+        find.text('在 Bot 那邊登入 Tripline 帳號並同意權限，不用複製存取權杖。'),
+        findsOneWidget,
+      );
+      expect(find.text('用存取權杖'), findsOneWidget);
+      expect(find.text('建立一組存取權杖，填進 Bot 的連線設定。'), findsOneWidget);
       expect(find.byKey(const ValueKey('bot-connect-progress')), findsNothing);
+      expectNoTechWords();
     });
 
-    testWidgets('登入授權：不建立權杖，可複製 MCP 網址、通用步驟，完成回清單', (tester) async {
+    testWidgets('帳號登入：最後一步給網址與「複製給你的 Bot 看」，不建立權杖，完成回清單', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-oauth');
 
+      expect(find.text('用 Tripline 帳號登入'), findsOneWidget);
+      expect(find.text('把這個網址交給 Bot'), findsOneWidget);
+      expect(find.text('連線時會要求登入 Tripline。'), findsOneWidget);
       expect(find.text(kPublicMcpUrl), findsOneWidget);
-      await tester.tap(find.byTooltip('複製 MCP 網址'));
-      await tester.pumpAndSettle();
-      expect(clipboard, [kPublicMcpUrl]);
+      expect(find.text('複製一段連線說明貼給 Bot，它就知道怎麼接上 Tripline。'), findsOneWidget);
+      expectNoTechWords();
 
-      expect(find.textContaining('連接器或 MCP 設定加入上面的網址'), findsOneWidget);
-      expect(find.textContaining('跳出 Tripline 登入頁'), findsOneWidget);
-      expect(find.textContaining('按同意'), findsOneWidget);
-      expect(find.textContaining('它會出現在「我的 Bot」'), findsOneWidget);
-      expect(find.textContaining('Claude Code'), findsNothing);
+      await tapText(tester, '複製網址');
+      expect(clipboard, [kPublicMcpUrl]);
+      expect(find.text('已複製網址'), findsOneWidget);
+
+      await tapText(tester, '複製給你的 Bot 看');
+      expect(
+        clipboard.last,
+        '請幫我把 Tripline（旅遊行程規劃服務）加成 MCP 連線。\n'
+        '\n'
+        '網址：$kPublicMcpUrl\n'
+        '連線時會要求登入 Tripline，由我在跳出的頁面登入並同意權限。\n'
+        '請告訴我在你的設定裡，這個網址要加在哪裡。',
+      );
+      expect(find.text('已複製給 Bot 的連線說明'), findsOneWidget);
 
       await tapKey(tester, 'bot-connect-oauth-done');
       expect(find.text('bot-list'), findsOneWidget);
@@ -207,34 +250,47 @@ void main() {
         ),
       );
     });
+
+    testWidgets('複製失敗時提示手動複製', (tester) async {
+      await pumpFlow(tester);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            throw PlatformException(code: 'denied');
+          }
+          return null;
+        },
+      );
+      await tapKey(tester, 'bot-connect-method-oauth');
+
+      await tapText(tester, '複製網址');
+      expect(find.text('複製失敗，請選取文字手動複製。'), findsOneWidget);
+      expect(find.text('已複製網址'), findsNothing);
+    });
   });
 
-  group('權杖五步', () {
-    testWidgets('只有我自己：預設查看＋修改、全部行程，建立後顯示一次權杖與通用設定、範例 mcp.json', (
-      tester,
-    ) async {
+  group('存取權杖', () {
+    testWidgets('從存取範圍開始共四步，預設只勾查看行程、全部行程', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
 
-      expect(find.text('第 1 步，共 5 步'), findsOneWidget);
-      expect(find.textContaining('會建立一組存取權杖'), findsOneWidget);
-      expect(primaryEnabled(tester, 'bot-connect-next'), isFalse);
-      await tapKey(tester, 'bot-connect-audience-self');
-      expect(find.byType(GroupBotWarning), findsNothing);
-      await next(tester);
-
-      expect(find.text('第 2 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 1 步，共 4 步'), findsOneWidget);
       expect(scopeOn(tester, 'trips:read'), isTrue);
-      expect(scopeOn(tester, 'trips:write'), isTrue);
+      expect(scopeOn(tester, 'trips:write'), isFalse);
       expect(scopeOn(tester, 'trips:delete'), isFalse);
-      expect(scopeOn(tester, 'trips:manage'), isFalse);
+      expect(scopeOn(tester, 'favorites:read'), isFalse);
+      expectNoTechWords();
       await next(tester);
 
-      expect(find.text('第 3 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 2 步，共 4 步'), findsOneWidget);
+      expectNoTechWords();
       await next(tester);
 
-      expect(find.text('第 4 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 3 步，共 4 步'), findsOneWidget);
+      expect(find.text('例如：旅行小幫手'), findsOneWidget);
       expect(primaryEnabled(tester, 'bot-connect-create'), isFalse);
+      expectNoTechWords();
       await tester.enterText(
         find.byKey(const ValueKey('bot-connect-name')),
         '我的行程助理',
@@ -245,7 +301,7 @@ void main() {
       verify(
         () => repository.createAccessToken(
           name: '我的行程助理',
-          scopes: ['trips:read', 'trips:write'],
+          scopes: ['trips:read'],
           tripRange: any(
             named: 'tripRange',
             that: isA<TripRange>().having((r) => r.isAll, 'isAll', isTrue),
@@ -253,23 +309,73 @@ void main() {
           expiresInDays: 30,
         ),
       ).called(1);
+    });
 
-      expect(find.text('第 5 步，共 5 步'), findsOneWidget);
-      expect(find.text('tripline_pat_SECRET1234'), findsOneWidget);
-      expect(find.text('Bearer tripline_pat_SECRET1234'), findsOneWidget);
-      expect(find.text('範例：常見的 mcp.json 格式'), findsOneWidget);
-      expect(find.textContaining('MuseBot'), findsNothing);
-      await tester.ensureVisible(find.byTooltip('複製 Authorization header'));
+    Future<void> createToken(WidgetTester tester, {String name = 'x'}) async {
+      await pumpFlow(tester);
+      await tapKey(tester, 'bot-connect-method-token');
+      await next(tester);
+      await next(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('bot-connect-name')),
+        name,
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('複製 Authorization header'));
-      await tester.pumpAndSettle();
-      expect(clipboard.single, 'Bearer tripline_pat_SECRET1234');
-      await tester.ensureVisible(find.byTooltip('複製範例 mcp.json'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('複製範例 mcp.json'));
-      await tester.pumpAndSettle();
-      expect(clipboard.last, contains('"url": "$kPublicMcpUrl"'));
-      expect(clipboard.last, contains('Bearer tripline_pat_SECRET1234'));
+      await tapKey(tester, 'bot-connect-create');
+    }
+
+    testWidgets('最後一步先給網址、再給只顯示一次的存取權杖，兩顆主按鈕樣式相同', (tester) async {
+      await createToken(tester);
+
+      expect(find.text('存取權杖已建立'), findsOneWidget);
+      expect(find.text('把網址和存取權杖交給 Bot'), findsOneWidget);
+      expect(find.text('兩個都填進 Bot 的連線設定。'), findsOneWidget);
+      expect(find.text('只會顯示這一次'), findsOneWidget);
+      expect(find.text('存取權杖請貼進 Bot 的連線設定欄位，不要直接貼進對話或提示詞。'), findsOneWidget);
+      expect(
+        find.text('複製一段連線說明貼給 Bot，它就知道怎麼接上 Tripline。說明裡不含存取權杖。'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('bot-connect-progress')), findsNothing);
+      expectNoTechWords();
+      expect(find.textContaining('Bearer'), findsNothing);
+
+      final url = tester.getTopLeft(find.text(kPublicMcpUrl)).dy;
+      final token = tester.getTopLeft(find.text('tripline_pat_SECRET1234')).dy;
+      expect(url, lessThan(token));
+
+      final copyUrl = find.byKey(const ValueKey('bot-connect-copy-url'));
+      final copyToken = find.byKey(const ValueKey('bot-connect-copy-token'));
+      expect(tester.widget<TpFilledButton>(copyUrl).tonal, isFalse);
+      expect(tester.widget<TpFilledButton>(copyToken).tonal, isFalse);
+      expect(tester.getSize(copyUrl), tester.getSize(copyToken));
+      expect(tester.getTopLeft(copyUrl).dy, lessThan(token));
+    });
+
+    testWidgets('三顆複製鈕各自複製網址、存取權杖與不含權杖的連線說明', (tester) async {
+      await createToken(tester);
+
+      await tapText(tester, '複製網址');
+      expect(clipboard.last, kPublicMcpUrl);
+      expect(find.text('已複製網址'), findsOneWidget);
+
+      await tapText(tester, '複製存取權杖');
+      expect(clipboard.last, 'tripline_pat_SECRET1234');
+      expect(find.text('已複製存取權杖'), findsOneWidget);
+
+      await tapText(tester, '複製給你的 Bot 看');
+      expect(
+        clipboard.last,
+        '請幫我把 Tripline（旅遊行程規劃服務）加成 MCP 連線（Streamable HTTP）。\n'
+        '\n'
+        '網址：$kPublicMcpUrl\n'
+        '驗證方式：每個請求帶 HTTP header「Authorization: Bearer <在設定畫面填入你的存取權杖>」\n'
+        '\n'
+        '存取權杖請貼進 Bot 的連線設定欄位，不要直接貼進對話或提示詞。我不會在對話裡給你存取權杖。\n'
+        '請告訴我在你的設定裡，網址和存取權杖分別要填在哪個欄位；如果你不支援帶 header 的連線，也請直接告訴我。',
+      );
+      expect(clipboard.last, isNot(contains('SECRET1234')));
+      expect(find.text('已複製給 Bot 的連線說明'), findsOneWidget);
 
       await tapKey(tester, 'bot-connect-done');
       expect(find.byType(CupertinoAlertDialog), findsNothing);
@@ -277,35 +383,27 @@ void main() {
       expect(find.text('tripline_pat_SECRET1234'), findsNothing);
     });
 
-    testWidgets('群組 bot：只勾查看、顯示警告，指定行程至少挑一個才能下一步', (tester) async {
+    testWidgets('改成指定行程時至少挑一個才能下一步', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
-      await tapKey(tester, 'bot-connect-audience-group');
-
-      expect(find.byType(GroupBotWarning), findsOneWidget);
       await next(tester);
-
-      expect(find.byType(GroupBotWarning), findsOneWidget);
-      expect(scopeOn(tester, 'trips:read'), isTrue);
-      expect(scopeOn(tester, 'trips:write'), isFalse);
-      await next(tester);
+      await tapKey(tester, 'bot-connect-range-selected');
 
       expect(primaryEnabled(tester, 'bot-connect-next'), isFalse);
-      expect(find.textContaining('你的角色'), findsNothing);
       await tapKey(tester, 'bot-connect-trip-okinawa');
       expect(primaryEnabled(tester, 'bot-connect-next'), isTrue);
       await next(tester);
 
       await tester.enterText(
         find.byKey(const ValueKey('bot-connect-name')),
-        '旅遊群組 bot',
+        '沖繩助理',
       );
       await tester.pumpAndSettle();
       await tapKey(tester, 'bot-connect-create');
 
       verify(
         () => repository.createAccessToken(
-          name: '旅遊群組 bot',
+          name: '沖繩助理',
           scopes: ['trips:read'],
           tripRange: any(
             named: 'tripRange',
@@ -316,14 +414,11 @@ void main() {
           expiresInDays: 30,
         ),
       ).called(1);
-      expect(find.text('Bearer tripline_pat_SECRET1234'), findsOneWidget);
     });
 
     testWidgets('存取範圍全部關掉時不能下一步', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
-      await tapKey(tester, 'bot-connect-audience-group');
-      await next(tester);
       expect(primaryEnabled(tester, 'bot-connect-next'), isTrue);
 
       await tester.tap(
@@ -336,31 +431,27 @@ void main() {
     testWidgets('回上一步保留已選的設定', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
-      await tapKey(tester, 'bot-connect-audience-self');
-      await next(tester);
       await tester.tap(
         find.byKey(const ValueKey('bot-connect-scope-trips:delete')),
       );
       await tester.pumpAndSettle();
+      await next(tester);
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.text('第 1 步，共 5 步'), findsOneWidget);
-      await next(tester);
-
+      expect(find.text('第 1 步，共 4 步'), findsOneWidget);
       expect(scopeOn(tester, 'trips:delete'), isTrue);
     });
 
     testWidgets('系統返回鍵一次退一步，不直接離開流程', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
-      await tapKey(tester, 'bot-connect-audience-self');
       await next(tester);
-      expect(find.text('第 2 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 2 步，共 4 步'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('第 1 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 1 步，共 4 步'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -384,8 +475,6 @@ void main() {
       );
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
-      await tapKey(tester, 'bot-connect-audience-self');
-      await next(tester);
       await next(tester);
       await next(tester);
       await tester.enterText(
@@ -399,7 +488,7 @@ void main() {
         find.text('最多只能有 10 組存取權杖。請先到「我的 Bot」撤銷不用的，再回來建立。'),
         findsOneWidget,
       );
-      expect(find.text('第 4 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 3 步，共 4 步'), findsOneWidget);
       expect(find.text('我的行程助理'), findsOneWidget);
     });
 
@@ -421,8 +510,6 @@ void main() {
       });
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
-      await tapKey(tester, 'bot-connect-audience-self');
-      await next(tester);
       await next(tester);
       await next(tester);
       await tester.enterText(
@@ -440,11 +527,9 @@ void main() {
       expect(find.text('tripline_pat_SECRET1234'), findsOneWidget);
     });
 
-    testWidgets('沒複製就按完成會提醒', (tester) async {
+    testWidgets('只複製網址或連線說明、沒複製存取權杖就按完成會提醒', (tester) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
-      await tapKey(tester, 'bot-connect-audience-self');
-      await next(tester);
       await next(tester);
       await next(tester);
       await tester.enterText(
@@ -453,6 +538,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tapKey(tester, 'bot-connect-create');
+      await tapText(tester, '複製網址');
+      await tapText(tester, '複製給你的 Bot 看');
       await tapKey(tester, 'bot-connect-done');
 
       expect(find.text('還沒複製存取權杖'), findsOneWidget);
@@ -466,9 +553,8 @@ void main() {
     Future<void> createFromOld(WidgetTester tester) async {
       await pumpFlow(tester, location: '/bot/connect?from=at_old');
 
-      expect(find.text('第 1 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 1 步，共 4 步'), findsOneWidget);
       expect(find.textContaining('個人筆記同步'), findsOneWidget);
-      await next(tester);
       expect(scopeOn(tester, 'trips:read'), isTrue);
       expect(scopeOn(tester, 'trips:write'), isTrue);
       expect(scopeOn(tester, 'favorites:read'), isTrue);
@@ -492,8 +578,7 @@ void main() {
           expiresInDays: 60,
         ),
       ).called(1);
-      await tester.tap(find.byTooltip('複製存取權杖'));
-      await tester.pumpAndSettle();
+      await tapText(tester, '複製存取權杖');
       await tapKey(tester, 'bot-connect-done');
       expect(find.text('撤銷舊的「個人筆記同步」？'), findsOneWidget);
       expect(
@@ -554,14 +639,17 @@ void main() {
 
     testWidgets('已填資料離開先確認「放棄這次設定？」', (tester) async {
       await pumpFlow(tester, location: '/bot/connect?from=at_old');
-      await tapKey(tester, 'bot-connect-audience-group');
+      await tester.tap(
+        find.byKey(const ValueKey('bot-connect-scope-trips:delete')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
       expect(find.text('放棄這次設定？'), findsOneWidget);
       await tester.tap(find.text('繼續設定'));
       await tester.pumpAndSettle();
-      expect(find.text('第 1 步，共 5 步'), findsOneWidget);
+      expect(find.text('第 1 步，共 4 步'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -580,9 +668,8 @@ void main() {
       testWidgets('$label 每一步都不溢位', (tester) async {
         await pumpFlow(tester, size: size, textScale: scale);
         await tapKey(tester, 'bot-connect-method-token');
-        await tapKey(tester, 'bot-connect-audience-group');
         await next(tester);
-        await next(tester);
+        await tapKey(tester, 'bot-connect-range-selected');
         await tapKey(tester, 'bot-connect-trip-okinawa');
         await next(tester);
         await tester.enterText(
@@ -591,6 +678,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tapKey(tester, 'bot-connect-create');
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('bot-connect-copy-for-bot')),
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(BotFinalStepView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         expect(find.text('tripline_pat_SECRET1234'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });

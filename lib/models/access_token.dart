@@ -14,8 +14,6 @@ const List<String> kAccessScopes = [
 /// 建立存取權杖時預設只勾「查看行程」。
 const List<String> kDefaultAccessScopes = ['trips:read'];
 
-const List<String> kPersonalBotAccessScopes = ['trips:read', 'trips:write'];
-
 /// 存取權杖到期天數：介面預設 30 天，api 上限 90 天。
 const int kAccessTokenDefaultExpiryDays = 30;
 const int kAccessTokenMaxExpiryDays = 90;
@@ -37,13 +35,6 @@ String accessScopeLabel(String scope) {
     _ => scope,
   };
 }
-
-/// 寫入類存取範圍：群組 bot 情境要加重警告。
-bool isWriteAccessScope(String scope) =>
-    scope == 'trips:write' ||
-    scope == 'trips:delete' ||
-    scope == 'trips:manage' ||
-    scope == 'favorites:write';
 
 /// 行程範圍：全部行程（每次請求即時判定），或指定行程。
 class TripRange {

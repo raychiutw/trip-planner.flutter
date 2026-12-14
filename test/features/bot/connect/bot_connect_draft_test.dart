@@ -3,58 +3,26 @@ import 'package:tripline/features/bot/connect/bot_connect_draft.dart';
 import 'package:tripline/models/access_token.dart';
 
 void main() {
-  group('依「誰會使用」帶預設（規格決策 6）', () {
-    test('只有我自己：查看＋修改、全部行程', () {
-      final draft = BotConnectDraft()..chooseAudience(ConnectAudience.self);
+  test('預設只勾查看行程、全部行程', () {
+    final draft = BotConnectDraft();
 
-      expect(draft.scopes, {'trips:read', 'trips:write'});
-      expect(draft.tripRange.isAll, isTrue);
-      expect(draft.canLeaveTripRange, isTrue);
-    });
-
-    test('群組 bot：只勾查看、預設指定行程且要先挑行程', () {
-      final draft = BotConnectDraft()..chooseAudience(ConnectAudience.group);
-
-      expect(draft.scopes, {'trips:read'});
-      expect(draft.tripRange.isAll, isFalse);
-      expect(draft.tripRange.tripIds, isEmpty);
-      expect(draft.canLeaveTripRange, isFalse);
-
-      draft.toggleTrip('okinawa');
-      expect(draft.tripRange.tripIds, ['okinawa']);
-      expect(draft.canLeaveTripRange, isTrue);
-    });
-
-    test('改選對象會重新套用該對象的預設', () {
-      final draft = BotConnectDraft()
-        ..chooseAudience(ConnectAudience.self)
-        ..setScope('trips:delete', true)
-        ..chooseAudience(ConnectAudience.group);
-
-      expect(draft.scopes, {'trips:read'});
-    });
-
-    test('選同一個對象不會蓋掉使用者改過的設定', () {
-      final draft = BotConnectDraft()
-        ..chooseAudience(ConnectAudience.self)
-        ..setScope('trips:delete', true)
-        ..chooseAudience(ConnectAudience.self);
-
-      expect(draft.scopes, {'trips:read', 'trips:write', 'trips:delete'});
-    });
+    expect(draft.scopes, {'trips:read'});
+    expect(draft.tripRange.isAll, isTrue);
+    expect(draft.canLeaveScopes, isTrue);
+    expect(draft.canLeaveTripRange, isTrue);
   });
 
-  test('還沒做任何選擇時不算已填資料；選了對象之後算', () {
+  test('還沒做任何選擇時不算已填資料；改了設定之後算', () {
     final draft = BotConnectDraft();
     expect(draft.touched, isFalse);
-    draft.chooseAudience(ConnectAudience.self);
+    draft.setScope('trips:write', true);
     expect(draft.touched, isTrue);
   });
 
   test('存取範圍依固定順序送出', () {
     final draft = BotConnectDraft()
-      ..chooseAudience(ConnectAudience.self)
-      ..setScope('favorites:read', true);
+      ..setScope('favorites:read', true)
+      ..setScope('trips:write', true);
 
     expect(draft.orderedScopes, [
       'trips:read',
@@ -91,11 +59,10 @@ void main() {
       expect(draft.tripRange.isAll, isTrue);
       expect(draft.expiresInDays, 60);
       expect(draft.customExpiry, isNull);
-      expect(draft.audience, ConnectAudience.self);
       expect(draft.touched, isFalse);
     });
 
-    test('只能查看且指定行程的權杖推定為群組 bot', () {
+    test('指定行程的權杖帶入原本的行程', () {
       final draft = BotConnectDraft.fromToken(
         token(
           scopes: const ['trips:read'],
@@ -104,7 +71,7 @@ void main() {
         now: now,
       );
 
-      expect(draft.audience, ConnectAudience.group);
+      expect(draft.scopes, {'trips:read'});
       expect(draft.tripRange.tripIds, ['okinawa']);
     });
 

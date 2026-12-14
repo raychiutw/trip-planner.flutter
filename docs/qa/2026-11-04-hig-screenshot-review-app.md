@@ -16,7 +16,7 @@
 | 結論 | 場景數 |
 |---|---|
 | 符合 | 45 |
-| 未見明顯問題 | 68 |
+| 未見明顯問題 | 67 |
 | 疑慮 | 1 |
 | 張力（與檢查表建議衝突，但屬已知專案決策） | 11 |
 | 已處理（#547，`entry-add`／`entry-copy`／`entry-edit`／`entry-move` 改整頁 modal 後重拍） | 4 |
@@ -25,11 +25,11 @@
 | 無法判讀 | 3 |
 | 場景無效（截圖沒有證明想證明的畫面） | 0（原 3 個已修並重拍） |
 | 未看 | 0 |
-| **合計** | **146** |
+| **合計** | **145** |
 
 合計等於下方逐場景表的列數，也等於 `light/`、`dark/` 各自的非 `-hc` 截圖數與 `higScenes()` 的場景數；`test/docs/hig_report_totals_test.dart` 守住這個等式。
 
-142 個場景全部看過，分十一輪：第一輪看 72 個、第二輪補看 30 個（含 20 個 `ax-*` 大字級場景）、第三輪補 8 個彈出層場景、第四輪補 4 個不可復原動作的確認框、第五輪補 11 個（生物辨識、登入裝置與開發者 App 的確認框、左滑刪除、六種表單 sheet）、第六輪（#546／#549）重拍 `trip-edit` 並補 `trip-edit-save-failed`（`trip-edit` 由疑慮轉符合，總數 +1）、第七輪（#558／#560）補 4 個：`sync-conflict-sheet`、`sync-conflict-sheet-many`、`add-to-trip-time-conflict-alert`、`trip-edit-delete-day-confirm`、第八輪（#559／#561）補 4 個：`entry-edit-sheet-remote-conflict`、`entry-edit-overwrite-confirm`、`note-edit-overwrite-confirm`、`travel-edit-overwrite-confirm`、第九輪（#549 補圖）補 1 個：`trip-edit-finish-blocked-confirm`、第十輪（#529）補 1 個：`account-change-password`、第十一輪（#390）補 6 個：`chat-ai-data-consent-sheet`、`chat-ai-data-owner-missing-sheet`、`trip-health-ai-data-consent-sheet`、`account-ai-data-settings`、`account-ai-data-settings-stale`、`account-ai-data-withdraw-confirm`。**#544 修正並全量重拍後**重算過一次判定（修正前：符合 34、疑慮 13）。上列各輪次的加總是 72＋30＋8＋4＋11＋1＋4＋4＋1＋1＋6＝142；之後 #646 讓設定頁關閉生物辨識登入不再跳確認框，移除「關閉生物辨識登入」確認框場景（原列張力），為 141；#647 移除登入後「要不要開 App 鎖」的詢問，刪掉 `app-lock-enable-prompt` 場景（原列張力），為 140；#659 內建 AI 聊天退場，移除 `chat`、`ax-chat-2x`、`chat-voice-consent`、`chat-ai-consent-sheet`、`chat-ai-data-consent-sheet`、`chat-ai-data-owner-missing-sheet` 六個場景，為 134；#660 健檢改由 Bot 處理、不再跳 AI 資料同意，刪掉 `trip-health-ai-data-consent-sheet` 場景（原列已處理），為 133；#661 AI 資料同意退場，刪掉 `account-ai-data-settings`、`account-ai-data-settings-stale`（原列已處理）與 `account-ai-data-withdraw-confirm`（原列符合）三個場景，為 130；#664 帳號設定移除「已連結的應用程式」，刪掉 `account-connected-apps`、`account-connected-app-revoke-confirm`（原列皆符合），新增我的 Bot 八個場景 `bot-logged-out`、`bot-my-bots`、`bot-my-bots-empty`、`bot-my-bots-expiring`、`bot-detail-token`、`bot-detail-oauth`、`bot-detail-expiring`、`bot-revoke-confirm`，為 136，這八張是主機渲染（見截圖資料夾 README），不是模擬器截圖；第十二輪（flutter#665）補「接上新的 Bot」流程 10 個場景，現為 146。這 10 個場景的截圖同樣不是模擬器拍的（本機缺 iOS 26.2 模擬器平台），改由 `flutter test` 以 Noto Sans TC 渲染同一組 `higScenes()`、縮成相同尺寸，字型與材質和真機不同，只作版面與內容證據。
+142 個場景全部看過，分十一輪：第一輪看 72 個、第二輪補看 30 個（含 20 個 `ax-*` 大字級場景）、第三輪補 8 個彈出層場景、第四輪補 4 個不可復原動作的確認框、第五輪補 11 個（生物辨識、登入裝置與開發者 App 的確認框、左滑刪除、六種表單 sheet）、第六輪（#546／#549）重拍 `trip-edit` 並補 `trip-edit-save-failed`（`trip-edit` 由疑慮轉符合，總數 +1）、第七輪（#558／#560）補 4 個：`sync-conflict-sheet`、`sync-conflict-sheet-many`、`add-to-trip-time-conflict-alert`、`trip-edit-delete-day-confirm`、第八輪（#559／#561）補 4 個：`entry-edit-sheet-remote-conflict`、`entry-edit-overwrite-confirm`、`note-edit-overwrite-confirm`、`travel-edit-overwrite-confirm`、第九輪（#549 補圖）補 1 個：`trip-edit-finish-blocked-confirm`、第十輪（#529）補 1 個：`account-change-password`、第十一輪（#390）補 6 個：`chat-ai-data-consent-sheet`、`chat-ai-data-owner-missing-sheet`、`trip-health-ai-data-consent-sheet`、`account-ai-data-settings`、`account-ai-data-settings-stale`、`account-ai-data-withdraw-confirm`。**#544 修正並全量重拍後**重算過一次判定（修正前：符合 34、疑慮 13）。上列各輪次的加總是 72＋30＋8＋4＋11＋1＋4＋4＋1＋1＋6＝142；之後 #646 讓設定頁關閉生物辨識登入不再跳確認框，移除「關閉生物辨識登入」確認框場景（原列張力），為 141；#647 移除登入後「要不要開 App 鎖」的詢問，刪掉 `app-lock-enable-prompt` 場景（原列張力），為 140；#659 內建 AI 聊天退場，移除 `chat`、`ax-chat-2x`、`chat-voice-consent`、`chat-ai-consent-sheet`、`chat-ai-data-consent-sheet`、`chat-ai-data-owner-missing-sheet` 六個場景，為 134；#660 健檢改由 Bot 處理、不再跳 AI 資料同意，刪掉 `trip-health-ai-data-consent-sheet` 場景（原列已處理），為 133；#661 AI 資料同意退場，刪掉 `account-ai-data-settings`、`account-ai-data-settings-stale`（原列已處理）與 `account-ai-data-withdraw-confirm`（原列符合）三個場景，為 130；#664 帳號設定移除「已連結的應用程式」，刪掉 `account-connected-apps`、`account-connected-app-revoke-confirm`（原列皆符合），新增我的 Bot 八個場景 `bot-logged-out`、`bot-my-bots`、`bot-my-bots-empty`、`bot-my-bots-expiring`、`bot-detail-token`、`bot-detail-oauth`、`bot-detail-expiring`、`bot-revoke-confirm`，為 136，這八張是主機渲染（見截圖資料夾 README），不是模擬器截圖；第十二輪（flutter#665）補「接上新的 Bot」流程 10 個場景，為 146；flutter#677 刪掉「誰會使用這個 Bot？」這一步，移除 `bot-connect-audience-group`（原列未見明顯問題），現為 145。這 10 個場景的截圖同樣不是模擬器拍的（本機缺 iOS 26.2 模擬器平台），改由 `flutter test` 以 Noto Sans TC 渲染同一組 `higScenes()`、縮成相同尺寸，字型與材質和真機不同，只作版面與內容證據。
 
 B2（放大 200%）逐張看過：能判讀的 `ax-*` 場景沒有截斷（`ax-trip-map-2x` 因地圖是 fixture 除外），分段控制元件在大字級改垂直堆疊是刻意設計。「未見明顯問題」只代表目視沒看到，沒有量字級，也沒有逐一量對比。
 
@@ -201,7 +201,6 @@ B2（放大 200%）逐張看過：能判讀的 `ax-*` 場景沒有截斷（`ax-t
 | `travel-edit-overwrite-confirm` | 淺深已看（#561 新增） | 已處理（#574 第二批） | G2、G3 | **已處理（#574 A22、A24）**：三處共用同一個確認框，說明固定兩行「協作者也修改了交通設定。／繼續會以你的版本覆蓋對方的版本。」，末行不再剩孤字。原觀察：標題與按鈕同停留點，說明點名「交通方式與分鐘數」；說明折三行、末行剩孤字「本。」（A24）；措辭差異見 A22。造法同筆記（409 後重新載入取得 v2） |
 | `bot-connect-method` | 淺深已看（#665 新增） | 未見明顯問題 | D、E | 第一步選擇連線方式：leading 關閉，「登入授權（OAuth）」「存取權杖」兩列各說明做法並舉例適合的 Bot，列尾 chevron 表示會往下一層 |
 | `bot-connect-oauth` | 淺深已看（#665 新增） | 未見明顯問題 | D、E、F | 登入授權：MCP 網址可一鍵複製，四個通用步驟（加入網址 → 跳出 Tripline 登入 → 同意權限 → 出現在「我的 Bot」），不分工具；右上「完成」回清單 |
-| `bot-connect-audience-group` | 淺深已看（#665 新增） | 未見明顯問題 | D、G | 第 1 步：進度「第 1 步，共 5 步」加進度條；選群組 bot 後下方出現紅底警告，沿用 `GroupBotWarning` |
 | `bot-connect-scopes` | 淺深已看（#665 新增） | 未見明顯問題 | F | 第 2 步：只有我自己預設開查看＋修改，刪除與管理成員關閉；交集說明沿用 `AccessScopeFootnote` |
 | `bot-connect-trip-range` | 淺深已看（#665 新增） | 未見明顯問題 | F | 第 3 步：全部行程／指定行程互斥勾選，指定時直接列出行程勾選，群組標題顯示已選數量；未選任何行程時「下一步」停用 |
 | `bot-connect-name-expiry` | 淺深已看（#665 新增） | 未見明顯問題 | F | 第 4 步：重新建立帶入原名稱與原有效天數；主要動作改為「建立」 |

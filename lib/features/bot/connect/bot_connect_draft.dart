@@ -2,8 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../../models/access_token.dart';
 
-enum ConnectAudience { self, group }
-
 const List<int> kConnectExpiryPresets = [7, 30, 60, 90];
 
 class BotConnectDraft extends ChangeNotifier {
@@ -19,11 +17,7 @@ class BotConnectDraft extends ChangeNotifier {
             1,
             kAccessTokenMaxExpiryDays,
           );
-    final readOnly = !token.scopes.any(isWriteAccessScope);
     return BotConnectDraft()
-      .._audience = readOnly && !token.tripRange.isAll
-          ? ConnectAudience.group
-          : ConnectAudience.self
       .._scopes.addAll(token.scopes)
       .._tripIds = token.tripRange.isAll ? null : [...token.tripRange.tripIds]
       .._name = token.name
@@ -33,7 +27,6 @@ class BotConnectDraft extends ChangeNotifier {
           : today.add(Duration(days: lifetime));
   }
 
-  ConnectAudience? _audience;
   final Set<String> _scopes = {...kDefaultAccessScopes};
   List<String>? _tripIds;
   String _name = '';
@@ -41,7 +34,6 @@ class BotConnectDraft extends ChangeNotifier {
   DateTime? _customExpiry;
   bool _touched = false;
 
-  ConnectAudience? get audience => _audience;
   Set<String> get scopes => Set.unmodifiable(_scopes);
   String get name => _name;
   int get expiresInDays => _expiresInDays;
@@ -58,25 +50,9 @@ class BotConnectDraft extends ChangeNotifier {
     ..._scopes.where((scope) => !kAccessScopes.contains(scope)),
   ];
 
-  bool get hasWriteScope => _scopes.any(isWriteAccessScope);
   bool get canLeaveScopes => _scopes.isNotEmpty;
   bool get canLeaveTripRange => _tripIds == null || _tripIds!.isNotEmpty;
   bool get canSubmit => _name.trim().isNotEmpty;
-
-  void chooseAudience(ConnectAudience audience) {
-    _touched = true;
-    if (_audience != audience) {
-      _audience = audience;
-      _scopes
-        ..clear()
-        ..addAll(switch (audience) {
-          ConnectAudience.self => kPersonalBotAccessScopes,
-          ConnectAudience.group => kDefaultAccessScopes,
-        });
-      _tripIds = audience == ConnectAudience.group ? [] : null;
-    }
-    notifyListeners();
-  }
 
   void setScope(String scope, bool enabled) {
     _touched = true;

@@ -96,7 +96,7 @@ MyBotPresentation _presentLoginAuthorization(
 }) {
   final grantedAt = humanEpochTime(app.grantedAt);
   return MyBotPresentation(
-    kindLabel: '登入授權',
+    kindLabel: '帳號登入',
     listSubtitle: _subtitle(reach, '授權於 $grantedAt'),
     facts: [(title: '授權於', value: grantedAt, expiringSoon: false)],
     revoke: (repository) => repository.revokeConnectedApp(app.clientId),

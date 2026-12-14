@@ -1027,7 +1027,7 @@ List<HigScene> higScenes() => [
     '#664',
     location: '/bot',
     act: (tester, f) async => _tapKeyPrefix(tester, 'my-bot-row-oauth:'),
-    proof: () => find.text('登入授權'),
+    proof: () => find.text('帳號登入'),
   ),
   HigScene(
     'bot-detail-expiring',
@@ -2247,17 +2247,7 @@ List<HigScene> higScenes() => [
     'flutter#665',
     location: '/bot/connect',
     act: (tester, f) async => _tapKey(tester, 'bot-connect-method-oauth'),
-    proof: () => find.text('登入授權'),
-  ),
-  HigScene(
-    'bot-connect-audience-group',
-    'flutter#665',
-    location: '/bot/connect',
-    act: (tester, f) async {
-      await _tapKey(tester, 'bot-connect-method-token');
-      await _tapKey(tester, 'bot-connect-audience-group');
-    },
-    proof: () => find.text('注意：群組裡的每個人都能用你的身分'),
+    proof: () => find.text('把這個網址交給 Bot'),
   ),
   HigScene(
     'bot-connect-scopes',
@@ -2265,10 +2255,8 @@ List<HigScene> higScenes() => [
     location: '/bot/connect',
     act: (tester, f) async {
       await _tapKey(tester, 'bot-connect-method-token');
-      await _tapKey(tester, 'bot-connect-audience-self');
-      await _tapKey(tester, 'bot-connect-next');
     },
-    proof: () => find.text('第 2 步，共 5 步'),
+    proof: () => find.text('第 1 步，共 4 步'),
   ),
   HigScene(
     'bot-connect-trip-range',
@@ -2276,9 +2264,8 @@ List<HigScene> higScenes() => [
     location: '/bot/connect',
     act: (tester, f) async {
       await _tapKey(tester, 'bot-connect-method-token');
-      await _tapKey(tester, 'bot-connect-audience-group');
       await _tapKey(tester, 'bot-connect-next');
-      await _tapKey(tester, 'bot-connect-next');
+      await _tapKey(tester, 'bot-connect-range-selected');
       await _tapKey(tester, 'bot-connect-trip-okinawa');
     },
     proof: () => find.text('已選 1 個行程'),
@@ -2288,11 +2275,11 @@ List<HigScene> higScenes() => [
     'flutter#665',
     location: '/bot/connect?from=$_botOldTokenId',
     act: (tester, f) async {
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 2; i++) {
         await _tapKey(tester, 'bot-connect-next');
       }
     },
-    proof: () => find.text('第 4 步，共 5 步'),
+    proof: () => find.text('第 3 步，共 4 步'),
   ),
   HigScene(
     'bot-connect-limit-reached',
@@ -2314,7 +2301,7 @@ List<HigScene> higScenes() => [
           ),
         ),
     act: (tester, f) async {
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 2; i++) {
         await _tapKey(tester, 'bot-connect-next');
       }
       await _tapKey(tester, 'bot-connect-create');
@@ -2326,7 +2313,7 @@ List<HigScene> higScenes() => [
     'flutter#665',
     location: '/bot/connect?from=$_botOldTokenId',
     act: _botConnectCreateFromOld,
-    proof: () => find.text('第 5 步，共 5 步'),
+    proof: () => find.text('把網址和存取權杖交給 Bot'),
   ),
   HigScene(
     'bot-connect-rebuild-revoke-confirm',
@@ -2341,7 +2328,7 @@ List<HigScene> higScenes() => [
       addTearDown(
         () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
       );
-      final copy = find.byTooltip('複製存取權杖');
+      final copy = find.byKey(const ValueKey('bot-connect-copy-token'));
       await tester.ensureVisible(copy);
       await higSettle(tester);
       await tester.tap(copy);
@@ -2355,7 +2342,7 @@ List<HigScene> higScenes() => [
     'flutter#665',
     location: '/bot/connect?from=$_botOldTokenId',
     act: (tester, f) async {
-      await _tapKey(tester, 'bot-connect-audience-self');
+      await _tapKey(tester, 'bot-connect-scope-trips:delete');
       await _tapText(tester, '取消');
     },
     proof: () => find.text('放棄這次設定？'),
@@ -2365,7 +2352,7 @@ List<HigScene> higScenes() => [
 const _botOldTokenId = 'at_musebot';
 
 Future<void> _botConnectCreateFromOld(WidgetTester tester, HigFakes f) async {
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < 2; i++) {
     await _tapKey(tester, 'bot-connect-next');
   }
   await _tapKey(tester, 'bot-connect-create');
