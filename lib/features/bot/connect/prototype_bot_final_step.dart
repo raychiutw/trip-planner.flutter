@@ -10,9 +10,7 @@ import '../../../app/adaptive_content.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_filled_button.dart';
-import '../../../ui/tp_settings_group.dart';
 import '../../../ui/tp_tag.dart';
-import '../../account/third_party_access_widgets.dart';
 import '../bot_widgets.dart';
 
 const protoBotFinalStepPath = '/prototype/bot-final-step';
@@ -20,34 +18,44 @@ const protoBotFinalStepPath = '/prototype/bot-final-step';
 const _url = 'https://tripline.example/mcp';
 const _token = 'tl_pat_EXAMPLE_7f3k9QmZ2vB8xR4nW6pL1sD5';
 const _tokenPlaceholder = '<在設定畫面填入你的存取權杖>';
+
+const _tokenTitle = '存取權杖已建立';
+const _tokenHeadline = '把網址和存取權杖交給 Bot';
+const _tokenSubtitle = '兩個都填進 Bot 的連線設定。';
+const _loginTitle = '用 Tripline 帳號登入';
+const _loginHeadline = '把這個網址交給 Bot';
+const _loginSubtitle = '連線時會要求登入 Tripline。';
+const _urlLabel = '網址';
+const _tokenLabel = '存取權杖';
 const _onlyOnce = '只會顯示這一次';
 const _tokenReminder = '存取權杖請貼進 Bot 的連線設定欄位，不要直接貼進對話或提示詞。';
+const _copyUrl = '複製網址';
+const _copyToken = '複製存取權杖';
 const _forBotLabel = '複製給你的 Bot 看';
-const _forBotHintToken = '複製一段連線說明，貼給 Bot，它就知道要怎麼接上 Tripline。說明裡不含存取權杖。';
-const _forBotHintLogin = '複製一段連線說明，貼給 Bot，它就知道要怎麼接上 Tripline。';
+const _forBotHintToken = '複製一段連線說明貼給 Bot，它就知道怎麼接上 Tripline。說明裡不含存取權杖。';
+const _forBotHintLogin = '複製一段連線說明貼給 Bot，它就知道怎麼接上 Tripline。';
+const _doneLabel = '完成';
 
 const protoForBotTokenText =
-    '請幫我把 Tripline 加成 MCP 連線（Streamable HTTP）。\n'
+    '請幫我把 Tripline（旅遊行程規劃服務）加成 MCP 連線（Streamable HTTP）。\n'
     '\n'
     '網址：$_url\n'
     '驗證方式：每個請求帶 HTTP header「Authorization: Bearer $_tokenPlaceholder」\n'
     '\n'
-    '$_tokenReminder\n'
-    '我不會在對話裡給你存取權杖；如果你的連線設定有存取權杖或 header 欄位，請告訴我要填在哪裡。';
+    '存取權杖請貼進 Bot 的連線設定欄位，不要直接貼進對話或提示詞。我不會在對話裡給你存取權杖。\n'
+    '請告訴我在你的設定裡，網址和存取權杖分別要填在哪個欄位；如果你不支援帶 header 的連線，也請直接告訴我。';
 
 const protoForBotLoginText =
-    '請幫我把 Tripline 加成 MCP 連線。\n'
+    '請幫我把 Tripline（旅遊行程規劃服務）加成 MCP 連線。\n'
     '\n'
     '網址：$_url\n'
-    '連線時會要求登入 Tripline。';
+    '連線時會要求登入 Tripline，由我在跳出的頁面登入並同意權限。\n'
+    '請告訴我在你的設定裡，這個網址要加在哪裡。';
 
 const protoBotFinalStepVariants = <String, String>{
-  'token-a': '存取權杖 A：設定清單',
-  'token-b': '存取權杖 B：步驟引導',
-  'token-c': '存取權杖 C：權杖優先',
-  'login-a': '帳號登入 A：設定清單',
-  'login-b': '帳號登入 B：步驟引導',
-  'login-c': '帳號登入 C：一個網址',
+  'token-c1': '存取權杖 C1：兩個膠囊',
+  'token-c2': '存取權杖 C2：權杖主按鈕',
+  'login-c': '帳號登入 C',
 };
 
 class ProtoBotFinalStepScreen extends StatelessWidget {
@@ -70,12 +78,9 @@ class ProtoBotFinalStepScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = switch (variant) {
-      'token-b' => const _TokenStepsVariant(),
-      'token-c' => const _TokenFirstVariant(),
-      'login-a' => const _LoginListVariant(),
-      'login-b' => const _LoginStepsVariant(),
-      'login-c' => const _LoginSingleUrlVariant(),
-      _ => const _TokenListVariant(),
+      'token-c2' => const _TokenPrimaryVariant(),
+      'login-c' => const _LoginVariant(),
+      _ => const _TokenTwoCapsulesVariant(),
     };
     if (!showSwitcher) return body;
     return CallbackShortcuts(
@@ -93,7 +98,7 @@ class ProtoBotFinalStepScreen extends StatelessWidget {
             Positioned(
               left: 0,
               right: 0,
-              bottom: 120,
+              bottom: 40,
               child: Center(
                 child: _Switcher(
                   label:
@@ -151,61 +156,81 @@ class _Switcher extends StatelessWidget {
   }
 }
 
-void _done(BuildContext context) => showAppNotice(context, '完成（prototype）');
-
-void _copyForBot(BuildContext context, String text) =>
-    unawaited(copyWithNotice(context, text, notice: '已複製給 Bot 的連線說明'));
+void _copy(BuildContext context, String text, String notice) =>
+    unawaited(copyWithNotice(context, text, notice: notice));
 
 TextStyle? _mono(TextStyle? base) => base?.copyWith(
   fontFamily: 'Menlo',
   fontFamilyFallback: const ['Courier', 'monospace'],
 );
 
-class _Reminder extends StatelessWidget {
-  const _Reminder({this.padding = EdgeInsets.zero});
+class _Page extends StatelessWidget {
+  const _Page({
+    required this.title,
+    required this.icon,
+    required this.headline,
+    required this.subtitle,
+    required this.children,
+  });
 
-  final EdgeInsetsGeometry padding;
+  final String title;
+  final IconData icon;
+  final String headline;
+  final String subtitle;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: padding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            CupertinoIcons.exclamationmark_bubble,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
+    return Scaffold(
+      appBar: TpAppBar(
+        role: TpAppBarRole.modalInstant,
+        title: Text(title),
+        primaryActionLabel: _doneLabel,
+        onPrimaryAction: () => showAppNotice(context, '完成（prototype）'),
+      ),
+      body: AppAdaptiveContent(
+        maxWidth: AppContentWidth.form,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s5,
+            TpSpacing.s8,
+            TpSpacing.s5,
+            TpSpacing.s8,
           ),
-          const SizedBox(width: TpSpacing.s2),
-          Expanded(
-            child: Text(
-              _tokenReminder,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+          children: [
+            Icon(icon, size: 44, color: theme.colorScheme.primary),
+            const SizedBox(height: TpSpacing.s2),
+            Text(
+              headline,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: TpSpacing.s2),
+            _Footnote(subtitle),
+            const SizedBox(height: TpSpacing.s6),
+            ...children,
+          ],
+        ),
       ),
     );
   }
 }
 
 class _Footnote extends StatelessWidget {
-  const _Footnote(this.text, {this.center = false});
+  const _Footnote(this.text, {this.align = TextAlign.center});
 
   final String text;
-  final bool center;
+  final TextAlign align;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Text(
       text,
-      textAlign: center ? TextAlign.center : TextAlign.start,
+      textAlign: align,
       style: theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
       ),
@@ -213,268 +238,126 @@ class _Footnote extends StatelessWidget {
   }
 }
 
-class _Page extends StatelessWidget {
-  const _Page({
-    required this.title,
-    required this.children,
-    this.doneInBar = true,
-    this.bottom,
-  });
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.label, {this.tag});
 
-  final String title;
-  final List<Widget> children;
-  final bool doneInBar;
-  final Widget? bottom;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottom = this.bottom;
-    return Scaffold(
-      appBar: TpAppBar(
-        role: doneInBar ? TpAppBarRole.modalInstant : TpAppBarRole.standalone,
-        title: Text(title),
-        primaryActionLabel: doneInBar ? '完成' : null,
-        onPrimaryAction: doneInBar ? () => _done(context) : null,
-      ),
-      body: AppAdaptiveContent(
-        maxWidth: AppContentWidth.form,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: TpSpacing.s8),
-          children: children,
-        ),
-      ),
-      bottomNavigationBar: bottom == null
-          ? null
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                border: Border(
-                  top: BorderSide(color: Theme.of(context).dividerColor),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    TpSpacing.s4,
-                    TpSpacing.s3,
-                    TpSpacing.s4,
-                    TpSpacing.s3,
-                  ),
-                  child: bottom,
-                ),
-              ),
-            ),
-    );
-  }
-}
-
-class _ForBotRow extends StatelessWidget {
-  const _ForBotRow({required this.text, required this.hint});
-
-  final String text;
-  final String hint;
-
-  @override
-  Widget build(BuildContext context) {
-    return TpSettingsGroup(
-      children: [
-        TpSettingsRow(
-          key: const ValueKey('proto-for-bot'),
-          leading: const Icon(CupertinoIcons.chat_bubble_text),
-          title: _forBotLabel,
-          subtitle: hint,
-          trailing: const Icon(CupertinoIcons.doc_on_doc),
-          onTap: () => _copyForBot(context, text),
-        ),
-      ],
-    );
-  }
-}
-
-class _TokenListVariant extends StatelessWidget {
-  const _TokenListVariant();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _Page(
-      title: '存取權杖已建立',
-      children: [
-        ThirdPartyIntro('在 Bot 的連線設定填入網址和存取權杖。'),
-        TpSettingsGroup(
-          title: '網址',
-          children: [
-            BotCopyableText(
-              text: _url,
-              textKey: ValueKey('proto-url'),
-              tooltip: '複製網址',
-              notice: '已複製網址',
-            ),
-          ],
-        ),
-        _TokenGroupWithFooter(),
-        _ForBotRow(text: protoForBotTokenText, hint: _forBotHintToken),
-      ],
-    );
-  }
-}
-
-class _TokenGroupWithFooter extends StatelessWidget {
-  const _TokenGroupWithFooter();
+  final String label;
+  final String? tag;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            TpSpacing.s7,
-            TpSpacing.s3,
-            TpSpacing.s7,
-            0,
-          ),
-          child: Row(
-            children: [
-              Text(
-                '存取權杖',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: TpSpacing.s2),
-              const TpTag(label: _onlyOnce, emphasized: true),
-            ],
-          ),
-        ),
-        const TpSettingsGroup(
-          children: [
-            BotCopyableText(
-              text: _token,
-              textKey: ValueKey('proto-token'),
-              tooltip: '複製存取權杖',
-              notice: '已複製存取權杖',
-              monospace: true,
-            ),
-          ],
-        ),
-        const _Reminder(
-          padding: EdgeInsets.fromLTRB(TpSpacing.s7, 0, TpSpacing.s7, 0),
-        ),
-      ],
-    );
-  }
-}
-
-class _StepCard extends StatelessWidget {
-  const _StepCard({
-    required this.number,
-    required this.title,
-    this.children = const [],
-  });
-
-  final int number;
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tag = this.tag;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
         0,
         TpSpacing.s4,
-        TpSpacing.s3,
+        TpSpacing.s2,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(TpRadius.lg),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(TpSpacing.s4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                radius: 13,
-                backgroundColor: scheme.tintFill,
-                child: Text(
-                  '$number',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.onPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: TpSpacing.s3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: TpSpacing.s2,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        title,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    ...children,
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({required this.icon, required this.title, this.subtitle});
-
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final subtitle = this.subtitle;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        TpSpacing.s6,
-        TpSpacing.s4,
-        TpSpacing.s6,
-        TpSpacing.s5,
-      ),
-      child: Column(
+      child: Row(
         spacing: TpSpacing.s2,
         children: [
-          Icon(icon, size: 44, color: theme.colorScheme.primary),
           Text(
-            title,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w600,
+            label,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          if (subtitle != null) _Footnote(subtitle, center: true),
+          if (tag != null) TpTag(label: tag, emphasized: true),
         ],
       ),
     );
   }
 }
 
-class _ForBotButtonBlock extends StatelessWidget {
-  const _ForBotButtonBlock({required this.text, required this.hint});
+class _Capsule extends StatelessWidget {
+  const _Capsule({
+    required this.text,
+    required this.textKey,
+    this.copyTooltip,
+    this.copyNotice,
+    this.large = false,
+  });
+
+  final String text;
+  final Key textKey;
+  final String? copyTooltip;
+  final String? copyNotice;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final copyTooltip = this.copyTooltip;
+    final style = _mono(
+      large ? theme.textTheme.bodyLarge : theme.textTheme.bodyMedium,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(TpRadius.xl * 2),
+      ),
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          TpSpacing.s5,
+          copyTooltip == null ? TpSpacing.s4 : TpSpacing.s1,
+          copyTooltip == null ? TpSpacing.s5 : TpSpacing.s1,
+          copyTooltip == null ? TpSpacing.s4 : TpSpacing.s1,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: SelectableText(
+                text,
+                key: textKey,
+                textAlign: copyTooltip == null
+                    ? TextAlign.center
+                    : TextAlign.start,
+                style: style,
+              ),
+            ),
+            if (copyTooltip != null)
+              BotCopyButton(
+                text: text,
+                tooltip: copyTooltip,
+                notice: copyNotice ?? '已複製',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Reminder extends StatelessWidget {
+  const _Reminder();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: TpSpacing.s2,
+        children: [
+          Icon(
+            CupertinoIcons.exclamationmark_bubble,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const Expanded(
+            child: _Footnote(_tokenReminder, align: TextAlign.start),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ForBot extends StatelessWidget {
+  const _ForBot({required this.text, required this.hint});
 
   final String text;
   final String hint;
@@ -489,315 +372,108 @@ class _ForBotButtonBlock extends StatelessWidget {
           key: const ValueKey('proto-for-bot'),
           label: _forBotLabel,
           tonal: true,
-          onPressed: () => _copyForBot(context, text),
+          onPressed: () => _copy(context, text, '已複製給 Bot 的連線說明'),
         ),
-        _Footnote(hint, center: true),
+        _Footnote(hint),
       ],
     );
   }
 }
 
-class _DoneButton extends StatelessWidget {
-  const _DoneButton();
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: TpFilledButton(label: '完成', onPressed: () => _done(context)),
-  );
-}
-
-class _TokenStepsVariant extends StatelessWidget {
-  const _TokenStepsVariant();
+class _TokenTwoCapsulesVariant extends StatelessWidget {
+  const _TokenTwoCapsulesVariant();
 
   @override
   Widget build(BuildContext context) {
     return const _Page(
-      title: '接上新的 Bot',
-      doneInBar: false,
-      bottom: _DoneButton(),
+      title: _tokenTitle,
+      icon: CupertinoIcons.checkmark_seal_fill,
+      headline: _tokenHeadline,
+      subtitle: _tokenSubtitle,
       children: [
-        _Hero(
-          icon: CupertinoIcons.checkmark_seal_fill,
-          title: '最後一步：把連線資料填進 Bot',
+        _FieldLabel(_urlLabel),
+        _Capsule(
+          text: _url,
+          textKey: ValueKey('proto-url'),
+          copyTooltip: _copyUrl,
+          copyNotice: '已複製網址',
         ),
-        _StepCard(
-          number: 1,
-          title: '打開 Bot 的連線設定，填入網址',
-          children: [
-            BotCopyableText(
-              text: _url,
-              textKey: ValueKey('proto-url'),
-              tooltip: '複製網址',
-              notice: '已複製網址',
-              boxed: true,
-            ),
-          ],
+        SizedBox(height: TpSpacing.s5),
+        _FieldLabel(_tokenLabel, tag: _onlyOnce),
+        _Capsule(
+          text: _token,
+          textKey: ValueKey('proto-token'),
+          copyTooltip: _copyToken,
+          copyNotice: '已複製存取權杖',
         ),
-        _StepCard(
-          number: 2,
-          title: '在同一個設定畫面填入存取權杖',
-          children: [
-            TpTag(label: _onlyOnce, emphasized: true),
-            BotCopyableText(
-              text: _token,
-              textKey: ValueKey('proto-token'),
-              tooltip: '複製存取權杖',
-              notice: '已複製存取權杖',
-              monospace: true,
-              boxed: true,
-            ),
-            _Reminder(),
-          ],
-        ),
-        _StepCard(
-          number: 3,
-          title: '不知道欄位在哪？問你的 Bot',
-          children: [
-            _ForBotButtonBlock(
-              text: protoForBotTokenText,
-              hint: _forBotHintToken,
-            ),
-          ],
-        ),
+        SizedBox(height: TpSpacing.s3),
+        _Reminder(),
+        SizedBox(height: TpSpacing.s8),
+        _ForBot(text: protoForBotTokenText, hint: _forBotHintToken),
       ],
     );
   }
 }
 
-class _TokenFirstVariant extends StatelessWidget {
-  const _TokenFirstVariant();
+class _TokenPrimaryVariant extends StatelessWidget {
+  const _TokenPrimaryVariant();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return _Page(
-      title: '存取權杖已建立',
-      doneInBar: false,
-      bottom: const Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: TpSpacing.s3,
-        children: [
-          _ForBotButtonBlock(
-            text: protoForBotTokenText,
-            hint: _forBotHintToken,
-          ),
-          _DoneButton(),
-        ],
-      ),
+      title: _tokenTitle,
+      icon: CupertinoIcons.checkmark_seal_fill,
+      headline: _tokenHeadline,
+      subtitle: _tokenSubtitle,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            TpSpacing.s4,
-            TpSpacing.s4,
-            TpSpacing.s4,
-            0,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(TpRadius.xl),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(TpSpacing.s4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: TpSpacing.s3,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        CupertinoIcons.lock_shield_fill,
-                        color: scheme.onPrimaryContainer,
-                      ),
-                      const SizedBox(width: TpSpacing.s2),
-                      Expanded(
-                        child: Text(
-                          '存取權杖',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _onlyOnce,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SelectableText(
-                    _token,
-                    key: const ValueKey('proto-token'),
-                    style: _mono(
-                      theme.textTheme.titleMedium,
-                    )?.copyWith(color: scheme.onPrimaryContainer),
-                  ),
-                  TpFilledButton(
-                    label: '複製存取權杖',
-                    onPressed: () => unawaited(
-                      copyWithNotice(context, _token, notice: '已複製存取權杖'),
-                    ),
-                  ),
-                  Text(
-                    _tokenReminder,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        const Center(child: TpTag(label: _onlyOnce, emphasized: true)),
+        const SizedBox(height: TpSpacing.s3),
+        const _Capsule(
+          text: _token,
+          textKey: ValueKey('proto-token'),
+          large: true,
         ),
-        const TpSettingsGroup(
-          children: [
-            TpSettingsRow(
-              title: '網址',
-              subtitle: _url,
-              trailing: BotCopyButton(
-                text: _url,
-                tooltip: '複製網址',
-                notice: '已複製網址',
-              ),
-            ),
-          ],
+        const SizedBox(height: TpSpacing.s3),
+        TpFilledButton(
+          label: _copyToken,
+          onPressed: () => _copy(context, _token, '已複製存取權杖'),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: TpSpacing.s7),
-          child: _Footnote('兩個都填進 Bot 的連線設定，就完成了。'),
-        ),
-      ],
-    );
-  }
-}
-
-class _LoginListVariant extends StatelessWidget {
-  const _LoginListVariant();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _Page(
-      title: '用 Tripline 帳號登入',
-      children: [
-        ThirdPartyIntro('在 Bot 的連線設定加入這個網址，連線時用 Tripline 帳號登入。'),
-        TpSettingsGroup(
-          title: '網址',
-          children: [
-            BotCopyableText(
-              text: _url,
-              textKey: ValueKey('proto-url'),
-              tooltip: '複製網址',
-              notice: '已複製網址',
-            ),
-          ],
-        ),
-        _ForBotRow(text: protoForBotLoginText, hint: _forBotHintLogin),
-      ],
-    );
-  }
-}
-
-class _LoginStepsVariant extends StatelessWidget {
-  const _LoginStepsVariant();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _Page(
-      title: '接上新的 Bot',
-      doneInBar: false,
-      bottom: _DoneButton(),
-      children: [
-        _Hero(
-          icon: CupertinoIcons.person_crop_circle_badge_checkmark,
-          title: '最後一步：在 Bot 那邊登入',
-        ),
-        _StepCard(
-          number: 1,
-          title: '在 Bot 的連線設定加入網址',
-          children: [
-            BotCopyableText(
-              text: _url,
-              textKey: ValueKey('proto-url'),
-              tooltip: '複製網址',
-              notice: '已複製網址',
-              boxed: true,
-            ),
-          ],
-        ),
-        _StepCard(number: 2, title: '連線時用 Tripline 帳號登入，按同意'),
-        _StepCard(
-          number: 3,
-          title: '不知道從哪裡加？問你的 Bot',
-          children: [
-            _ForBotButtonBlock(
-              text: protoForBotLoginText,
-              hint: _forBotHintLogin,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _LoginSingleUrlVariant extends StatelessWidget {
-  const _LoginSingleUrlVariant();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return _Page(
-      title: '用 Tripline 帳號登入',
-      children: [
+        const SizedBox(height: TpSpacing.s3),
+        const _Reminder(),
         const SizedBox(height: TpSpacing.s6),
-        const _Hero(
-          icon: CupertinoIcons.link,
-          title: '把這個網址交給 Bot',
-          subtitle: '連線時會要求登入 Tripline。',
+        const _FieldLabel(_urlLabel),
+        const _Capsule(
+          text: _url,
+          textKey: ValueKey('proto-url'),
+          copyTooltip: _copyUrl,
+          copyNotice: '已複製網址',
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: TpSpacing.s3,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(TpRadius.pill),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: TpSpacing.s5,
-                    vertical: TpSpacing.s4,
-                  ),
-                  child: SelectableText(
-                    _url,
-                    key: const ValueKey('proto-url'),
-                    textAlign: TextAlign.center,
-                    style: _mono(theme.textTheme.bodyLarge),
-                  ),
-                ),
-              ),
-              const SizedBox(height: TpSpacing.s2),
-              TpFilledButton(
-                label: '複製網址',
-                onPressed: () =>
-                    unawaited(copyWithNotice(context, _url, notice: '已複製網址')),
-              ),
-              const _ForBotButtonBlock(
-                text: protoForBotLoginText,
-                hint: _forBotHintLogin,
-              ),
-            ],
-          ),
+        const SizedBox(height: TpSpacing.s8),
+        const _ForBot(text: protoForBotTokenText, hint: _forBotHintToken),
+      ],
+    );
+  }
+}
+
+class _LoginVariant extends StatelessWidget {
+  const _LoginVariant();
+
+  @override
+  Widget build(BuildContext context) {
+    return _Page(
+      title: _loginTitle,
+      icon: CupertinoIcons.link,
+      headline: _loginHeadline,
+      subtitle: _loginSubtitle,
+      children: [
+        const _Capsule(text: _url, textKey: ValueKey('proto-url'), large: true),
+        const SizedBox(height: TpSpacing.s4),
+        TpFilledButton(
+          label: _copyUrl,
+          onPressed: () => _copy(context, _url, '已複製網址'),
         ),
+        const SizedBox(height: TpSpacing.s8),
+        const _ForBot(text: protoForBotLoginText, hint: _forBotHintLogin),
       ],
     );
   }
