@@ -1226,14 +1226,19 @@ class _InjectedAccessibility {
 
 /// 等同 lib/main.dart 的 `_triplineGlassTheme`：光暈主色換成品牌 tint，
 /// 以 AppTheme 的 `colorScheme.tintFill` 取同一個 token。
-GlassThemeData productionEquivalentGlassTheme() => GlassThemeData(
-  light: GlassThemeVariant.light.copyWith(
-    glowColors: GlassGlowColors(primary: AppTheme.light().colorScheme.tintFill),
-  ),
-  dark: GlassThemeVariant.dark.copyWith(
-    glowColors: GlassGlowColors(primary: AppTheme.dark().colorScheme.tintFill),
-  ),
-);
+GlassThemeData productionEquivalentGlassTheme() =>
+    const GlassThemeData.ios27().copyWith(
+      light: GlassThemeVariant.ios27Light.copyWith(
+        glowColors: GlassGlowColors(
+          primary: AppTheme.light().colorScheme.tintFill,
+        ),
+      ),
+      dark: GlassThemeVariant.ios27Dark.copyWith(
+        glowColors: GlassGlowColors(
+          primary: AppTheme.dark().colorScheme.tintFill,
+        ),
+      ),
+    );
 
 class _InjectedAccessibilityScope extends StatelessWidget {
   const _InjectedAccessibilityScope({

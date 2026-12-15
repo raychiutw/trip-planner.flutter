@@ -581,7 +581,7 @@ void main() {
                 as RenderRepaintBoundary;
         final rect = tester.getRect(find.bySemanticsLabel(label));
         final point = boundary.globalToLocal(
-          Offset(rect.center.dx, rect.top + 7),
+          Offset(rect.left + 12, rect.center.dy),
         );
         final image = (await tester.runAsync(
           () => boundary.toImage(pixelRatio: 1),

@@ -45,21 +45,10 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'share-list-load-failed': {'(無標籤) 40x40'},
   'offline-banner-network': {'搜尋行程 361x36'},
   'offline-banner-pending': {'搜尋行程 361x36', '立即重試 100x40'},
-  // 彈出層場景：sheet 頂端的拖曳把手（36x4）來自 liquid_glass_widgets 套件，語意帶 onTap（點了關閉 sheet），
-  // 尺寸確實小於 44pt；lib/ 內沒有這個語意，要修得在套件層（A18 追蹤）。
   // 通知橫幅場景的底下是收藏頁，搜尋欄同 'favorites'。
-  'favorites-filter-sheet': {'Drag handle 36x4'},
-  'note-edit-sheet': {'Drag handle 36x4'},
-  'poi-info-edit-sheet': {'Drag handle 36x4'},
-  'entry-edit-sheet': {'Drag handle 36x4'},
-  'travel-edit-sheet': {'Drag handle 36x4'},
-  'explore-custom-region-sheet': {'Drag handle 36x4'},
   // 「匿名分享」勾選框 40x40，與分享頁建立表單同一個元件（'share-manage'）。
-  'share-edit-sheet': {'(無標籤) 40x40', 'Drag handle 36x4'},
+  'share-edit-sheet': {'(無標籤) 40x40'},
   'favorites-removed-notice': {'搜尋收藏 361x36'},
-  'sync-conflict-sheet': {'Drag handle 36x4'},
-  'sync-conflict-sheet-many': {'Drag handle 36x4'},
-  'entry-edit-sheet-remote-conflict': {'Drag handle 36x4'},
 };
 
 /// 刻意在畫面上顯示對話框的場景。其餘場景若出現對話框，代表畫面被不相干的詢問蓋住

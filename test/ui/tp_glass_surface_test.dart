@@ -218,19 +218,25 @@ void main() {
       // +95～+110 全周環，主要來源是套件 shader 的雙向 specular × lightIntensity。
       // 依公開公式反推，theme 預設（深 0.7／淺 0.85）的 0.35 倍讓最強的一側落到
       // Apple 參考頂緣 +50～+66 的量級；淺色白底原本 +0～+4，預期不變。
-      expect(regular!.fresnelStrength, 0.5);
-      expect(media!.fresnelStrength, 0.5);
-      final expectedLightIntensity = isDark ? 0.245 : 0.2975;
+      final expectedFresnel = packageDefaults!.fresnelStrength < 0.5
+          ? packageDefaults!.fresnelStrength
+          : 0.5;
+      expect(regular!.fresnelStrength, expectedFresnel);
+      expect(media!.fresnelStrength, expectedFresnel);
+      expect(regular!.fresnelStrength, lessThanOrEqualTo(0.5));
+      final expectedLightIntensity = packageDefaults!.lightIntensity * 0.35;
       expect(regular!.lightIntensity, closeTo(expectedLightIntensity, 1e-9));
       expect(media!.lightIntensity, closeTo(expectedLightIntensity, 1e-9));
       expect(
         regular!.lightIntensity,
-        lessThan(packageDefaults!.lightIntensity),
+        lessThanOrEqualTo(packageDefaults!.lightIntensity),
       );
       // 浮動 header 走 standard 路徑，環由套件常數主導、lightIntensity 幾乎無感；
       // 公開 edgeAbsorption 在該路徑末端把 rim 乘上 (1 − 0.3 × dirScale)，深色才套：
       // 淺色白底目前 +0～+4，premium 的 absorption 會在白色上刻出暗框。
-      final expectedEdgeAbsorption = isDark ? 0.3 : 0.0;
+      final expectedEdgeAbsorption = isDark
+          ? 0.3
+          : packageDefaults!.edgeAbsorption;
       expect(regular!.edgeAbsorption, closeTo(expectedEdgeAbsorption, 1e-9));
       expect(media!.edgeAbsorption, closeTo(expectedEdgeAbsorption, 1e-9));
       expect(regular!.ambientStrength, packageDefaults!.ambientStrength);

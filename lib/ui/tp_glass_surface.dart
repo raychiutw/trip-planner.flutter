@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -191,7 +193,10 @@ LiquidGlassSettings tpNavigationGlassSettings(
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final defaults = packageDefaults.copyWith(
     blur: tpNavigationGlassBlur,
-    fresnelStrength: tpNavigationFresnelStrength,
+    fresnelStrength: math.min(
+      packageDefaults.fresnelStrength,
+      tpNavigationFresnelStrength,
+    ),
     lightIntensity:
         packageDefaults.lightIntensity * tpNavigationLightIntensityScale,
     edgeAbsorption: isDark
