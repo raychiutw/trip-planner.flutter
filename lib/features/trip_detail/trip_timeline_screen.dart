@@ -886,6 +886,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
             delegate: _DaySelectorHeaderDelegate(
               extent: _selectorExtent(context),
               topInset: _selectorTop(context),
+              featherExtent: _selectorGap,
               child: KeyedSubtree(
                 key: _selectorAnchorKey,
                 child: _buildDaySelector(context),
@@ -978,11 +979,13 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _DaySelectorHeaderDelegate({
     required this.extent,
     required this.topInset,
+    required this.featherExtent,
     required this.child,
   });
 
   final double extent;
   final double topInset;
+  final double featherExtent;
   final Widget child;
 
   @override
@@ -1002,6 +1005,17 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
       clipBehavior: Clip.none,
       children: [
         Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: topInset + extent,
+          child: TpRootPinnedAccessoryBand(
+            key: const ValueKey('trip-timeline-day-selector-band'),
+            accessoryBottom: topInset + extent - featherExtent,
+            featherExtent: featherExtent,
+          ),
+        ),
+        Positioned(
           top: topInset,
           left: 0,
           right: 0,
@@ -1016,6 +1030,7 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant _DaySelectorHeaderDelegate oldDelegate) {
     return oldDelegate.extent != extent ||
         oldDelegate.topInset != topInset ||
+        oldDelegate.featherExtent != featherExtent ||
         oldDelegate.child != child;
   }
 }

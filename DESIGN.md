@@ -46,7 +46,7 @@ iPhone 固定四個 root tabs：
 - **HIG 必須**：切換 tab 時保留各 branch 的 Navigation Stack、Day、篩選與捲動位置。
 - **Tripline 決策**：再次點擊目前 tab 時，詳情頁回到該 branch 根畫面；已在根畫面時捲回頂端。不得清除搜尋條件或重新載入資料。
 - **HIG 建議**：成功切換時使用輕量 selection haptic。
-- **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.4.1 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選取表面保持中性，品牌 tint 只用於前景。
+- **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選取表面保持中性，品牌 tint 只用於前景。
 - **HIG 必須**：放大文字仍完整可讀且每個 tab 至少 44×44pt；必要時以公開 barHeight 增加高度，並同步 regular 頂部佔位與 compact 底部內容／accessory 留白。
 - **Tripline 決策**：套件尚未接通的鍵盤與讀屏啟用由薄轉接保留，每次動作只切換一次；轉接區不攔截指標，不取代套件點選或拖曳。
 
@@ -181,7 +181,7 @@ iPhone 固定四個 root tabs：
 - **Tripline 決策**：行程時間軸顯示 `Day 1…Day N`；地圖顯示 `全部、Day 1…Day N`。
 - **Tripline 決策**：Day selector 固定在 inline Header 下方的內容頂部，不進入 root tab bar 或 bottom accessory。
 - **Tripline 決策**：它是可水平捲動的 Day selector，採 system segmented appearance；不得宣稱為原生可捲動 segmented control。
-- **Tripline 決策**：以 Liquid Glass 1.4.1 公開 `GlassSegmentedControl.scrollable` 提供選取底、自然欄寬與置中；`id` 採選項值、`selectionAlignment` 採 `center`、`dragBehavior` 採 `scroll`，不外包第二層玻璃。
+- **Tripline 決策**：以 Liquid Glass 1.29.0 公開 `GlassSegmentedControl.scrollable` 提供選取底、自然欄寬與置中；`id` 採選項值、`selectionAlignment` 採 `center`、`dragBehavior` 採 `scroll`，不外包第二層玻璃。
 - **Tripline 決策**：保留 App 水平內容、穩定操作 key、44pt 觸控高度與鍵盤方向鍵薄整合。套件尚未將 Reduce Motion 接入置中捲動，透過公開 `scrollController` 將動畫改為直接定位；不自行計算欄寬、捲動中心或延遲。
 - **HIG 建議**：所有選項維持同一視覺分組，選中項清楚，避免同時混入地圖／行程切換等 action。
 - **HIG 必須**：選中 Day 自動保持可見並盡量置中；邊緣露出部分下一項，提示可捲動。
@@ -251,7 +251,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 
 ## 11. 表單與 sheet
 
-- **Tripline 決策**：compact Account、編輯與選擇 sheet 採 Liquid Glass 1.4.1 公開 `GlassModalSheetScaffold` 的材質、圓角、margin 與捲動交接；fixed 僅提供 `{large}`，resizable 提供 `{medium, large}`。elevated 只在兩個共用 host 套一次：compact `GlassModalSheetScaffold` host（content／screen／selection／form sheet 共用，含展開底色與提高對比／降低透明度的不透明底）與 regular 置中 form sheet 的 `GlassContainer` 子樹（§5）；畫面程式仍只取 `colorScheme`。不再固定 93%／62% 高度或手動 28／0 圓角。large 停留高度不用套件寫死的 90pt 頂部 inset，改以公開 `fullSize` 由狀態列 safe area 加 8pt 溝槽推導（`appSheetLargeHeight`），旋轉後依新尺寸重取；medium 仍是套件預設。
+- **Tripline 決策**：compact Account、編輯與選擇 sheet 採 Liquid Glass 1.29.0 公開 `GlassModalSheetScaffold` 的材質、圓角、margin 與捲動交接；fixed 僅提供 `{large}`，resizable 提供 `{medium, large}`。elevated 只在兩個共用 host 套一次：compact `GlassModalSheetScaffold` host（content／screen／selection／form sheet 共用，含展開底色與提高對比／降低透明度的不透明底）與 regular 置中 form sheet 的 `GlassContainer` 子樹（§5）；畫面程式仍只取 `colorScheme`。不再固定 93%／62% 高度或手動 28／0 圓角。large 停留高度不用套件寫死的 90pt 頂部 inset，改以公開 `fullSize` 由狀態列 safe area 加 8pt 溝槽推導（`appSheetLargeHeight`），旋轉後依新尺寸重取；medium 仍是套件預設。
 - **Tripline 決策**：regular Account 保留置中、最多 560×720 的 form sheet 與同一個 Navigator，表面改用公開 `GlassContainer` 預設材質與圓角。這是 App 的版面契約，不套用手機的底部 detent，也不反推套件內部留白。
 - **HIG 必須**：材質與拖曳交給套件，關閉權限留在 App。外點、拖曳與系統返回都不得繞過送出中鎖定或子頁的未儲存保護；拒絕後 sheet 復位。降低動態效果時取消 route 進出位移、放手後的吸附彈性、裝飾縮放與伸縮；旋轉後依新尺寸定位，保留草稿與關閉保護。提高對比與降低透明度各自保留不透明降級。
 - **HIG 建議**：短而單一任務的新增／編輯使用 system sheet；較長、多步驟或需要完整上下文的流程使用 push navigation。
@@ -341,13 +341,14 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 ### 16.2 Liquid Glass
 
 - **HIG 必須**：Liquid Glass 是功能層，不是內容層。
-- **Tripline 決策**：依 #303／#304 固定 liquid_glass_widgets 1.4.1，共用表面沿用套件公開預設材質與品質選擇；保留品牌 tint 前景、媒體暗化與獨立無障礙降級，不重建舊 shader 校準外觀。
-- **Tripline 決策**：#319 以 iPhone 14 Pro／iOS 16.6 真機對照 Apple Music 參考圖後，只有四項明文偏離套件預設，其餘光學參數不動：
-  1. 導覽玻璃 `fresnelStrength` 由 1.0 改 0.5（`tpNavigationFresnelStrength`）。修正前真機在深色四邊量到均一亮環 +73（bar button／標題膠囊）～ +112（root tab bar），Apple 參考只有頂緣 +50～+65、側邊 0。0.26.7 真機重量測：bar button／標題膠囊降到 +57～+65（約 −18%），root tab bar 幾乎沒變（+95～+110）；淺色白底維持 +0～+4。
-  2. 選單面板使用 `tpMenuGlassSettings` 與 blur 24，避免後方標題字形干擾。2026-09-15 依使用者提供的 root tab bar 參考圖，深色底色改與導覽玻璃共用（目前白色 8%），移除原先額外加亮至 18% 的白膜；淺色維持白色 72%。保留既有排列、分組、圓角與共用邊緣光；提高對比／降低透明度各自使用 `surfaceContainerHigh` 不透明底。#319 舊配方的量測保留於 ADR-0004，不作為新底色的驗收證據。選單目前不開在媒體背景上。
+- **Tripline 決策**：依 #303／#304 固定 liquid_glass_widgets（目前 1.29.0，採 `GlassThemeData.ios27()`），共用表面可以調整套件公開的材質與品質參數，但必須遵守 Apple HIG 規範；保留品牌 tint 前景、媒體暗化與獨立無障礙降級，不重建舊 shader 校準外觀。
+- **Tripline 決策**：#319 以 iPhone 14 Pro／iOS 16.6 真機對照 Apple Music 參考圖後，四項明文偏離套件預設（以下量測數據皆在 liquid_glass_widgets 1.4.1 classic 材質下取得；升級 1.29.0／ios27 後尚未重測，待 TestFlight 真機重新驗證）：
+  1. 導覽玻璃 `fresnelStrength` 上限 0.5（`tpNavigationFresnelStrength`；套件預設較低時沿用預設，ios27 預設為 0）。修正前真機在深色四邊量到均一亮環 +73（bar button／標題膠囊）～ +112（root tab bar），Apple 參考只有頂緣 +50～+65、側邊 0。0.26.7 真機重量測：bar button／標題膠囊降到 +57～+65（約 −18%），root tab bar 幾乎沒變（+95～+110）；淺色白底維持 +0～+4。
+  2. 選單面板使用 `tpMenuGlassSettings` 與 blur 24，避免後方標題字形干擾。2026-09-15 依使用者提供的 root tab bar 參考圖，深色底色改與導覽玻璃共用（目前白色 12%），移除原先額外加亮至 18% 的白膜；淺色維持白色 72%。保留既有排列、分組、圓角與共用邊緣光；提高對比／降低透明度各自使用 `surfaceContainerHigh` 不透明底。#319 舊配方的量測保留於 ADR-0004，不作為新底色的驗收證據。選單目前不開在媒體背景上。
   3. 導覽玻璃 `lightIntensity` 取套件 theme 預設的 0.35 倍（`tpNavigationLightIntensityScale`：深 0.7 → 0.245、淺 0.85 → 0.2975）。root tab bar 走 `GlassTabBar.bottom` 的 premium 路徑，其邊緣高光 ∝ `lightIntensity`，且套件把光源反方向的 lobe 寫死為 0.8，所以是全周環而不是只有頂緣；Fresnel 只佔 0.12 權重，減半才拿掉 0.06。以公開公式與 0.26.7 量測反推，0.35 倍預期讓 root tab bar 頂／左由 +110 降到約 +61、右／下由 +92 降到約 +50；側邊 0 是套件公開能力做不到的。淺色白底預期不變。
   4. 深色導覽玻璃 `edgeAbsorption` 0.3（`tpNavigationDarkEdgeAbsorption`；淺色維持套件預設 0）。浮動 header 的標題膠囊、「⋯」與帳號圓鈕的 `GlassContainer`／`GlassButton` 品質 fallback 是 `standard`，App 沒有提供 premium scope，因此不論 thermal 狀態都走 lightweight shader（同一畫面 standard 窗與 premium 窗都量到 +57～+65，tab bar 則是 +61 對 +110）；該 shader 的環由寫死的 `kRimAlphaBase 0.65`／`kMinRimVisibility 0.35` 主導，第 3 項對它只由 +59 → +57。`edgeAbsorption` 是該路徑末端唯一公開的 rim 壓低參數（`rim × (1 − 0.3 × dirScale)`，對側壓得比主光側多），預期 header 頂／左 +57 → 約 +42、右／下 → 約 +30，並讓 root tab bar 再降到約 +58／+44。0.3 是套件文件「明顯 rim 暗化」的值，也是 Tripline 對照 HIG 參考選的產品取值，不是 Apple 的固定數值；0.12（「輕微」）推估只降 −6～−11，不足以稱為收斂。只在深色套用：premium 的 absorption 先乘在折射體色再 mix 高光，淺色白底若套 0.3 推估相對白底 −40／−78，會刻出暗框。
   第 3、4 項原為公開公式與修正前量測推導的預期效果；0.26.8（`816ef76`，run 34591742975）同裝置重量測結果如下：header 圓鈕 +47／+33／+43／+32、標題膠囊 +45／+43／+30、root tab bar +71／+68／+52（高於推估的 +58／+44，最亮側已落到參考頂緣量級），全周白光減弱並轉為方向性、無黑框；側邊細環是套件公開能力極限，已接受，不再加光照修正；淺色白底 +1～+4 不變。細節見 [1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。不強制 header 走 premium（同裝置已有 thermalDegradation 紀錄）、不改 shader、不動 `refractiveIndex`、不加各 feature 參數；媒體 frosted 路徑不讀 `edgeAbsorption`，無障礙降級仍歸零。
+- **Tripline 決策**：導覽玻璃 blur 固定 10（`tpNavigationGlassBlur`），是相對 ios27 預設 0.6（classic 預設 4）的刻意偏離：使用者要求模糊更明顯，讓後方文字在膠囊內不可辨識；這是產品取值，不是 Apple 的固定數值，可依真機觀感調整，但不得低於 ios27 預設。root 上下遮蔽帶與 Day selector 遮蔽帶的 `ProgressiveBlur` 採 maxSigma 24、falloff 0.6（`TpRootBandMaterial`）；root 帶的淡出層往帶外再延伸 16pt（`TpRootBandMaterial.fadeExtension`，帶的位置與內容起點不變）。Day selector 遮蔽帶從畫面頂端到 selector 下緣維持實色，其下 16pt 淡出；日期軌道非媒體時用 `surfaceContainerLow` 80% 底色。依據 [Scroll views](https://developer.apple.com/design/human-interface-guidelines/scroll-views)：pinned table header 應有較不透明的分隔。
 - **Tripline 決策**：tab bar、toolbar、menu、sheet、floating controls、composer 與 POI accessory 可使用 Glass；列表、表單、卡片與主要內容使用 system surface。
 - **HIG 建議**：避免 glass 內再巢狀 glass。[Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass)（頁面未標 alert-date）："avoid overcrowding or layering Liquid Glass elements on top of each other."，強度是 avoid；原標「HIG 必須」，Materials、Tab bars 等頁查無 must 句。
 - **Tripline 決策**：內容卡不得重複 blur 或 refraction。最接近的原文是 [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)（2025-09-09）："Don't use Liquid Glass in the content layer."（該句另有「暫態互動元件」例外），但「重複 blur 或 refraction」不是原文用語。

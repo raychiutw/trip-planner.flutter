@@ -1209,16 +1209,16 @@ void main() {
       expect(flags().isExpanded, Tristate.isTrue, reason: '開啟後宣告展開');
       expect(flags().isButton, isTrue);
       expect(flags().isEnabled, Tristate.isTrue);
-      // 讀屏在已展開的按鈕上點兩下要能收合：平台語意樹必須宣告可用的 tap。
-      final expandedNode = tester.getSemantics(node());
       expect(
-        expandedNode.getSemanticsData().hasAction(SemanticsAction.tap),
-        isTrue,
-        reason: '展開中的觸發鈕仍要有 tap 動作',
+        find.semantics.byLabel(nodeLabel).evaluate(),
+        isEmpty,
+        reason: '選單開啟時頁面被遮罩擋住，讀屏焦點留在選單內',
       );
-      tester.semantics.tap(find.semantics.byLabel(nodeLabel));
+      tester.semantics.dismiss(
+        find.semantics.byAction(SemanticsAction.dismiss).first,
+      );
       await tester.pumpAndSettle();
-      expect(find.text('匯出 JSON'), findsNothing, reason: '語意 tap 收合選單');
+      expect(find.text('匯出 JSON'), findsNothing, reason: '語意 dismiss 收合選單');
       expect(flags().isExpanded, Tristate.isFalse);
 
       await tester.tap(trigger.first);

@@ -134,7 +134,6 @@ class _TpHorizontalSelectorState<T> extends State<TpHorizontalSelector<T>> {
               for (final option in widget.options)
                 GlassSegment(
                   id: option.value,
-                  semanticLabel: option.semanticsLabel ?? option.label,
                   // 公開 icon 插槽保留水平內容、操作 key 與最小觸控高度。
                   // 自然尺寸、水平拖曳、切換選取與選取底皆由套件提供。
                   // 套件不回呼目前項目；只補再次點選，不參與水平拖曳。
@@ -145,7 +144,8 @@ class _TpHorizontalSelectorState<T> extends State<TpHorizontalSelector<T>> {
                         : null,
                     child: Semantics(
                       key: option.key,
-                      // selected 與 label 唯一由套件提供，避免重複 flag 分裂節點。
+                      label: option.semanticsLabel ?? option.label,
+                      // selected 唯一由套件提供，避免重複 flag 分裂節點；label 由這裡提供。
                       // 具名 action 可合併到原節點，不覆蓋套件的普通 tap。
                       customSemanticsActions: option.value == widget.value
                           ? {

@@ -66,11 +66,11 @@ Stream<bool> networkAvailabilityStream(Connectivity connectivity) async* {
   }
 }
 
-final _triplineGlassTheme = GlassThemeData(
-  light: GlassThemeVariant.light.copyWith(
+final _triplineGlassTheme = const GlassThemeData.ios27().copyWith(
+  light: GlassThemeVariant.ios27Light.copyWith(
     glowColors: const GlassGlowColors(primary: TpSystemColorsLight.tint),
   ),
-  dark: GlassThemeVariant.dark.copyWith(
+  dark: GlassThemeVariant.ios27Dark.copyWith(
     glowColors: const GlassGlowColors(primary: TpSystemColorsDark.tint),
   ),
 );

@@ -12,6 +12,7 @@ import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 
 const _bandKey = ValueKey('tp-root-header-band');
+const _accessoryBandKey = ValueKey('accessory-band');
 const _boundarySize = Size(390, 844);
 const _topInset = 47.0;
 
@@ -49,6 +50,74 @@ class _Pixels {
     }
     return total;
   }
+}
+
+/// 遮蔽帶淡出層實際畫出的漸層：在畫面座標 y 處的不透明度。
+class _Fade {
+  const _Fade(this.rect, this.visible, this.gradient);
+
+  final Rect rect;
+  final Rect visible;
+  final LinearGradient gradient;
+
+  double alphaAt(double y) {
+    final topDown = gradient.begin == Alignment.topCenter;
+    var t = ((y - rect.top) / rect.height).clamp(0.0, 1.0);
+    if (!topDown) t = 1 - t;
+    final colors = gradient.colors;
+    final stops =
+        gradient.stops ??
+        [for (var i = 0; i < colors.length; i++) i / (colors.length - 1)];
+    if (t <= stops.first) return colors.first.a;
+    for (var i = 1; i < stops.length; i++) {
+      if (t <= stops[i]) {
+        final span = stops[i] - stops[i - 1];
+        final local = span == 0 ? 1.0 : (t - stops[i - 1]) / span;
+        return colors[i - 1].a + (colors[i].a - colors[i - 1].a) * local;
+      }
+    }
+    return colors.last.a;
+  }
+}
+
+/// 扣掉祖先裁切後真正畫得出來的範圍（畫面座標）。
+Rect _visibleRect(RenderBox box) {
+  var visible = MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
+  RenderObject child = box;
+  var parent = box.parent;
+  while (parent != null) {
+    final clip = parent.describeApproximatePaintClip(child);
+    if (clip != null) {
+      visible = visible.intersect(
+        MatrixUtils.transformRect(parent.getTransformTo(null), clip),
+      );
+    }
+    child = parent;
+    parent = parent.parent;
+  }
+  return visible;
+}
+
+_Fade _fadeOf(WidgetTester tester, Finder band) {
+  final finder = find.descendant(
+    of: band,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).gradient is LinearGradient,
+    ),
+  );
+  expect(finder, findsOneWidget, reason: '遮蔽帶要有一層漸層淡出');
+  final box = tester.widget<DecoratedBox>(finder);
+  return _Fade(
+    tester.getRect(finder),
+    _visibleRect(tester.renderObject<RenderBox>(finder)),
+    (box.decoration as BoxDecoration).gradient! as LinearGradient,
+  );
 }
 
 Future<_Pixels> _capture(WidgetTester tester, GlobalKey key) async {
@@ -115,11 +184,25 @@ Widget _scene({
                         left: 0,
                         right: 0,
                         height: TpRootGeometry.bandBottom(context),
+                        child: const ProgressiveBlur(
+                          maxSigma: TpRootBandMaterial.maxSigma,
+                          falloff: TpRootBandMaterial.falloff,
+                        ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height:
+                            TpRootGeometry.bandBottom(context) +
+                            TpRootBandMaterial.fadeExtension,
                         child: GlassScrollEdgeEffect(
                           fadeBottom: false,
-                          topFadeHeight: TpRootGeometry.bandBottom(context),
+                          topFadeHeight:
+                              TpRootGeometry.bandBottom(context) +
+                              TpRootBandMaterial.fadeExtension,
                           fadeColor: Theme.of(context).scaffoldBackgroundColor,
-                          child: const ProgressiveBlur(),
+                          child: const SizedBox.expand(),
                         ),
                       ),
                     ],
@@ -153,6 +236,52 @@ Future<void> _scrollUnderBand(
 // flutter_tester 會實際柵格化 `BackdropFilter`（release artifact flow 早就在
 // 這個環境把畫面寫成 PNG），所以模糊可以直接量像素，不必退回斷言 settings。
 void main() {
+  testWidgets('pinned accessory 遮蔽帶從頂端到 selector 下緣維持實色，下方才淡出', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = _boundarySize;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const accessoryBottom = 184.0;
+    const feather = 16.0;
+    const selectorTop = accessoryBottom - 44;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: Stack(
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: accessoryBottom + feather,
+                child: TpRootPinnedAccessoryBand(
+                  key: _accessoryBandKey,
+                  accessoryBottom: accessoryBottom,
+                  featherExtent: feather,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final fade = _fadeOf(tester, find.byKey(_accessoryBandKey));
+    expect(fade.visible.top, 0);
+    expect(fade.visible.bottom, accessoryBottom + feather);
+    for (var y = 0.0; y <= accessoryBottom; y += 4) {
+      expect(
+        fade.alphaAt(y),
+        greaterThanOrEqualTo(0.95),
+        reason: 'y=$y 在 selector 下緣以上，後方內容必須被實色蓋住',
+      );
+    }
+    expect(fade.alphaAt(selectorTop), greaterThanOrEqualTo(0.95));
+    expect(fade.alphaAt(accessoryBottom + feather / 2), inExclusiveRange(0, 1));
+    expect(fade.alphaAt(accessoryBottom + feather), lessThanOrEqualTo(0.01));
+  });
+
   testWidgets('push 與 sheet 關閉後，pop 平移不模糊露出的上一頁', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = _boundarySize;
@@ -241,7 +370,8 @@ void main() {
     expect(find.text('第二頁'), findsNothing);
   });
 
-  testWidgets('帶狀遮蔽採公開預設的模糊與淡出呈現', (tester) async {
+  testWidgets('帶狀遮蔽以加強的模糊與加寬的淡出呈現', (tester) async {
+    expect(TpRootBandMaterial.fadeExtension, 16);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = _boundarySize;
     addTearDown(tester.view.resetPhysicalSize);
@@ -268,9 +398,47 @@ void main() {
       expect(
         actual.lumaAt(8, y),
         closeTo(reference.lumaAt(8, y), 1),
-        reason: 'y=$y 應採新版預設淡出與模糊',
+        reason: 'y=$y 應採加強後的淡出與模糊',
       );
     }
+  });
+
+  testWidgets('root 上下帶的淡出層往帶外多延伸 fadeExtension，帶與內容起點不變', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = _boundarySize;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _scene(boundaryKey: GlobalKey(), controller: controller),
+    );
+
+    final context = tester.element(find.byKey(_bandKey));
+    final headerBand = tester.getRect(find.byKey(_bandKey));
+    expect(headerBand.top, 0);
+    expect(headerBand.bottom, TpRootGeometry.bandBottom(context));
+    final headerFade = _fadeOf(tester, find.byKey(_bandKey));
+    expect(headerFade.visible.top, 0);
+    expect(headerFade.visible.bottom, headerBand.bottom + 16);
+    expect(headerFade.alphaAt(headerBand.bottom), greaterThan(0));
+    expect(headerFade.alphaAt(headerBand.bottom + 16), 0);
+    final headerBlur = tester.getRect(
+      find.descendant(
+        of: find.byKey(_bandKey),
+        matching: find.byType(ProgressiveBlur),
+      ),
+    );
+    expect(headerBlur, headerBand, reason: '模糊仍只在帶內');
+
+    const tabKey = ValueKey('tp-root-tab-band');
+    final tabBand = tester.getRect(find.byKey(tabKey));
+    expect(tabBand.bottom, _boundarySize.height);
+    final tabFade = _fadeOf(tester, find.byKey(tabKey));
+    expect(tabFade.visible.bottom, tabBand.bottom);
+    expect(tabFade.visible.top, tabBand.top - 16);
+    expect(tabFade.alphaAt(tabBand.top), greaterThan(0));
+    expect(tabFade.alphaAt(tabBand.top - 16), 0);
   });
 
   testWidgets('膠囊縫隙底下的內容被糊掉並淡出，不會清晰地穿上來', (tester) async {
@@ -339,6 +507,22 @@ void main() {
     await _scrollUnderBand(tester, controller);
 
     final band = tester.getRect(find.byKey(const ValueKey('tp-root-tab-band')));
+    final tabBand = find.byKey(const ValueKey('tp-root-tab-band'));
+    final edge = tester.widget<GlassScrollEdgeEffect>(
+      find.descendant(
+        of: tabBand,
+        matching: find.byType(GlassScrollEdgeEffect),
+      ),
+    );
+    expect(
+      edge.bottomFadeHeight,
+      band.height + TpRootBandMaterial.fadeExtension,
+    );
+    final blur = tester.widget<ProgressiveBlur>(
+      find.descendant(of: tabBand, matching: find.byType(ProgressiveBlur)),
+    );
+    expect(blur.maxSigma, TpRootBandMaterial.maxSigma);
+    expect(blur.falloff, TpRootBandMaterial.falloff);
     final pixels = await _capture(tester, boundaryKey);
     const x = 200;
     final insideBand = pixels.verticalContrast(

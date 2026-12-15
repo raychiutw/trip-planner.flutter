@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -79,6 +81,8 @@ Color tpMediaControlBackground(BuildContext context) =>
     ? Theme.of(context).colorScheme.surfaceContainerLow
     // 媒體上一律用深色系統色（淺色模式也是），與深色模式一致。
     : TpSystemColorsDark.secondary.withValues(alpha: 0.7);
+
+const double tpDateSelectorTrackOpacity = 0.8;
 
 /// 媒體上的獨立圖示按鈕保留較多背景，白色符號仍達 3:1。
 /// 僅調整產品填色；光學與無障礙降級沿用共用媒體配方。
@@ -175,6 +179,8 @@ const double tpNavigationLightIntensityScale = 0.35;
 /// 只在深色套用，premium 在淺色白底會刻出暗框（DESIGN §16.2）。
 const double tpNavigationDarkEdgeAbsorption = 0.3;
 
+const double tpNavigationGlassBlur = 10;
+
 LiquidGlassSettings tpNavigationGlassSettings(
   BuildContext context, {
   TpNavigationGlassRecipe recipe = TpNavigationGlassRecipe.regular,
@@ -186,7 +192,11 @@ LiquidGlassSettings tpNavigationGlassSettings(
       const LiquidGlassSettings();
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final defaults = packageDefaults.copyWith(
-    fresnelStrength: tpNavigationFresnelStrength,
+    blur: tpNavigationGlassBlur,
+    fresnelStrength: math.min(
+      packageDefaults.fresnelStrength,
+      tpNavigationFresnelStrength,
+    ),
     lightIntensity:
         packageDefaults.lightIntensity * tpNavigationLightIntensityScale,
     edgeAbsorption: isDark
@@ -250,7 +260,9 @@ class _TpNavigationGlassAppearance {
               ? tpMediaControlBackground(context)
               : _usesOpaqueGlass(context)
               ? scheme.surfaceContainerLow
-              : null
+              : scheme.surfaceContainerLow.withValues(
+                  alpha: tpDateSelectorTrackOpacity,
+                )
         : null;
   }
 

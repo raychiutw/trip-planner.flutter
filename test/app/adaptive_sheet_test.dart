@@ -990,7 +990,7 @@ void main() {
       expect(large.bottom, greaterThanOrEqualTo(844));
       expect(find.text('共用內容').hitTestable(), findsOneWidget);
       if (resizable) {
-        // medium 仍是套件預設的 45%：只有 large 的停留高度換了來源。
+        // medium 仍是套件預設的 52.5%：只有 large 的停留高度換了來源。
         final title = tester.getRect(find.text('編輯'));
         await tester.timedDragFrom(
           Offset(title.center.dx, title.top - 10),
@@ -999,7 +999,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         final medium = tester.getRect(sheet);
-        expect(medium.top, closeTo(844 * (1 - 0.45), 1));
+        expect(medium.top, closeTo(844 * (1 - 0.525), 1));
         await tester.timedDragFrom(
           Offset(medium.center.dx, medium.top + 10),
           const Offset(0, -320),
