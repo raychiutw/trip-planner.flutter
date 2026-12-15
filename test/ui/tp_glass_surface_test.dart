@@ -244,7 +244,7 @@ void main() {
       expect(regular!.refractiveIndex, packageDefaults!.refractiveIndex);
       expect(regular!.blur, tpNavigationGlassBlur);
       expect(media!.blur, tpNavigationGlassBlur);
-      expect(tpNavigationGlassBlur, inInclusiveRange(8, 12));
+      expect(tpNavigationGlassBlur, 10);
     });
   }
 

@@ -145,7 +145,7 @@ class _TpHorizontalSelectorState<T> extends State<TpHorizontalSelector<T>> {
                     child: Semantics(
                       key: option.key,
                       label: option.semanticsLabel ?? option.label,
-                      // selected 與 label 唯一由套件提供，避免重複 flag 分裂節點。
+                      // selected 唯一由套件提供，避免重複 flag 分裂節點；label 由這裡提供。
                       // 具名 action 可合併到原節點，不覆蓋套件的普通 tap。
                       customSemanticsActions: option.value == widget.value
                           ? {

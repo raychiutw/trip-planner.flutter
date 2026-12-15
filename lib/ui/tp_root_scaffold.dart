@@ -51,12 +51,15 @@ abstract final class TpRootGeometry {
       headerBottom(context) + TpSpacing.s3;
 }
 
+/// root 遮蔽帶的模糊強度、衰減與淡出往帶外延伸的距離（DESIGN §16.2）。
 abstract final class TpRootBandMaterial {
   static const double maxSigma = 24;
   static const double falloff = 0.6;
   static const double fadeExtension = TpSpacing.s4;
 }
 
+/// 釘選在 header 下方的控制列（如 Day selector）後方的遮蔽帶：
+/// 頂端到 [accessoryBottom] 為實色，其下 [featherExtent] 淡出。
 class TpRootPinnedAccessoryBand extends StatelessWidget {
   const TpRootPinnedAccessoryBand({
     super.key,
@@ -384,8 +387,6 @@ class _TpRootBand extends StatelessWidget {
     this.style = GlassScrollEdgeStyle.soft,
   });
 
-  static const _hardFadeHeightFactor = 2.0;
-
   final _TpBandEdge edge;
   final bool onMedia;
   final double solidExtent;
@@ -431,28 +432,64 @@ class _TpRootBand extends StatelessWidget {
         ),
       );
     }
-    final fadeHeight = style == GlassScrollEdgeStyle.hard
-        ? height * _hardFadeHeightFactor
-        : height + TpRootBandMaterial.fadeExtension;
-    return IgnorePointer(
-      child: GlassScrollEdgeEffect(
-        style: style,
-        fadeTop: _top,
-        fadeBottom: !_top,
-        topFadeHeight: fadeHeight,
-        bottomFadeHeight: fadeHeight,
-        fadeColor: onMedia
-            ? Colors.black.withValues(alpha: tpMediaScrimOpacity)
-            : background,
-        // ProgressiveBlur 本身裁切 route 邊界；放在淡出之下、控制項之下，
-        // 不讓標題和動作參與 backdrop 取樣。材質參數採套件預設。
-        child: ProgressiveBlur(
-          maxSigma: TpRootBandMaterial.maxSigma,
-          falloff: TpRootBandMaterial.falloff,
-          direction: _top
-              ? ProgressiveBlurDirection.topToBottom
-              : ProgressiveBlurDirection.bottomToTop,
+    final fadeColor = onMedia
+        ? Colors.black.withValues(alpha: tpMediaScrimOpacity)
+        : background;
+    final blur = ProgressiveBlur(
+      maxSigma: TpRootBandMaterial.maxSigma,
+      falloff: TpRootBandMaterial.falloff,
+      direction: _top
+          ? ProgressiveBlurDirection.topToBottom
+          : ProgressiveBlurDirection.bottomToTop,
+    );
+    if (style == GlassScrollEdgeStyle.hard) {
+      return IgnorePointer(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            blur,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    fadeColor,
+                    fadeColor,
+                    fadeColor.withValues(alpha: 0),
+                  ],
+                  stops: [0, height == 0 ? 1 : solidExtent / height, 1],
+                ),
+              ),
+            ),
+          ],
         ),
+      );
+    }
+    final fadeHeight = height + TpRootBandMaterial.fadeExtension;
+    return IgnorePointer(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // ProgressiveBlur 本身裁切 route 邊界；放在淡出之下、控制項之下，
+          // 不讓標題和動作參與 backdrop 取樣。材質參數見 TpRootBandMaterial。
+          Positioned.fill(child: blur),
+          Positioned(
+            top: _top ? 0 : null,
+            bottom: _top ? null : 0,
+            left: 0,
+            right: 0,
+            height: fadeHeight,
+            child: GlassScrollEdgeEffect(
+              fadeTop: _top,
+              fadeBottom: !_top,
+              topFadeHeight: fadeHeight,
+              bottomFadeHeight: fadeHeight,
+              fadeColor: fadeColor,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ],
       ),
     );
   }

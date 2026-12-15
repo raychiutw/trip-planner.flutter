@@ -1531,15 +1531,8 @@ void main() {
       lessThanOrEqualTo(selector.bottom + TpSpacing.s4 + 0.5),
     );
 
-    final edge = tester.widget<GlassScrollEdgeEffect>(
-      find.descendant(
-        of: bandFinder,
-        matching: find.byType(GlassScrollEdgeEffect),
-      ),
-    );
-    expect(edge.style, GlassScrollEdgeStyle.hard);
-    expect(edge.fadeTop, isTrue);
-    expect(edge.fadeBottom, isFalse);
+    final accessory = tester.widget<TpRootPinnedAccessoryBand>(bandFinder);
+    expect(band.top + accessory.accessoryBottom, closeTo(selector.bottom, 0.5));
     final blur = tester.widget<ProgressiveBlur>(
       find.descendant(of: bandFinder, matching: find.byType(ProgressiveBlur)),
     );
@@ -1555,7 +1548,7 @@ void main() {
       ),
     );
     expect(track.backgroundColor, isNotNull);
-    expect(track.backgroundColor!.a, inInclusiveRange(0.7, 0.85));
+    expect(track.backgroundColor!.a, closeTo(0.8, 1e-6));
   });
 
   testWidgets(
