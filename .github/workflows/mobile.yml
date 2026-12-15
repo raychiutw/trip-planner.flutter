@@ -150,7 +150,7 @@ jobs:
           issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
           api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
           api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
-          wait-for-processing: 'true'
+          wait-for-processing: 'false'
 
   android_internal:
     name: Upload to Google Play internal testing

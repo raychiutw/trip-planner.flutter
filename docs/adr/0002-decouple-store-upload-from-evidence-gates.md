@@ -50,3 +50,7 @@ status: accepted
 ## 補充：VERSION 變動自動觸發（2026-10-26）
 
 `auto-release.yml` 在 `VERSION` 合進 `master` 時自動 dispatch `mobile.yml`（`release_target=both`），發版不必再手動觸發。它不改 `mobile.yml`，也沒有加 `needs`，上傳前仍由 `mobile-release` 環境審核把關。
+
+## 補充：TestFlight 上傳不等 Apple 處理完（2026-12-15）
+
+`Upload IPA to TestFlight` 改為 `wait-for-processing: 'false'`，上傳完成即算成功（#685）。原本會等 Apple 處理完 build，但 `Apple-Actions/upload-testflight-build` v5.2.1 整段只簽一次 10 分鐘的 App Store Connect token，Apple 處理一久輪詢就收到 401，build 明明已上傳卻報失敗（0.49.0，run 49512943567）。簽章、版本號重複、上傳中斷等錯誤發生在上傳階段，仍會讓 job 失敗；Apple 端處理失敗（INVALID）不再由 job 偵測，改看 App Store Connect 的 TestFlight 頁面與 Apple 寄出的通知信。
