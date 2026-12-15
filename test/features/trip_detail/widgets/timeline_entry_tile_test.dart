@@ -378,10 +378,13 @@ void main() {
         onTap: () {},
       );
 
-      final details = tester.widget<Text>(
-        find.byKey(const ValueKey('entry-details-48')),
+      final details = tester.widget<RichText>(
+        find.descendant(
+          of: find.byKey(const ValueKey('entry-details-48')),
+          matching: find.byType(RichText),
+        ),
       );
-      expect(details.data, contains(note));
+      expect(details.text.toPlainText(), contains(note));
       expect(details.maxLines, isNull);
       expect(details.overflow, isNot(TextOverflow.ellipsis));
     });
@@ -401,11 +404,14 @@ void main() {
         onTap: () {},
       );
 
-      final details = tester.widget<Text>(
-        find.byKey(const ValueKey('entry-details-49')),
+      final details = tester.widget<RichText>(
+        find.descendant(
+          of: find.byKey(const ValueKey('entry-details-49')),
+          matching: find.byType(RichText),
+        ),
       );
-      expect(details.data, startsWith('使用者行程備註\n'));
-      expect(details.data, contains('備註：地點資料備註'));
+      expect(details.text.toPlainText(), startsWith('使用者行程備註\n'));
+      expect(details.text.toPlainText(), contains('備註：地點資料備註'));
     });
 
     testWidgets('英文 master.category 顯示細類中文 label，不外露 primaryType', (

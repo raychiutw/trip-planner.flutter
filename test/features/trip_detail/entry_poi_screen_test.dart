@@ -1,9 +1,11 @@
+import '../../helpers/note_link_channels.dart';
 import '../../helpers/semantics_flags.dart';
 import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -1433,5 +1435,65 @@ void main() {
     expect(customPoi.lat, 26.21);
     expect(customPoi.lng, 127.68);
     expect(customPoi.poiType, 'attraction');
+  });
+
+  group('POI 備註網址與選取（#683）', () {
+    const url = 'https://shuri.example/info';
+    const linkEntry = TimelineEntry(
+      id: 11,
+      sortOrder: 0,
+      title: '首里城',
+      version: 2,
+      entryPoisVersion: '4',
+      master: EntryPoiInfo(poiId: 501, name: '首里城公園'),
+      alternates: [
+        EntryPoiInfo(
+          poiId: 502,
+          name: '玉陵',
+          type: 'attraction',
+          sortOrder: 2,
+          note: '門票見 $url ，週三休',
+        ),
+      ],
+    );
+
+    FinderBase<SemanticsNode> linkNode() => find.semantics.byPredicate(
+      (node) =>
+          node.label == url &&
+          node.flagsCollection.isLink &&
+          node.getSemanticsData().hasAction(SemanticsAction.tap),
+    );
+
+    testWidgets('備選卡備註網址可由讀屏辨識並以外部瀏覽器開啟', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final calls = mockUrlLauncher(tester);
+      await _pump(tester, _MockTripRepository(), entry: linkEntry);
+
+      expect(linkNode(), findsOne);
+      tester.semantics.tap(linkNode());
+      await tester.pumpAndSettle();
+
+      expect(calls.single['url'], url);
+      expect(calls.single['useSafariVC'], isFalse);
+      semantics.dispose();
+    });
+
+    testWidgets('長按備註可全選複製，不會揭露左滑刪除', (tester) async {
+      final copied = mockClipboard(tester);
+      await _pump(tester, _MockTripRepository(), entry: linkEntry);
+
+      await selectAllAndCopy(tester, find.textContaining('週三休'));
+
+      expect(copied(), '門票見 $url ，週三休');
+      expect(
+        find.byKey(
+          const ValueKey<Object>((
+            'swipe-delete-action',
+            ValueKey('alt-swipe-502'),
+          )),
+        ),
+        findsNothing,
+      );
+    });
   });
 }
