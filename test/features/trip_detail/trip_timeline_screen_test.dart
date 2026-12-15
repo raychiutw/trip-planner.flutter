@@ -35,6 +35,7 @@ import 'package:tripline/ui/tp_root_scaffold.dart';
 
 import '../../helpers/branch_keepalive.dart';
 import '../../helpers/fake_oauth.dart';
+import '../../helpers/note_link_channels.dart';
 
 const _tripId = 'okinawa-2026';
 
@@ -3535,6 +3536,71 @@ void main() {
 
       expect(find.text('只有行程擁有者能變更歸檔狀態。'), findsOneWidget);
       expect(find.byType(TripTimelineScreen), findsOneWidget);
+    });
+  });
+
+  group('備選景點備註網址與選取（#683）', () {
+    const url = 'https://shuri.example/tickets';
+    const linkDays = [
+      TripDay(
+        id: 1,
+        dayNum: 1,
+        version: 1,
+        timeline: [
+          TimelineEntry(
+            id: 11,
+            sortOrder: 0,
+            title: '美麗海水族館',
+            version: 1,
+            master: EntryPoiInfo(poiId: 101, name: '目前景點'),
+            alternates: [
+              EntryPoiInfo(
+                poiId: 102,
+                name: '備選景點',
+                description: '官網 $url 可預約',
+                note: '雨天改室內',
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+
+    testWidgets('備選卡說明網址讀屏可啟用並外開，展開區維持展開', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final calls = mockUrlLauncher(tester);
+      await _pumpTimeline(tester, fetchDays: () => linkDays);
+      await tester.tap(find.text('美麗海水族館'));
+      await tester.pumpAndSettle();
+
+      final link = find.semantics.byPredicate(
+        (node) =>
+            node.label == url &&
+            node.flagsCollection.isLink &&
+            node.getSemanticsData().hasAction(SemanticsAction.tap),
+      );
+      expect(link, findsOne);
+      tester.semantics.tap(link);
+      await tester.pumpAndSettle();
+
+      expect(calls.single['url'], url);
+      expect(find.byKey(const ValueKey('alternate-102')), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('長按備選卡備註可全選複製', (tester) async {
+      final copied = mockClipboard(tester);
+      await _pumpTimeline(tester, fetchDays: () => linkDays);
+      await tester.tap(find.text('美麗海水族館'));
+      await tester.pumpAndSettle();
+      final note = find.text('備註：雨天改室內');
+      await tester.ensureVisible(note);
+      await tester.pumpAndSettle();
+
+      await selectAllAndCopy(tester, note);
+
+      expect(copied(), '備註：雨天改室內');
+      expect(find.byKey(const ValueKey('alternate-102')), findsOneWidget);
     });
   });
 }

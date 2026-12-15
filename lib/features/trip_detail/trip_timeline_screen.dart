@@ -42,6 +42,7 @@ import 'trip_print_screen.dart';
 import 'widgets/day_header.dart';
 import 'widgets/entry_edit_sheet.dart';
 import 'widgets/entry_map_links.dart';
+import 'widgets/note_link_text.dart';
 import 'widgets/reorderable_row.dart';
 import 'widgets/timeline_entry_tile.dart';
 import 'widgets/travel_edit_sheet.dart';
@@ -1863,11 +1864,11 @@ class _AlternateCard extends StatelessWidget {
           ],
           if (alternate.description?.trim().isNotEmpty ?? false) ...[
             const SizedBox(height: TpSpacing.s1),
-            Text(alternate.description!.trim()),
+            NoteLinkText(alternate.description!.trim()),
           ],
           if (alternate.note?.trim().isNotEmpty ?? false) ...[
             const SizedBox(height: TpSpacing.s1),
-            Text('備註：${alternate.note!.trim()}'),
+            NoteLinkText('備註：${alternate.note!.trim()}'),
           ],
           const SizedBox(height: TpSpacing.s2),
           FilledButton.tonalIcon(

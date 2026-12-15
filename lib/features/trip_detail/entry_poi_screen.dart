@@ -28,6 +28,7 @@ import '../favorites/explore/explore_controller.dart'
 import '../favorites/favorites_providers.dart';
 import 'entry_mutations.dart';
 import 'trip_providers.dart';
+import 'widgets/note_link_text.dart';
 
 /// 開啟 POI 訂位連結的注入點，讓測試可替換外部瀏覽器呼叫。
 typedef ReservationUrlLauncher = Future<void> Function(Uri url);
@@ -540,7 +541,7 @@ class _PoiCard extends StatelessWidget {
         if (poi.note != null && poi.note!.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: TpSpacing.s1),
-            child: Text(
+            child: NoteLinkText(
               poi.note!,
               style: theme.textTheme.bodyMedium?.copyWith(color: muted),
             ),

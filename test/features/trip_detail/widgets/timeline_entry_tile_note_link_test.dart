@@ -2,11 +2,12 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/features/trip_detail/widgets/timeline_entry_tile.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/theme/app_theme.dart';
+
+import '../../../helpers/note_link_channels.dart';
 
 const _pdfUrl = 'https://www.yamakobus.jp/timetable/sample.pdf';
 
@@ -17,26 +18,6 @@ const _entry = TimelineEntry(
   title: '那霸巴士總站',
   description: '搭 120 號公車，時刻表見 $_pdfUrl 。末班 21:30',
 );
-
-List<Map<Object?, Object?>> _mockLauncher(WidgetTester tester) {
-  final calls = <Map<Object?, Object?>>[];
-  const channel = MethodChannel('plugins.flutter.io/url_launcher');
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-    call,
-  ) async {
-    if (call.method == 'launch') {
-      calls.add(call.arguments as Map<Object?, Object?>);
-    }
-    return true;
-  });
-  addTearDown(
-    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      channel,
-      null,
-    ),
-  );
-  return calls;
-}
 
 Future<int> _pumpExpanded(
   WidgetTester tester, {
@@ -76,7 +57,7 @@ Offset _urlOffset(WidgetTester tester, int id) {
 
 void main() {
   testWidgets('點備註裡的網址以外部瀏覽器開啟，不觸發卡片點擊', (tester) async {
-    final calls = _mockLauncher(tester);
+    final calls = mockUrlLauncher(tester);
     var cardTaps = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -103,23 +84,8 @@ void main() {
   });
 
   testWidgets('長按備註出現系統選取選單，全選後可複製全文；長按網址不會開啟', (tester) async {
-    final calls = _mockLauncher(tester);
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    final calls = mockUrlLauncher(tester);
+    final copied = mockClipboard(tester);
     final cardTaps = await _pumpExpanded(tester);
 
     await tester.longPressAt(_urlOffset(tester, 70));
@@ -133,12 +99,12 @@ void main() {
     await tester.tap(find.text('Copy'));
     await tester.pumpAndSettle();
 
-    expect(copied, _entry.description);
+    expect(copied(), _entry.description);
   });
 
   testWidgets('讀屏辨識網址為連結，啟用後以外部瀏覽器開啟', (tester) async {
     final semantics = tester.ensureSemantics();
-    final calls = _mockLauncher(tester);
+    final calls = mockUrlLauncher(tester);
     await _pumpExpanded(tester);
 
     final link = find.semantics.byPredicate(
@@ -180,7 +146,7 @@ void main() {
   }
 
   testWidgets('網址後緊接中文標點時不把標點算進連結', (tester) async {
-    final calls = _mockLauncher(tester);
+    final calls = mockUrlLauncher(tester);
     await _pumpExpanded(
       tester,
       entry: const TimelineEntry(
