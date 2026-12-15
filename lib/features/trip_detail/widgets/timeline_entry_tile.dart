@@ -7,6 +7,7 @@ import '../../../models/entry.dart';
 import '../../../models/poi_type.dart';
 import '../../../theme/tokens.dart';
 import 'entry_duration.dart';
+import 'note_link_text.dart';
 import '../../../models/display_format.dart';
 
 const double kTimelineRailWidth = 32;
@@ -450,7 +451,7 @@ class _EntryDetailsPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
-      child: Text(
+      child: NoteLinkText(
         details.join('\n'),
         key: ValueKey('entry-details-$entryId'),
         style: theme.textTheme.bodyMedium?.copyWith(
