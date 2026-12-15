@@ -80,6 +80,8 @@ Color tpMediaControlBackground(BuildContext context) =>
     // 媒體上一律用深色系統色（淺色模式也是），與深色模式一致。
     : TpSystemColorsDark.secondary.withValues(alpha: 0.7);
 
+const double tpDateSelectorTrackOpacity = 0.8;
+
 /// 媒體上的獨立圖示按鈕保留較多背景，白色符號仍達 3:1。
 /// 僅調整產品填色；光學與無障礙降級沿用共用媒體配方。
 LiquidGlassSettings tpMediaIconGlassSettings(BuildContext context) {
@@ -250,7 +252,9 @@ class _TpNavigationGlassAppearance {
               ? tpMediaControlBackground(context)
               : _usesOpaqueGlass(context)
               ? scheme.surfaceContainerLow
-              : null
+              : scheme.surfaceContainerLow.withValues(
+                  alpha: tpDateSelectorTrackOpacity,
+                )
         : null;
   }
 

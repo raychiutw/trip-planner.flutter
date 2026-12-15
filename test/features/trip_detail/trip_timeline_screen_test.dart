@@ -31,6 +31,7 @@ import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/swipe_to_delete.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
+import 'package:tripline/ui/tp_root_scaffold.dart';
 
 import '../../helpers/branch_keepalive.dart';
 import '../../helpers/fake_oauth.dart';
@@ -1498,6 +1499,63 @@ void main() {
     await tester.drag(timelineScroll, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(selector).dy, closeTo(topBefore, 0.5));
+  });
+
+  testWidgets('Day selector 後方以 hard 遮蔽帶蓋到 selector 下緣，捲過的卡片不與 Day 字樣疊字', (
+    tester,
+  ) async {
+    await _pumpTimeline(tester, fetchDays: _scrollSpyDays);
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('trip-timeline-scroll')),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+
+    final selectorFinder = find.byKey(
+      const ValueKey('trip-timeline-view-day-selector'),
+    );
+    final selector = tester.getRect(selectorFinder);
+    final bandFinder = find.byKey(
+      const ValueKey('trip-timeline-day-selector-band'),
+    );
+    final band = tester.getRect(bandFinder);
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(band.top, 0);
+    expect(band.left, 0);
+    expect(band.width, screenWidth);
+    expect(band.bottom, greaterThanOrEqualTo(selector.bottom));
+    expect(
+      band.bottom,
+      lessThanOrEqualTo(selector.bottom + TpSpacing.s4 + 0.5),
+    );
+
+    final edge = tester.widget<GlassScrollEdgeEffect>(
+      find.descendant(
+        of: bandFinder,
+        matching: find.byType(GlassScrollEdgeEffect),
+      ),
+    );
+    expect(edge.style, GlassScrollEdgeStyle.hard);
+    expect(edge.fadeTop, isTrue);
+    expect(edge.fadeBottom, isFalse);
+    final blur = tester.widget<ProgressiveBlur>(
+      find.descendant(of: bandFinder, matching: find.byType(ProgressiveBlur)),
+    );
+    expect(blur.maxSigma, TpRootBandMaterial.maxSigma);
+    expect(blur.falloff, TpRootBandMaterial.falloff);
+    expect(TpRootBandMaterial.maxSigma, 24);
+    expect(TpRootBandMaterial.falloff, 0.6);
+
+    final track = tester.widget<GlassSegmentedControl>(
+      find.descendant(
+        of: selectorFinder,
+        matching: find.byType(GlassSegmentedControl),
+      ),
+    );
+    expect(track.backgroundColor, isNotNull);
+    expect(track.backgroundColor!.a, inInclusiveRange(0.7, 0.85));
   });
 
   testWidgets(

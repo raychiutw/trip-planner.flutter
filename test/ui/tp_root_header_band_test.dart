@@ -153,6 +153,70 @@ Future<void> _scrollUnderBand(
 // flutter_tester 會實際柵格化 `BackdropFilter`（release artifact flow 早就在
 // 這個環境把畫面寫成 PNG），所以模糊可以直接量像素，不必退回斷言 settings。
 void main() {
+  testWidgets('pinned accessory 遮蔽帶在 selector 高度仍壓住後方內容', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = _boundarySize;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const accessoryBottom = 184.0;
+    const feather = 16.0;
+    final boundaryKey = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundaryKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Column(
+                  children: [
+                    for (var index = 0; index < 100; index++)
+                      Container(
+                        height: _stripeHeight,
+                        color: index.isEven ? Colors.black : Colors.white,
+                      ),
+                  ],
+                ),
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: accessoryBottom + feather,
+                  child: TpRootPinnedAccessoryBand(
+                    accessoryBottom: accessoryBottom,
+                    featherExtent: feather,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final pixels = await _capture(tester, boundaryKey);
+    const x = 200;
+    final selectorRow = pixels.verticalContrast(
+      x,
+      (accessoryBottom - 44).round(),
+      (accessoryBottom - 4).round(),
+    );
+    final below = pixels.verticalContrast(
+      x,
+      (accessoryBottom + feather + 40).round(),
+      (accessoryBottom + feather + 80).round(),
+    );
+    expect(below, greaterThan(300), reason: '對照組必須是清晰內容，否則這條測試恆真');
+    expect(
+      selectorRow,
+      lessThan(below * 0.15),
+      reason: 'selector 高度的後方內容必須糊掉，量到的是 $selectorRow vs $below',
+    );
+  });
+
   testWidgets('push 與 sheet 關閉後，pop 平移不模糊露出的上一頁', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = _boundarySize;

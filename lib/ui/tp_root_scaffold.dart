@@ -51,6 +51,33 @@ abstract final class TpRootGeometry {
       headerBottom(context) + TpSpacing.s3;
 }
 
+abstract final class TpRootBandMaterial {
+  static const double maxSigma = 24;
+  static const double falloff = 0.6;
+}
+
+class TpRootPinnedAccessoryBand extends StatelessWidget {
+  const TpRootPinnedAccessoryBand({
+    super.key,
+    required this.accessoryBottom,
+    required this.featherExtent,
+  });
+
+  final double accessoryBottom;
+  final double featherExtent;
+
+  @override
+  Widget build(BuildContext context) => _TpRootBand(
+    edge: _TpBandEdge.top,
+    onMedia: TpMediaBackdropScope.of(context),
+    solidExtent: accessoryBottom,
+    featherExtent: featherExtent,
+    style: GlassScrollEdgeStyle.hard,
+    maxSigma: TpRootBandMaterial.maxSigma,
+    falloff: TpRootBandMaterial.falloff,
+  );
+}
+
 /// 告訴子樹底部分頁列目前是否顯示；未包這層時視為顯示。
 class TpRootBottomTabsScope extends InheritedWidget {
   const TpRootBottomTabsScope({
@@ -355,12 +382,20 @@ class _TpRootBand extends StatelessWidget {
     required this.onMedia,
     required this.solidExtent,
     required this.featherExtent,
+    this.style = GlassScrollEdgeStyle.soft,
+    this.maxSigma = 18,
+    this.falloff = 1.2,
   });
+
+  static const _hardFadeHeightFactor = 2.0;
 
   final _TpBandEdge edge;
   final bool onMedia;
   final double solidExtent;
   final double featherExtent;
+  final GlassScrollEdgeStyle style;
+  final double maxSigma;
+  final double falloff;
 
   bool get _top => edge == _TpBandEdge.top;
 
@@ -401,18 +436,24 @@ class _TpRootBand extends StatelessWidget {
         ),
       );
     }
+    final fadeHeight = style == GlassScrollEdgeStyle.hard
+        ? height * _hardFadeHeightFactor
+        : height;
     return IgnorePointer(
       child: GlassScrollEdgeEffect(
+        style: style,
         fadeTop: _top,
         fadeBottom: !_top,
-        topFadeHeight: height,
-        bottomFadeHeight: height,
+        topFadeHeight: fadeHeight,
+        bottomFadeHeight: fadeHeight,
         fadeColor: onMedia
             ? Colors.black.withValues(alpha: tpMediaScrimOpacity)
             : background,
         // ProgressiveBlur 本身裁切 route 邊界；放在淡出之下、控制項之下，
         // 不讓標題和動作參與 backdrop 取樣。材質參數採套件預設。
         child: ProgressiveBlur(
+          maxSigma: maxSigma,
+          falloff: falloff,
           direction: _top
               ? ProgressiveBlurDirection.topToBottom
               : ProgressiveBlurDirection.bottomToTop,
