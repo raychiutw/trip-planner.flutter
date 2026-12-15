@@ -93,7 +93,7 @@ void main() {
     expect(workflow, contains('secrets.GOOGLE_MAPS_ANDROID_API_KEY'));
     expect(workflow, isNot(contains('secrets.MAPS_API_KEY')));
     expect(workflow, contains('GOOGLE_MAPS_IOS_API_KEY=%s'));
-    expect(workflow, contains("wait-for-processing: 'true'"));
+    expect(workflow, contains("wait-for-processing: 'false'"));
     expect(workflow, isNot(contains('uses-non-exempt-encryption')));
     // 發版路徑縮短後，ci 只服務 PR／push；手動 dispatch 直接進 store job，
     // 不再把 ci 當成上傳前置閘門。
