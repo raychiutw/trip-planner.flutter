@@ -54,6 +54,7 @@ abstract final class TpRootGeometry {
 abstract final class TpRootBandMaterial {
   static const double maxSigma = 24;
   static const double falloff = 0.6;
+  static const double fadeExtension = TpSpacing.s4;
 }
 
 class TpRootPinnedAccessoryBand extends StatelessWidget {
@@ -73,8 +74,6 @@ class TpRootPinnedAccessoryBand extends StatelessWidget {
     solidExtent: accessoryBottom,
     featherExtent: featherExtent,
     style: GlassScrollEdgeStyle.hard,
-    maxSigma: TpRootBandMaterial.maxSigma,
-    falloff: TpRootBandMaterial.falloff,
   );
 }
 
@@ -383,8 +382,6 @@ class _TpRootBand extends StatelessWidget {
     required this.solidExtent,
     required this.featherExtent,
     this.style = GlassScrollEdgeStyle.soft,
-    this.maxSigma = 18,
-    this.falloff = 1.2,
   });
 
   static const _hardFadeHeightFactor = 2.0;
@@ -394,8 +391,6 @@ class _TpRootBand extends StatelessWidget {
   final double solidExtent;
   final double featherExtent;
   final GlassScrollEdgeStyle style;
-  final double maxSigma;
-  final double falloff;
 
   bool get _top => edge == _TpBandEdge.top;
 
@@ -438,7 +433,7 @@ class _TpRootBand extends StatelessWidget {
     }
     final fadeHeight = style == GlassScrollEdgeStyle.hard
         ? height * _hardFadeHeightFactor
-        : height;
+        : height + TpRootBandMaterial.fadeExtension;
     return IgnorePointer(
       child: GlassScrollEdgeEffect(
         style: style,
@@ -452,8 +447,8 @@ class _TpRootBand extends StatelessWidget {
         // ProgressiveBlur 本身裁切 route 邊界；放在淡出之下、控制項之下，
         // 不讓標題和動作參與 backdrop 取樣。材質參數採套件預設。
         child: ProgressiveBlur(
-          maxSigma: maxSigma,
-          falloff: falloff,
+          maxSigma: TpRootBandMaterial.maxSigma,
+          falloff: TpRootBandMaterial.falloff,
           direction: _top
               ? ProgressiveBlurDirection.topToBottom
               : ProgressiveBlurDirection.bottomToTop,

@@ -117,9 +117,14 @@ Widget _scene({
                         height: TpRootGeometry.bandBottom(context),
                         child: GlassScrollEdgeEffect(
                           fadeBottom: false,
-                          topFadeHeight: TpRootGeometry.bandBottom(context),
+                          topFadeHeight:
+                              TpRootGeometry.bandBottom(context) +
+                              TpRootBandMaterial.fadeExtension,
                           fadeColor: Theme.of(context).scaffoldBackgroundColor,
-                          child: const ProgressiveBlur(),
+                          child: const ProgressiveBlur(
+                            maxSigma: TpRootBandMaterial.maxSigma,
+                            falloff: TpRootBandMaterial.falloff,
+                          ),
                         ),
                       ),
                     ],
@@ -305,7 +310,8 @@ void main() {
     expect(find.text('第二頁'), findsNothing);
   });
 
-  testWidgets('帶狀遮蔽採公開預設的模糊與淡出呈現', (tester) async {
+  testWidgets('帶狀遮蔽以加強的模糊與加寬的淡出呈現', (tester) async {
+    expect(TpRootBandMaterial.fadeExtension, inInclusiveRange(16, 24));
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = _boundarySize;
     addTearDown(tester.view.resetPhysicalSize);
@@ -332,7 +338,7 @@ void main() {
       expect(
         actual.lumaAt(8, y),
         closeTo(reference.lumaAt(8, y), 1),
-        reason: 'y=$y 應採新版預設淡出與模糊',
+        reason: 'y=$y 應採加強後的淡出與模糊',
       );
     }
   });
@@ -403,6 +409,22 @@ void main() {
     await _scrollUnderBand(tester, controller);
 
     final band = tester.getRect(find.byKey(const ValueKey('tp-root-tab-band')));
+    final tabBand = find.byKey(const ValueKey('tp-root-tab-band'));
+    final edge = tester.widget<GlassScrollEdgeEffect>(
+      find.descendant(
+        of: tabBand,
+        matching: find.byType(GlassScrollEdgeEffect),
+      ),
+    );
+    expect(
+      edge.bottomFadeHeight,
+      band.height + TpRootBandMaterial.fadeExtension,
+    );
+    final blur = tester.widget<ProgressiveBlur>(
+      find.descendant(of: tabBand, matching: find.byType(ProgressiveBlur)),
+    );
+    expect(blur.maxSigma, TpRootBandMaterial.maxSigma);
+    expect(blur.falloff, TpRootBandMaterial.falloff);
     final pixels = await _capture(tester, boundaryKey);
     const x = 200;
     final insideBand = pixels.verticalContrast(

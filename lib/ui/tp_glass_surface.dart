@@ -177,6 +177,8 @@ const double tpNavigationLightIntensityScale = 0.35;
 /// 只在深色套用，premium 在淺色白底會刻出暗框（DESIGN §16.2）。
 const double tpNavigationDarkEdgeAbsorption = 0.3;
 
+const double tpNavigationGlassBlur = 10;
+
 LiquidGlassSettings tpNavigationGlassSettings(
   BuildContext context, {
   TpNavigationGlassRecipe recipe = TpNavigationGlassRecipe.regular,
@@ -188,6 +190,7 @@ LiquidGlassSettings tpNavigationGlassSettings(
       const LiquidGlassSettings();
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final defaults = packageDefaults.copyWith(
+    blur: tpNavigationGlassBlur,
     fresnelStrength: tpNavigationFresnelStrength,
     lightIntensity:
         packageDefaults.lightIntensity * tpNavigationLightIntensityScale,
