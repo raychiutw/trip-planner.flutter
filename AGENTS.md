@@ -76,8 +76,18 @@ flutter test                                          # 全部測試
 flutter test test/api/api_client_test.dart            # 單檔
 flutter test --plain-name "429"                       # 依測試名稱過濾
 flutter analyze                                       # 完成定義：零 error／warning
-flutter run                                           # 連 prod API；一律使用測試帳號
+flutter run                                           # 連 prod API；一律使用測試帳號（flavor 預設 production）
+flutter run --flavor beta $(sh tool/app_environment.sh beta-defines | sed 's/^/--dart-define=/')   # 連 stage 的 Beta（bundle id com.raychiu.tripline.beta）
+sh tool/tests/workflow-guard-test.sh                  # 發版 workflow 守門的 mutation 測試（改 .github/workflows 後跑）
 ```
+
+## 發版與 Beta／正式分流（ADR-0021）
+
+- **兩顆 App**：正式 `com.raychiu.tripline`（Tripline），Beta `com.raychiu.tripline.beta`（Tripline Beta，連 stage、永不送審）。iOS／Android 都用 flavor（`production`／`beta`，預設 production）；Beta 身分只在 `ios/Flutter/Identity-beta.xcconfig`、`android/app/build.gradle.kts` 的 `beta` flavor 與 `tool/app_environment.sh beta-defines`（stage 網址只寫在這支）三處定義，程式碼不寫死。Dart 端只經 `lib/app/app_environment.dart` 讀環境。
+- **workflow**：`mobile.yml` 只做 CI（`ci`、`release-guards`）；`mobile-beta.yml` 合併進 master 自動出 Beta（TestFlight／Play internal，文件類變更〔`**/*.md`、`docs/**`〕不觸發）；`mobile-production.yml` 只有 `workflow_dispatch`、只能在 master、經 `mobile-release` 審核人。**沒有 stage 手動部署入口、沒有自動發正式版。**
+- **build 號**：`1,000,000 + GITHUB_RUN_NUMBER`（`tool/check-build-number.sh`，iOS／Android 共用，Re-run 不變，上限 2,100,000,000）。**版本號**：Beta 是 max(tag 算法, `VERSION`)（`tool/beta-version.sh`），正式是 `VERSION`（須等於 pubspec x.y.z、CHANGELOG 有該版段落、大於最新 `v*` tag，`tool/production-preflight.sh`）。
+- **簽章**：iOS 雲端簽章（App Store Connect API key，需 Admin 角色），archive 不簽章、ad-hoc 簽 entitlements 後 `exportArchive`；匯出與上傳逾時自動重試，archive／aab 存成 artifact 讓 Re-run 沿用。
+- **守門**：`tool/check-{ci,beta,production}-workflow.sh`（共用的 `tool/workflow-guards.rb` 移植自 purrdr.ios，加本 repo 專屬的 `tool/workflow_guard.rb`）以 YAML 語法樹檢查：不容錯（無 `continue-on-error`、`||`、`set +e`）、checkout 無 `ref`、機密只在步驟層 env、concurrency；`tool/scan-artifact-for-stage.sh` 掃正式 artifact 不含 stage 網址與 Beta 識別。改 workflow 要先過 `release-guards`。
 
 ## 架構
 

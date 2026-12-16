@@ -72,6 +72,25 @@ android {
         manifestPlaceholders["oauthCallbackPath"] =
             (project.findProperty("oauthCallbackPath") as String?)
                 ?: "/mobile/oauth/callback"
+        manifestPlaceholders["appLabel"] = "tripline" // 維持既有的啟動器名稱
+    }
+
+    // 正式與 Beta 是兩顆不同的 App(各自的 Play 應用程式)。Beta 的身分只在這個區塊定義:
+    // package 後綴、顯示名稱、UAT 回跳路徑;tool/app_environment.sh check-beta 逐項核對(含與 Dart 端 beta-defines 一致)。
+    // 兩邊都要明確帶 --flavor(pubspec 的 default-flavor 是 production)。
+    flavorDimensions += "environment"
+    productFlavors {
+        create("production") {
+            dimension = "environment"
+        }
+        create("beta") {
+            dimension = "environment"
+            applicationIdSuffix = ".beta"
+            manifestPlaceholders["appLabel"] = "Tripline Beta"
+            manifestPlaceholders["oauthCallbackPath"] =
+                (project.findProperty("oauthCallbackPath") as String?)
+                    ?: "/mobile/uat/oauth/callback"
+        }
     }
 
     signingConfigs {

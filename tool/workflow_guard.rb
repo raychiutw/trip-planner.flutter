@@ -1,0 +1,318 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# GitHub Actions workflow 的專屬結構守門(YAML 解析後斷言 job／step,不 grep 整份檔,註解不算)。
+# 用法:ruby tool/workflow_guard.rb <ci|beta|production> <workflow 路徑>
+# 通用的四條不變式(不容錯、鎖 commit、機密位置、concurrency)在共用的 tool/workflow-guards.rb,
+# check-*-workflow.sh 會兩支一起跑;這支負責本 repo 的必要項(觸發條件、環境、版本與 build 號、重試與產物沿用、掃描順序…)。
+
+require 'yaml'
+
+# secret 名稱 => 允許出現的步驟名稱(同名步驟在 beta 與正式各一)。
+SECRET_STEPS = {
+  'GOOGLE_MAPS_IOS_API_KEY' => ['寫入 iOS 建置機密'],
+  'APPSTORE_ISSUER_ID' => ['匯出並上傳到 TestFlight'],
+  'APPSTORE_API_KEY_ID' => ['匯出並上傳到 TestFlight'],
+  'APPSTORE_API_PRIVATE_KEY' => ['匯出並上傳到 TestFlight'],
+  'GOOGLE_MAPS_ANDROID_API_KEY' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
+  'ANDROID_KEYSTORE_BASE64' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
+  'ANDROID_KEYSTORE_PASSWORD' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
+  'ANDROID_KEY_ALIAS' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
+  'ANDROID_KEY_PASSWORD' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
+  'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON' => ['寫入 Play 服務帳戶']
+}.freeze
+
+kind, file = ARGV
+abort "用法:#{$PROGRAM_NAME} <ci|beta|production> <workflow 路徑>" unless %w[ci beta production].include?(kind) && file
+
+$errors = []
+
+def err(message)
+  $errors << message
+end
+
+def need(cond, message)
+  err(message) unless cond
+end
+
+wf = begin
+  YAML.safe_load(File.read(file), aliases: false)
+rescue StandardError => e
+  abort "#{file} 不是合法的 YAML:#{e.message}"
+end
+abort "#{file} 不是 mapping" unless wf.is_a?(Hash)
+on = wf['on'] || wf[true] # YAML 1.1:未加引號的 on 會被解析成 true
+jobs = wf['jobs'] || {}
+
+def steps_of(job)
+  job['steps'].is_a?(Array) ? job['steps'] : []
+end
+
+def runs_of(job)
+  steps_of(job).map { |s| s['run'].to_s }.reject(&:empty?)
+end
+
+# 行尾 `\` 接續的行併成一行
+def logical_lines(text)
+  text.gsub(/\\\n\s*/, ' ').split("\n")
+end
+
+def as_list(value)
+  value.is_a?(Array) ? value : [value].compact
+end
+
+# ---------- 通用規則 ----------
+# 容錯、`||`、set、切換 commit、secrets 的位置與格式、concurrency 由共用的 tool/workflow-guards.rb 檢查(兩支腳本由 check-*-workflow.sh 一起跑)。
+# 這裡只做本 repo 專屬的:secret 與步驟的對應、action 釘版、timeout、寫入權限,以及各 workflow 的必要項。
+
+jobs.each do |jid, job|
+  steps_of(job).each_with_index do |s, idx|
+    # secret 只能出現在登記的步驟(共用守門已確認它只在步驟層 env、值剛好是 ${{ secrets.NAME }})
+    (s['env'].is_a?(Hash) ? s['env'] : {}).each do |k, v|
+      m = v.to_s.match(/\A\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}\z/)
+      next unless m
+
+      allowed = SECRET_STEPS[m[1]]
+      if allowed.nil?
+        err("jobs.#{jid}.steps[#{idx}].env.#{k}:不認得的 secret #{m[1]}(要先登記在 SECRET_STEPS)")
+      elsif !allowed.include?(s['name'])
+        err("secret #{m[1]} 只能出現在步驟「#{allowed.join('」或「')}」,卻出現在「#{s['name']}」")
+      end
+    end
+    uses = s['uses'].to_s
+    next if uses.empty? || uses.start_with?('./')
+
+    err("jobs.#{jid}:#{uses} 沒有釘 40 碼 SHA") unless uses =~ /@[0-9a-f]{40}(\s|\z)/
+  end
+  need(job['uses'] || job['timeout-minutes'], "jobs.#{jid}:缺少 timeout-minutes")
+end
+
+perm = wf['permissions']
+need(perm.is_a?(Hash) && perm['contents'] == 'read', '頂層 permissions 必須是 contents: read')
+jobs.each do |jid, job|
+  next unless job['permissions'].is_a?(Hash)
+
+  job['permissions'].each do |k, v|
+    next unless v.to_s == 'write'
+
+    err("jobs.#{jid}:不可有寫入權限 #{k}: write") unless kind == 'production' && jid == 'github-release' && k == 'contents'
+  end
+end
+
+# ---------- 共用的子檢查 ----------
+
+def check_pr_ci_reuse(jobs, err_prefix)
+  check = jobs['check'] || {}
+  text = runs_of(check).join("\n")
+  need(text.include?('.parents[1].sha'), "#{err_prefix}check 要以 merge commit 的第二個 parent(PR head)查 CI")
+  need(text.include?('workflows/mobile.yml/runs?head_sha=$head&event=pull_request&status=success'), "#{err_prefix}check 要查 pull_request 事件的 mobile.yml 成功 run")
+  err("#{err_prefix}check 不可用合併 commit 的 SHA 查 CI") if text.include?('head_sha=$SHA')
+  test = jobs['test'] || {}
+  need(test['uses'] == './.github/workflows/mobile.yml', "#{err_prefix}test 要重用 ./.github/workflows/mobile.yml")
+  need(test['if'].to_s.include?("needs.check.outputs.tested != 'true'"), "#{err_prefix}CI 未通過時才跑 test")
+end
+
+def check_flutter_builds(job, jid, flavor, name_var)
+  lines = runs_of(job).flat_map { |r| logical_lines(r) }
+  builds = lines.select { |l| l =~ /\bflutter\s+build\s+(ipa|appbundle|apk|ios|aab)\b/ }
+  need(!builds.empty?, "jobs.#{jid}:找不到 flutter build")
+  builds.each do |l|
+    need(l.include?("--flavor #{flavor}"), "jobs.#{jid}:flutter build 必須明確帶 --flavor #{flavor}:#{l.strip}")
+    need(l.include?('--build-number="$build_number"'), "jobs.#{jid}:--build-number 必須是 \"$build_number\"(來自 tool/check-build-number.sh):#{l.strip}")
+    need(l.include?(%(--build-name="$#{name_var}")), "jobs.#{jid}:--build-name 必須是 \"$#{name_var}\":#{l.strip}")
+  end
+  text = runs_of(job).join("\n")
+  need(text.include?('build_number="$(sh tool/check-build-number.sh)"'), "jobs.#{jid}:build 號必須來自 tool/check-build-number.sh")
+  err("jobs.#{jid}:build 號不可含 RUN_ATTEMPT") if text.include?('RUN_ATTEMPT')
+end
+
+def check_reuse_and_retry(job, jid, prefix, kind_name)
+  steps = steps_of(job)
+  names = steps.to_h { |s| [s['name'], s] }
+  find = steps.find { |s| s['id'] == 'find' }
+  need(find && find['if'].to_s.include?("github.run_attempt != '1'"), "jobs.#{jid}:找先前產物的步驟只在重跑時執行")
+  down = steps.find { |s| s['uses'].to_s.start_with?('actions/download-artifact@') }
+  need(down && down['if'].to_s.include?("steps.find.outputs.found == 'true'"), "jobs.#{jid}:重跑時取回先前的產物")
+  need(down && down.dig('with', 'name').to_s == "#{prefix}-#{kind_name}-${{ github.run_id }}", "jobs.#{jid}:取回的產物名稱必須是 #{prefix}-#{kind_name}-${{ github.run_id }}")
+  up = steps.find { |s| s['uses'].to_s.start_with?('actions/upload-artifact@') && s.dig('with', 'name').to_s == "#{prefix}-#{kind_name}-${{ github.run_id }}" }
+  need(up, "jobs.#{jid}:保存產物 #{prefix}-#{kind_name}-${{ github.run_id }}")
+  need(up && up.dig('with', 'retention-days').to_s == '2', "jobs.#{jid}:產物保留 2 天")
+  build = steps.find { |s| s['id'] == (kind_name == 'archive' ? 'archive' : 'build') }
+  need(build && build['if'].to_s.include?("steps.reuse.outputs.reused != 'true'"), "jobs.#{jid}:沿用產物時略過編譯")
+  names
+end
+
+def check_ios(job, jid, flavor_label, bundle_id, bundle_value)
+  text = runs_of(job).join("\n")
+  exports = logical_lines(text).select { |l| l.include?('xcodebuild -exportArchive') }
+  need(exports.length == 1, "jobs.#{jid}:xcodebuild -exportArchive 只能出現在 export_with_retry 函式內(一次),實際 #{exports.length} 次")
+  need(text.include?('export_with_retry upload'), "jobs.#{jid}:上傳必須經逾時重試(export_with_retry upload)")
+  need(text.include?('export_with_retry check'), "jobs.#{jid}:簽章檢查匯出必須經逾時重試(export_with_retry check)")
+  need(text.include?('attempt * 60') && text =~ /-ge 3\b/, "jobs.#{jid}:重試最多 3 次、間隔 60、120 秒")
+  need(text.include?('ITMS-90189'), "jobs.#{jid}:Apple 回重複上傳視為已送達")
+  steps_of(job).each do |st|
+    run = st['run'].to_s
+    next unless run.include?("$#{bundle_id}")
+
+    need(run.include?(%(#{bundle_id}="#{bundle_value}")), "jobs.#{jid}:步驟「#{st['name']}」用到 $#{bundle_id},它必須在同一步驟賦值為 #{bundle_value}")
+  end
+  need(text.include?(%(CFBundleIdentifier "$#{bundle_id}")), "jobs.#{jid}:archive 後必須核對 CFBundleIdentifier 是 #{flavor_label} 的 bundle id")
+  need(text.include?('-allowProvisioningUpdates') && text.include?('-authenticationKeyPath'), "jobs.#{jid}:匯出以 App Store Connect API key 雲端簽章")
+  need(text.include?('ios/ExportOptions.plist'), "jobs.#{jid}:匯出設定是 ios/ExportOptions.plist")
+  need(text.include?("grep -q 'applinks:trip-planner-dby.pages.dev'"), "jobs.#{jid}:上傳前核對 Associated Domains entitlements")
+  need(text.include?('--no-codesign'), "jobs.#{jid}:archive 不簽章(--no-codesign)")
+end
+
+def check_android(job, jid, package_id)
+  text = runs_of(job).join("\n")
+  need(text.include?('bundletool'), "jobs.#{jid}:aab 要用 bundletool 核對 Manifest")
+  need(text.include?(%(package="#{package_id}")), "jobs.#{jid}:Manifest 核對 package 是 #{package_id}")
+  need(text.include?('check_android_release_permissions.sh'), "jobs.#{jid}:核對 release 權限")
+  up = steps_of(job).find { |s| s['uses'].to_s.start_with?('r0adkll/upload-google-play@') }
+  need(up, "jobs.#{jid}:上傳到 Google Play")
+  need(up && up.dig('with', 'packageName') == package_id, "jobs.#{jid}:Play 的 packageName 必須是 #{package_id}")
+  need(up && up.dig('with', 'tracks') == 'internal', "jobs.#{jid}:只上傳到 internal 軌道")
+  need(up && up.dig('with', 'serviceAccountJson').to_s.include?('runner.temp'), "jobs.#{jid}:服務帳戶以檔案傳入(不經 with 的 secrets)")
+end
+
+# ---------- ci ----------
+
+def check_ci(on, jobs)
+  need(on.is_a?(Hash) && on.keys.sort == %w[pull_request push workflow_call], 'CI 的觸發必須剛好是 pull_request、push、workflow_call')
+  need(on.dig('pull_request', 'branches') == ['master'], 'CI 的 pull_request 只看 master')
+  need(on.dig('push', 'branches') == ['master'], 'CI 的 push 只看 master')
+  need(jobs.keys.sort == %w[ci release-guards], 'CI 的 job 必須剛好是 ci、release-guards')
+  jobs.each { |jid, job| err("jobs.#{jid}:CI 不可使用 environment") if job.key?('environment') }
+  need((jobs.dig('ci', 'name')) == 'Analyze and test', 'ci job 名稱必須維持 Analyze and test(repo ruleset 的必要檢查)')
+  text = runs_of(jobs['ci'] || {}).join("\n")
+  need(text.include?('flutter analyze') && text.include?('flutter test'), 'ci 要跑 flutter analyze 與 flutter test')
+  need(text.include?('tool/app_environment.sh beta-defines'), 'ci 要以 beta-defines 再跑一次環境設定測試')
+  need(runs_of(jobs['release-guards'] || {}).join("\n").include?('tool/tests/*-test.sh'), 'release-guards 要跑 tool/tests/*-test.sh')
+end
+
+# ---------- beta ----------
+
+def check_beta(on, jobs, wf)
+  need(on.is_a?(Hash) && on.keys == ['push'], 'beta 只能由 push 觸發(沒有 workflow_dispatch、pull_request、schedule)')
+  push = on.is_a?(Hash) ? on['push'] : nil
+  push = {} unless push.is_a?(Hash)
+  need(push['branches'] == ['master'], 'beta 只在 push master 觸發')
+  need(!push.key?('paths'), 'beta 不可用 paths 白名單篩選')
+  need(push['paths-ignore'] == ['**/*.md', 'docs/**'], "beta 的 paths-ignore 必須剛好是 ['**/*.md', 'docs/**'](不多不少)")
+  need(push.keys.sort == %w[branches paths-ignore], 'beta 的 push 只能有 branches 與 paths-ignore')
+  need(wf.dig('concurrency', 'group') == 'mobile-beta' && wf.dig('concurrency', 'cancel-in-progress') == false, 'beta 要有自己的 concurrency group mobile-beta,且 cancel-in-progress: false')
+  need(jobs.keys.sort == %w[android check ios test], 'beta 的 job 必須剛好是 check、test、ios、android')
+  check_pr_ci_reuse(jobs, 'beta:')
+
+  %w[ios android].each do |jid|
+    job = jobs[jid] || {}
+    need(job['environment'] == 'mobile-beta', "jobs.#{jid}:environment 必須是 mobile-beta")
+    need(job['if'].to_s.include?("github.ref == 'refs/heads/master'"), "jobs.#{jid}:只在 master 上傳")
+    need(as_list(job['needs']).sort == %w[check test], "jobs.#{jid}:needs 必須是 check、test")
+    steps = steps_of(job)
+    need(steps.any? { |s| s['uses'].to_s.start_with?('actions/checkout@') }, "jobs.#{jid}:要 checkout")
+    co = steps.find { |s| s['uses'].to_s.start_with?('actions/checkout@') }
+    need(co && co.dig('with', 'fetch-depth') == 0 && co.dig('with', 'fetch-tags') == true, "jobs.#{jid}:checkout 要完整歷史與 tag(beta 版本號)")
+    text = runs_of(job).join("\n")
+    need(text.include?('beta_version="$(sh tool/beta-version.sh HEAD)"'), "jobs.#{jid}:beta 版本號由 tool/beta-version.sh 在建置時算出")
+    need(text.include?('mapfile -t defines < <(sh tool/app_environment.sh beta-defines)') && text.include?('"${defines[@]}"'), "jobs.#{jid}:以 beta-defines 覆寫環境與 api 網址")
+    check_flutter_builds(job, jid, 'beta', 'beta_version')
+    need(text.include?('com.raychiu.tripline.beta'), "jobs.#{jid}:要核對 Beta 身分")
+    %w[gh\ release\ create scan-artifact-for-stage production-preflight --flavor\ production mobile-release].each do |bad|
+      err("jobs.#{jid}:beta 不可有 #{bad}") if text.include?(bad)
+    end
+    err("jobs.#{jid}:beta 不可修改專案檔的版本號") if text =~ /pubspec\.yaml|VERSION['"]?\s*>|sed -i/
+  end
+  check_ios(jobs['ios'] || {}, 'ios', 'Beta', 'beta_bundle_id', 'com.raychiu.tripline.beta')
+  check_reuse_and_retry(jobs['ios'] || {}, 'ios', 'TriplineBeta', 'archive')
+  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline.beta')
+  check_reuse_and_retry(jobs['android'] || {}, 'android', 'TriplineBeta', 'aab')
+end
+
+# ---------- production ----------
+
+def reaches?(jobs, from, target, seen = [])
+  return false if seen.include?(from)
+
+  as_list(jobs.dig(from, 'needs')).any? { |n| n == target || reaches?(jobs, n, target, seen + [from]) }
+end
+
+def check_production(on, jobs, wf, file)
+  need(on.is_a?(Hash) && on.keys == ['workflow_dispatch'], '正式版只能由 workflow_dispatch 手動觸發(不可 push、pull_request、schedule、workflow_run、workflow_call)')
+  inputs = on.is_a?(Hash) ? on.dig('workflow_dispatch', 'inputs') : nil
+  need(inputs.is_a?(Hash) && inputs.keys == ['release_target'] && inputs.dig('release_target', 'options') == %w[both ios android], 'inputs 必須只有 release_target(both、ios、android)')
+  need(wf.dig('concurrency', 'group') == 'mobile-production' && wf.dig('concurrency', 'cancel-in-progress') == false, '正式要有自己的 concurrency group mobile-production,且 cancel-in-progress: false')
+  need(jobs.keys == %w[preflight check test ios android github-release], '正式的 job 必須依序是 preflight、check、test、ios、android、github-release')
+  err('舊的 auto-release.yml 不能留著(兩條自動路徑不可並存)') if File.exist?(File.join(File.dirname(file), 'auto-release.yml'))
+
+  pre = jobs['preflight'] || {}
+  first = steps_of(pre).first || {}
+  need(first['run'].to_s.include?('refs/heads/master') && first['run'].to_s.include?('exit 1'), 'preflight 的第一個步驟必須在非 master 時明確失敗')
+  need(runs_of(pre).join("\n").include?('sh tool/production-preflight.sh'), 'preflight 要跑 tool/production-preflight.sh')
+  (jobs.keys - ['preflight']).each do |jid|
+    need(reaches?(jobs, jid, 'preflight'), "jobs.#{jid}:必須(直接或間接)需要 preflight")
+  end
+  check_pr_ci_reuse(jobs, '正式:')
+
+  %w[ios android].each do |jid|
+    job = jobs[jid] || {}
+    need(job['environment'] == 'mobile-release', "jobs.#{jid}:environment 必須是 mobile-release(審核人把關)")
+    need(job['if'].to_s.include?("github.ref == 'refs/heads/master'") && job['if'].to_s.include?('inputs.release_target'), "jobs.#{jid}:只在 master、依 release_target 執行")
+    need(as_list(job['needs']).sort == %w[check preflight test], "jobs.#{jid}:needs 必須是 preflight、check、test")
+    text = runs_of(job).join("\n")
+    check_flutter_builds(job, jid, 'production', 'version')
+    need(text.include?('version="$(sh tool/marketing-version.sh HEAD)"'), "jobs.#{jid}:正式版本號是 VERSION(tool/marketing-version.sh)")
+    err("jobs.#{jid}:正式不可帶 beta-defines") if text.include?('beta-defines')
+  end
+  check_ios(jobs['ios'] || {}, 'ios', '正式', 'prod_bundle_id', 'com.raychiu.tripline')
+  check_reuse_and_retry(jobs['ios'] || {}, 'ios', 'Tripline', 'archive')
+  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline')
+  check_reuse_and_retry(jobs['android'] || {}, 'android', 'Tripline', 'aab')
+
+  # 掃描一定在匯出與上傳之前,且不可被 if 略過
+  ios_steps = steps_of(jobs['ios'] || {})
+  scan = ios_steps.index { |s| s['run'].to_s.include?('tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"') }
+  export = ios_steps.index { |s| s['run'].to_s.include?('xcodebuild -exportArchive') }
+  need(scan && export && scan < export, 'ios:stage 與 Beta 識別的掃描要排在匯出與上傳之前')
+  need(scan && !ios_steps[scan].key?('if'), 'ios:掃描步驟不可有 if(不可被略過)')
+  and_steps = steps_of(jobs['android'] || {})
+  scan = and_steps.index { |s| s['run'].to_s.include?('tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/aab/Tripline.aab"') }
+  upload = and_steps.index { |s| s['uses'].to_s.start_with?('r0adkll/upload-google-play@') }
+  need(scan && upload && scan < upload, 'android:掃描要排在上傳之前')
+  need(scan && !and_steps[scan].key?('if'), 'android:掃描步驟不可有 if(不可被略過)')
+
+  rel = jobs['github-release'] || {}
+  rtext = runs_of(rel).join("\n")
+  need(rtext.include?('gh release create'), 'github-release 要建立 Release')
+  need(rtext.include?('sh tool/changelog-section.sh'), 'Release 的說明取自 CHANGELOG')
+  need(as_list(rel['needs']).sort == %w[android ios preflight], 'github-release 要等 ios 與 android(與 preflight)')
+  need(rel['if'].to_s.include?("inputs.release_target == 'both'") && rel['if'].to_s.include?("needs.ios.result == 'success'") && rel['if'].to_s.include?("needs.android.result == 'success'"), 'github-release 只在兩端都成功時建立')
+  need(rel.dig('permissions', 'contents') == 'write', 'github-release 需要 contents: write')
+
+  # 正式不得含 Beta 識別(掃描所有字串)
+  walker = lambda do |node, path|
+    case node
+    when String
+      if node =~ /beta-defines|--flavor beta|\.beta\b|Tripline Beta|mobile-beta|TriplineBeta|beta-version/
+        err("#{path.join('.')}:正式 workflow 不可含 Beta 識別:#{node.lines.first.to_s.strip}")
+      end
+    when Hash then node.each { |k, v| walker.call(v, path + [k]) }
+    when Array then node.each_with_index { |v, i| walker.call(v, path + [i]) }
+    end
+  end
+  walker.call(wf.reject { |k, _| k == 'name' }, [])
+end
+
+case kind
+when 'ci' then check_ci(on, jobs)
+when 'beta' then check_beta(on, jobs, wf)
+when 'production' then check_production(on, jobs, wf, file)
+end
+
+if $errors.empty?
+  puts "OK:#{file} 通過 #{kind} 守門"
+else
+  warn "#{file} 守門失敗(#{kind}):"
+  $errors.each { |e| warn "  - #{e}" }
+  exit 1
+end

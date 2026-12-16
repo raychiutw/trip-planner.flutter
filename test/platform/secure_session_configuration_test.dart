@@ -24,13 +24,15 @@ void main() {
       'CODE_SIGN_ENTITLEMENTS = Runner/DebugProfile.entitlements;'.allMatches(
         project,
       ),
-      hasLength(2),
+      // Debug、Profile 各兩種 flavor。
+      hasLength(4),
     );
     expect(
       'CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;'.allMatches(
         project,
       ),
-      hasLength(1),
+      // Release 兩種 flavor。
+      hasLength(2),
     );
   });
 }
