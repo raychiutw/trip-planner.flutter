@@ -48,6 +48,7 @@ extension MyBotPresenter on MyBot {
         token,
         reach: reach,
         expiringSoon: isExpiringSoon(now),
+        now: now,
       ),
       LoginAuthorizationBot(:final app) => _presentLoginAuthorization(
         app,
@@ -64,11 +65,12 @@ MyBotPresentation _presentToken(
   AccessToken token, {
   required String reach,
   required bool expiringSoon,
+  required DateTime now,
 }) {
   final lastUsed = token.lastUsedAt == null
       ? null
-      : humanAccountTime(token.lastUsedAt!);
-  final expiresAt = humanAccountTime(token.expiresAt);
+      : humanAccountTime(token.lastUsedAt!, now: now);
+  final expiresAt = humanAccountTime(token.expiresAt, now: now);
   return MyBotPresentation(
     kindLabel: '存取權杖',
     listSubtitle: _subtitle(
@@ -79,7 +81,7 @@ MyBotPresentation _presentToken(
       (title: '存取權杖', value: '••••${token.tokenHint}', expiringSoon: false),
       (
         title: '建立於',
-        value: humanAccountTime(token.createdAt),
+        value: humanAccountTime(token.createdAt, now: now),
         expiringSoon: false,
       ),
       (title: '到期日', value: expiresAt, expiringSoon: expiringSoon),
