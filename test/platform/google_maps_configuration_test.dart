@@ -131,15 +131,11 @@ void main() {
       expect(workflow, contains('flutter build appbundle'));
       expect(
         workflow,
-        contains(
-          'r0adkll/upload-google-play@'
-          'e738b9dd8f2476ea806d921b64aacd24f34515a5',
-        ),
+        contains('tool/upload-with-retry.sh upload -- fastlane supply'),
       );
-      expect(workflow, contains('tracks: internal'));
-      expect(workflow, contains('status: completed'));
-      expect(workflow, isNot(contains('track: production')));
-      expect(workflow, isNot(contains('tracks: production')));
+      expect(workflow, contains('--track internal'));
+      expect(workflow, contains('--release_status completed'));
+      expect(workflow, isNot(contains('--track production')));
     }
   });
 }

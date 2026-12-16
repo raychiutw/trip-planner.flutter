@@ -145,11 +145,10 @@ end
 def check_ios(job, jid, flavor_label, bundle_id, bundle_value)
   text = runs_of(job).join("\n")
   exports = logical_lines(text).select { |l| l.include?('xcodebuild -exportArchive') }
-  need(exports.length == 1, "jobs.#{jid}:xcodebuild -exportArchive 只能出現在 export_with_retry 函式內(一次),實際 #{exports.length} 次")
-  need(text.include?('export_with_retry upload'), "jobs.#{jid}:上傳必須經逾時重試(export_with_retry upload)")
-  need(text.include?('export_with_retry check'), "jobs.#{jid}:簽章檢查匯出必須經逾時重試(export_with_retry check)")
-  need(text.include?('attempt * 60') && text =~ /-ge 3\b/, "jobs.#{jid}:重試最多 3 次、間隔 60、120 秒")
-  need(text.include?('ITMS-90189'), "jobs.#{jid}:Apple 回重複上傳視為已送達")
+  need(exports.length == 2 && exports.all? { |l| l.include?('sh tool/upload-with-retry.sh') }, "jobs.#{jid}:xcodebuild -exportArchive 只能經 tool/upload-with-retry.sh(檢查匯出與上傳各一次),實際 #{exports.length} 次")
+  need(text.include?('upload-with-retry.sh upload -- xcodebuild'), "jobs.#{jid}:上傳必須經逾時重試(upload-with-retry.sh upload)")
+  need(text.include?('upload-with-retry.sh check -- xcodebuild'), "jobs.#{jid}:簽章檢查匯出必須經逾時重試(upload-with-retry.sh check)")
+  need(text.include?('ruby tool/wait-for-testflight.rb') && text.include?(%(--bundle-id "$#{bundle_id}")), "jobs.#{jid}:上傳後必須等 TestFlight 可測(tool/wait-for-testflight.rb,bundle id 是 #{flavor_label} 的)")
   steps_of(job).each do |st|
     run = st['run'].to_s
     next unless run.include?("$#{bundle_id}")
@@ -168,11 +167,14 @@ def check_android(job, jid, package_id)
   need(text.include?('bundletool'), "jobs.#{jid}:aab 要用 bundletool 核對 Manifest")
   need(text.include?(%(package="#{package_id}")), "jobs.#{jid}:Manifest 核對 package 是 #{package_id}")
   need(text.include?('check_android_release_permissions.sh'), "jobs.#{jid}:核對 release 權限")
-  up = steps_of(job).find { |s| s['uses'].to_s.start_with?('r0adkll/upload-google-play@') }
-  need(up, "jobs.#{jid}:上傳到 Google Play")
-  need(up && up.dig('with', 'packageName') == package_id, "jobs.#{jid}:Play 的 packageName 必須是 #{package_id}")
-  need(up && up.dig('with', 'tracks') == 'internal', "jobs.#{jid}:只上傳到 internal 軌道")
-  need(up && up.dig('with', 'serviceAccountJson').to_s.include?('runner.temp'), "jobs.#{jid}:服務帳戶以檔案傳入(不經 with 的 secrets)")
+  up = steps_of(job).find { |s| s['run'].to_s.include?('fastlane supply') }
+  run = up ? up['run'].to_s : ''
+  need(up, "jobs.#{jid}:上傳到 Google Play(fastlane supply)")
+  need(run.include?('sh tool/upload-with-retry.sh upload -- fastlane supply'), "jobs.#{jid}:Play 上傳必須經 tool/upload-with-retry.sh")
+  need(run =~ /--package_name #{Regexp.escape(package_id)}(\s|\\|$)/, "jobs.#{jid}:Play 的 package_name 必須是 #{package_id}")
+  need(run.include?('--track internal') && !run.include?('--track production'), "jobs.#{jid}:只上傳到 internal 軌道")
+  need(run.include?('--json_key "$RUNNER_TEMP/play-service-account.json"'), "jobs.#{jid}:服務帳戶以檔案傳入(不經 secrets)")
+  need(steps_of(job).any? { |s| s['run'].to_s.include?('gem install fastlane --version') }, "jobs.#{jid}:fastlane 要釘版本")
 end
 
 # ---------- ci ----------
@@ -277,7 +279,7 @@ def check_production(on, jobs, wf, file)
   need(scan && !ios_steps[scan].key?('if'), 'ios:掃描步驟不可有 if(不可被略過)')
   and_steps = steps_of(jobs['android'] || {})
   scan = and_steps.index { |s| s['run'].to_s.include?('tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/aab/Tripline.aab"') }
-  upload = and_steps.index { |s| s['uses'].to_s.start_with?('r0adkll/upload-google-play@') }
+  upload = and_steps.index { |s| s['run'].to_s.include?('fastlane supply') }
   need(scan && upload && scan < upload, 'android:掃描要排在上傳之前')
   need(scan && !and_steps[scan].key?('if'), 'android:掃描步驟不可有 if(不可被略過)')
 

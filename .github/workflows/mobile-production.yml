@@ -274,38 +274,11 @@ jobs:
           umask 077
           printf '%s\n' "$ASC_PRIVATE_KEY" > "$key_path"
 
-          # 向 Apple 連線逾時最多重試 3 次(間隔 60、120 秒);上傳時 Apple 回「重複」視為已送達。
-          export_with_retry() {
-            mode="$1"; shift
-            log="$RUNNER_TEMP/export-attempt.log"
-            attempt=1
-            while true; do
-              if xcodebuild -exportArchive "$@" 2>&1 | tee "$log"; then
-                return 0
-              fi
-              if [ "$mode" = upload ]; then
-                if grep -qiE 'ITMS-90189|redundant binary upload|already uploaded a build' "$log"; then
-                  echo "::warning::Apple 已經收到這個 build(重複上傳)"
-                  return 0
-                fi
-              fi
-              if [ "$attempt" -ge 3 ]; then
-                return 1
-              fi
-              if ! grep -qiE 'timed out|network connection was lost|could not connect|internet connection appears to be offline|service unavailable|temporarily unavailable|connection reset|connection refused' "$log"; then
-                return 1
-              fi
-              delay=$((attempt * 60))
-              echo "::warning::exportArchive 連線逾時(第 $attempt 次),$delay 秒後重試"
-              sleep "$delay"
-              attempt=$((attempt + 1))
-            done
-          }
-
+          # 向 Apple 連線逾時最多重試 3 次(間隔 60、120 秒);上傳時 Apple 回「重複」視為已送達。規則與測試在 tool/upload-with-retry.sh。
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key_path" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 
           # 上傳前先匯出一份 ipa 檢查簽章後的 entitlements:Associated Domains 與 bundle id 對不上就不上傳。
-          export_with_retry check -archivePath "$archive_path" -exportPath "$RUNNER_TEMP/Check" \
+          sh tool/upload-with-retry.sh check -- xcodebuild -exportArchive -archivePath "$archive_path" -exportPath "$RUNNER_TEMP/Check" \
             -exportOptionsPlist ios/ExportOptions.plist "${auth[@]}"
           unzip -q "$RUNNER_TEMP"/Check/*.ipa -d "$RUNNER_TEMP/Check/ipa"
           signed_app="$(echo "$RUNNER_TEMP"/Check/ipa/Payload/*.app)"
@@ -323,8 +296,15 @@ jobs:
           upload_options="$RUNNER_TEMP/ExportOptions-upload.plist"
           cp ios/ExportOptions.plist "$upload_options"
           /usr/libexec/PlistBuddy -c "Set :destination upload" "$upload_options"
-          export_with_retry upload -archivePath "$archive_path" -exportPath "$RUNNER_TEMP/Upload" \
+          sh tool/upload-with-retry.sh upload -- xcodebuild -exportArchive -archivePath "$archive_path" -exportPath "$RUNNER_TEMP/Upload" \
             -exportOptionsPlist "$upload_options" "${auth[@]}"
+
+          # 等 build 處理完、可供內部測試(處理失敗或逾時就失敗);版本與 build 號讀自剛才 archive 的 Info.plist。
+          info="$archive_path/Products/Applications/Runner.app/Info.plist"
+          ASC_KEY_PATH="$key_path" ruby tool/wait-for-testflight.rb \
+            --bundle-id "$prod_bundle_id" \
+            --version "$(plutil -extract CFBundleShortVersionString raw -o - "$info")" \
+            --build-number "$(plutil -extract CFBundleVersion raw -o - "$info")"
 
       # 保留 dSYM:閃退報告要靠它符號化。不論上傳是否成功都留。
       - name: 壓縮 dSYM
@@ -493,14 +473,19 @@ jobs:
           umask 077
           printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-service-account.json"
 
+      - name: 安裝 fastlane(上傳用)
+        run: gem install fastlane --version 2.243.0 --no-document
+
       - name: 上傳到 Google Play 內部測試
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
-        with:
-          serviceAccountJson: ${{ runner.temp }}/play-service-account.json
-          packageName: com.raychiu.tripline
-          releaseFiles: ${{ runner.temp }}/aab/Tripline.aab
-          tracks: internal
-          status: completed
+        run: |
+          set -euo pipefail
+          sh tool/upload-with-retry.sh upload -- fastlane supply \
+            --json_key "$RUNNER_TEMP/play-service-account.json" \
+            --package_name com.raychiu.tripline \
+            --aab "$RUNNER_TEMP/aab/Tripline.aab" \
+            --track internal \
+            --release_status completed \
+            --skip_upload_metadata --skip_upload_images --skip_upload_screenshots --skip_upload_changelogs
 
   github-release:
     name: 建立 GitHub Release

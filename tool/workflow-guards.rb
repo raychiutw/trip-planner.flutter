@@ -2,7 +2,7 @@
 # 來源:raychiutw/purrdr.ios `scripts/workflow-guards.rb`(integration/ui-polish-1374-1376 @ f5b90713,#1391、#1393),四個 repo 共用同一份實作。
 # 本 repo 只有兩處差異(請回補到共用版本,避免分岔):
 #   (a) checkout 步驟的 with 若不是 mapping(例如 `with: ${{ fromJSON(...) }}` 運算式字串)直接失敗;
-#   (b) --group 為選用:沒指定時不檢查 concurrency(CI workflow 沒有 concurrency)。
+#   (b) 新增 --ci:只有 CI workflow(沒有 concurrency)可用它代替 --group;發版 workflow 漏帶 --group 一律失敗。
 # 發版 workflow 的四條結構式不變式(#1391);由 check-beta-workflow.sh、check-production-workflow.sh 呼叫。
 # 用法:ruby scripts/workflow-guards.rb <workflow> --group <concurrency group> [--tolerated <tsv>] [--tolerate-step <完整步驟名稱>]...
 #
@@ -19,6 +19,7 @@ require "yaml"
 
 path = ARGV.shift or abort "用法:workflow-guards.rb <workflow> --group G [--tolerated tsv] [--tolerate-step 名稱]..."
 group = nil
+ci_mode = false
 tolerated_file = nil
 tolerated_steps = []
 until ARGV.empty?
@@ -26,6 +27,7 @@ until ARGV.empty?
   when "--group" then group = ARGV.shift
   when "--tolerated" then tolerated_file = ARGV.shift
   when "--tolerate-step" then tolerated_steps << ARGV.shift
+  when "--ci" then ci_mode = true
   else abort "不認得的參數 #{opt}"
   end
 end
@@ -68,7 +70,11 @@ walk = lambda do |node, where, &blk|
   end
 end
 
-# ---- 4. concurrency(沒指定 --group 時略過)
+abort "必須指定 --group(只有 CI workflow 可用 --ci 省略)" unless group || ci_mode
+
+abort "#{path} 有 concurrency,必須帶 --group(--ci 只給沒有 concurrency 的 CI workflow)" if ci_mode && !group && doc["concurrency"]
+
+# ---- 4. concurrency(--ci 時略過)
 if group
   c = doc["concurrency"]
   if !c.is_a?(Hash) then err.("最上層沒有 concurrency")

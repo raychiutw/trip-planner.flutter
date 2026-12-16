@@ -13,9 +13,10 @@ void main() {
     ).firstMatch(plist);
     expect(match, isNotNull, reason: 'Info.plist 缺 CFBundleLocalizations');
 
-    final languages = RegExp(
-      r'<string>([^<]*)</string>',
-    ).allMatches(match!.group(1)!).map((m) => m.group(1)).toList();
+    final languages = RegExp(r'<string>([^<]*)</string>')
+        .allMatches(match!.group(1)!)
+        .map((m) => m.group(1))
+        .toList();
     expect(languages, ['zh-Hant']);
   });
 
@@ -25,9 +26,8 @@ void main() {
     expect(project, contains('developmentRegion = "zh-Hant";'));
     expect(project, isNot(contains('developmentRegion = en;')));
 
-    final knownRegions = RegExp(
-      r'knownRegions = \(([\s\S]*?)\);',
-    ).firstMatch(project);
+    final knownRegions = RegExp(r'knownRegions = \(([\s\S]*?)\);')
+        .firstMatch(project);
     expect(knownRegions, isNotNull);
     expect(knownRegions!.group(1), contains('"zh-Hant",'));
     expect(knownRegions.group(1), contains('Base,'));

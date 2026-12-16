@@ -85,9 +85,8 @@ void main() {
   });
 
   group('App manifest 移除導航 SDK 帶入的權限', () {
-    final manifest = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
 
     test('宣告 tools 命名空間', () {
       expect(
@@ -131,7 +130,7 @@ void main() {
         final checkStep = workflow.indexOf(
           'tool/check_android_release_permissions.sh',
         );
-        final upload = workflow.indexOf('upload-google-play@');
+        final upload = workflow.indexOf('fastlane supply');
 
         expect(build, greaterThan(0));
         expect(dump, greaterThan(build));

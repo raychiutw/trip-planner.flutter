@@ -70,15 +70,15 @@ end
   mutate(k, '步驟加 continue-on-error: true', "        id: archive\n", "        id: archive\n        continue-on-error: true\n")
   mutate(k, '步驟加 continue-on-error: false(任何值都禁止)', "        id: archive\n", "        id: archive\n        continue-on-error: false\n")
   mutate(k, 'job 層 continue-on-error(4 格縮排的寫法)', "    timeout-minutes: 75\n", "    timeout-minutes: 75\n    continue-on-error: true\n", reindented: true)
-  mutate(k, '4 格縮排的 || true', 'sleep "$delay"', 'sleep "$delay" || true', reindented: true)
+  mutate(k, '4 格縮排的 || true', 'set -euo pipefail', 'set -euo pipefail || true', reindented: true)
   mutate(k, '4 格縮排的 secrets 放 job 層', "    timeout-minutes: 75\n", "    timeout-minutes: 75\n    env:\n      LEAK: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}\n", reindented: true)
   mutate(k, '4 格縮排的 checkout ref', "          fetch-tags: true\n", "          fetch-tags: true\n          ref: main\n", reindented: true)
   mutate(k, 'flow 寫法的 continue-on-error', "      - name: 保存 archive(重跑時可略過編譯)\n", "      - { name: x, run: echo, continue-on-error: true }\n      - name: 保存 archive(重跑時可略過編譯)\n")
-  mutate(k, '|| true', 'sleep "$delay"', 'sleep "$delay" || true')
-  mutate(k, '|| echo', 'sleep "$delay"', 'sleep "$delay" || echo ignore')
-  mutate(k, '|| /bin/true', 'sleep "$delay"', 'sleep "$delay" || /bin/true')
-  mutate(k, '|| :', 'sleep "$delay"', 'sleep "$delay" || :')
-  mutate(k, '行首的 ||(續行)', "              sleep \"$delay\"\n", "              sleep \"$delay\" \\\n                || true\n")
+  mutate(k, '|| true', 'set -euo pipefail', 'set -euo pipefail || true')
+  mutate(k, '|| echo', 'set -euo pipefail', 'set -euo pipefail || echo ignore')
+  mutate(k, '|| /bin/true', 'set -euo pipefail', 'set -euo pipefail || /bin/true')
+  mutate(k, '|| :', 'set -euo pipefail', 'set -euo pipefail || :')
+  mutate(k, '行首的 ||(續行)', "set -euo pipefail\n", "set -euo pipefail \\\n            || true\n")
   mutate(k, 'set +e', "          xcodebuild -version\n", "          set +e\n          xcodebuild -version\n")
   mutate(k, 'set +eu', "          xcodebuild -version\n", "          set +eu\n          xcodebuild -version\n")
   # --- checkout 與 git ---
@@ -104,18 +104,20 @@ end
   mutate(k, 'action 沒有釘 SHA', 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0', 'actions/checkout@v7')
   mutate(k, '拿掉 job 的 timeout', "    timeout-minutes: 75\n", '')
   mutate(k, '頂層 permissions 寫入', "permissions:\n  contents: read\n\nenv:", "permissions:\n  contents: write\n\nenv:")
-  mutate(k, '拿掉重試', 'export_with_retry upload', 'xcodebuild -exportArchive')
-  mutate(k, '簽章檢查匯出不經重試', 'export_with_retry check', 'xcodebuild -exportArchive')
-  mutate(k, '重試改成十次', '[ "$attempt" -ge 3 ]', '[ "$attempt" -ge 10 ]')
-  mutate(k, '重試改成 30 次(前綴相同)', '[ "$attempt" -ge 3 ]', '[ "$attempt" -ge 30 ]')
+  mutate(k, '上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- xcodebuild', 'xcodebuild')
+  mutate(k, '簽章檢查匯出不經重試腳本', 'sh tool/upload-with-retry.sh check -- xcodebuild', 'xcodebuild')
+  mutate(k, '拿掉等 TestFlight 可測', 'ruby tool/wait-for-testflight.rb', 'echo')
+  mutate(k, 'TestFlight 等待用錯 bundle id', '--bundle-id "$' + (k == 'beta' ? 'beta_bundle_id' : 'prod_bundle_id') + '"', '--bundle-id "com.example"')
+  mutate(k, 'Play 上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- fastlane supply', 'fastlane supply')
+  mutate(k, 'fastlane 不釘版本', 'gem install fastlane --version 2.243.0', 'gem install fastlane')
   mutate(k, 'build 號含 RUN_ATTEMPT', 'build_number="$(sh tool/check-build-number.sh)"', 'build_number="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"')
   mutate(k, 'build 號用 RUN_ID', '--build-number="$build_number"', '--build-number="$GITHUB_RUN_ID"')
   mutate(k, '重跑不取回產物', "if: steps.find.outputs.found == 'true'\n        uses: actions/download-artifact", "if: github.run_attempt == '99'\n        uses: actions/download-artifact")
   mutate(k, '沿用產物時仍重編', "        if: steps.reuse.outputs.reused != 'true'\n        run: |\n          set -euo pipefail\n          beta_bundle_id", "        run: |\n          set -euo pipefail\n          beta_bundle_id") if k == 'beta'
   mutate(k, '產物保留太久', "retention-days: 2\n", "retention-days: 30\n")
   mutate(k, '只在 master 上傳的條件拿掉', "github.ref == 'refs/heads/master' && needs.", 'needs.')
-  mutate(k, 'Play 上傳不是 internal 軌道', 'tracks: internal', 'tracks: production')
-  mutate(k, 'Play 服務帳戶改走 with 的 secrets', 'serviceAccountJson: ${{ runner.temp }}/play-service-account.json', 'serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}')
+  mutate(k, 'Play 上傳不是 internal 軌道', '--track internal', '--track production')
+  mutate(k, 'Play 服務帳戶改走 secrets', '--json_key "$RUNNER_TEMP/play-service-account.json"', '--json_key "${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}"')
   mutate(k, 'flutter build 沒帶 flavor', ' --flavor beta', '') if k == 'beta'
   mutate(k, 'flutter build 沒帶 flavor', 'flutter build ipa --release --no-codesign --flavor production', 'flutter build ipa --release --no-codesign') if k == 'production'
   mutate(k, 'concurrency 取消進行中的上傳', 'cancel-in-progress: false', 'cancel-in-progress: true')
@@ -143,7 +145,7 @@ mutate('beta', 'checkout 沒取 tag', "          fetch-tags: true\n", '')
 mutate('beta', '--build-name 寫死', '--build-name="$beta_version"', '--build-name="0.49.3"')
 mutate('beta', 'Beta bundle id 改成正式 id(第一處)', 'beta_bundle_id="com.raychiu.tripline.beta"', 'beta_bundle_id="com.raychiu.tripline"')
 mutate('beta', '拿掉 bundle id 核對', 'check "bundle id" CFBundleIdentifier "$beta_bundle_id"', 'true')
-mutate('beta', 'Play packageName 改成正式', 'packageName: com.raychiu.tripline.beta', 'packageName: com.raychiu.tripline')
+mutate('beta', 'Play package_name 改成正式', '--package_name com.raychiu.tripline.beta', '--package_name com.raychiu.tripline')
 mutate('beta', '拿掉 Manifest 核對', "'package=\"com.raychiu.tripline.beta\"'", "'x'")
 mutate('beta', 'PR 的 CI 用合併 commit 的 SHA 查', 'head_sha=$head&event=pull_request&status=success', 'head_sha=$SHA&event=pull_request&status=success')
 mutate('beta', '不看 PR head', '.parents[1].sha', '.sha')
@@ -177,7 +179,7 @@ mutate(prod, 'github-release 任何 target 都建', "inputs.release_target == 'b
 mutate(prod, 'github-release 不用 CHANGELOG', 'sh tool/changelog-section.sh', 'echo')
 mutate(prod, 'Release 說明取不到 contents 寫入權限', 'contents: write', 'contents: read')
 mutate(prod, '正式用 Beta 的 bundle id', 'prod_bundle_id="com.raychiu.tripline"', 'prod_bundle_id="com.raychiu.tripline.beta"')
-mutate(prod, '正式 Play packageName 是 Beta', 'packageName: com.raychiu.tripline', 'packageName: com.raychiu.tripline.beta')
+mutate(prod, '正式 Play package_name 是 Beta', '--package_name com.raychiu.tripline ', '--package_name com.raychiu.tripline.beta ')
 mutate(prod, '產物名稱帶 Beta', 'Tripline-aab-${{ github.run_id }}', 'TriplineBeta-aab-${{ github.run_id }}')
 mutate(prod, '拿掉 preflight 檢查', 'sh tool/production-preflight.sh', 'true')
 mutate(prod, '版本號不是 VERSION', 'version="$(sh tool/marketing-version.sh HEAD)"', 'version="1.0.0"')
@@ -220,5 +222,25 @@ end
 # 共用守門的 ci 版本也要擋最基本的繞過
 mutate('ci', 'CI 的 set -e +e', "        run: flutter pub get\n", "        run: |\n          set -e +e\n          flutter pub get\n")
 mutate('ci', 'CI 的 continue-on-error', "        run: flutter analyze --no-fatal-infos\n", "        run: flutter analyze --no-fatal-infos\n        continue-on-error: true\n")
+# --- 發版 workflow 的守門呼叫一定帶 --group(只有 CI 可用 --ci) ---
+def run_check(kind, script_text)
+  Dir.mktmpdir do |dir|
+    path = File.join(ROOT, "tool/.tmp-check-#{kind}-#{Process.pid}.sh")
+    File.write(path, script_text)
+    ok = system('sh', path, out: File::NULL, err: File::NULL)
+    File.delete(path)
+    ok
+  end
+end
+
+%w[beta production].each do |k|
+  script = File.read(File.join(ROOT, "tool/check-#{k}-workflow.sh"))
+  if run_check(k, script) then pass("check-#{k}-workflow.sh 原樣通過") else bad("check-#{k}-workflow.sh 原樣沒通過") end
+  nogroup = script.sub(" --group mobile-#{k}", '')
+  if nogroup == script then bad("#{k} 沒有可移除的 --group") elsif run_check(k, nogroup) then bad("#{k} 守門呼叫漏 --group 沒被擋下") else pass("#{k} 守門呼叫漏 --group 轉紅") end
+  ci_flag = script.sub(" --group mobile-#{k}", ' --ci')
+  if run_check(k, ci_flag) then bad("#{k} 用 --ci 代替 --group 沒被擋下") else pass("#{k} 用 --ci 代替 --group 轉紅(--ci 只給 CI 的 workflow)") end
+end
+
 puts "mutation 總結:#{$fails} FAIL"
 exit($failed ? 1 : 0)

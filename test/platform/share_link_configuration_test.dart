@@ -21,9 +21,8 @@ void main() {
   }
 
   test('Android MainActivity 有 /s/ 的 App Link intent-filter（autoVerify）', () {
-    final manifest = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
     final activity = RegExp(
       r'<activity\s+android:name="\.MainActivity".*?</activity>',
       dotAll: true,
