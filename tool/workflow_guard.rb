@@ -146,7 +146,9 @@ def check_flutter_builds(job, jid, flavor, name_var)
     need(l.include?(%(--build-name="$#{name_var}")), "jobs.#{jid}:--build-name 必須是 \"$#{name_var}\":#{l.strip}")
   end
   text = runs_of(job).join("\n")
-  need(text.include?('build_number="$(sh tool/check-build-number.sh)"'), "jobs.#{jid}:build 號必須來自 tool/check-build-number.sh")
+  need(text.include?(%(build_number="$(sh tool/check-build-number.sh #{flavor})")), "jobs.#{jid}:build 號必須來自 tool/check-build-number.sh #{flavor}(公式只在腳本裡)")
+  err("jobs.#{jid}:workflow 不可自行計算 build 號(不可出現 GITHUB_RUN_NUMBER,公式只在 tool/check-build-number.sh)") if text.include?("GITHUB_RUN_NUMBER")
+  err("jobs.#{jid}:build_number 只能來自 tool/check-build-number.sh 或沿用產物的 build-number.txt") if text.scan(/^\s*build_number=.*$/).any? { |l| l !~ /check-build-number\.sh|build-number\.txt/ }
   err("jobs.#{jid}:build 號不可含 RUN_ATTEMPT") if text.include?('RUN_ATTEMPT')
 end
 

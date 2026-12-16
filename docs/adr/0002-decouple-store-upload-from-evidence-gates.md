@@ -58,4 +58,4 @@ status: accepted
 
 ## 補充：發版流程已重構（2026-12-16）
 
-`auto-release.yml` 已刪除，`mobile.yml` 只做 CI，build 號公式改為 `1,000,000 + GITHUB_RUN_NUMBER`（不含 attempt，Re-run 沿用產物），上傳拆成 Beta／正式兩支 workflow。見 [ADR-0021](0021-beta-production-release-split.md)；本篇「解耦、不串前置閘門」的決定不變，build 號與自動觸發兩節被取代。
+`auto-release.yml` 已刪除，`mobile.yml` 只做 CI，build 號公式改為 Beta `GITHUB_RUN_NUMBER`、正式 `80,000 + GITHUB_RUN_NUMBER`（不含 attempt，Re-run 沿用產物），上傳拆成 Beta／正式兩支 workflow。見 [ADR-0021](0021-beta-production-release-split.md)；本篇「解耦、不串前置閘門」的決定不變，build 號與自動觸發兩節被取代。

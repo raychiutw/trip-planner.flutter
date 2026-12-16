@@ -7,9 +7,11 @@ void main() {
     for (final file in ['mobile-beta.yml', 'mobile-production.yml']) {
       final workflow = File('.github/workflows/$file').readAsStringSync();
 
-      // iOS 與 Android 各一處，公式只在腳本裡（1,000,000 + GITHUB_RUN_NUMBER）。
+      // iOS 與 Android 各一處，公式只在腳本裡（Beta = run number、正式 = 80,000 + run number）。
+      final environment = file == 'mobile-beta.yml' ? 'beta' : 'production';
       expect(
-        'build_number="\$(sh tool/check-build-number.sh)"'.allMatches(workflow),
+        'build_number="\$(sh tool/check-build-number.sh $environment)"'
+            .allMatches(workflow),
         hasLength(2),
         reason: file,
       );
@@ -17,7 +19,7 @@ void main() {
       expect(workflow, isNot(contains('--build-number="\$GITHUB_RUN_ID"')));
     }
     final script = File('tool/check-build-number.sh').readAsStringSync();
-    expect(script, contains('1000000'));
+    expect(script, contains('offset=80000'));
     expect(script, contains('2100000000'));
   });
 

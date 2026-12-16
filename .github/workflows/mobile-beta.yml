@@ -7,7 +7,7 @@ name: Mobile Beta
 # Beta 是另外兩顆 App(iOS bundle id 與 Android package 都是 com.raychiu.tripline.beta,各自在商店有記錄),
 # 與正式版可裝在同一支手機。環境與 api 網址由 tool/app_environment.sh beta-defines 在建置時覆寫(stage 網址只寫在那支腳本)。
 # 版本號每次合併遞增:tool/beta-version.sh = max(最近正式版 tag 的 x.y.(z+N), VERSION),以 --build-name 覆寫(專案檔不動)。
-# build 號 = 1,000,000 + GITHUB_RUN_NUMBER(tool/check-build-number.sh;iOS 與 Android 共用,Re-run 不變)。
+# build 號 = GITHUB_RUN_NUMBER(Beta App 空間獨立,公式在 tool/check-build-number.sh beta;iOS 與 Android 共用,Re-run 不變)。
 # 兩個平台各一個 job、彼此失敗互不影響;各自存下 archive／aab,Re-run failed jobs 沿用、不重編。
 # iOS 簽章:archive 不簽章,匯出時以 App Store Connect API key 自動簽章(雲端管理的 Distribution 憑證,不需要 p12 與 profile)。
 #
@@ -165,7 +165,7 @@ jobs:
           beta_bundle_id="com.raychiu.tripline.beta"
           beta_name="Tripline Beta"
           beta_version="$(sh tool/beta-version.sh HEAD)"
-          build_number="$(sh tool/check-build-number.sh)"
+          build_number="$(sh tool/check-build-number.sh beta)"
           mapfile -t defines < <(sh tool/app_environment.sh beta-defines)
           echo "beta 版本號:$beta_version(build 號 $build_number)"
           xcodebuild -version
@@ -364,7 +364,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
 
           beta_version="$(sh tool/beta-version.sh HEAD)"
-          build_number="$(sh tool/check-build-number.sh)"
+          build_number="$(sh tool/check-build-number.sh beta)"
           mapfile -t defines < <(sh tool/app_environment.sh beta-defines)
           echo "beta 版本號:$beta_version(build 號 $build_number)"
           flutter build appbundle --release --flavor beta \

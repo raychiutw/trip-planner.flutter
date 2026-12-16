@@ -108,7 +108,11 @@ end
   mutate(k, '簽章檢查匯出不經重試腳本', 'sh tool/upload-with-retry.sh check -- xcodebuild', 'xcodebuild')
   mutate(k, 'Play 上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- fastlane supply', 'fastlane supply')
   mutate(k, 'fastlane 不釘版本', 'gem install fastlane --version 2.243.0', 'gem install fastlane')
-  mutate(k, 'build 號含 RUN_ATTEMPT', 'build_number="$(sh tool/check-build-number.sh)"', 'build_number="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"')
+  mutate(k, 'iOS 的 build 號腳本帶錯環境參數') { |t| t.sub('$(sh tool/check-build-number.sh ' + k, '$(sh tool/check-build-number.sh ' + (k == 'beta' ? 'production' : 'beta')) }
+  mutate(k, '所有 build 號腳本都帶錯環境參數') { |t| t.gsub('check-build-number.sh ' + k, 'check-build-number.sh ' + (k == 'beta' ? 'production' : 'beta')) }
+  mutate(k, 'workflow 自行用 GITHUB_RUN_NUMBER 算 build 號', 'build_number="$(sh tool/check-build-number.sh ' + k + ')"', 'build_number="$((80000 + GITHUB_RUN_NUMBER))"')
+  mutate(k, 'build 號改成寫死', 'build_number="$(sh tool/check-build-number.sh ' + k + ')"', 'build_number="123"')
+  mutate(k, 'build 號含 RUN_ATTEMPT', 'build_number="$(sh tool/check-build-number.sh ' + k + ')"', 'build_number="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"')
   mutate(k, 'build 號用 RUN_ID', '--build-number="$build_number"', '--build-number="$GITHUB_RUN_ID"')
   mutate(k, '重跑不取回產物', "if: steps.find.outputs.found == 'true'\n        uses: actions/download-artifact", "if: github.run_attempt == '99'\n        uses: actions/download-artifact")
   mutate(k, '沿用產物時仍重編', "        if: steps.reuse.outputs.reused != 'true'\n        run: |\n          set -euo pipefail\n          beta_bundle_id", "        run: |\n          set -euo pipefail\n          beta_bundle_id") if k == 'beta'

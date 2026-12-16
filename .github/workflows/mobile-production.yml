@@ -6,7 +6,7 @@ name: Mobile Production
 # 流程:preflight(非 master 直接失敗、版本與 CHANGELOG 檢查)→ PR 的 CI 已通過(否則先跑 mobile.yml)→
 #   ios／android(各自 environment mobile-release,GitHub 審核人把關;archive／aab 後先掃描不含 stage 網址與 Beta 識別才匯出或上傳)
 #   → github-release(兩端都成功才依 CHANGELOG 建 v<版本> Release;只上一邊時略過)。
-# build 號與 beta 同一個算式(1,000,000 + GITHUB_RUN_NUMBER,兩端相同,Re-run 不變);版本號是 VERSION。
+# build 號 = 80,000 + GITHUB_RUN_NUMBER(正式 App 承接舊算式的商店最大號,公式在 tool/check-build-number.sh production;兩端相同,Re-run 不變);版本號是 VERSION。
 # iOS 簽章同 beta:archive 不簽章,匯出時以 App Store Connect API key 自動簽章(雲端管理,不需要 p12 與 profile)。
 #
 # GitHub environment mobile-release(部署分支限定 master,保留審核人)的 secrets 與 mobile-beta 同名;
@@ -202,7 +202,7 @@ jobs:
           set -euo pipefail
           prod_bundle_id="com.raychiu.tripline"
           version="$(sh tool/marketing-version.sh HEAD)"
-          build_number="$(sh tool/check-build-number.sh)"
+          build_number="$(sh tool/check-build-number.sh production)"
           echo "正式版本號:$version(build 號 $build_number)"
           xcodebuild -version
 
@@ -404,7 +404,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
 
           version="$(sh tool/marketing-version.sh HEAD)"
-          build_number="$(sh tool/check-build-number.sh)"
+          build_number="$(sh tool/check-build-number.sh production)"
           echo "正式版本號:$version(build 號 $build_number)"
           flutter build appbundle --release --flavor production \
             --build-name="$version" --build-number="$build_number"
