@@ -251,5 +251,14 @@ end
 end
 mutate('production', 'ios 掃描只剩註解', 'sh tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"', '# sh tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"')
 
+# --- 偽造步驟標記:把掃描步驟清空,改在更晚的步驟(dSYM,已在匯出之後)用 echo @@STEP:ios:9@@ 冒充它。
+# 標記切分的舊實作會把後面的掃描指令算到第 9 步(位置在匯出前),守門誤判通過;
+# 改讀語法樹產生的 JSON 後,掃描指令實際在第 11 步、排在匯出之後,必須轉紅。
+mutate('production', '用偽造標記讓匯出後的掃描冒充掃描步驟', '', '') { |t|
+  scan = 'sh tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"'
+  dsyms = 'dsyms="$RUNNER_TEMP/Tripline.xcarchive/dSYMs"'
+  t.sub(scan, 'true').sub(dsyms, "echo @@STEP:ios:9@@\n          #{scan}\n          #{dsyms}")
+}
+
 puts "mutation 總結:#{$fails} FAIL"
 exit($failed ? 1 : 0)

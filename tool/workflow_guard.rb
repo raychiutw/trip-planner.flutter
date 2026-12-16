@@ -44,32 +44,21 @@ abort "#{file} 不是 mapping" unless wf.is_a?(Hash)
 on = wf['on'] || wf[true] # YAML 1.1:未加引號的 on 會被解析成 true
 jobs = wf['jobs'] || {}
 
-# 「去掉 shell 註解後實際會執行的指令」只由共用守門 tool/workflow-guards.rb 的 --print-commands 提供(不複製實作)。
-# 必要項檢查只讀它,所以只出現在註解裡的指令不算數。做法:把每個 run 步驟加上唯一標記行,存成暫存 YAML,
-# 呼叫一次 --print-commands,再依標記切回各步驟。
+# 「去掉 shell 註解後實際會執行的指令」只由共用守門 tool/workflow-guards.rb 的 --print-commands-json 提供
+# (由語法樹直接產生:{"jobs":{"<job>":[{"index","name","if","commands"}]}},不插任何字串標記,run 內容無法偽造步驟邊界)。
+# 必要項檢查只讀它,所以只出現在註解裡的指令不算數。依 job id 與步驟序號對回步驟。
+require 'json'
 require 'open3'
-require 'tmpdir'
 
 def build_command_table(doc, file)
-  marked = Marshal.load(Marshal.dump(doc))
-  index = {}
-  (marked['jobs'] || {}).each do |jid, job|
-    (job['steps'] || []).each_with_index do |st, i|
-      next unless st['run']
-
-      st['run'] = "echo @@STEP:#{jid}:#{i}@@\n#{st['run']}"
-      index["#{jid}:#{i}"] = doc['jobs'][jid]['steps'][i]
-    end
-  end
+  guards = File.expand_path('workflow-guards.rb', __dir__)
+  out, err, status = Open3.capture3('ruby', guards, file, '--print-commands-json')
+  abort "#{file}: workflow-guards.rb --print-commands-json 失敗:#{err}" unless status.success?
   table = {}.compare_by_identity
-  Dir.mktmpdir do |dir|
-    tmp = File.join(dir, 'wf.yml')
-    File.write(tmp, YAML.dump(marked))
-    guards = File.expand_path('workflow-guards.rb', __dir__)
-    out, err, status = Open3.capture3('ruby', guards, tmp, '--print-commands')
-    abort "#{file}: workflow-guards.rb --print-commands 失敗:#{err}" unless status.success?
-    out.split(/^echo @@STEP:(.+?)@@\n?/).drop(1).each_slice(2) do |key, body|
-      table[index.fetch(key)] = body.to_s.chomp
+  JSON.parse(out).fetch('jobs').each do |jid, entries|
+    entries.each do |entry|
+      step = doc.dig('jobs', jid, 'steps', entry.fetch('index'))
+      table[step] = entry['commands'].to_s if step
     end
   end
   table
