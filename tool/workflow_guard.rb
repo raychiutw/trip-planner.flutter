@@ -44,44 +44,40 @@ abort "#{file} 不是 mapping" unless wf.is_a?(Hash)
 on = wf['on'] || wf[true] # YAML 1.1:未加引號的 on 會被解析成 true
 jobs = wf['jobs'] || {}
 
-# 與 tool/workflow-guards.rb 的 effective_commands 逐字相同(tool/tests 有測試比對):去掉 shell 註解後實際會執行的指令。
-# 必要項檢查只讀這份,所以只出現在註解裡的指令不算數。
-EFFECTIVE_COMMANDS = lambda do |run|
-  out = +""
-  quote = nil
-  i = 0
-  while i < run.size
-    c = run[i]
-    prev = i.zero? ? "\n" : run[i - 1]
-    if quote == "'"
-      quote = nil if c == "'"
-      out << c
-    elsif quote == '"'
-      if c == "\\" && i + 1 < run.size
-        out << c << run[i + 1]
-        i += 1
-      else
-        quote = nil if c == '"'
-        out << c
-      end
-    elsif c == "\\" && i + 1 < run.size
-      out << c << run[i + 1]
-      i += 1
-    elsif c == "'" || c == '"'
-      quote = c
-      out << c
-    elsif c == "#" && (prev =~ /\s/ || ";|&(".include?(prev))
-      i += 1 while i < run.size && run[i] != "\n"
-      next
-    else
-      out << c
+# 「去掉 shell 註解後實際會執行的指令」只由共用守門 tool/workflow-guards.rb 的 --print-commands 提供(不複製實作)。
+# 必要項檢查只讀它,所以只出現在註解裡的指令不算數。做法:把每個 run 步驟加上唯一標記行,存成暫存 YAML,
+# 呼叫一次 --print-commands,再依標記切回各步驟。
+require 'open3'
+require 'tmpdir'
+
+def build_command_table(doc, file)
+  marked = Marshal.load(Marshal.dump(doc))
+  index = {}
+  (marked['jobs'] || {}).each do |jid, job|
+    (job['steps'] || []).each_with_index do |st, i|
+      next unless st['run']
+
+      st['run'] = "echo @@STEP:#{jid}:#{i}@@\n#{st['run']}"
+      index["#{jid}:#{i}"] = doc['jobs'][jid]['steps'][i]
     end
-    i += 1
   end
-  out.lines.map(&:rstrip).join("\n")
+  table = {}.compare_by_identity
+  Dir.mktmpdir do |dir|
+    tmp = File.join(dir, 'wf.yml')
+    File.write(tmp, YAML.dump(marked))
+    guards = File.expand_path('workflow-guards.rb', __dir__)
+    out, err, status = Open3.capture3('ruby', guards, tmp, '--print-commands')
+    abort "#{file}: workflow-guards.rb --print-commands 失敗:#{err}" unless status.success?
+    out.split(/^echo @@STEP:(.+?)@@\n?/).drop(1).each_slice(2) do |key, body|
+      table[index.fetch(key)] = body.to_s.chomp
+    end
+  end
+  table
 end
 
-def cmd(step) = EFFECTIVE_COMMANDS.call(step['run'].to_s)
+COMMAND_TABLE = build_command_table(wf, file)
+
+def cmd(step) = step['run'] ? COMMAND_TABLE.fetch(step) : ''
 
 def steps_of(job)
   job['steps'].is_a?(Array) ? job['steps'] : []

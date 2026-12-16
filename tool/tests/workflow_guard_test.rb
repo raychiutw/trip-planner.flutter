@@ -251,18 +251,5 @@ end
 end
 mutate('production', 'ios 掃描只剩註解', 'sh tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"', '# sh tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"')
 
-# --- tool/workflow_guard.rb 內的 effective_commands 必須與共用守門逐字相同 ---
-def lambda_body(path, name)
-  t = File.read(path)
-  a = t.index(name)
-  b = t.index(/^end$/, a)
-  t[a..b].sub(/\A[A-Za-z_]+ = lambda/, 'LAMBDA = lambda')
-end
-if lambda_body(File.join(ROOT, 'tool/workflow-guards.rb'), 'effective_commands = lambda') == lambda_body(File.join(ROOT, 'tool/workflow_guard.rb'), 'EFFECTIVE_COMMANDS = lambda')
-  pass('effective_commands 與共用守門逐字相同')
-else
-  bad('effective_commands 與共用守門不一致')
-end
-
 puts "mutation 總結:#{$fails} FAIL"
 exit($failed ? 1 : 0)
