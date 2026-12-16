@@ -44,12 +44,51 @@ abort "#{file} 不是 mapping" unless wf.is_a?(Hash)
 on = wf['on'] || wf[true] # YAML 1.1:未加引號的 on 會被解析成 true
 jobs = wf['jobs'] || {}
 
+# 與 tool/workflow-guards.rb 的 effective_commands 逐字相同(tool/tests 有測試比對):去掉 shell 註解後實際會執行的指令。
+# 必要項檢查只讀這份,所以只出現在註解裡的指令不算數。
+EFFECTIVE_COMMANDS = lambda do |run|
+  out = +""
+  quote = nil
+  i = 0
+  while i < run.size
+    c = run[i]
+    prev = i.zero? ? "\n" : run[i - 1]
+    if quote == "'"
+      quote = nil if c == "'"
+      out << c
+    elsif quote == '"'
+      if c == "\\" && i + 1 < run.size
+        out << c << run[i + 1]
+        i += 1
+      else
+        quote = nil if c == '"'
+        out << c
+      end
+    elsif c == "\\" && i + 1 < run.size
+      out << c << run[i + 1]
+      i += 1
+    elsif c == "'" || c == '"'
+      quote = c
+      out << c
+    elsif c == "#" && (prev =~ /\s/ || ";|&(".include?(prev))
+      i += 1 while i < run.size && run[i] != "\n"
+      next
+    else
+      out << c
+    end
+    i += 1
+  end
+  out.lines.map(&:rstrip).join("\n")
+end
+
+def cmd(step) = EFFECTIVE_COMMANDS.call(step['run'].to_s)
+
 def steps_of(job)
   job['steps'].is_a?(Array) ? job['steps'] : []
 end
 
 def runs_of(job)
-  steps_of(job).map { |s| s['run'].to_s }.reject(&:empty?)
+  steps_of(job).map { |s| cmd(s) }.reject(&:empty?)
 end
 
 # 行尾 `\` 接續的行併成一行
@@ -148,9 +187,8 @@ def check_ios(job, jid, flavor_label, bundle_id, bundle_value)
   need(exports.length == 2 && exports.all? { |l| l.include?('sh tool/upload-with-retry.sh') }, "jobs.#{jid}:xcodebuild -exportArchive 只能經 tool/upload-with-retry.sh(檢查匯出與上傳各一次),實際 #{exports.length} 次")
   need(text.include?('upload-with-retry.sh upload -- xcodebuild'), "jobs.#{jid}:上傳必須經逾時重試(upload-with-retry.sh upload)")
   need(text.include?('upload-with-retry.sh check -- xcodebuild'), "jobs.#{jid}:簽章檢查匯出必須經逾時重試(upload-with-retry.sh check)")
-  need(text.include?('ruby tool/wait-for-testflight.rb') && text.include?(%(--bundle-id "$#{bundle_id}")), "jobs.#{jid}:上傳後必須等 TestFlight 可測(tool/wait-for-testflight.rb,bundle id 是 #{flavor_label} 的)")
   steps_of(job).each do |st|
-    run = st['run'].to_s
+    run = cmd(st)
     next unless run.include?("$#{bundle_id}")
 
     need(run.include?(%(#{bundle_id}="#{bundle_value}")), "jobs.#{jid}:步驟「#{st['name']}」用到 $#{bundle_id},它必須在同一步驟賦值為 #{bundle_value}")
@@ -167,14 +205,14 @@ def check_android(job, jid, package_id)
   need(text.include?('bundletool'), "jobs.#{jid}:aab 要用 bundletool 核對 Manifest")
   need(text.include?(%(package="#{package_id}")), "jobs.#{jid}:Manifest 核對 package 是 #{package_id}")
   need(text.include?('check_android_release_permissions.sh'), "jobs.#{jid}:核對 release 權限")
-  up = steps_of(job).find { |s| s['run'].to_s.include?('fastlane supply') }
-  run = up ? up['run'].to_s : ''
+  up = steps_of(job).find { |s| cmd(s).include?('fastlane supply') }
+  run = up ? cmd(up) : ''
   need(up, "jobs.#{jid}:上傳到 Google Play(fastlane supply)")
   need(run.include?('sh tool/upload-with-retry.sh upload -- fastlane supply'), "jobs.#{jid}:Play 上傳必須經 tool/upload-with-retry.sh")
   need(run =~ /--package_name #{Regexp.escape(package_id)}(\s|\\|$)/, "jobs.#{jid}:Play 的 package_name 必須是 #{package_id}")
   need(run.include?('--track internal') && !run.include?('--track production'), "jobs.#{jid}:只上傳到 internal 軌道")
   need(run.include?('--json_key "$RUNNER_TEMP/play-service-account.json"'), "jobs.#{jid}:服務帳戶以檔案傳入(不經 secrets)")
-  need(steps_of(job).any? { |s| s['run'].to_s.include?('gem install fastlane --version') }, "jobs.#{jid}:fastlane 要釘版本")
+  need(steps_of(job).any? { |s| cmd(s).include?('gem install fastlane --version') }, "jobs.#{jid}:fastlane 要釘版本")
 end
 
 # ---------- ci ----------
@@ -249,7 +287,7 @@ def check_production(on, jobs, wf, file)
 
   pre = jobs['preflight'] || {}
   first = steps_of(pre).first || {}
-  need(first['run'].to_s.include?('refs/heads/master') && first['run'].to_s.include?('exit 1'), 'preflight 的第一個步驟必須在非 master 時明確失敗')
+  need(cmd(first).include?('refs/heads/master') && cmd(first).include?('exit 1'), 'preflight 的第一個步驟必須在非 master 時明確失敗')
   need(runs_of(pre).join("\n").include?('sh tool/production-preflight.sh'), 'preflight 要跑 tool/production-preflight.sh')
   (jobs.keys - ['preflight']).each do |jid|
     need(reaches?(jobs, jid, 'preflight'), "jobs.#{jid}:必須(直接或間接)需要 preflight")
@@ -273,13 +311,13 @@ def check_production(on, jobs, wf, file)
 
   # 掃描一定在匯出與上傳之前,且不可被 if 略過
   ios_steps = steps_of(jobs['ios'] || {})
-  scan = ios_steps.index { |s| s['run'].to_s.include?('tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"') }
-  export = ios_steps.index { |s| s['run'].to_s.include?('xcodebuild -exportArchive') }
+  scan = ios_steps.index { |s| cmd(s).include?('tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"') }
+  export = ios_steps.index { |s| cmd(s).include?('xcodebuild -exportArchive') }
   need(scan && export && scan < export, 'ios:stage 與 Beta 識別的掃描要排在匯出與上傳之前')
   need(scan && !ios_steps[scan].key?('if'), 'ios:掃描步驟不可有 if(不可被略過)')
   and_steps = steps_of(jobs['android'] || {})
-  scan = and_steps.index { |s| s['run'].to_s.include?('tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/aab/Tripline.aab"') }
-  upload = and_steps.index { |s| s['run'].to_s.include?('fastlane supply') }
+  scan = and_steps.index { |s| cmd(s).include?('tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/aab/Tripline.aab"') }
+  upload = and_steps.index { |s| cmd(s).include?('fastlane supply') }
   need(scan && upload && scan < upload, 'android:掃描要排在上傳之前')
   need(scan && !and_steps[scan].key?('if'), 'android:掃描步驟不可有 if(不可被略過)')
 

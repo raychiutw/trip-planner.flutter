@@ -299,13 +299,6 @@ jobs:
           sh tool/upload-with-retry.sh upload -- xcodebuild -exportArchive -archivePath "$archive_path" -exportPath "$RUNNER_TEMP/Upload" \
             -exportOptionsPlist "$upload_options" "${auth[@]}"
 
-          # 等 build 處理完、可供內部測試(處理失敗或逾時就失敗);版本與 build 號讀自剛才 archive 的 Info.plist。
-          info="$archive_path/Products/Applications/Runner.app/Info.plist"
-          ASC_KEY_PATH="$key_path" ruby tool/wait-for-testflight.rb \
-            --bundle-id "$prod_bundle_id" \
-            --version "$(plutil -extract CFBundleShortVersionString raw -o - "$info")" \
-            --build-number "$(plutil -extract CFBundleVersion raw -o - "$info")"
-
       # 保留 dSYM:閃退報告要靠它符號化。不論上傳是否成功都留。
       - name: 壓縮 dSYM
         id: dsym

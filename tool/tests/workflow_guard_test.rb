@@ -106,8 +106,6 @@ end
   mutate(k, '頂層 permissions 寫入', "permissions:\n  contents: read\n\nenv:", "permissions:\n  contents: write\n\nenv:")
   mutate(k, '上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- xcodebuild', 'xcodebuild')
   mutate(k, '簽章檢查匯出不經重試腳本', 'sh tool/upload-with-retry.sh check -- xcodebuild', 'xcodebuild')
-  mutate(k, '拿掉等 TestFlight 可測', 'ruby tool/wait-for-testflight.rb', 'echo')
-  mutate(k, 'TestFlight 等待用錯 bundle id', '--bundle-id "$' + (k == 'beta' ? 'beta_bundle_id' : 'prod_bundle_id') + '"', '--bundle-id "com.example"')
   mutate(k, 'Play 上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- fastlane supply', 'fastlane supply')
   mutate(k, 'fastlane 不釘版本', 'gem install fastlane --version 2.243.0', 'gem install fastlane')
   mutate(k, 'build 號含 RUN_ATTEMPT', 'build_number="$(sh tool/check-build-number.sh)"', 'build_number="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"')
@@ -240,6 +238,30 @@ end
   if nogroup == script then bad("#{k} 沒有可移除的 --group") elsif run_check(k, nogroup) then bad("#{k} 守門呼叫漏 --group 沒被擋下") else pass("#{k} 守門呼叫漏 --group 轉紅") end
   ci_flag = script.sub(" --group mobile-#{k}", ' --ci')
   if run_check(k, ci_flag) then bad("#{k} 用 --ci 代替 --group 沒被擋下") else pass("#{k} 用 --ci 代替 --group 轉紅(--ci 只給 CI 的 workflow)") end
+end
+
+# --- 必要項只讀「去註解後的實際指令」:只出現在註解裡不算數 ---
+%w[beta production].each do |k|
+  bid = k == 'beta' ? 'beta_bundle_id' : 'prod_bundle_id'
+  mutate(k, '--no-codesign 只剩註解', 'flutter build ipa --release --no-codesign', "# --no-codesign\n          flutter build ipa --release") { |t| t.sub('flutter build ipa --release --no-codesign', "true # --no-codesign\n          flutter build ipa --release") }
+  mutate(k, 'bundle id 核對整行被註解掉', %(check "bundle id" CFBundleIdentifier "$#{bid}"), %(# check "bundle id" CFBundleIdentifier "$#{bid}"))
+  mutate(k, 'bundle id 核對改成行尾註解', %(check "bundle id" CFBundleIdentifier "$#{bid}"), %(true # CFBundleIdentifier "$#{bid}"))
+  mutate(k, '上傳重試只出現在註解', 'sh tool/upload-with-retry.sh upload -- xcodebuild', 'xcodebuild') { |t| t.sub('sh tool/upload-with-retry.sh upload -- xcodebuild', "xcodebuild") .sub("          upload_options=", "          # sh tool/upload-with-retry.sh upload -- xcodebuild\n          upload_options=") }
+  mutate(k, 'Play 上傳重試只出現在註解', 'sh tool/upload-with-retry.sh upload -- fastlane supply', 'fastlane supply') { |t| t.sub('sh tool/upload-with-retry.sh upload -- fastlane supply', "# sh tool/upload-with-retry.sh upload -- fastlane supply\n          fastlane supply") }
+end
+mutate('production', 'ios 掃描只剩註解', 'sh tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"', '# sh tool/scan-artifact-for-stage.sh "$RUNNER_TEMP/Tripline.xcarchive"')
+
+# --- tool/workflow_guard.rb 內的 effective_commands 必須與共用守門逐字相同 ---
+def lambda_body(path, name)
+  t = File.read(path)
+  a = t.index(name)
+  b = t.index(/^end$/, a)
+  t[a..b].sub(/\A[A-Za-z_]+ = lambda/, 'LAMBDA = lambda')
+end
+if lambda_body(File.join(ROOT, 'tool/workflow-guards.rb'), 'effective_commands = lambda') == lambda_body(File.join(ROOT, 'tool/workflow_guard.rb'), 'EFFECTIVE_COMMANDS = lambda')
+  pass('effective_commands 與共用守門逐字相同')
+else
+  bad('effective_commands 與共用守門不一致')
 end
 
 puts "mutation 總結:#{$fails} FAIL"

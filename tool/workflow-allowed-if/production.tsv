@@ -1,0 +1,19 @@
+# 理由<TAB>位置<TAB>完整條件(workflow-guards.rb --allowed-if;新增 if 要先在這裡列入並寫理由)
+PR 的 CI 已通過就不重跑測試	test	needs.check.outputs.tested != 'true'
+job 只在 master 且前置通過時執行(正式版另依 release_target)	ios	${{ !cancelled() && github.ref == 'refs/heads/master' && needs.preflight.result == 'success' && needs.check.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (inputs.release_target == 'both' || inputs.release_target == 'ios') }}
+Re-run 才找先前的產物	ios/找先前的 archive(重跑時)	github.run_attempt != '1'
+有找到先前產物才取回	ios/取回先前的 archive	steps.find.outputs.found == 'true'
+取回成功才沿用	ios/解開先前的 archive	steps.restore.outcome == 'success'
+沿用先前產物時略過重新編譯	ios/寫入 iOS 建置機密	steps.reuse.outputs.reused != 'true'
+沿用先前產物時略過重新編譯	ios/Archive(正式)	steps.reuse.outputs.reused != 'true'
+編譯成功才進行後續步驟與保存產物	ios/保存 archive(重跑時可略過編譯)	steps.archive.outcome == 'success'
+不論上傳成敗都保留 dSYM(閃退符號化用)	ios/壓縮 dSYM	always()
+不論上傳成敗都保留 dSYM(閃退符號化用)	ios/上傳 dSYM	always() && steps.dsym.outputs.found == 'true'
+job 只在 master 且前置通過時執行(正式版另依 release_target)	android	${{ !cancelled() && github.ref == 'refs/heads/master' && needs.preflight.result == 'success' && needs.check.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (inputs.release_target == 'both' || inputs.release_target == 'android') }}
+Re-run 才找先前的產物	android/找先前的 aab(重跑時)	github.run_attempt != '1'
+有找到先前產物才取回	android/取回先前的 aab	steps.find.outputs.found == 'true'
+取回成功才沿用	android/確認先前的 aab	steps.restore.outcome == 'success'
+沿用先前產物時略過重新編譯	android/建置簽章的 aab(正式)	steps.reuse.outputs.reused != 'true'
+編譯成功才進行後續步驟與保存產物	android/核對 aab 的正式身分與權限	steps.build.outcome == 'success'
+編譯成功才進行後續步驟與保存產物	android/保存 aab(重跑時可略過編譯)	steps.build.outcome == 'success'
+兩端都成功才建立 GitHub Release	github-release	${{ !cancelled() && github.ref == 'refs/heads/master' && inputs.release_target == 'both' && needs.ios.result == 'success' && needs.android.result == 'success' }}

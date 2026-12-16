@@ -29,6 +29,14 @@ sleeper="${UPLOAD_RETRY_SLEEP:-sleep}"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
+# 會重試的明確錯誤型態(其他一律立即失敗)。樣本在 tool/tests/upload-with-retry-test.sh。
+#   xcodebuild／altool(NSURLError):The request timed out(-1001)、Could not connect to the server(-1004)、
+#     The network connection was lost(-1005)、The Internet connection appears to be offline(-1009)
+#   fastlane／Google API(Ruby):Net::ReadTimeout、Net::OpenTimeout、Faraday::TimeoutError、Faraday::ConnectionFailed、execution expired
+#   連線被對方重設:Connection reset by peer
+#   HTTP 503 只認「狀態碼」寫法(HTTP 503、status 503、503 Service Unavailable),不認任意含 503 的數字或字串
+retryable='The request timed out|NSURLErrorDomain Code=-(1001|1004|1005|1009)\b|The network connection was lost|The Internet connection appears to be offline|Could not connect to the server|Net::(ReadTimeout|OpenTimeout)|Faraday::(TimeoutError|ConnectionFailed)|execution expired|Connection reset by peer|(HTTP|[Ss]tatus)[ :=/]+503\b|\b503 Service Unavailable'
+
 attempt=1
 while true; do
   if "$@" > "$log" 2>&1; then
@@ -46,7 +54,7 @@ while true; do
     echo "::error::連線逾時,已重試 3 次仍失敗"
     exit 1
   fi
-  if ! grep -qiE 'timed out|timeout|network connection was lost|could not connect|internet connection appears to be offline|service unavailable|temporarily unavailable|connection reset|connection refused|503' "$log"; then
+  if ! grep -qE "$retryable" "$log"; then
     echo "::error::失敗原因不是連線逾時,不重試"
     exit 1
   fi
