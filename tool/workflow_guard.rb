@@ -11,15 +11,15 @@ require 'yaml'
 # secret 名稱 => 允許出現的步驟名稱(同名步驟在 beta 與正式各一)。
 SECRET_STEPS = {
   'GOOGLE_MAPS_IOS_API_KEY' => ['寫入 iOS 建置機密'],
-  'APPSTORE_ISSUER_ID' => ['匯出並上傳到 TestFlight'],
-  'APPSTORE_API_KEY_ID' => ['匯出並上傳到 TestFlight'],
-  'APPSTORE_API_PRIVATE_KEY' => ['匯出並上傳到 TestFlight'],
+  'APPSTORE_ISSUER_ID' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號'],
+  'APPSTORE_API_KEY_ID' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號'],
+  'APPSTORE_API_PRIVATE_KEY' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號'],
   'GOOGLE_MAPS_ANDROID_API_KEY' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
   'ANDROID_KEYSTORE_BASE64' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
   'ANDROID_KEYSTORE_PASSWORD' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
   'ANDROID_KEY_ALIAS' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
   'ANDROID_KEY_PASSWORD' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
-  'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON' => ['寫入 Play 服務帳戶']
+  'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON' => ['寫入 Play 服務帳戶', '查商店並算出 build 號']
 }.freeze
 
 kind, file = ARGV
@@ -142,13 +142,19 @@ def check_flutter_builds(job, jid, flavor, name_var)
   need(!builds.empty?, "jobs.#{jid}:找不到 flutter build")
   builds.each do |l|
     need(l.include?("--flavor #{flavor}"), "jobs.#{jid}:flutter build 必須明確帶 --flavor #{flavor}:#{l.strip}")
-    need(l.include?('--build-number="$build_number"'), "jobs.#{jid}:--build-number 必須是 \"$build_number\"(來自 tool/check-build-number.sh):#{l.strip}")
+    need(l.include?('--build-number="$build_number"'), "jobs.#{jid}:--build-number 必須是 \"$build_number\"(來自 build-number job 的輸出):#{l.strip}")
     need(l.include?(%(--build-name="$#{name_var}")), "jobs.#{jid}:--build-name 必須是 \"$#{name_var}\":#{l.strip}")
   end
   text = runs_of(job).join("\n")
-  need(text.include?(%(build_number="$(sh tool/check-build-number.sh #{flavor})")), "jobs.#{jid}:build 號必須來自 tool/check-build-number.sh #{flavor}(公式只在腳本裡)")
-  err("jobs.#{jid}:workflow 不可自行計算 build 號(不可出現 GITHUB_RUN_NUMBER,公式只在 tool/check-build-number.sh)") if text.include?("GITHUB_RUN_NUMBER")
-  err("jobs.#{jid}:build_number 只能來自 tool/check-build-number.sh 或沿用產物的 build-number.txt") if text.scan(/^\s*build_number=.*$/).any? { |l| l !~ /check-build-number\.sh|build-number\.txt/ }
+  validate_line = 'build_number="$(ruby tool/next-build-number.rb validate "$BUILD_NUMBER")"'
+  need(text.include?(validate_line), "jobs.#{jid}:build 號必須是 #{validate_line}(號碼來自 build-number job,不在這裡算)")
+  steps_of(job).each do |st|
+    next unless cmd(st).include?(validate_line)
+
+    need(st.dig('env', 'BUILD_NUMBER') == '${{ needs.build-number.outputs.number }}', "jobs.#{jid}:步驟「#{st['name']}」的 BUILD_NUMBER 必須是 ${{ needs.build-number.outputs.number }}")
+  end
+  err("jobs.#{jid}:workflow 不可自行計算 build 號(不可出現 GITHUB_RUN_NUMBER,公式只在 tool/next-build-number.rb)") if text.include?('GITHUB_RUN_NUMBER')
+  err("jobs.#{jid}:build_number 只能來自 next-build-number.rb validate 或沿用產物的 build-number.txt") if text.scan(/^\s*build_number=.*$/).any? { |l| l !~ /next-build-number\.rb validate|build-number\.txt/ }
   err("jobs.#{jid}:build 號不可含 RUN_ATTEMPT") if text.include?('RUN_ATTEMPT')
 end
 
@@ -202,6 +208,38 @@ def check_android(job, jid, package_id)
   need(steps_of(job).any? { |s| cmd(s).include?('gem install fastlane --version') }, "jobs.#{jid}:fastlane 要釘版本")
 end
 
+# build 號只在 build-number job 查詢商店算一次(tool/next-build-number.rb),iOS 與 Android 共用;任何一邊查不到就失敗,沒有退路。
+def check_build_number_job(jobs, environment, start, bundle_id, artifact_prefix)
+  job = jobs['build-number'] || {}
+  need(!job.empty?, '缺少 build-number job')
+  need(job['environment'] == environment, "jobs.build-number:environment 必須是 #{environment}(與上傳 job 相同,取得商店機密)")
+  need(job['if'].to_s.include?("github.ref == 'refs/heads/master'"), 'jobs.build-number:只在 master 執行')
+  need(job.dig('outputs', 'number') == '${{ steps.emit.outputs.number }}', 'jobs.build-number:outputs.number 必須是 ${{ steps.emit.outputs.number }}')
+  steps = steps_of(job)
+  compute = steps.find { |st| st['name'] == '查商店並算出 build 號' }
+  need(compute, 'jobs.build-number:缺少步驟「查商店並算出 build 號」')
+  if compute
+    run = cmd(compute)
+    need(run =~ /ruby tool\/next-build-number\.rb compute --start #{start}(\s|\\)/, "jobs.build-number:--start 必須是 #{start}")
+    need(run =~ /--bundle-id #{Regexp.escape(bundle_id)}(\s|\\)/, "jobs.build-number:--bundle-id 必須是 #{bundle_id}")
+    need(run =~ /--package-name #{Regexp.escape(bundle_id)}(\s|\\)/, "jobs.build-number:--package-name 必須是 #{bundle_id}")
+    need(compute['if'].to_s == "steps.restore.outcome != 'success'", 'jobs.build-number:重跑沿用先前號碼時才略過查詢')
+    %w[APPSTORE_ISSUER_ID APPSTORE_API_KEY_ID APPSTORE_API_PRIVATE_KEY GOOGLE_PLAY_SERVICE_ACCOUNT_JSON].each do |sec|
+      need((compute['env'] || {}).values.include?("${{ secrets.#{sec} }}"), "jobs.build-number:查詢步驟的 env 要有 secrets.#{sec}(只在這一步)")
+    end
+  end
+  text = runs_of(job).join("\n")
+  err('jobs.build-number:不可自行計算或退回 GITHUB_RUN_NUMBER／RUN_ATTEMPT') if text =~ /GITHUB_RUN_(NUMBER|ATTEMPT)/
+  need(text.include?('ruby tool/next-build-number.rb validate'), 'jobs.build-number:輸出前必須經 next-build-number.rb validate')
+  emit = steps.find { |st| st['id'] == 'emit' }
+  need(emit && cmd(emit).include?('echo "number=$number" >> "$GITHUB_OUTPUT"') && !emit.key?('if'), 'jobs.build-number:emit 步驟輸出號碼且不可被 if 略過')
+  need(emit && steps.index(emit) == steps.length - 1, 'jobs.build-number:emit 必須是最後一個步驟')
+  down = steps.find { |st| st['uses'].to_s.start_with?('actions/download-artifact@') }
+  need(down && down.dig('with', 'name').to_s == "#{artifact_prefix}-${{ github.run_id }}", "jobs.build-number:重跑取回的產物是 #{artifact_prefix}-${{ github.run_id }}")
+  up = steps.find { |st| st['uses'].to_s.start_with?('actions/upload-artifact@') }
+  need(up && up.dig('with', 'name').to_s == "#{artifact_prefix}-${{ github.run_id }}" && up.dig('with', 'retention-days').to_s == '2', 'jobs.build-number:保存號碼產物保留 2 天')
+end
+
 # ---------- ci ----------
 
 def check_ci(on, jobs)
@@ -228,14 +266,16 @@ def check_beta(on, jobs, wf)
   need(push['paths-ignore'] == ['**/*.md', 'docs/**'], "beta 的 paths-ignore 必須剛好是 ['**/*.md', 'docs/**'](不多不少)")
   need(push.keys.sort == %w[branches paths-ignore], 'beta 的 push 只能有 branches 與 paths-ignore')
   need(wf.dig('concurrency', 'group') == 'mobile-beta' && wf.dig('concurrency', 'cancel-in-progress') == false, 'beta 要有自己的 concurrency group mobile-beta,且 cancel-in-progress: false')
-  need(jobs.keys.sort == %w[android check ios test], 'beta 的 job 必須剛好是 check、test、ios、android')
+  need(jobs.keys.sort == %w[android build-number check ios test], 'beta 的 job 必須剛好是 check、test、build-number、ios、android')
+  check_build_number_job(jobs, 'mobile-beta', 1, 'com.raychiu.tripline.beta', 'TriplineBeta-build-number')
   check_pr_ci_reuse(jobs, 'beta:')
 
   %w[ios android].each do |jid|
     job = jobs[jid] || {}
     need(job['environment'] == 'mobile-beta', "jobs.#{jid}:environment 必須是 mobile-beta")
     need(job['if'].to_s.include?("github.ref == 'refs/heads/master'"), "jobs.#{jid}:只在 master 上傳")
-    need(as_list(job['needs']).sort == %w[check test], "jobs.#{jid}:needs 必須是 check、test")
+    need(as_list(job['needs']).sort == %w[build-number check test], "jobs.#{jid}:needs 必須是 check、test、build-number")
+    need(job['if'].to_s.include?("needs.build-number.result == 'success'"), "jobs.#{jid}:build-number 沒成功就不可上傳")
     steps = steps_of(job)
     need(steps.any? { |s| s['uses'].to_s.start_with?('actions/checkout@') }, "jobs.#{jid}:要 checkout")
     co = steps.find { |s| s['uses'].to_s.start_with?('actions/checkout@') }
@@ -269,7 +309,8 @@ def check_production(on, jobs, wf, file)
   inputs = on.is_a?(Hash) ? on.dig('workflow_dispatch', 'inputs') : nil
   need(inputs.is_a?(Hash) && inputs.keys == ['release_target'] && inputs.dig('release_target', 'options') == %w[both ios android], 'inputs 必須只有 release_target(both、ios、android)')
   need(wf.dig('concurrency', 'group') == 'mobile-production' && wf.dig('concurrency', 'cancel-in-progress') == false, '正式要有自己的 concurrency group mobile-production,且 cancel-in-progress: false')
-  need(jobs.keys == %w[preflight check test ios android github-release], '正式的 job 必須依序是 preflight、check、test、ios、android、github-release')
+  need(jobs.keys == %w[preflight check test build-number ios android github-release], '正式的 job 必須依序是 preflight、check、test、build-number、ios、android、github-release')
+  check_build_number_job(jobs, 'mobile-release', 80_000, 'com.raychiu.tripline', 'Tripline-build-number')
   err('舊的 auto-release.yml 不能留著(兩條自動路徑不可並存)') if File.exist?(File.join(File.dirname(file), 'auto-release.yml'))
 
   pre = jobs['preflight'] || {}
@@ -285,7 +326,8 @@ def check_production(on, jobs, wf, file)
     job = jobs[jid] || {}
     need(job['environment'] == 'mobile-release', "jobs.#{jid}:environment 必須是 mobile-release(審核人把關)")
     need(job['if'].to_s.include?("github.ref == 'refs/heads/master'") && job['if'].to_s.include?('inputs.release_target'), "jobs.#{jid}:只在 master、依 release_target 執行")
-    need(as_list(job['needs']).sort == %w[check preflight test], "jobs.#{jid}:needs 必須是 preflight、check、test")
+    need(as_list(job['needs']).sort == %w[build-number check preflight test], "jobs.#{jid}:needs 必須是 preflight、check、test、build-number")
+    need(job['if'].to_s.include?("needs.build-number.result == 'success'"), "jobs.#{jid}:build-number 沒成功就不可上傳")
     text = runs_of(job).join("\n")
     check_flutter_builds(job, jid, 'production', 'version')
     need(text.include?('version="$(sh tool/marketing-version.sh HEAD)"'), "jobs.#{jid}:正式版本號是 VERSION(tool/marketing-version.sh)")

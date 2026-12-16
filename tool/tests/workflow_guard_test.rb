@@ -108,14 +108,35 @@ end
   mutate(k, '簽章檢查匯出不經重試腳本', 'sh tool/upload-with-retry.sh check -- xcodebuild', 'xcodebuild')
   mutate(k, 'Play 上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- fastlane supply', 'fastlane supply')
   mutate(k, 'fastlane 不釘版本', 'gem install fastlane --version 2.243.0', 'gem install fastlane')
-  mutate(k, 'iOS 的 build 號腳本帶錯環境參數') { |t| t.sub('$(sh tool/check-build-number.sh ' + k, '$(sh tool/check-build-number.sh ' + (k == 'beta' ? 'production' : 'beta')) }
-  mutate(k, '所有 build 號腳本都帶錯環境參數') { |t| t.gsub('check-build-number.sh ' + k, 'check-build-number.sh ' + (k == 'beta' ? 'production' : 'beta')) }
-  mutate(k, 'workflow 自行用 GITHUB_RUN_NUMBER 算 build 號', 'build_number="$(sh tool/check-build-number.sh ' + k + ')"', 'build_number="$((80000 + GITHUB_RUN_NUMBER))"')
-  mutate(k, 'build 號改成寫死', 'build_number="$(sh tool/check-build-number.sh ' + k + ')"', 'build_number="123"')
-  mutate(k, 'build 號含 RUN_ATTEMPT', 'build_number="$(sh tool/check-build-number.sh ' + k + ')"', 'build_number="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"')
+  validate = 'build_number="$(ruby tool/next-build-number.rb validate "$BUILD_NUMBER")"'
+  start = k == 'beta' ? '--start 1' : '--start 80000'
+  other_start = k == 'beta' ? '--start 80000' : '--start 1'
+  bundle = k == 'beta' ? 'com.raychiu.tripline.beta' : 'com.raychiu.tripline'
+  mutate(k, 'iOS 的 build 號改成寫死', validate, 'build_number="123"')
+  mutate(k, '所有 build 號都改成寫死') { |t| t.gsub(validate, 'build_number="123"') }
+  mutate(k, 'workflow 自行用 GITHUB_RUN_NUMBER 算 build 號', validate, 'build_number="$((80000 + GITHUB_RUN_NUMBER))"')
+  mutate(k, 'Android 自行用 GITHUB_RUN_NUMBER 算 build 號') { |t| t.sub(/(#{Regexp.escape(validate)})(?!.*#{Regexp.escape(validate)})/m, 'build_number="$GITHUB_RUN_NUMBER"') }
+  mutate(k, 'build 號含 RUN_ATTEMPT', validate, 'build_number="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"')
   mutate(k, 'build 號用 RUN_ID', '--build-number="$build_number"', '--build-number="$GITHUB_RUN_ID"')
+  mutate(k, 'build 號不經 validate', validate, 'build_number="$BUILD_NUMBER"')
+  mutate(k, 'build 號的 env 換成別的來源') { |t| t.gsub('BUILD_NUMBER: ${{ needs.build-number.outputs.number }}', 'BUILD_NUMBER: ${{ github.run_number }}') }
+  mutate(k, '只有 iOS 的 env 換成別的來源', 'BUILD_NUMBER: ${{ needs.build-number.outputs.number }}', 'BUILD_NUMBER: ${{ github.run_number }}')
+  mutate(k, 'build-number job 失敗時退回 run number', "build-number.txt\"\n\n      - name: 保存 build 號", "build-number.txt\" || echo \"$GITHUB_RUN_NUMBER\" > \"$RUNNER_TEMP/build-number/build-number.txt\"\n\n      - name: 保存 build 號")
+  mutate(k, 'build-number job 失敗時退回 run number(if-then 寫法)', "          ruby tool/next-build-number.rb compute", "          if ! ruby tool/next-build-number.rb compute --start 1 --bundle-id x --package-name x > \"$RUNNER_TEMP/build-number/build-number.txt\"; then echo \"$GITHUB_RUN_NUMBER\" > \"$RUNNER_TEMP/build-number/build-number.txt\"; fi\n          ruby tool/next-build-number.rb compute")
+  mutate(k, 'build-number job 起點錯', start, other_start)
+  mutate(k, 'build-number job 查錯 App', "--bundle-id #{bundle}", '--bundle-id com.example.other')
+  mutate(k, 'build-number job 查錯 package', "--package-name #{bundle}", '--package-name com.example.other')
+  mutate(k, 'build-number job 的 environment 拿掉', "    environment: mobile-#{k == 'beta' ? 'beta' : 'release'}\n", '')
+  mutate(k, 'ios 不等 build-number') { |t| t.sub(/needs: \[(preflight, )?check, test, build-number\]\n    # test/) { |m| m.sub(', build-number', '') } }
+  mutate(k, 'android 不等 build-number') { |t| t.sub(/(android:.*?needs: \[(?:preflight, )?check, test), build-number\]/m, '\1]') }
+  mutate(k, 'build-number 沒成功仍上傳', " && needs.build-number.result == 'success'", '')
+  mutate(k, '重跑時仍重新查詢商店(號碼可能往後推)', "if: steps.restore.outcome != 'success'\n", '')
+  mutate(k, '號碼輸出步驟被 if 略過', "      - name: 輸出 build 號\n        id: emit\n", "      - name: 輸出 build 號\n        id: emit\n        if: always()\n")
+  mutate(k, '機密放到別的步驟', "      - name: 輸出 build 號\n        id: emit\n", "      - name: 輸出 build 號\n        id: emit\n        env:\n          LEAK: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}\n")
+  mutate(k, '查商店步驟少了 Play 機密', "          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}\n        run: |\n          set -euo pipefail\n          : \"${ASC_ISSUER_ID", "        run: |\n          set -euo pipefail\n          : \"${ASC_ISSUER_ID")
+  mutate(k, '號碼產物保存天數過長', "name: #{k == 'beta' ? 'TriplineBeta' : 'Tripline'}-build-number-${{ github.run_id }}\n          path: ${{ runner.temp }}/build-number/build-number.txt\n          retention-days: 2", "name: #{k == 'beta' ? 'TriplineBeta' : 'Tripline'}-build-number-${{ github.run_id }}\n          path: ${{ runner.temp }}/build-number/build-number.txt\n          retention-days: 30")
   mutate(k, '重跑不取回產物', "if: steps.find.outputs.found == 'true'\n        uses: actions/download-artifact", "if: github.run_attempt == '99'\n        uses: actions/download-artifact")
-  mutate(k, '沿用產物時仍重編', "        if: steps.reuse.outputs.reused != 'true'\n        run: |\n          set -euo pipefail\n          beta_bundle_id", "        run: |\n          set -euo pipefail\n          beta_bundle_id") if k == 'beta'
+  mutate(k, '沿用產物時仍重編', "        if: steps.reuse.outputs.reused != 'true'\n        env:\n          BUILD_NUMBER: ${{ needs.build-number.outputs.number }}\n        run: |\n          set -euo pipefail\n          beta_bundle_id", "        env:\n          BUILD_NUMBER: ${{ needs.build-number.outputs.number }}\n        run: |\n          set -euo pipefail\n          beta_bundle_id") if k == 'beta'
   mutate(k, '產物保留太久', "retention-days: 2\n", "retention-days: 30\n")
   mutate(k, '只在 master 上傳的條件拿掉', "github.ref == 'refs/heads/master' && needs.", 'needs.')
   mutate(k, 'Play 上傳不是 internal 軌道', '--track internal', '--track production')
@@ -151,7 +172,7 @@ mutate('beta', 'Play package_name 改成正式', '--package_name com.raychiu.tri
 mutate('beta', '拿掉 Manifest 核對', "'package=\"com.raychiu.tripline.beta\"'", "'x'")
 mutate('beta', 'PR 的 CI 用合併 commit 的 SHA 查', 'head_sha=$head&event=pull_request&status=success', 'head_sha=$SHA&event=pull_request&status=success')
 mutate('beta', '不看 PR head', '.parents[1].sha', '.sha')
-mutate('beta', 'ios 不等 test', "    needs: [check, test]\n    # test", "    needs: [check]\n    # test")
+mutate('beta', 'ios 不等 test', "    needs: [check, test, build-number]\n    # test", "    needs: [check, build-number]\n    # test")
 mutate('beta', 'beta 加上專案檔改寫', "          xcodebuild -version\n", "          sed -i '' s/0.49.0/0.49.7/ pubspec.yaml\n          xcodebuild -version\n")
 mutate('beta', 'ios 缺 Associated Domains 核對', "grep -q 'applinks:trip-planner-dby.pages.dev'", "grep -q 'applinks:x'")
 
@@ -163,7 +184,7 @@ mutate(prod, '加 workflow_call', "on:\n  workflow_dispatch:", "on:\n  workflow_
 mutate(prod, '多一個 input', "    inputs:\n", "    inputs:\n      extra:\n        type: string\n")
 mutate(prod, '非 master 不會失敗', '[ "$REF" != "refs/heads/master" ]', '[ "$REF" != "refs/heads/main" ]')
 mutate(prod, '非 master 只警告不失敗', "            exit 1\n          fi\n\n      - name: Check out source", "          fi\n\n      - name: Check out source")
-mutate(prod, 'ios 不需要 preflight', "    needs: [preflight, check, test]\n    # test 被略過", "    needs: [check, test]\n    # test 被略過")
+mutate(prod, 'ios 不需要 preflight', "    needs: [preflight, check, test, build-number]\n    # test 被略過", "    needs: [check, test, build-number]\n    # test 被略過")
 mutate(prod, 'github-release 不需要 preflight', "    needs: [preflight, ios, android]", "    needs: [ios, android]")
 mutate(prod, 'environment 改成 beta', 'environment: mobile-release', 'environment: mobile-beta')
 mutate(prod, '拿掉 environment(沒有審核人)', "    environment: mobile-release\n", '')
