@@ -49,8 +49,9 @@ void main() {
       final styles = read(path);
       for (final name in ['LaunchTheme', 'NormalTheme']) {
         expect(
-          RegExp('<style name="$name" parent="Theme\\.AppCompat[^"]*"')
-              .hasMatch(styles),
+          RegExp(
+            '<style name="$name" parent="Theme\\.AppCompat[^"]*"',
+          ).hasMatch(styles),
           isTrue,
           reason: '$path 的 $name',
         );

@@ -7,10 +7,14 @@ import 'package:tripline/app/app_version.dart';
 void main() {
   // 一般 `flutter test` 沒帶 define,預設必須是 production;
   // CI 另以 `tool/app_environment.sh beta-defines` 的內容再跑一次(見 environment_defines_test.dart)。
-  test('沒有 --dart-define 時預設是 production', () {
-    expect(AppEnvironment.current, AppEnvironment.production);
-    expect(AppEnvironment.current.isBeta, isFalse);
-  }, skip: AppEnvironment.current.isBeta ? 'beta define 的那一輪不適用' : false);
+  test(
+    '沒有 --dart-define 時預設是 production',
+    () {
+      expect(AppEnvironment.current, AppEnvironment.production);
+      expect(AppEnvironment.current.isBeta, isFalse);
+    },
+    skip: AppEnvironment.current.isBeta ? 'beta define 的那一輪不適用' : false,
+  );
 
   test('解析 beta／production,認不得的值一律退回 production', () {
     expect(AppEnvironment.parse('beta'), AppEnvironment.beta);

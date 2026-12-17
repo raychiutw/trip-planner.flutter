@@ -4,8 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('Android 不再宣告語音輸入的麥克風權限與辨識服務', () {
-    final manifest = File('android/app/src/main/AndroidManifest.xml')
-        .readAsStringSync();
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
 
     expect(manifest, isNot(contains('android.permission.RECORD_AUDIO')));
     expect(manifest, isNot(contains('android.speech.RecognitionService')));

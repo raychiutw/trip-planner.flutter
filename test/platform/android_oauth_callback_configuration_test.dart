@@ -6,14 +6,15 @@ import 'package:tripline/api/oauth/oauth_config.dart';
 /// 守門：Android 的 OAuth callback（https App Link）。manifest 的 intent-filter
 /// 與 build.gradle.kts 的預設值要和 [OAuthConfig] 一致，搬 callback 網域時最容易漏。
 void main() {
-  final manifest = File('android/app/src/main/AndroidManifest.xml')
-      .readAsStringSync();
+  final manifest = File(
+    'android/app/src/main/AndroidManifest.xml',
+  ).readAsStringSync();
   final gradle = File('android/app/build.gradle.kts').readAsStringSync();
 
   // 取出 flutter_web_auth_2 CallbackActivity 那個 intent-filter。
-  final activity = RegExp(r'<activity[^>]*CallbackActivity[\s\S]*?</activity>')
-      .firstMatch(manifest)
-      ?.group(0);
+  final activity = RegExp(
+    r'<activity[^>]*CallbackActivity[\s\S]*?</activity>',
+  ).firstMatch(manifest)?.group(0);
 
   test('manifest 有 CallbackActivity 且 exported', () {
     expect(activity, isNotNull);

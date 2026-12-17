@@ -45,8 +45,9 @@ void main() {
       final dir = Directory(root);
       if (!dir.existsSync()) continue;
       for (final f in dir.listSync(recursive: true).whereType<File>()) {
-        if (RegExp(r'/(build|Pods|\.gradle|\.dart_tool|\.symlinks)/')
-            .hasMatch(f.path)) {
+        if (RegExp(
+          r'/(build|Pods|\.gradle|\.dart_tool|\.symlinks)/',
+        ).hasMatch(f.path)) {
           continue;
         }
         if (f.path.endsWith('device_e2e_removed_guard_test.dart') ||
