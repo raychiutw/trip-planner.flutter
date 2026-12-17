@@ -54,3 +54,8 @@ status: accepted
 ## 補充：TestFlight 上傳不等 Apple 處理完（2026-12-15）
 
 `Upload IPA to TestFlight` 改為 `wait-for-processing: 'false'`，上傳完成即算成功（#685）。原本會等 Apple 處理完 build，但 `Apple-Actions/upload-testflight-build` v5.2.1 整段只簽一次 10 分鐘的 App Store Connect token，Apple 處理一久輪詢就收到 401，build 明明已上傳卻報失敗（0.49.0，run 49512943567）。簽章、版本號重複、上傳中斷等錯誤發生在上傳階段，仍會讓 job 失敗；Apple 端處理失敗（INVALID）不再由 job 偵測，改看 App Store Connect 的 TestFlight 頁面與 Apple 寄出的通知信。
+
+
+## 補充：發版流程已重構（2026-12-16）
+
+`auto-release.yml` 已刪除，`mobile.yml` 只做 CI，build 號改為由 `tool/next-build-number.rb` 查商店現況取大再加一（起點正式 80,000、Beta 1；iOS 與 Android 共用，Re-run 沿用），上傳拆成 Beta／正式兩支 workflow。見 [ADR-0021](0021-beta-production-release-split.md)；本篇「解耦、不串前置閘門」的決定不變，build 號與自動觸發兩節被取代。

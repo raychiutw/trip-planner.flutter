@@ -8,16 +8,20 @@ void main() {
   test('iOS 從 ignored xcconfig 注入獨立 Google Maps key', () {
     final appDelegate = read('ios/Runner/AppDelegate.swift');
     final infoPlist = read('ios/Runner/Info.plist');
-    final debugConfig = read('ios/Flutter/Debug.xcconfig');
-    final releaseConfig = read('ios/Flutter/Release.xcconfig');
+    final configs = [
+      for (final mode in ['Debug', 'Release', 'Profile'])
+        for (final flavor in ['production', 'beta'])
+          read('ios/Flutter/$mode-$flavor.xcconfig'),
+    ];
     final example = read('ios/Flutter/Secrets.xcconfig.example');
 
     expect(appDelegate, contains('import GoogleMaps'));
     expect(appDelegate, contains('GMSServices.provideAPIKey'));
     expect(appDelegate, contains('GMSApiKey'));
     expect(infoPlist, contains(r'$(GOOGLE_MAPS_IOS_API_KEY)'));
-    expect(debugConfig, contains('Secrets.xcconfig'));
-    expect(releaseConfig, contains('Secrets.xcconfig'));
+    for (final config in configs) {
+      expect(config, contains('Secrets.xcconfig'));
+    }
     expect(example, contains('GOOGLE_MAPS_IOS_API_KEY='));
   });
 
@@ -85,79 +89,53 @@ void main() {
     expect(gitignore, contains('android/upload-keystore.jks'));
   });
 
-  test('workflow 使用 iOS/Android scoped secrets，不再使用泛用 key', () {
-    final workflow = read('.github/workflows/mobile.yml');
+  test('Beta 與正式 workflow 使用 iOS/Android scoped secrets，不再使用泛用 key', () {
     final infoPlist = read('ios/Runner/Info.plist');
 
-    expect(workflow, contains('GOOGLE_MAPS_IOS_API_KEY'));
-    expect(workflow, contains('secrets.GOOGLE_MAPS_ANDROID_API_KEY'));
-    expect(workflow, isNot(contains('secrets.MAPS_API_KEY')));
-    expect(workflow, contains('GOOGLE_MAPS_IOS_API_KEY=%s'));
-    expect(workflow, contains("wait-for-processing: 'false'"));
-    expect(workflow, isNot(contains('uses-non-exempt-encryption')));
-    // 發版路徑縮短後，ci 只服務 PR／push；手動 dispatch 直接進 store job，
-    // 不再把 ci 當成上傳前置閘門。
-    expect(
-      workflow,
-      contains(r"if: ${{ github.event_name != 'workflow_dispatch' }}"),
-    );
+    for (final file in ['mobile-beta.yml', 'mobile-production.yml']) {
+      final workflow = read('.github/workflows/$file');
+      expect(workflow, contains('GOOGLE_MAPS_IOS_API_KEY'), reason: file);
+      expect(workflow, contains('secrets.GOOGLE_MAPS_ANDROID_API_KEY'));
+      expect(workflow, isNot(contains('secrets.MAPS_API_KEY')));
+      expect(workflow, contains('GOOGLE_MAPS_IOS_API_KEY=%s'));
+      expect(workflow, isNot(contains('uses-non-exempt-encryption')));
+    }
     expect(infoPlist, contains('ITSAppUsesNonExemptEncryption'));
   });
 
-  test('商店上傳與外部裝置、人工證據解耦，但保留 master-only 與環境審核', () {
-    final workflow = read('.github/workflows/mobile.yml');
-    final testflightJob = workflow.substring(
-      workflow.indexOf('  testflight:'),
-      workflow.indexOf('  android_internal:'),
-    );
-    final androidJob = workflow.substring(
-      workflow.indexOf('  android_internal:'),
-    );
+  test('商店上傳只經 Beta（merge 自動）或正式（手動、審核人）兩條路', () {
+    final beta = read('.github/workflows/mobile-beta.yml');
+    final production = read('.github/workflows/mobile-production.yml');
 
-    // 解耦：store 上傳不再等待任何前置 job，人工證據獨立驗證。
-    // 決策與取捨見 docs/adr/0002-decouple-store-upload-from-evidence-gates.md。
-    expect(workflow, isNot(contains('external_device_gate')));
-    expect(workflow, isNot(contains('manual_evidence_gate')));
-    expect(testflightJob, isNot(contains('needs:')));
-    expect(androidJob, isNot(contains('needs:')));
-
-    // 解耦掉的是 workflow 層的 needs；把關改由 GitHub Environment 審核與
-    // master-only 條件承擔。這兩層若也消失，發版就真的沒有任何前置把關。
-    for (final job in [testflightJob, androidJob]) {
-      expect(job, contains('environment: mobile-release'));
-      expect(job, contains(r"github.ref == 'refs/heads/master'"));
-      expect(job, contains(r"github.event_name == 'workflow_dispatch'"));
+    // 正式版只能手動、且走 mobile-release 審核；舊的自動發版 workflow 不得復活。
+    expect(File('.github/workflows/auto-release.yml').existsSync(), isFalse);
+    expect(production, contains('environment: mobile-release'));
+    expect(production, isNot(contains('push:')));
+    expect(beta, contains('environment: mobile-beta'));
+    expect(beta, isNot(contains('workflow_dispatch')));
+    for (final workflow in [beta, production]) {
+      expect(workflow, contains(r"github.ref == 'refs/heads/master'"));
     }
+    // 結構規則（不容錯、鎖 commit、機密位置…）由 tool/check-*-workflow.sh 守門。
   });
 
-  test('workflow 手動發布 Android internal testing 且沒有 production 權限', () {
-    final workflow = read('.github/workflows/mobile.yml');
+  test('workflow 上傳 Android internal testing 且沒有 production 權限', () {
+    for (final file in ['mobile-beta.yml', 'mobile-production.yml']) {
+      final workflow = read('.github/workflows/$file');
 
-    expect(workflow, contains('release_target:'));
-    expect(workflow, contains('- android-internal'));
-    expect(workflow, contains('android_internal:'));
-    expect(workflow, contains(r"inputs.release_target == 'android-internal'"));
-    expect(workflow, contains('secrets.ANDROID_KEYSTORE_BASE64'));
-    expect(workflow, contains('secrets.ANDROID_KEYSTORE_PASSWORD'));
-    expect(workflow, contains('secrets.ANDROID_KEY_ALIAS'));
-    expect(workflow, contains('secrets.ANDROID_KEY_PASSWORD'));
-    expect(workflow, contains('secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'));
-    expect(workflow, contains('flutter build appbundle'));
-    expect(workflow, contains('GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT'));
-    expect(workflow, contains('GITHUB_RUN_ATTEMPT >= 100'));
-    expect(workflow, contains('2100000000'));
-    expect(
-      workflow,
-      contains(
-        'r0adkll/upload-google-play@'
-        'e738b9dd8f2476ea806d921b64aacd24f34515a5',
-      ),
-    );
-    // 簽章後的 AAB 直接上傳 Google Play，不再保留公開的 GitHub artifact。
-    expect(workflow, isNot(contains('actions/upload-artifact')));
-    expect(workflow, contains('tracks: internal'));
-    expect(workflow, contains('status: completed'));
-    expect(workflow, isNot(contains('track: production')));
-    expect(workflow, isNot(contains('tracks: production')));
+      expect(workflow, contains('secrets.ANDROID_KEYSTORE_BASE64'));
+      expect(workflow, contains('secrets.ANDROID_KEYSTORE_PASSWORD'));
+      expect(workflow, contains('secrets.ANDROID_KEY_ALIAS'));
+      expect(workflow, contains('secrets.ANDROID_KEY_PASSWORD'));
+      expect(workflow, contains('secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'));
+      expect(workflow, contains('flutter build appbundle'));
+      expect(
+        workflow,
+        contains('tool/upload-with-retry.sh upload -- fastlane supply'),
+      );
+      expect(workflow, contains('--track internal'));
+      expect(workflow, contains('--release_status completed'));
+      expect(workflow, isNot(contains('--track production')));
+    }
   });
 }
