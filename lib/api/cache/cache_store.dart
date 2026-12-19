@@ -68,10 +68,15 @@ class QueuedMutation {
   );
 }
 
+enum ConflictKind { stale, rejected }
+
 /// 一筆待使用者解決的同步衝突(真衝突:同欄位 base/ours/theirs 三方不同)。
 class ConflictRecord {
   const ConflictRecord({
     required this.id,
+    this.kind = ConflictKind.stale,
+    this.errorCode,
+    this.method = 'PATCH',
     required this.type,
     required this.path,
     required this.body,
@@ -86,6 +91,9 @@ class ConflictRecord {
   });
 
   final String id;
+  final ConflictKind kind;
+  final String? errorCode;
+  final String method;
   final String type;
   final String path;
   final Object? body; // 原始離線 body(選「你的」重送用)
@@ -93,7 +101,7 @@ class ConflictRecord {
   final String cacheKey;
   final Map<String, dynamic> ours; // 你的版本(離線值)
   final Map<String, dynamic> theirs; // 對方版本(server 最新)
-  final int newVersion; // 重抓到的 server version
+  final int? newVersion; // 重抓到的 server version
   final List<String> conflictFields;
   final String createdAt;
 
@@ -103,6 +111,9 @@ class ConflictRecord {
 
   Map<String, Object?> toMap() => {
     'id': id,
+    'kind': kind.name,
+    'errorCode': errorCode,
+    'method': method,
     'type': type,
     'path': path,
     'body': body,
@@ -118,6 +129,11 @@ class ConflictRecord {
 
   factory ConflictRecord.fromMap(Map<String, Object?> m) => ConflictRecord(
     id: m['id'] as String,
+    kind: m['kind'] == ConflictKind.rejected.name
+        ? ConflictKind.rejected
+        : ConflictKind.stale,
+    errorCode: m['errorCode'] as String?,
+    method: m['method'] as String? ?? 'PATCH',
     type: m['type'] as String,
     path: m['path'] as String,
     body: m['body'],
@@ -125,7 +141,7 @@ class ConflictRecord {
     cacheKey: m['cacheKey'] as String,
     ours: (m['ours'] as Map).cast<String, dynamic>(),
     theirs: (m['theirs'] as Map).cast<String, dynamic>(),
-    newVersion: (m['newVersion'] as num).toInt(),
+    newVersion: (m['newVersion'] as num?)?.toInt(),
     conflictFields: (m['conflictFields'] as List).cast<String>(),
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),

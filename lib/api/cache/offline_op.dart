@@ -26,12 +26,14 @@ class OfflineOpSpec {
     required this.patch,
     this.rebase,
     this.detailCacheKey,
+    this.keepWhenRejected = false,
   });
   final String type;
   final String Function(String tripId) cacheKey;
   final OptimisticPatcher patch;
   final OfflineRebaseSpec? rebase;
   final String Function(String path)? detailCacheKey;
+  final bool keepWhenRejected;
 }
 
 class OfflineOpRegistry {
