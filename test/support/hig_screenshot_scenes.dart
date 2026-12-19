@@ -2737,7 +2737,7 @@ Future<void> _seedLedgerConflicts(WidgetTester tester) async {
     const ConflictRecord(
       id: 'x-rejected',
       kind: ConflictKind.rejected,
-      errorCode: 'EXPENSE_INVALID',
+      errorCode: 'DATA_VALIDATION',
       reason: 'CURRENCY_NOT_ALLOWED',
       method: 'PUT',
       type: 'expense.put',

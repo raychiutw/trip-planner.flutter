@@ -301,7 +301,7 @@ void main() {
         ConflictRecord(
           id: 'r1',
           kind: ConflictKind.rejected,
-          errorCode: 'EXPENSE_INVALID',
+          errorCode: 'DATA_VALIDATION',
           reason: 'CURRENCY_NOT_ALLOWED',
           method: 'PUT',
           type: 'expense.put',
