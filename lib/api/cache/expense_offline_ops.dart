@@ -26,6 +26,14 @@ const _editableFields = {
     'defaultShares',
     'sortOrder',
   ],
+  LedgerCollection.repayments: [
+    'currency',
+    'amount',
+    'fromId',
+    'toId',
+    'date',
+    'note',
+  ],
 };
 
 const _fieldGroups = {
@@ -33,6 +41,9 @@ const _fieldGroups = {
     {'amount', 'currency', 'splitMethod', 'splits'},
   ],
   LedgerCollection.members: <Set<String>>[],
+  LedgerCollection.repayments: [
+    {'amount', 'currency'},
+  ],
 };
 
 Map<String, dynamic> _body(Map<String, dynamic> args) => {
@@ -104,6 +115,7 @@ OfflineOpSpec _spec(LedgerCollection collection, LedgerAction action) =>
     OfflineOpSpec(
       type: '${collection.type}.${action.name}',
       cacheKey: ledgerCacheKey,
+      keepWhenRejected: true,
       patch: (cached, args) => applyLedgerOp(collection, action, cached, args),
       rebase: action == LedgerAction.patch
           ? OfflineRebaseSpec(

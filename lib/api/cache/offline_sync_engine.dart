@@ -333,7 +333,7 @@ class OfflineSyncEngine {
               break;
             } else {
               conflicts.add(m);
-              await _keepRejected(m, e.code);
+              await _keepRejected(m, e.code, error: e);
               await _removeQueuedMutation(store, m);
             }
           } on OfflineSendFailure catch (e) {
@@ -453,14 +453,26 @@ class OfflineSyncEngine {
     return RebaseOutcome.conflict;
   }
 
-  Future<void> _keepRejected(QueuedMutation m, String errorCode) async {
+  /// 宣告「被拒絕時入庫」的類型存進衝突待處理；刪除撞到 STALE 且回應附上
+  /// 伺服器目前那筆時，存成「刪除與修改衝突」讓人選仍要刪除或保留對方的。
+  Future<void> _keepRejected(
+    QueuedMutation m,
+    String errorCode, {
+    ApiError? error,
+  }) async {
     final spec = _registry[m.type];
     if (spec == null || !spec.keepWhenRejected) return;
+    final inner = error?.payload?['error'];
+    final current = inner is Map ? inner['current'] : null;
+    final reason = inner is Map ? inner['reason'] : null;
+    final deleteStale =
+        m.method == 'DELETE' && errorCode == 'STALE_ENTRY' && current is Map;
     await _store.appendConflict(
       ConflictRecord(
         id: m.id,
-        kind: ConflictKind.rejected,
+        kind: deleteStale ? ConflictKind.deleteStale : ConflictKind.rejected,
         errorCode: errorCode,
+        reason: reason is String ? reason : null,
         method: m.method,
         type: m.type,
         path: m.path,
@@ -468,8 +480,8 @@ class OfflineSyncEngine {
         args: m.args,
         cacheKey: m.cacheKey,
         ours: spec.rebase?.ours(m.args) ?? const {},
-        theirs: const {},
-        newVersion: null,
+        theirs: deleteStale ? current.cast<String, dynamic>() : const {},
+        newVersion: deleteStale ? (current['version'] as num?)?.toInt() : null,
         conflictFields: const [],
         createdAt: m.createdAt,
         base: m.base,
@@ -511,6 +523,7 @@ class OfflineSyncEngine {
   /// 成功才 removeConflict;離線 → 往上拋保留衝突記錄;
   /// 再 409 STALE → 重新 rebase(同 flushQueue 邏輯)。
   Future<void> resolveConflictKeepOurs(ConflictRecord c) async {
+    if (c.kind == ConflictKind.deleteStale) return _deleteAnyway(c);
     final store = _store;
     try {
       await _send(
@@ -540,6 +553,30 @@ class OfflineSyncEngine {
       rethrow; // 其他 4xx → 往上報給呼叫端
     } on OfflineSendFailure catch (e) {
       // 連線失敗保留衝突記錄，並把原例外交回畫面。
+      Error.throwWithStackTrace(e.cause, e.stackTrace);
+    }
+  }
+
+  /// 刪除與修改衝突選「仍要刪除」：帶對方的版本重送刪除。又被改過就換成最新的
+  /// 衝突；那筆已不存在視為已刪除。
+  Future<void> _deleteAnyway(ConflictRecord c) async {
+    try {
+      await _send('DELETE', c.path, query: {'expectedVersion': c.newVersion});
+      await evictForMutation(_store, 'DELETE', c.path, null);
+      await _store.removeConflict(c.id);
+    } on ApiError catch (e) {
+      if (e.status == 404) {
+        await evictForMutation(_store, 'DELETE', c.path, null);
+        await _store.removeConflict(c.id);
+        return;
+      }
+      if (e.status == 409 && e.code == 'STALE_ENTRY') {
+        await _store.removeConflict(c.id);
+        await _keepRejected(_asQueued(c), e.code, error: e);
+        return;
+      }
+      rethrow;
+    } on OfflineSendFailure catch (e) {
       Error.throwWithStackTrace(e.cause, e.stackTrace);
     }
   }

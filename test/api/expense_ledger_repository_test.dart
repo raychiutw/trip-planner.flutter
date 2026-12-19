@@ -230,4 +230,131 @@ void main() {
       expect(server.expenses.single['amount'], 3000);
     });
   });
+
+  group('還款', () {
+    Map<String, Object?> repayment({String currency = 'JPY'}) => {
+      'currency': currency,
+      'amount': 500,
+      'fromId': 'm-b',
+      'toId': 'm-a',
+      'date': '2027-03-14',
+      'note': null,
+    };
+
+    test('離線記還款：本機帳本立即有這筆，連線後送到伺服器', () async {
+      await current();
+      server.online = false;
+
+      await repo.submit(
+        't',
+        LedgerOp.put(LedgerCollection.repayments, 'r-1', repayment()),
+      );
+      final local = (await current()).repayments.single;
+      expect(local.amount, 500);
+      expect(local.fromId, 'm-b');
+
+      server.online = true;
+      final result = await client.flushQueue();
+
+      expect(result.synced, 1);
+      expect(server.repayments.single['id'], 'r-1');
+      expect(server.requests, contains('PUT /trips/t/repayments/r-1'));
+    });
+  });
+
+  group('被拒絕時存進衝突待處理', () {
+    test('離線記的支出被伺服器拒絕：不丟掉，連同原因與送出內容存進衝突待處理', () async {
+      await current();
+      server.online = false;
+      await repo.submit(
+        't',
+        LedgerOp.put(LedgerCollection.expenses, 'e-1', {
+          ..._expenseBody(),
+          'currency': 'KRW',
+        }),
+      );
+
+      server.online = true;
+      final result = await client.flushQueue();
+
+      expect(result.conflicts, hasLength(1));
+      final conflict = (await cache.readConflicts()).single;
+      expect(conflict.kind, ConflictKind.rejected);
+      expect(conflict.errorCode, 'EXPENSE_INVALID');
+      expect(conflict.reason, 'CURRENCY_NOT_ALLOWED');
+      expect(conflict.method, 'PUT');
+      expect((conflict.body as Map)['currency'], 'KRW');
+      expect(server.expenses, isEmpty);
+    });
+
+    test('離線記的還款被拒絕也存進衝突待處理', () async {
+      await current();
+      server.online = false;
+      await repo.submit(
+        't',
+        LedgerOp.put(LedgerCollection.repayments, 'r-1', {
+          'currency': 'KRW',
+          'amount': 500,
+          'fromId': 'm-b',
+          'toId': 'm-a',
+          'date': '2027-03-14',
+        }),
+      );
+
+      server.online = true;
+      await client.flushQueue();
+
+      expect((await cache.readConflicts()).single.type, 'repayment.put');
+    });
+  });
+
+  group('離線刪除時那筆已被別人改過', () {
+    setUp(() {
+      server.expenses.add({..._expenseBody(), 'id': 'e-1', 'version': 1});
+    });
+
+    Future<ConflictRecord> deleteWhileEdited() async {
+      await current();
+      server.online = false;
+      await repo.submit(
+        't',
+        const LedgerOp.delete(LedgerCollection.expenses, 'e-1', 1),
+      );
+      server.expenses.single
+        ..['amount'] = 1800
+        ..['version'] = 2;
+      server.online = true;
+      final result = await client.flushQueue();
+      expect(result.conflicts, hasLength(1));
+      return (await cache.readConflicts()).single;
+    }
+
+    test('進衝突待處理，附上對方改過的版本', () async {
+      final conflict = await deleteWhileEdited();
+
+      expect(conflict.kind, ConflictKind.deleteStale);
+      expect(conflict.method, 'DELETE');
+      expect(conflict.theirs['amount'], 1800);
+      expect(conflict.newVersion, 2);
+      expect(server.expenses, hasLength(1));
+    });
+
+    test('選「仍要刪除」：帶對方的版本重送刪除', () async {
+      final conflict = await deleteWhileEdited();
+
+      await client.resolveConflictKeepOurs(conflict);
+
+      expect(server.expenses, isEmpty);
+      expect(await cache.readConflicts(), isEmpty);
+    });
+
+    test('選保留對方的：不刪除，衝突移除', () async {
+      final conflict = await deleteWhileEdited();
+
+      await client.resolveConflictKeepTheirs(conflict);
+
+      expect(server.expenses.single['amount'], 1800);
+      expect(await cache.readConflicts(), isEmpty);
+    });
+  });
 }

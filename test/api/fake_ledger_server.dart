@@ -11,13 +11,17 @@ class FakeLedgerServer implements HttpClientAdapter {
     this.tripId = 't',
     List<Map<String, dynamic>>? members,
     List<Map<String, dynamic>>? expenses,
+    List<Map<String, dynamic>>? repayments,
     this.canWrite = true,
   }) : members = members ?? [],
-       expenses = expenses ?? [];
+       expenses = expenses ?? [],
+       repayments = repayments ?? [];
 
   final String tripId;
   final List<Map<String, dynamic>> members;
   final List<Map<String, dynamic>> expenses;
+  final List<Map<String, dynamic>> repayments;
+  List<String> allowedCurrencies = ['JPY', 'TWD'];
   bool canWrite;
   bool online = true;
   final List<String> requests = [];
@@ -37,6 +41,9 @@ class FakeLedgerServer implements HttpClientAdapter {
     ],
     'expenses': [
       for (final e in expenses) {...e},
+    ],
+    'repayments': [
+      for (final r in repayments) {...r},
     ],
     'myMemberId': members.isEmpty ? null : members.first['id'],
     'canWrite': canWrite,
@@ -60,13 +67,27 @@ class FakeLedgerServer implements HttpClientAdapter {
       return _json(200, ledgerJson());
     }
     final m = RegExp(
-      '^/trips/$tripId/(expenses|expense-members)/([^/]+)\$',
+      '^/trips/$tripId/(expenses|expense-members|repayments)/([^/]+)\$',
     ).firstMatch(path);
     if (m == null) return _json(404, _error('DATA_NOT_FOUND'));
-    final rows = m.group(1) == 'expenses' ? expenses : members;
+    final rows = switch (m.group(1)) {
+      'expenses' => expenses,
+      'repayments' => repayments,
+      _ => members,
+    };
     final id = m.group(2)!;
     final index = rows.indexWhere((r) => r['id'] == id);
     final body = (options.data as Map?)?.cast<String, dynamic>() ?? {};
+    final currency = body['currency'];
+    if (currency is String && !allowedCurrencies.contains(currency)) {
+      return _json(400, {
+        'error': {
+          'code': 'EXPENSE_INVALID',
+          'message': 'EXPENSE_INVALID',
+          'reason': 'CURRENCY_NOT_ALLOWED',
+        },
+      });
+    }
     switch (options.method) {
       case 'PUT':
         if (index >= 0) return _json(200, rows[index]);
