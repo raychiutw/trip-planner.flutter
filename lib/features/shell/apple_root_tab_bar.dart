@@ -1,11 +1,11 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../../app/root_tabs.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_glass_surface.dart';
 
-/// 四個 root tabs；套件負責選取指示、點選與拖曳。
+/// root tabs；套件負責選取指示、點選與拖曳。
 /// App 只整合品牌前景、媒體背景、無障礙與佔位，不隨捲動縮小。
 class AppleRootTabBar extends StatelessWidget {
   const AppleRootTabBar({
@@ -33,31 +33,6 @@ class AppleRootTabBar extends StatelessWidget {
     }
   }
 
-  /// 行程、地圖、收藏兩態都用實心字符，靠 tint 區分。Bot 沒有對應的
-  /// Cupertino 字符，用登記例外的 Material `smart_toy`：未選取外框、選取實心。
-  static const _destinations = [
-    // 前三個用 `CupertinoIcons`。`SFIcons` 的 glyph 墨跡沒有置中在字框裡
-    // ——模擬器實測 60pt 下 `sf_suitcase_fill` 偏右 +9.7pt、`sf_suitcase`
-    // +8.8pt,而三個 `CupertinoIcons` 都在 ±0.3pt 內;換算到 24pt 字符約偏
-    // 4.8pt,與真機截圖量到的 5pt 吻合。混用兩個字型家族就會有一個對不齊。
-    (
-      label: '行程',
-      icon: CupertinoIcons.briefcase_fill,
-      activeIcon: CupertinoIcons.briefcase_fill,
-    ),
-    (
-      label: '地圖',
-      icon: CupertinoIcons.map_fill,
-      activeIcon: CupertinoIcons.map_fill,
-    ),
-    (
-      label: '收藏',
-      icon: CupertinoIcons.heart_fill,
-      activeIcon: CupertinoIcons.heart_fill,
-    ),
-    (label: 'Bot', icon: Icons.smart_toy_outlined, activeIcon: Icons.smart_toy),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return KeyedSubtree(
@@ -80,7 +55,7 @@ class AppleRootTabBar extends StatelessWidget {
       selectedIndex: selectedIndex,
       onSelected: _select,
       tabs: [
-        for (final destination in _destinations)
+        for (final destination in RootTab.values)
           GlassTab(
             icon: Icon(destination.icon),
             activeIcon: Icon(destination.activeIcon),
@@ -97,15 +72,15 @@ class AppleRootTabBar extends StatelessWidget {
         Positioned.fill(
           child: Row(
             children: [
-              for (var index = 0; index < _destinations.length; index++)
+              for (var index = 0; index < RootTab.values.length; index++)
                 Expanded(
                   child: Semantics(
                     key: ValueKey(
                       inline
-                          ? 'regular-root-tab-${_destinations[index].label}'
-                          : 'root-tab-${_destinations[index].label}',
+                          ? 'regular-root-tab-${RootTab.values[index].label}'
+                          : 'root-tab-${RootTab.values[index].label}',
                     ),
-                    label: _destinations[index].label,
+                    label: RootTab.values[index].label,
                     selected: index == selectedIndex,
                     button: true,
                     onTap: () => _select(index),
