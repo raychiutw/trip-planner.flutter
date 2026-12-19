@@ -1,7 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-/// 行程、地圖、收藏兩態都用實心字符，靠 tint 區分。Bot 沒有對應的
+/// 行程、地圖、分帳、收藏兩態都用實心字符，靠 tint 區分。Bot 沒有對應的
 /// Cupertino 字符，用登記例外的 Material `smart_toy`：未選取外框、選取實心。
 enum RootTab {
   // 前三個用 `CupertinoIcons`。`SFIcons` 的 glyph 墨跡沒有置中在字框裡
@@ -20,6 +20,12 @@ enum RootTab {
     path: '/map',
     icon: CupertinoIcons.map_fill,
     activeIcon: CupertinoIcons.map_fill,
+  ),
+  expense(
+    label: '分帳',
+    path: '/expense',
+    icon: CupertinoIcons.arrow_right_arrow_left_circle_fill,
+    activeIcon: CupertinoIcons.arrow_right_arrow_left_circle_fill,
   ),
   favorites(
     label: '收藏',

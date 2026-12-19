@@ -1,4 +1,4 @@
-/// App smoke test：已登入狀態 pump TriplineApp，顯示 4-tab Liquid Glass root bar。
+/// App smoke test：已登入狀態 pump TriplineApp，顯示 5-tab Liquid Glass root bar。
 library;
 
 import 'package:flutter/material.dart';
@@ -26,7 +26,7 @@ class _FakeAuthNotifier extends AuthNotifier {
 class _MockTripRepository extends Mock implements TripRepository {}
 
 void main() {
-  testWidgets('已登入時顯示 4-tab Liquid Glass root bar 與 Account 入口', (
+  testWidgets('已登入時顯示 5-tab Liquid Glass root bar 與 Account 入口', (
     tester,
   ) async {
     final mockTripRepository = _MockTripRepository();

@@ -28,7 +28,7 @@ _避免_: action row、button group
 註:選單**內部**的分組分隔線是另一回事,那屬選單語彙,HIG 明文允許。
 
 **root tab bar**:
-底部四個一級分頁(行程 / 地圖 / 收藏 / Bot)的玻璃列。
+底部五個一級分頁(行程 / 地圖 / 分帳 / 收藏 / Bot)的玻璃列。
 _避免_: bottom nav、navigation bar
 
 **bottom accessory**:

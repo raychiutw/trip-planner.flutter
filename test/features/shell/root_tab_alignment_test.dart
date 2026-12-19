@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -77,7 +79,7 @@ void main() {
     expect(colors, contains(AppTheme.light().colorScheme.primary));
   });
 
-  testWidgets('320pt 與300%文字保留標籤實際字級及44pt觸控區', (tester) async {
+  testWidgets('320pt 與300%文字時標籤字級封頂1.35倍並保留44pt觸控區', (tester) async {
     await _pumpShell(tester, size: const Size(320, 568), textScale: 3);
     for (final label in _labels) {
       final tab = find.bySemanticsLabel(label);
@@ -88,16 +90,69 @@ void main() {
           .descendant(of: _tabBar, matching: find.text(label))
           .first;
       final paragraph = tester.renderObject<RenderParagraph>(text);
+      expect(paragraph.textScaler.scale(10), closeTo(13.5, 0.001));
       final origin = paragraph.localToGlobal(Offset.zero);
       final right = paragraph.localToGlobal(Offset(paragraph.size.width, 0));
       expect(
         (right - origin).distance,
         closeTo(paragraph.size.width, 0.1),
-        reason: '$label 不得在套用Dynamic Type後又縮字',
+        reason: '$label 封頂後不得再被縮放',
       );
       expect(paragraph.didExceedMaxLines, isFalse);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('一般字級時標籤照系統字級放大', (tester) async {
+    await _pumpShell(tester, textScale: 1.2);
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: _tabBar, matching: find.text('分帳')).first,
+    );
+    expect(paragraph.textScaler.scale(10), closeTo(12, 0.001));
+  });
+
+  testWidgets('字級被封頂時長按 tab 顯示放大提示，放開後消失並切到該 tab', (tester) async {
+    await _pumpShell(tester, size: const Size(320, 568), textScale: 3);
+    final viewer = find.byKey(const ValueKey('root-tab-large-content-viewer'));
+    expect(viewer, findsNothing);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.bySemanticsLabel('分帳')),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    expect(viewer, findsOneWidget);
+    expect(
+      find.descendant(of: viewer, matching: find.text('分帳')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: viewer,
+        matching: find.byIcon(
+          CupertinoIcons.arrow_right_arrow_left_circle_fill,
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(viewer, findsNothing);
+    expect(find.text('PROBE-EXPENSE'), findsOneWidget);
+  });
+
+  testWidgets('字級未被封頂時長按不顯示放大提示', (tester) async {
+    await _pumpShell(tester, textScale: 1.2);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.bySemanticsLabel('分帳')),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    expect(
+      find.byKey(const ValueKey('root-tab-large-content-viewer')),
+      findsNothing,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('regular root tab 可拖曳選取並顯示目的頁面', (tester) async {
@@ -115,7 +170,7 @@ void main() {
     const Size(900, 1200),
   ]) {
     for (final scale in [1.0, 2.0, 3.0]) {
-      testWidgets('四個tab在$size、文字$scale完整可讀且可操作', (tester) async {
+      testWidgets('五個tab在$size、文字$scale完整可讀且可操作', (tester) async {
         final semantics = tester.ensureSemantics();
         await _pumpShell(tester, size: size, textScale: scale);
         for (var selected = 0; selected < _labels.length; selected++) {
@@ -124,14 +179,7 @@ void main() {
           await tester.tapAt(tester.getCenter(target));
           await tester.pumpAndSettle();
           expect(
-            find.text(
-              [
-                'PROBE-TRIPS',
-                'PROBE-MAP',
-                'PROBE-FAVORITES',
-                'PROBE-BOT',
-              ][selected],
-            ),
+            find.text(rootTabProbeMarker(RootTab.values[selected])),
             findsOneWidget,
           );
           expect(

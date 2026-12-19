@@ -10,6 +10,7 @@ import '../features/auth/account_flow_screens.dart';
 import '../features/auth/welcome_route.dart';
 import '../features/bot/bot_screen.dart';
 import '../features/bot/connect/bot_connect_screen.dart';
+import '../features/expense/expense_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
@@ -293,6 +294,11 @@ GoRoute _rootTabRoute(RootTab tab, TripMapCanvasBuilder? mapBuilder) =>
           initialDayNum: dayFocusFromQuery(state.uri),
           mapBuilder: mapBuilder,
         ),
+      ),
+      RootTab.expense => GoRoute(
+        path: tab.path,
+        builder: (context, state) =>
+            ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
       ),
       RootTab.favorites => GoRoute(
         path: tab.path,
