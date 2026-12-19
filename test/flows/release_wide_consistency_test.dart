@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/app/root_tabs.dart';
 
 void main() {
   test('正式主題只保留系統語意色與單一 tint 契約', () {
@@ -354,16 +355,18 @@ void main() {
   test('Router 固定四個 root branches', () {
     final source = File('lib/app/router.dart').readAsStringSync();
     expect(
-      RegExp(r'StatefulShellBranch\s*\(').allMatches(source),
-      hasLength(4),
+      RegExp(
+        r'for \(final tab in RootTab\.values\)\s*StatefulShellBranch\s*\(',
+      ).allMatches(source),
+      hasLength(1),
     );
-    for (final path in const [
-      "path: '/trips'",
-      "path: '/map'",
-      "path: '/favorites'",
-      "path: '/bot'",
-    ]) {
-      expect(source, contains(path), reason: path);
-    }
+    expect(
+      RegExp(r'StatefulShellBranch\s*\(').allMatches(source),
+      hasLength(1),
+    );
+    expect(
+      [for (final tab in RootTab.values) tab.path],
+      const ['/trips', '/map', '/favorites', '/bot'],
+    );
   });
 }
