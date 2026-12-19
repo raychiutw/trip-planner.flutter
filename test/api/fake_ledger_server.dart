@@ -22,6 +22,8 @@ class FakeLedgerServer implements HttpClientAdapter {
   final List<Map<String, dynamic>> expenses;
   final List<Map<String, dynamic>> repayments;
   List<String> allowedCurrencies = ['JPY', 'TWD'];
+  String? settlementCurrency;
+  Map<String, String> rates = {};
   bool canWrite;
   bool online = true;
   final List<String> requests = [];
@@ -32,8 +34,8 @@ class FakeLedgerServer implements HttpClientAdapter {
       'tripId': tripId,
       'homeCurrency': 'TWD',
       'travelCurrencies': ['JPY'],
-      'settlementCurrency': null,
-      'rates': <String, dynamic>{},
+      'settlementCurrency': settlementCurrency,
+      'rates': {...rates},
       'version': 1,
     },
     'members': [
@@ -62,6 +64,14 @@ class FakeLedgerServer implements HttpClientAdapter {
         requestOptions: options,
         type: DioExceptionType.connectionError,
       );
+    }
+    if (options.method == 'GET' && path == '/currencies') {
+      return _json(200, {
+        'items': [
+          {'code': 'JPY', 'name': '日圓', 'decimals': 0},
+          {'code': 'TWD', 'name': '新台幣', 'decimals': 0},
+        ],
+      });
     }
     if (options.method == 'GET' && path == '/trips/$tripId/ledger') {
       return _json(200, ledgerJson());
