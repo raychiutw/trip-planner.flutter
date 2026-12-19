@@ -54,6 +54,12 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/bot/my_bot_detail_screen.dart': {
     'MyBotDetailScreen': _HeaderContract.authenticatedDetail,
   },
+  'lib/features/expense/expense_detail_screen.dart': {
+    'ExpenseDetailScreen': _HeaderContract.authenticatedDetail,
+  },
+  'lib/features/expense/expense_members_screen.dart': {
+    'ExpenseMembersScreen': _HeaderContract.authenticatedDetail,
+  },
   'lib/features/expense/expense_screen.dart': {
     'ExpenseScreen': _HeaderContract.root,
   },
@@ -134,6 +140,8 @@ const _secondaryAuthenticatedSurfaces = {
   'lib/features/trips/health/trip_health_screen.dart': 'trip-health-content',
   'lib/features/trips/audit/trip_audit_screen.dart': 'trip-audit-content',
   'lib/features/trip_detail/trip_print_screen.dart': 'trip-print-content',
+  'lib/features/expense/expense_detail_screen.dart': 'expense-detail-content',
+  'lib/features/expense/expense_members_screen.dart': 'expense-members-content',
 };
 
 Set<String> _discoveredScreenFiles() => {

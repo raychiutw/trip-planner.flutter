@@ -129,6 +129,7 @@ class _DetailBody extends ConsumerWidget {
       children: [
         AppAdaptiveContent(
           maxWidth: AppContentWidth.form,
+          contentKey: const ValueKey('expense-detail-content'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

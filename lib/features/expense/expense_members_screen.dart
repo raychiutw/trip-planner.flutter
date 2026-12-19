@@ -73,6 +73,7 @@ class _MembersBody extends StatelessWidget {
       children: [
         AppAdaptiveContent(
           maxWidth: AppContentWidth.form,
+          contentKey: const ValueKey('expense-members-content'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

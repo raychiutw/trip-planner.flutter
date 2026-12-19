@@ -40,7 +40,9 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/trips/:tripId/entries/:eid/move`（shell 外整頁 modal） | EntryActionRouteScreen | 已有場景 | `entry-move` |
 | `entries/:eid/pois` | EntryPoiScreen | 已有場景 | `entry-pois` |
 | `/map` | GlobalMapScreen | 已有場景 | `global-map` `global-map-empty` `global-map-load-failed` |
-| `/expense` | ExpenseScreen | 已有場景 | `expense` `expense-empty` `expense-load-failed` `expense-viewer` |
+| `/expense` | ExpenseScreen | 已有場景 | `expense` `expense-empty` `expense-load-failed` `expense-viewer` `expense-ledger` `expense-needs-online` `expense-add` |
+| `:tripId/expenses/:expenseId` | ExpenseDetailScreen | 已有場景 | `expense-detail` |
+| `:tripId/members` | ExpenseMembersScreen | 已有場景 | `expense-members` |
 | `/favorites` | FavoritesScreen | 已有場景 | `favorites` `favorites-load-failed` `ax-favorites-2x` |
 | `explore` | ExploreScreen | 已有場景 | `explore` `explore-empty-results` `explore-search-failed` `ax-explore-2x` |
 | `:favoriteId/add-to-trip` | AddToTripRouteScreen | 部分 | `add-to-trip-invalid-favorite`（只有無效 ID 狀態；正常載入狀態沒有場景） |

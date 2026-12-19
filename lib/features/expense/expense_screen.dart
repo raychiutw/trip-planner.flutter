@@ -299,49 +299,43 @@ class _Totals extends StatelessWidget {
     );
     return TpGroupedSurface(
       children: [
-        for (final code in totals.keys)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: TpSpacing.s4,
-              vertical: TpSpacing.s3,
-            ),
+        Padding(
+          padding: const EdgeInsets.all(TpSpacing.s4),
+          child: SizedBox(
+            width: double.infinity,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (me == null)
-                  Text(
-                    formatMoney(totals[code]!, code, currencies),
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                for (final code in totals.keys) ...[
+                  if (me == null)
+                    Text(
+                      formatMoney(totals[code]!, code, currencies),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  else ...[
+                    Text(
+                      '你的份 ${formatMoney(share[code] ?? 0, code, currencies)}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  )
-                else ...[
-                  Text(
-                    '你的份 ${formatMoney(share[code] ?? 0, code, currencies)}',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    Text(
+                      '你付了 ${formatMoney(paid[code] ?? 0, code, currencies)}'
+                      ' · 全部 ${formatMoney(totals[code]!, code, currencies)}',
+                      style: secondary,
                     ),
-                  ),
-                  Text(
-                    '你付了 ${formatMoney(paid[code] ?? 0, code, currencies)}'
-                    ' · 全部 ${formatMoney(totals[code]!, code, currencies)}',
-                    style: secondary,
-                  ),
+                  ],
+                  const SizedBox(height: TpSpacing.s2),
                 ],
+                Text(
+                  '${ledger.expenses.length} 筆支出 · '
+                  '${visibleMembers(ledger).length} 位成員',
+                  style: secondary,
+                ),
               ],
             ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            TpSpacing.s4,
-            0,
-            TpSpacing.s4,
-            TpSpacing.s3,
-          ),
-          child: Text(
-            '${ledger.expenses.length} 筆支出 · '
-            '${visibleMembers(ledger).length} 位成員',
-            style: secondary,
           ),
         ),
       ],
