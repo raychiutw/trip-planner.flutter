@@ -68,7 +68,7 @@ class QueuedMutation {
   );
 }
 
-enum ConflictKind { stale, rejected }
+enum ConflictKind { stale, rejected, deleteStale }
 
 /// 一筆待使用者解決的同步衝突(真衝突:同欄位 base/ours/theirs 三方不同)。
 class ConflictRecord {
@@ -76,6 +76,7 @@ class ConflictRecord {
     required this.id,
     this.kind = ConflictKind.stale,
     this.errorCode,
+    this.reason,
     this.method = 'PATCH',
     required this.type,
     required this.path,
@@ -93,6 +94,7 @@ class ConflictRecord {
   final String id;
   final ConflictKind kind;
   final String? errorCode;
+  final String? reason;
   final String method;
   final String type;
   final String path;
@@ -113,6 +115,7 @@ class ConflictRecord {
     'id': id,
     'kind': kind.name,
     'errorCode': errorCode,
+    'reason': reason,
     'method': method,
     'type': type,
     'path': path,
@@ -129,10 +132,11 @@ class ConflictRecord {
 
   factory ConflictRecord.fromMap(Map<String, Object?> m) => ConflictRecord(
     id: m['id'] as String,
-    kind: m['kind'] == ConflictKind.rejected.name
-        ? ConflictKind.rejected
-        : ConflictKind.stale,
+    kind:
+        ConflictKind.values.where((k) => k.name == m['kind']).firstOrNull ??
+        ConflictKind.stale,
     errorCode: m['errorCode'] as String?,
+    reason: m['reason'] as String?,
     method: m['method'] as String? ?? 'PATCH',
     type: m['type'] as String,
     path: m['path'] as String,

@@ -1,4 +1,4 @@
-/// 帳本（`GET /api/trips/:id/ledger`）：分帳設定、分帳成員、支出、我的成員 id 與寫入權限；
+/// 帳本（`GET /api/trips/:id/ledger`）：分帳設定、分帳成員、支出、還款、我的成員 id 與寫入權限；
 /// 以及用戶端產生的 UUID 與送出一個帳本操作的描述。
 library;
 
@@ -112,12 +112,55 @@ class LedgerExpense {
   );
 }
 
+class LedgerRepayment {
+  const LedgerRepayment({
+    required this.id,
+    required this.currency,
+    required this.amount,
+    required this.fromId,
+    required this.toId,
+    this.date,
+    this.note,
+    this.version = 0,
+  });
+
+  factory LedgerRepayment.fromJson(Map<String, dynamic> json) =>
+      LedgerRepayment(
+        id: json['id'] as String,
+        currency: json['currency'] as String,
+        amount: (json['amount'] as num).toInt(),
+        fromId: json['fromId'] as String,
+        toId: json['toId'] as String,
+        date: json['date'] as String?,
+        note: json['note'] as String?,
+        version: (json['version'] as num?)?.toInt() ?? 0,
+      );
+
+  final String id;
+  final String currency;
+  final int amount;
+  final String fromId;
+  final String toId;
+  final String? date;
+  final String? note;
+  final int version;
+
+  Repayment get core => Repayment(
+    id: id,
+    currency: currency,
+    amount: amount,
+    fromId: fromId,
+    toId: toId,
+  );
+}
+
 class ExpenseLedger {
   const ExpenseLedger({
     required this.tripId,
     required this.settings,
     required this.members,
     required this.expenses,
+    this.repayments = const [],
     this.myMemberId,
     this.canWrite = false,
   });
@@ -133,6 +176,9 @@ class ExpenseLedger {
     expenses: (json['expenses'] as List<dynamic>? ?? [])
         .map((e) => LedgerExpense.fromJson(e as Map<String, dynamic>))
         .toList(),
+    repayments: (json['repayments'] as List<dynamic>? ?? [])
+        .map((r) => LedgerRepayment.fromJson(r as Map<String, dynamic>))
+        .toList(),
     myMemberId: json['myMemberId'] as String?,
     canWrite: _flag(json['canWrite']),
   );
@@ -141,6 +187,7 @@ class ExpenseLedger {
   final ExpenseSettings settings;
   final List<LedgerMember> members;
   final List<LedgerExpense> expenses;
+  final List<LedgerRepayment> repayments;
   final String? myMemberId;
   final bool canWrite;
 }
@@ -161,7 +208,8 @@ String newClientId([Random? random]) {
 
 enum LedgerCollection {
   expenses(path: 'expenses', field: 'expenses', type: 'expense'),
-  members(path: 'expense-members', field: 'members', type: 'expenseMember');
+  members(path: 'expense-members', field: 'members', type: 'expenseMember'),
+  repayments(path: 'repayments', field: 'repayments', type: 'repayment');
 
   const LedgerCollection({
     required this.path,

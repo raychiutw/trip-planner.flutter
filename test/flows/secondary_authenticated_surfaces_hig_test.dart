@@ -63,6 +63,9 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/expense/expense_screen.dart': {
     'ExpenseScreen': _HeaderContract.root,
   },
+  'lib/features/expense/expense_settlement_screen.dart': {
+    'ExpenseSettlementScreen': _HeaderContract.authenticatedDetail,
+  },
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
     'AddToTripRouteScreen': _HeaderContract.modalForm,
     'AddToTripScreen': _HeaderContract.modalForm,
@@ -142,6 +145,8 @@ const _secondaryAuthenticatedSurfaces = {
   'lib/features/trip_detail/trip_print_screen.dart': 'trip-print-content',
   'lib/features/expense/expense_detail_screen.dart': 'expense-detail-content',
   'lib/features/expense/expense_members_screen.dart': 'expense-members-content',
+  'lib/features/expense/expense_settlement_screen.dart':
+      'expense-settlement-content',
 };
 
 Set<String> _discoveredScreenFiles() => {

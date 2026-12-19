@@ -101,3 +101,14 @@ StreamProvider(`lib/features/offline/offline_sync.dart:25`),舊的記憶體版�
 
 舊版存下的衝突記錄沒有 `kind` 與 `method`,讀回來視為 `stale`、`PATCH`,與升級前的行為相同,
 不需要資料遷移。
+
+## 修訂(2026-12-20):分帳開啟「被拒絕時入庫」,刪除撞 STALE 另存「刪除與修改衝突」
+
+分帳的九個操作類型(支出、分帳成員、還款各三種)都宣告 `keepWhenRejected`(trip-planner#1856)。
+離線刪除送出時若那筆已被別人改過(`409 STALE_ENTRY`),不再只是一筆無法重送的「被拒絕」:回應附上的
+`error.current` 存成 `theirs`、其 `version` 存成 `newVersion`,`kind` 記為 `deleteStale`。使用者
+選「仍要刪除」時帶 `newVersion` 重送刪除(又被改過就換成最新的衝突、那筆已不存在就視為已刪除);
+選保留對方的就只移除衝突。回應沒有 `error.current` 時退回 `rejected`。
+
+`ConflictRecord` 另帶伺服器回的 `error.reason`(例如 `CURRENCY_NOT_ALLOWED`),讓衝突待處理畫面
+說明為什麼被拒。舊記錄沒有這兩個欄位,讀回來是 `null`,行為不變。

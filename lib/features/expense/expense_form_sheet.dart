@@ -22,19 +22,30 @@ import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 import 'expense_widgets.dart';
 
-/// [expense] 有值是編輯；[copyFrom] 有值是以那筆為底新增一筆。
+/// [expense] 有值是編輯；[copyFrom] 有值是以那筆為底新增一筆；[correction] 是被拒絕的
+/// 支出（id 與送出內容），套在 [expense]（沒有就是新增）上修正，成功後呼叫 [onSubmitted]。
 Future<void> showExpenseFormSheet(
   BuildContext context, {
   required ExpenseLedger ledger,
   LedgerExpense? expense,
   LedgerExpense? copyFrom,
+  ({String id, Map<String, dynamic> body})? correction,
+  Future<void> Function()? onSubmitted,
 }) async {
   final controller = AppSheetFormController();
   try {
     await showAppFormSheet(
       context,
-      title: expense == null ? '新增支出' : '編輯支出',
-      submitLabel: expense == null ? '加入' : '完成',
+      title: correction != null
+          ? '修正支出'
+          : expense == null
+          ? '新增支出'
+          : '編輯支出',
+      submitLabel: correction != null
+          ? '送出'
+          : expense == null
+          ? '加入'
+          : '完成',
       submitKey: const ValueKey('expense-form-submit'),
       cancelKey: const ValueKey('expense-form-cancel'),
       controller: controller,
@@ -42,6 +53,8 @@ Future<void> showExpenseFormSheet(
         ledger: ledger,
         expense: expense,
         copyFrom: copyFrom,
+        correction: correction,
+        onSubmitted: onSubmitted,
         formController: controller,
       ),
     );
@@ -57,11 +70,15 @@ class ExpenseForm extends ConsumerStatefulWidget {
     required this.formController,
     this.expense,
     this.copyFrom,
+    this.correction,
+    this.onSubmitted,
   });
 
   final ExpenseLedger ledger;
   final LedgerExpense? expense;
   final LedgerExpense? copyFrom;
+  final ({String id, Map<String, dynamic> body})? correction;
+  final Future<void> Function()? onSubmitted;
   final AppSheetFormController formController;
 
   @override
@@ -108,6 +125,14 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
             );
     }
     _initial = _draft;
+    final correction = widget.correction;
+    if (correction != null) {
+      _draft = draftFromExpense(
+        correctedExpense(correction.id, correction.body, widget.expense),
+        ledger,
+        currencies,
+      );
+    }
     _amount = TextEditingController(text: _draft.amount);
     _title = TextEditingController(text: _draft.title);
     _note = TextEditingController(text: _draft.note);
@@ -183,7 +208,10 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     } else {
       final original = expenseBody(_initial, existing.core);
       final changed = changedFields(original, body);
-      if (changed.isEmpty) return true;
+      if (changed.isEmpty) {
+        await widget.onSubmitted?.call();
+        return true;
+      }
       op = LedgerOp.patch(
         LedgerCollection.expenses,
         existing.id,
@@ -193,6 +221,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     }
     try {
       await submitLedgerOp(ref, ledger.tripId, op);
+      await widget.onSubmitted?.call();
       return true;
     } on Exception catch (error) {
       if (mounted) showAppError(context, ledgerWriteErrorMessage(error));
@@ -384,7 +413,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
           children: [
             ExpensePopRow(
               title: '日期',
-              child: _CompactDateButton(
+              child: ExpenseCompactDateButton(
                 label: _draft.date.isEmpty ? '沒有日期' : _dateText(_draft.date),
                 onPressed: _pickDate,
               ),
@@ -651,44 +680,6 @@ class _SplitFooter extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _CompactDateButton extends StatelessWidget {
-  const _CompactDateButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      label: '日期',
-      child: InkWell(
-        key: const ValueKey('expense-date-button'),
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(TpRadius.sm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
-          child: Center(
-            widthFactor: 1,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: TpSpacing.s3,
-                vertical: TpSpacing.s1,
-              ),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(TpRadius.sm),
-              ),
-              child: Text(label, style: theme.textTheme.bodyLarge),
-            ),
-          ),
-        ),
       ),
     );
   }

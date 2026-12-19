@@ -13,6 +13,7 @@ import '../features/bot/connect/bot_connect_screen.dart';
 import '../features/expense/expense_detail_screen.dart';
 import '../features/expense/expense_members_screen.dart';
 import '../features/expense/expense_screen.dart';
+import '../features/expense/expense_settlement_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
@@ -233,123 +234,128 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-GoRoute _rootTabRoute(RootTab tab, TripMapCanvasBuilder? mapBuilder) =>
-    switch (tab) {
-      RootTab.trips => GoRoute(
-        path: tab.path,
-        redirect: (context, state) => selectedTripAlias(state.uri),
-        builder: (context, state) => const TripsListScreen(),
+GoRoute _rootTabRoute(
+  RootTab tab,
+  TripMapCanvasBuilder? mapBuilder,
+) => switch (tab) {
+  RootTab.trips => GoRoute(
+    path: tab.path,
+    redirect: (context, state) => selectedTripAlias(state.uri),
+    builder: (context, state) => const TripsListScreen(),
+    routes: [
+      GoRoute(
+        path: ':tripId',
+        builder: (context, state) => AdaptiveTripDetail(
+          selectedTripId: state.pathParameters['tripId']!,
+          child: TripTimelineScreen(
+            tripId: state.pathParameters['tripId']!,
+            initialEntryId: entryFocusFromQuery(state.uri),
+            initialDayNum: dayFocusFromQuery(state.uri),
+          ),
+        ),
         routes: [
           GoRoute(
-            path: ':tripId',
-            builder: (context, state) => AdaptiveTripDetail(
-              selectedTripId: state.pathParameters['tripId']!,
-              child: TripTimelineScreen(
-                tripId: state.pathParameters['tripId']!,
-                initialEntryId: entryFocusFromQuery(state.uri),
-                initialDayNum: dayFocusFromQuery(state.uri),
-              ),
+            path: 'map',
+            redirect: (context, state) =>
+                rootMapAlias(state.pathParameters, state.uri),
+          ),
+          GoRoute(
+            path: 'notes',
+            builder: (context, state) =>
+                TripNotesScreen(tripId: state.pathParameters['tripId']!),
+          ),
+          GoRoute(
+            path: 'print',
+            builder: (context, state) =>
+                TripPrintScreen(tripId: state.pathParameters['tripId']!),
+          ),
+          GoRoute(
+            path: 'health',
+            builder: (context, state) =>
+                TripHealthScreen(tripId: state.pathParameters['tripId']!),
+          ),
+          GoRoute(
+            path: 'audit',
+            builder: (context, state) =>
+                TripAuditScreen(tripId: state.pathParameters['tripId']!),
+          ),
+          GoRoute(
+            path: 'entries/:eid/pois',
+            builder: (context, state) => _entryRoute(
+              state,
+              (tripId, entryId) =>
+                  EntryPoiScreen(tripId: tripId, entryId: entryId),
             ),
-            routes: [
-              GoRoute(
-                path: 'map',
-                redirect: (context, state) =>
-                    rootMapAlias(state.pathParameters, state.uri),
-              ),
-              GoRoute(
-                path: 'notes',
-                builder: (context, state) =>
-                    TripNotesScreen(tripId: state.pathParameters['tripId']!),
-              ),
-              GoRoute(
-                path: 'print',
-                builder: (context, state) =>
-                    TripPrintScreen(tripId: state.pathParameters['tripId']!),
-              ),
-              GoRoute(
-                path: 'health',
-                builder: (context, state) =>
-                    TripHealthScreen(tripId: state.pathParameters['tripId']!),
-              ),
-              GoRoute(
-                path: 'audit',
-                builder: (context, state) =>
-                    TripAuditScreen(tripId: state.pathParameters['tripId']!),
-              ),
-              GoRoute(
-                path: 'entries/:eid/pois',
-                builder: (context, state) => _entryRoute(
-                  state,
-                  (tripId, entryId) =>
-                      EntryPoiScreen(tripId: tripId, entryId: entryId),
-                ),
-              ),
-            ],
           ),
         ],
       ),
-      RootTab.map => GoRoute(
-        path: tab.path,
-        builder: (context, state) => GlobalMapScreen(
-          initialTripId: state.uri.queryParameters['tripId'],
-          initialEntryId: entryFocusFromQuery(state.uri),
-          initialDayNum: dayFocusFromQuery(state.uri),
-          mapBuilder: mapBuilder,
+    ],
+  ),
+  RootTab.map => GoRoute(
+    path: tab.path,
+    builder: (context, state) => GlobalMapScreen(
+      initialTripId: state.uri.queryParameters['tripId'],
+      initialEntryId: entryFocusFromQuery(state.uri),
+      initialDayNum: dayFocusFromQuery(state.uri),
+      mapBuilder: mapBuilder,
+    ),
+  ),
+  RootTab.expense => GoRoute(
+    path: tab.path,
+    builder: (context, state) =>
+        ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
+    routes: [
+      GoRoute(
+        path: ':tripId/members',
+        builder: (context, state) =>
+            ExpenseMembersScreen(tripId: state.pathParameters['tripId']!),
+      ),
+      GoRoute(
+        path: ':tripId/settlement',
+        builder: (context, state) =>
+            ExpenseSettlementScreen(tripId: state.pathParameters['tripId']!),
+      ),
+      GoRoute(
+        path: ':tripId/expenses/:expenseId',
+        builder: (context, state) => ExpenseDetailScreen(
+          tripId: state.pathParameters['tripId']!,
+          expenseId: state.pathParameters['expenseId']!,
         ),
       ),
-      RootTab.expense => GoRoute(
-        path: tab.path,
-        builder: (context, state) =>
-            ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
-        routes: [
-          GoRoute(
-            path: ':tripId/members',
-            builder: (context, state) =>
-                ExpenseMembersScreen(tripId: state.pathParameters['tripId']!),
-          ),
-          GoRoute(
-            path: ':tripId/expenses/:expenseId',
-            builder: (context, state) => ExpenseDetailScreen(
-              tripId: state.pathParameters['tripId']!,
-              expenseId: state.pathParameters['expenseId']!,
-            ),
-          ),
-        ],
+    ],
+  ),
+  RootTab.favorites => GoRoute(
+    path: tab.path,
+    builder: (context, state) => const FavoritesScreen(),
+    routes: [
+      GoRoute(
+        path: 'explore',
+        builder: (context, state) => const ExploreScreen(),
       ),
-      RootTab.favorites => GoRoute(
-        path: tab.path,
-        builder: (context, state) => const FavoritesScreen(),
-        routes: [
-          GoRoute(
-            path: 'explore',
-            builder: (context, state) => const ExploreScreen(),
-          ),
-          GoRoute(
-            path: ':favoriteId/add-to-trip',
-            builder: (context, state) => AddToTripRouteScreen(
-              favoriteMode: true,
-              favoriteId: int.tryParse(
-                state.pathParameters['favoriteId'] ?? '',
-              ),
-              uri: state.uri,
-            ),
-          ),
-          GoRoute(
-            path: 'add-to-trip',
-            builder: (context, state) => AddToTripRouteScreen(
-              args: state.extra is AddToTripArgs
-                  ? state.extra! as AddToTripArgs
-                  : null,
-              uri: state.uri,
-            ),
-          ),
-        ],
+      GoRoute(
+        path: ':favoriteId/add-to-trip',
+        builder: (context, state) => AddToTripRouteScreen(
+          favoriteMode: true,
+          favoriteId: int.tryParse(state.pathParameters['favoriteId'] ?? ''),
+          uri: state.uri,
+        ),
       ),
-      RootTab.bot => GoRoute(
-        path: tab.path,
-        builder: (context, state) => const BotScreen(),
+      GoRoute(
+        path: 'add-to-trip',
+        builder: (context, state) => AddToTripRouteScreen(
+          args: state.extra is AddToTripArgs
+              ? state.extra! as AddToTripArgs
+              : null,
+          uri: state.uri,
+        ),
       ),
-    };
+    ],
+  ),
+  RootTab.bot => GoRoute(
+    path: tab.path,
+    builder: (context, state) => const BotScreen(),
+  ),
+};
 
 EntryAddMode _entryAddModeFromQuery(
   String? value, {

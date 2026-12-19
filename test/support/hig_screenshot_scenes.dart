@@ -24,7 +24,7 @@ import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/auth_repository.dart' show AccountDeletionPreview;
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/cache/cache_store.dart'
-    show ConflictRecord, QueuedMutation;
+    show ConflictKind, ConflictRecord, QueuedMutation;
 import 'package:tripline/api/oauth/oauth_login_service.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
@@ -1601,6 +1601,70 @@ List<HigScene> higScenes() => [
     location: '/expense/okinawa/members',
     proof: () => find.text('小美'),
   ),
+  // ── #1856：我的收支、結算、新增還款、分帳的衝突待處理 ──
+  HigScene(
+    'expense-summary',
+    '#1856',
+    location: '/expense?tripId=okinawa',
+    stub: (f) => _stubSettlementLedger(
+      f,
+      settlementCurrency: 'TWD',
+      rates: const {'JPY': '0.21'},
+    ),
+    proof: () => find.text('跟你有關的轉帳'),
+  ),
+  HigScene(
+    'expense-settlement',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f),
+    proof: () => find.byKey(const ValueKey('settle-card-JPY')),
+  ),
+  HigScene(
+    'expense-settlement-combined',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(
+      f,
+      settlementCurrency: 'TWD',
+      rates: const {'JPY': '0.21'},
+    ),
+    proof: () => find.byKey(const ValueKey('settle-card-combined')),
+  ),
+  HigScene(
+    'expense-settlement-missing-rates',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f, settlementCurrency: 'TWD'),
+    proof: () => find.byKey(const ValueKey('settle-rates-save')),
+  ),
+  HigScene(
+    'expense-settlement-settled',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f, settled: true),
+    proof: () => find.byKey(const ValueKey('settle-all-settled')),
+  ),
+  HigScene(
+    'expense-repayment-add',
+    '#1856',
+    location: '/expense?tripId=okinawa',
+    stub: (f) => _stubSettlementLedger(f),
+    act: (tester, f) async =>
+        _tapKey(tester, 'expense-transfer-repay-JPY-m-ray-m-mei'),
+    proof: () => find.text('新增還款'),
+  ),
+  HigScene(
+    'sync-conflict-expense',
+    '#1856',
+    location: '/trips',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) async {
+      await _seedLedgerConflicts(tester);
+      await _tapText(tester, '檢視');
+    },
+    proof: () => find.text('被拒絕、請修正 · 支出'),
+  ),
   HigScene(
     'add-to-trip-direct',
     '#535',
@@ -2166,8 +2230,8 @@ List<HigScene> higScenes() => [
       await _seedConflicts(tester, 1);
       await _tapText(tester, '檢視');
     },
-    // 「套用所選版本」只出現在 sheet 標題列，橫幅與頁面上沒有。
-    proof: () => find.text('套用所選版本'),
+    // 「完成」（conflict-apply）只出現在 sheet 標題列，橫幅與頁面上沒有。
+    proof: () => find.byKey(const ValueKey('conflict-apply')),
   ),
   HigScene(
     'sync-conflict-sheet-many',
@@ -2176,7 +2240,7 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       await _seedConflicts(tester, 5);
       await _tapText(tester, '檢視');
-      // 先選一筆，讓「套用所選版本」進入可按狀態。
+      // 先選一筆，讓卡片出現已選標示。
       await _tapKey(tester, 'conflict-keep-ours-c0');
     },
     // 第二筆衝突的按鈕只在多筆時才存在（單筆版只有 c0）。
@@ -2562,6 +2626,174 @@ void _stubExpiringToken(HigFakes f) {
       ),
     ],
   );
+}
+
+const _ramenJson = {
+  'id': 'e-ramen',
+  'currency': 'JPY',
+  'amount': 4800,
+  'payerId': 'm-mei',
+  'splitMethod': 'equal',
+  'splits': [
+    {'memberId': 'm-ray'},
+    {'memberId': 'm-mei'},
+  ],
+  'title': '一蘭拉麵',
+  'date': '2027-03-12',
+  'category': 'food',
+  'version': 1,
+};
+
+void _stubSettlementLedger(
+  HigFakes f, {
+  String? settlementCurrency,
+  Map<String, String> rates = const {},
+  bool settled = false,
+}) => when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+  (_) => Stream.value(
+    fixtureLedger(
+      'okinawa',
+      settlementCurrency: settlementCurrency,
+      rates: rates,
+      expenses: [
+        _ramenJson,
+        if (!settled)
+          const {
+            'id': 'e-hotel',
+            'currency': 'TWD',
+            'amount': 6000,
+            'payerId': 'm-ray',
+            'splitMethod': 'equal',
+            'splits': [
+              {'memberId': 'm-ray'},
+              {'memberId': 'm-mei'},
+            ],
+            'title': '民宿訂金',
+            'date': '2027-03-11',
+            'category': 'lodging',
+            'version': 1,
+          },
+      ],
+      repayments: [
+        if (settled)
+          const {
+            'id': 'r-1',
+            'currency': 'JPY',
+            'amount': 2400,
+            'fromId': 'm-ray',
+            'toId': 'm-mei',
+            'date': '2027-03-13',
+            'note': '拉麵錢',
+            'version': 1,
+          },
+      ],
+    ),
+  ),
+);
+
+Future<void> _seedLedgerConflicts(WidgetTester tester) async {
+  final store = ProviderScope.containerOf(
+    tester.element(find.byType(TriplineApp)),
+  ).read(cacheStoreProvider);
+  const ledgerKey = 'GET /trips/okinawa/ledger';
+  const ramenBase = {
+    'currency': 'JPY',
+    'amount': 4800,
+    'payerId': 'm-mei',
+    'splitMethod': 'equal',
+    'splits': [
+      {'memberId': 'm-ray'},
+      {'memberId': 'm-mei'},
+    ],
+    'title': '一蘭拉麵',
+  };
+  await store.appendConflict(
+    const ConflictRecord(
+      id: 'x-stale',
+      type: 'expense.patch',
+      path: '/trips/okinawa/expenses/e-ramen',
+      body: {'amount': 5200, 'title': '一蘭拉麵（加點）', 'expectedVersion': 1},
+      args: {'id': 'e-ramen'},
+      cacheKey: ledgerKey,
+      ours: {'amount': 5200, 'title': '一蘭拉麵（加點）'},
+      theirs: {
+        'currency': 'JPY',
+        'amount': 4800,
+        'payerId': 'm-mei',
+        'title': '一蘭拉麵',
+        'splitMethod': 'exact',
+        'splits': [
+          {'memberId': 'm-ray', 'value': 3000},
+          {'memberId': 'm-mei', 'value': 1800},
+        ],
+      },
+      base: ramenBase,
+      newVersion: 2,
+      conflictFields: ['amount', 'currency', 'splitMethod', 'splits'],
+      createdAt: '2027-03-12T12:00:00Z',
+    ),
+  );
+  await store.appendConflict(
+    const ConflictRecord(
+      id: 'x-rejected',
+      kind: ConflictKind.rejected,
+      errorCode: 'EXPENSE_INVALID',
+      reason: 'CURRENCY_NOT_ALLOWED',
+      method: 'PUT',
+      type: 'expense.put',
+      path: '/trips/okinawa/expenses/e-drug',
+      body: {
+        'currency': 'KRW',
+        'amount': 38000,
+        'payerId': 'm-mei',
+        'splitMethod': 'equal',
+        'splits': [
+          {'memberId': 'm-ray'},
+          {'memberId': 'm-mei'},
+        ],
+        'title': '藥妝店',
+        'date': '2027-03-13',
+      },
+      args: {'id': 'e-drug'},
+      cacheKey: ledgerKey,
+      ours: {},
+      theirs: {},
+      newVersion: null,
+      conflictFields: [],
+      createdAt: '2027-03-13T12:00:00Z',
+    ),
+  );
+  await store.appendConflict(
+    const ConflictRecord(
+      id: 'x-delete',
+      kind: ConflictKind.deleteStale,
+      errorCode: 'STALE_ENTRY',
+      method: 'DELETE',
+      type: 'expense.delete',
+      path: '/trips/okinawa/expenses/e-taxi',
+      body: null,
+      args: {'id': 'e-taxi', 'expectedVersion': 1},
+      cacheKey: ledgerKey,
+      ours: {},
+      theirs: {
+        'id': 'e-taxi',
+        'currency': 'JPY',
+        'amount': 3600,
+        'payerId': 'm-ray',
+        'splitMethod': 'shares',
+        'splits': [
+          {'memberId': 'm-ray', 'value': 1},
+          {'memberId': 'm-mei', 'value': 3},
+        ],
+        'title': '計程車',
+        'version': 3,
+      },
+      newVersion: 3,
+      conflictFields: [],
+      createdAt: '2027-03-13T13:00:00Z',
+    ),
+  );
+  await higSettle(tester);
 }
 
 void _stubLedgerWithExpenses(HigFakes f) =>
