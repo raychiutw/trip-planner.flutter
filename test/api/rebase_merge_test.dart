@@ -113,6 +113,60 @@ void main() {
     });
   });
 
+  group('rebaseMerge 欄位組', () {
+    const groups = [
+      {'amount', 'currency', 'splitMode'},
+    ];
+
+    test('雙方各改組內不同欄位 → 整組算衝突', () {
+      expect(
+        rebaseMerge(
+          {'amount': 100, 'currency': 'JPY', 'splitMode': 'equal'},
+          {'amount': 200, 'currency': 'JPY', 'splitMode': 'equal'},
+          {'amount': 100, 'currency': 'TWD', 'splitMode': 'equal'},
+          groups: groups,
+        ),
+        unorderedEquals(['amount', 'currency', 'splitMode']),
+      );
+    });
+
+    test('只有一方改到組內欄位 → 無衝突', () {
+      expect(
+        rebaseMerge(
+          {'amount': 100, 'currency': 'JPY', 'title': 'A'},
+          {'amount': 200, 'currency': 'JPY', 'title': 'A'},
+          {'amount': 100, 'currency': 'JPY', 'title': 'B'},
+          groups: groups,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('雙方把整組改成相同值 → 無衝突', () {
+      expect(
+        rebaseMerge(
+          {'amount': 100, 'currency': 'JPY'},
+          {'amount': 200, 'currency': 'TWD'},
+          {'amount': 200, 'currency': 'TWD'},
+          groups: groups,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('組外欄位照逐欄規則', () {
+      expect(
+        rebaseMerge(
+          {'amount': 100, 'currency': 'JPY', 'title': 'A'},
+          {'amount': 100, 'currency': 'JPY', 'title': 'B'},
+          {'amount': 100, 'currency': 'TWD', 'title': 'C'},
+          groups: groups,
+        ),
+        ['title'],
+      );
+    });
+  });
+
   group('dirtyFields', () {
     test('只回 ours 與 base 不同的欄位', () {
       expect(

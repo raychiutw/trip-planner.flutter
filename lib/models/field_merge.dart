@@ -1,15 +1,31 @@
 /// 三方 merge: 回傳 ours 改過且與 theirs 真衝突的欄位名。
 /// 空 list = 可自動 rebase；base == null 時視為無衝突。
+/// [groups] 內的每組欄位視為一體：雙方都改到該組且結果不同時整組算衝突。
 library;
 
 List<String> rebaseMerge(
   Map<String, dynamic>? base,
   Map<String, dynamic> ours,
-  Map<String, dynamic> theirs,
-) {
+  Map<String, dynamic> theirs, {
+  List<Set<String>> groups = const [],
+}) {
   if (base == null) return const [];
   final conflicts = <String>[];
+  final grouped = {for (final group in groups) ...group};
+  for (final group in groups) {
+    if (_groupConflicts(group, base, ours, theirs)) {
+      conflicts.addAll(
+        group.where(
+          (field) =>
+              ours.containsKey(field) ||
+              theirs.containsKey(field) ||
+              base.containsKey(field),
+        ),
+      );
+    }
+  }
   for (final field in ours.keys) {
+    if (grouped.contains(field)) continue;
     final before = base[field];
     final current = ours[field];
     if (_same(current, before)) continue;
@@ -18,6 +34,24 @@ List<String> rebaseMerge(
     conflicts.add(field);
   }
   return conflicts;
+}
+
+bool _groupConflicts(
+  Set<String> group,
+  Map<String, dynamic> base,
+  Map<String, dynamic> ours,
+  Map<String, dynamic> theirs,
+) {
+  Map<String, Object?> view(Map<String, dynamic> side) => {
+    for (final field in group)
+      field: side.containsKey(field) ? side[field] : base[field],
+  };
+  final before = view(base);
+  final current = view(ours);
+  final latest = view(theirs);
+  return !_same(current, before) &&
+      !_same(latest, before) &&
+      !_same(current, latest);
 }
 
 /// 使用者實際改過的欄位；base == null 時全部視為 dirty。
