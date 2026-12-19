@@ -17,6 +17,7 @@ import '../../../theme/tokens.dart';
 import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../widgets/destination_picker.dart';
+import '../widgets/trip_country_section.dart';
 import 'edit_trip_controller.dart';
 import '../../../models/display_format.dart';
 
@@ -237,6 +238,17 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
                         _commitNow(() => ctrl.reorderDestination(o, n)),
                   ),
                   _fieldError(state, EditField.destinations),
+                  const SizedBox(height: TpSpacing.s5),
+                  _title(context, '國家'),
+                  TripCountrySection(
+                    selected: state.countries,
+                    suggested: state.suggestedCountries,
+                    hasDestinations: state.destinations.isNotEmpty,
+                    onAdd: (code) => _commitNow(() => ctrl.addCountry(code)),
+                    onRemove: (code) =>
+                        _commitNow(() => ctrl.removeCountry(code)),
+                  ),
+                  _fieldError(state, EditField.countries),
                   const SizedBox(height: TpSpacing.s5),
                   const Text('日期平移與天數新增、刪除會立即生效；刪除天數無法復原。'),
                   const SizedBox(height: TpSpacing.s3),

@@ -1,5 +1,5 @@
 /// 建立行程狀態機:目的地清單 + 日期模式(固定/彈性)+ 每地天數 + 送出。
-/// 送出時衍生 name/id/countries(見 trip_form_logic)。
+/// 送出時衍生 name(見 trip_form_logic)與國家(見 models/trip_countries)。
 library;
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +10,7 @@ import '../../../api/providers.dart';
 import '../../../app/draft_session.dart';
 import '../../../app/error_message.dart';
 import '../../../models/destination_input.dart';
+import '../../../models/trip_countries.dart';
 import '../trip_form_logic.dart';
 
 enum TripDateMode { fixed, flexible }
@@ -24,6 +25,7 @@ class CreateTripState {
     required this.flexMonth,
     this.flexDayCount = 5,
     this.description = '',
+    this.countryChoices = const CountryChoices(),
   }) : destinations = List.unmodifiable(destinations);
 
   final List<DestinationInput> destinations;
@@ -34,6 +36,13 @@ class CreateTripState {
   final int flexMonth;
   final int flexDayCount;
   final String description;
+  final CountryChoices countryChoices;
+
+  List<String> get suggestedCountries =>
+      suggestedTripCountries(destinations.map((d) => d.country));
+
+  List<String> get countries =>
+      resolveTripCountries(const [], suggestedCountries, countryChoices);
 
   String? get startDate => dateMode == TripDateMode.fixed
       ? fixedStart
@@ -74,6 +83,7 @@ class CreateTripState {
     int? flexMonth,
     int? flexDayCount,
     String? description,
+    CountryChoices? countryChoices,
   }) {
     return CreateTripState(
       destinations: destinations ?? this.destinations,
@@ -84,6 +94,7 @@ class CreateTripState {
       flexMonth: flexMonth ?? this.flexMonth,
       flexDayCount: flexDayCount ?? this.flexDayCount,
       description: description ?? this.description,
+      countryChoices: countryChoices ?? this.countryChoices,
     );
   }
 
@@ -96,7 +107,8 @@ class CreateTripState {
       flexYear == other.flexYear &&
       flexMonth == other.flexMonth &&
       flexDayCount == other.flexDayCount &&
-      description == other.description;
+      description == other.description &&
+      countryChoices == other.countryChoices;
 }
 
 class CreateTripController extends Notifier<CreateTripState> {
@@ -117,7 +129,9 @@ class CreateTripController extends Notifier<CreateTripState> {
               startDate: draft.startDate!,
               endDate: draft.endDate!,
               description: draft.description.isEmpty ? null : draft.description,
-              countries: deriveCountries(draft.destinations),
+              countries: draft.countries.isEmpty
+                  ? null
+                  : draft.countries.join(','),
               destinations: draft.destinations,
             );
         return DraftAccepted(draft: draft, result: result.tripId);
@@ -179,6 +193,11 @@ class CreateTripController extends Notifier<CreateTripState> {
   void setFlexDayCount(int n) =>
       _edit(state.copyWith(flexDayCount: n.clamp(1, 30)));
   void setDescription(String s) => _edit(state.copyWith(description: s));
+
+  void addCountry(String code) =>
+      _edit(state.copyWith(countryChoices: state.countryChoices.add(code)));
+  void removeCountry(String code) =>
+      _edit(state.copyWith(countryChoices: state.countryChoices.remove(code)));
 
   void setQuota(int index, int n) {
     final list = [...state.destinations];
