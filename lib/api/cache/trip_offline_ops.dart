@@ -83,12 +83,14 @@ abstract final class TripOfflineOps {
     patch: _patcher('note.delete'),
   );
 
-  static final registry = OfflineOpRegistry([
+  static final specs = [
     entryAdd,
     entryUpdate,
     entryDelete,
     noteCreate,
     noteUpdate,
     noteDelete,
-  ]);
+  ];
+
+  static final registry = OfflineOpRegistry(specs);
 }
