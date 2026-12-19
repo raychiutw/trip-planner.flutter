@@ -14,6 +14,7 @@ import 'package:tripline/app/adaptive.dart' show AppKeyboardDismissRegion;
 import 'package:tripline/features/expense/expense_detail_screen.dart';
 import 'package:tripline/features/expense/expense_members_screen.dart';
 import 'package:tripline/features/expense/expense_screen.dart';
+import 'package:tripline/features/expense/expense_settlement_screen.dart';
 import 'package:tripline/features/trips/current_trip_provider.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/expense_ledger.dart';
@@ -164,6 +165,12 @@ void main() {
           builder: (context, state) =>
               ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
           routes: [
+            GoRoute(
+              path: ':tripId/settlement',
+              builder: (context, state) => ExpenseSettlementScreen(
+                tripId: state.pathParameters['tripId']!,
+              ),
+            ),
             GoRoute(
               path: ':tripId/members',
               builder: (context, state) =>
@@ -697,6 +704,140 @@ void main() {
 
       expect(find.text('結算'), findsOneWidget);
       expect(find.text('記一筆還款'), findsNothing);
+    });
+  });
+
+  group('結算', () {
+    const settleAt = '/expense/okinawa/settlement';
+
+    testWidgets('從「⋯」打開結算', (tester) async {
+      await pumpExpense(tester);
+      await tester.tap(find.byKey(const ValueKey('expense-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('結算'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ExpenseSettlementScreen), findsOneWidget);
+    });
+
+    testWidgets('分開：每個幣別一張卡片，列出每人已付、應付與淨額，下方是建議轉帳', (tester) async {
+      ledgers['okinawa'] = () =>
+          Stream.value(ledgerOf(expenses: [_ramen, _taxi]));
+      await pumpExpense(tester, initialLocation: settleAt);
+
+      final jpy = find.byKey(const ValueKey('settle-card-JPY'));
+      expect(jpy, findsOneWidget);
+      expect(find.byKey(const ValueKey('settle-card-TWD')), findsOneWidget);
+      expect(
+        find.descendant(of: jpy, matching: find.text('已付 ¥4,800 · 應付 ¥2,400')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: jpy, matching: find.text('+¥2,400')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: jpy, matching: find.text('阿明（你） → 小美')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('expense-transfer-repay-JPY-m-a-m-b')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('新增還款'), findsOneWidget);
+    });
+
+    testWidgets('還清的幣別標已結清；全部還清時顯示已結清與還款紀錄', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          expenses: [_ramen],
+          repayments: const [
+            {
+              'id': 'r-1',
+              'currency': 'JPY',
+              'amount': 2400,
+              'fromId': 'm-a',
+              'toId': 'm-b',
+              'date': '2027-03-13',
+              'note': '拉麵錢',
+              'version': 1,
+            },
+          ],
+        ),
+      );
+      await pumpExpense(tester, initialLocation: settleAt);
+
+      expect(find.byKey(const ValueKey('settle-all-settled')), findsOneWidget);
+      expect(find.text('還款紀錄'), findsOneWidget);
+      expect(find.text('3/13（六） · 拉麵錢'), findsOneWidget);
+    });
+
+    testWidgets('合併：缺匯率時說明缺哪個幣別，可寫的人填匯率後儲存到分帳設定', (tester) async {
+      Map<String, Object?>? patch;
+      when(() => repo.updateSettings(any(), any())).thenAnswer((inv) async {
+        patch = inv.positionalArguments[1] as Map<String, Object?>;
+        return ledgerOf().settings;
+      });
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(expenses: [_ramen, _taxi], settlementCurrency: 'TWD'),
+      );
+      await pumpExpense(tester, initialLocation: settleAt);
+
+      expect(find.text('還缺 日圓 JPY 的匯率，補上後才能合併結算。'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('settle-rate-JPY')),
+        '0.2',
+      );
+      await tester.tap(find.byKey(const ValueKey('settle-rates-save')));
+      await tester.pumpAndSettle();
+
+      expect(patch, {
+        'expectedVersion': 1,
+        'settlementCurrency': 'TWD',
+        'rates': {'JPY': '0.2'},
+      });
+    });
+
+    testWidgets('合併：匯率齊全時合併成結算幣別一份，附建議轉帳', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          expenses: [_ramen, _taxi],
+          settlementCurrency: 'TWD',
+          rates: const {'JPY': '0.2'},
+        ),
+      );
+      await pumpExpense(tester, initialLocation: settleAt);
+
+      final card = find.byKey(const ValueKey('settle-card-combined'));
+      expect(
+        find.descendant(of: card, matching: find.text('阿明（你） → 小美')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('NT\$180')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('viewer 只看結算：沒有記還款也不能改匯率', (tester) async {
+      ledgers['tokyo'] = () => Stream.value(
+        ledgerOf(
+          tripId: 'tokyo',
+          canWrite: false,
+          myMemberId: null,
+          expenses: [_ramen],
+          settlementCurrency: 'TWD',
+        ),
+      );
+      await pumpExpense(tester, initialLocation: '/expense/tokyo/settlement');
+      expect(find.text('還缺 日圓 JPY 的匯率，補上後才能合併結算。'), findsOneWidget);
+      await tester.tap(find.text('分開'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('阿明 → 小美'), findsWidgets);
+      expect(find.text('記還款'), findsNothing);
+      expect(find.byKey(const ValueKey('settle-rates-save')), findsNothing);
     });
   });
 }

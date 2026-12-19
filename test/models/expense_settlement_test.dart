@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/models/expense_ledger.dart';
+import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/expense_settlement.dart';
 import 'package:tripline/models/split_core.dart';
 
@@ -197,6 +198,43 @@ void main() {
       expect(
         [for (final t in totals) '${t.currency}:${t.amount}'],
         ['JPY:3500', 'TWD:600'],
+      );
+    });
+  });
+
+  group('匯率', () {
+    test('大於 0、整數最多 12 位、小數最多 8 位', () {
+      expect(rateValid('0.2'), isTrue);
+      expect(rateValid(' 21.12345678 '), isTrue);
+      expect(rateValid('0'), isFalse);
+      expect(rateValid('0.123456789'), isFalse);
+      expect(rateValid('-1'), isFalse);
+      expect(rateValid('abc'), isFalse);
+      expect(rateValid(''), isFalse);
+    });
+
+    test('存匯率的 PATCH：帶版本與結算幣別，只留這趟的幣別、去掉結算幣別本身與空白', () {
+      const settings = ExpenseSettings(
+        tripId: 't',
+        homeCurrency: 'TWD',
+        travelCurrencies: ['JPY', 'USD'],
+        settlementCurrency: null,
+        rates: {'KRW': '0.02'},
+        version: 3,
+      );
+
+      expect(
+        settlementRatesPatch(settings, 'TWD', const {
+          'JPY': ' 0.21 ',
+          'USD': '',
+          'TWD': '1',
+          'KRW': '0.02',
+        }),
+        {
+          'expectedVersion': 3,
+          'settlementCurrency': 'TWD',
+          'rates': {'JPY': '0.21'},
+        },
       );
     });
   });

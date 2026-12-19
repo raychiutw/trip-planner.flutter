@@ -3,6 +3,7 @@
 library;
 
 import 'expense_ledger.dart';
+import 'expense_settings.dart';
 import 'split_core.dart';
 
 class CurrencyTransfer {
@@ -135,4 +136,30 @@ List<CurrencyAmount> totalSpend(ExpenseLedger ledger) {
       return byRank != 0 ? byRank : a.compareTo(b);
     });
   return [for (final code in codes) CurrencyAmount(code, totals[code]!)];
+}
+
+final RegExp _rate = RegExp(r'^(0|[1-9]\d{0,11})(?:\.(\d{1,8}))?$');
+
+/// 匯率：大於 0 的十進位數字，整數最多 12 位、小數最多 8 位（同分帳核心）。
+bool rateValid(String text) {
+  final trimmed = text.trim();
+  return _rate.hasMatch(trimmed) && double.parse(trimmed) > 0;
+}
+
+/// 存結算幣別與匯率的 PATCH：只留這趟行程的幣別、不含結算幣別本身與空白或不合格的值。
+Map<String, Object?> settlementRatesPatch(
+  ExpenseSettings settings,
+  String target,
+  Map<String, String> rates,
+) {
+  final codes = {...settings.travelCurrencies, settings.homeCurrency};
+  return {
+    'expectedVersion': settings.version,
+    'settlementCurrency': target,
+    'rates': {
+      for (final MapEntry(:key, :value) in rates.entries)
+        if (key != target && codes.contains(key) && rateValid(value))
+          key: value.trim(),
+    },
+  };
 }
