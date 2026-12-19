@@ -305,4 +305,22 @@ void main() {
       );
     });
   });
+
+  test('correctedExpense：被拒絕的送出內容套在目前那筆上，沒有那筆時當新增', () {
+    final fixed = correctedExpense('e-9', const {
+      'currency': 'KRW',
+      'amount': 38000,
+      'payerId': 'm-b',
+      'splits': [
+        {'memberId': 'm-b'},
+      ],
+      'title': '藥妝店',
+    }, null);
+
+    expect(fixed.id, 'e-9');
+    expect(fixed.currency, 'KRW');
+    expect(fixed.splitMethod, 'equal');
+    expect(fixed.splits.single.memberId, 'm-b');
+    expect(fixed.version, 0);
+  });
 }

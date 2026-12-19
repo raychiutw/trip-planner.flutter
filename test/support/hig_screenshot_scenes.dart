@@ -2166,8 +2166,8 @@ List<HigScene> higScenes() => [
       await _seedConflicts(tester, 1);
       await _tapText(tester, '檢視');
     },
-    // 「套用所選版本」只出現在 sheet 標題列，橫幅與頁面上沒有。
-    proof: () => find.text('套用所選版本'),
+    // 「完成」（conflict-apply）只出現在 sheet 標題列，橫幅與頁面上沒有。
+    proof: () => find.byKey(const ValueKey('conflict-apply')),
   ),
   HigScene(
     'sync-conflict-sheet-many',
@@ -2176,7 +2176,7 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       await _seedConflicts(tester, 5);
       await _tapText(tester, '檢視');
-      // 先選一筆，讓「套用所選版本」進入可按狀態。
+      // 先選一筆，讓卡片出現已選標示。
       await _tapKey(tester, 'conflict-keep-ours-c0');
     },
     // 第二筆衝突的按鈕只在多筆時才存在（單筆版只有 c0）。

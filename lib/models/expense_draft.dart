@@ -439,7 +439,34 @@ String dateLabel(String? date) {
 }
 
 String splitSummary(LedgerExpense expense) =>
-    '${expense.splits.length} 人${_splitSummaryLabels[expense.splitMethod] ?? ''}';
+    splitSummaryOf(expense.splitMethod, expense.splits.length);
+
+String splitSummaryOf(String splitMethod, int count) =>
+    '$count 人${_splitSummaryLabels[splitMethod] ?? ''}';
+
+/// 被拒絕的支出（送出內容）套在帳本上目前那筆（沒有就是新增）上，給「修正…」當草稿來源。
+LedgerExpense correctedExpense(
+  String id,
+  Map<String, dynamic> body,
+  LedgerExpense? current,
+) => LedgerExpense.fromJson({
+  'currency': current?.currency ?? '',
+  'amount': current?.amount ?? 0,
+  'payerId': current?.payerId ?? '',
+  'splitMethod': current?.splitMethod ?? 'equal',
+  'splits': [
+    for (final s in current?.splits ?? const <ExpenseSplit>[])
+      {'memberId': s.memberId, 'value': ?s.value},
+  ],
+  'title': current?.title,
+  'date': current?.date,
+  'category': current?.category,
+  'note': current?.note,
+  'version': current?.version ?? 0,
+  for (final e in body.entries)
+    if (e.key != 'expectedVersion') e.key: e.value,
+  'id': id,
+});
 
 String memberName(ExpenseLedger ledger, String id) =>
     ledger.members.where((m) => m.id == id).firstOrNull?.name ?? '已移除的成員';
