@@ -12,7 +12,6 @@ import '../../app/adaptive_content.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
-import '../../models/split_core.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_action_item.dart';
@@ -29,7 +28,9 @@ import '../trips/trip_title_button.dart';
 import '../trips/trips_list_screen.dart';
 import 'expense_form_sheet.dart';
 import 'expense_providers.dart';
+import 'expense_settlement_widgets.dart';
 import 'expense_widgets.dart';
+import 'repayment_form_sheet.dart';
 
 class ExpenseScreen extends StatelessWidget {
   const ExpenseScreen({super.key, this.initialTripId});
@@ -53,7 +54,7 @@ class ExpenseScreen extends StatelessWidget {
   }
 }
 
-enum _MoreAction { members, currencies }
+enum _MoreAction { repay, settle, members, currencies }
 
 class _ExpenseTripView extends ConsumerWidget {
   const _ExpenseTripView({super.key, required this.trip});
@@ -96,6 +97,12 @@ class _ExpenseTripView extends ConsumerWidget {
               key: const ValueKey('expense-more'),
               tooltip: '更多',
               onSelected: (action) => switch (action) {
+                _MoreAction.repay => unawaited(
+                  showRepaymentFormSheet(context, ledger: ledger),
+                ),
+                _MoreAction.settle => context.push(
+                  expenseSettlementLocation(trip.tripId),
+                ),
                 _MoreAction.members => context.push(
                   '/expense/$encodedTrip/members',
                 ),
@@ -104,6 +111,19 @@ class _ExpenseTripView extends ConsumerWidget {
                 ),
               },
               items: [
+                if (canWrite)
+                  const TpActionItem(
+                    key: ValueKey('expense-menu-repay'),
+                    value: _MoreAction.repay,
+                    label: '記一筆還款',
+                    icon: CupertinoIcons.arrow_right_arrow_left,
+                  ),
+                const TpActionItem(
+                  key: ValueKey('expense-menu-settle'),
+                  value: _MoreAction.settle,
+                  label: '結算',
+                  icon: CupertinoIcons.checkmark_seal,
+                ),
                 const TpActionItem(
                   key: ValueKey('expense-menu-members'),
                   value: _MoreAction.members,
@@ -193,6 +213,7 @@ class _LedgerBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canWrite = canWriteLedger(ledger);
+    final me = canWrite ? ledger.myMemberId : null;
     final currencies = ref.watch(expenseCurrenciesProvider);
     final expenses = ledger.expenses;
     return Column(
@@ -200,21 +221,34 @@ class _LedgerBody extends ConsumerWidget {
       children: [
         if (canWrite && !ledger.settings.confirmed)
           _ConfirmCurrenciesPrompt(tripId: ledger.tripId),
-        TpSettingsGroup(
-          title: canWrite ? '我的收支' : '這趟總花費',
-          children: [
-            if (expenses.isEmpty)
+        if (expenses.isEmpty && ledger.repayments.isEmpty)
+          TpSettingsGroup(
+            title: me != null ? '我的收支' : '這趟總花費',
+            children: [
               TpStateView(
                 kind: TpStateKind.empty,
                 title: '還沒有支出',
-                message: canWrite
+                message: me != null
                     ? '記下第一筆支出後，這裡會顯示你目前應收或應付的金額。'
                     : '你可以查看這趟的花費與建議轉帳，但不能記帳。',
-              )
-            else
-              _Totals(ledger: ledger, currencies: currencies),
-          ],
-        ),
+              ),
+            ],
+          )
+        else
+          ExpenseHomeSummary(
+            ledger: ledger,
+            currencies: currencies,
+            me: me,
+            onRepay: canWrite
+                ? (transfer) => unawaited(
+                    showRepaymentFormSheet(
+                      context,
+                      ledger: ledger,
+                      suggestion: transfer,
+                    ),
+                  )
+                : null,
+          ),
         for (final (date, rows) in _byDate(expenses))
           TpSettingsGroup(
             title: dateLabel(date),
@@ -264,82 +298,6 @@ class _LedgerBody extends ConsumerWidget {
         return b.compareTo(a);
       });
     return [for (final d in dates) (d, groups[d]!.reversed.toList())];
-  }
-}
-
-/// 我的收支：每個幣別我付了多少、我的份多少；不能寫的人看每個幣別的總花費。
-class _Totals extends StatelessWidget {
-  const _Totals({required this.ledger, required this.currencies});
-
-  final ExpenseLedger ledger;
-  final List<Currency> currencies;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final me = canWriteLedger(ledger) ? ledger.myMemberId : null;
-    final totals = <String, int>{};
-    final paid = <String, int>{};
-    final share = <String, int>{};
-    for (final e in ledger.expenses) {
-      totals.update(e.currency, (v) => v + e.amount, ifAbsent: () => e.amount);
-      if (me == null) continue;
-      if (e.payerId == me) {
-        paid.update(e.currency, (v) => v + e.amount, ifAbsent: () => e.amount);
-      }
-      final mine =
-          apportion(
-            e.core,
-          ).where((s) => s.memberId == me).firstOrNull?.amount ??
-          0;
-      share.update(e.currency, (v) => v + mine, ifAbsent: () => mine);
-    }
-    final secondary = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return TpGroupedSurface(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(TpSpacing.s4),
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final code in totals.keys) ...[
-                  if (me == null)
-                    Text(
-                      formatMoney(totals[code]!, code, currencies),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    )
-                  else ...[
-                    Text(
-                      '你的份 ${formatMoney(share[code] ?? 0, code, currencies)}',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      '你付了 ${formatMoney(paid[code] ?? 0, code, currencies)}'
-                      ' · 全部 ${formatMoney(totals[code]!, code, currencies)}',
-                      style: secondary,
-                    ),
-                  ],
-                  const SizedBox(height: TpSpacing.s2),
-                ],
-                Text(
-                  '${ledger.expenses.length} 筆支出 · '
-                  '${visibleMembers(ledger).length} 位成員',
-                  style: secondary,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }
 

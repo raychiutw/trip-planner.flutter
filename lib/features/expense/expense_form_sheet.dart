@@ -384,7 +384,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
           children: [
             ExpensePopRow(
               title: '日期',
-              child: _CompactDateButton(
+              child: ExpenseCompactDateButton(
                 label: _draft.date.isEmpty ? '沒有日期' : _dateText(_draft.date),
                 onPressed: _pickDate,
               ),
@@ -651,44 +651,6 @@ class _SplitFooter extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _CompactDateButton extends StatelessWidget {
-  const _CompactDateButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      label: '日期',
-      child: InkWell(
-        key: const ValueKey('expense-date-button'),
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(TpRadius.sm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
-          child: Center(
-            widthFactor: 1,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: TpSpacing.s3,
-                vertical: TpSpacing.s1,
-              ),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(TpRadius.sm),
-              ),
-              child: Text(label, style: theme.textTheme.bodyLarge),
-            ),
-          ),
-        ),
       ),
     );
   }

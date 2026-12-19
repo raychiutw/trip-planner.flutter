@@ -152,6 +152,9 @@ Future<bool> confirmDeleteExpense(
   }
 }
 
+String expenseSettlementLocation(String tripId) =>
+    '/expense/${Uri.encodeComponent(tripId)}/settlement';
+
 String expenseDetailLocation(String tripId, String expenseId) =>
     '/expense/${Uri.encodeComponent(tripId)}/expenses/${Uri.encodeComponent(expenseId)}';
 
@@ -306,6 +309,51 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
         dismissKey: ValueKey('expense-dismiss-${expense.id}'),
         onDelete: () => _delete(TpDestructiveConfirmSource.direct),
         child: row,
+      ),
+    );
+  }
+}
+
+/// 精簡日期按鈕：顯示目前日期，按下打開日期選擇器。
+class ExpenseCompactDateButton extends StatelessWidget {
+  const ExpenseCompactDateButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.buttonKey = const ValueKey('expense-date-button'),
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final Key buttonKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: '日期',
+      child: InkWell(
+        key: buttonKey,
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(TpRadius.sm),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: TpSpacing.s3,
+                vertical: TpSpacing.s1,
+              ),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(TpRadius.sm),
+              ),
+              child: Text(label, style: theme.textTheme.bodyLarge),
+            ),
+          ),
+        ),
       ),
     );
   }

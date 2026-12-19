@@ -55,18 +55,38 @@ const _ramen = {
   'version': 1,
 };
 
+const _taxi = {
+  'id': 'e-2',
+  'currency': 'TWD',
+  'amount': 600,
+  'payerId': 'm-a',
+  'splitMethod': 'equal',
+  'splits': [
+    {'memberId': 'm-a'},
+    {'memberId': 'm-b'},
+  ],
+  'title': '計程車',
+  'date': '2027-03-13',
+  'version': 1,
+};
+
 ExpenseLedger ledgerOf({
   String tripId = 'okinawa',
   List<Map<String, dynamic>> expenses = const [],
+  List<Map<String, dynamic>> repayments = const [],
   bool canWrite = true,
   String? myMemberId = 'm-a',
   int settingsVersion = 1,
+  String? settlementCurrency,
+  Map<String, String> rates = const {},
 }) => ExpenseLedger.fromJson({
   'tripId': tripId,
   'settings': {
     'tripId': tripId,
     'homeCurrency': 'TWD',
     'travelCurrencies': ['JPY'],
+    'settlementCurrency': settlementCurrency,
+    'rates': rates,
     'version': settingsVersion,
   },
   'members': [
@@ -74,6 +94,7 @@ ExpenseLedger ledgerOf({
     {'id': 'm-b', 'name': '小美', 'userId': 'u-b', 'version': 0},
   ],
   'expenses': expenses,
+  'repayments': repayments,
   'myMemberId': myMemberId,
   'canWrite': canWrite,
 });
@@ -534,6 +555,148 @@ void main() {
 
       expect(find.text('小美'), findsOneWidget);
       expect(find.text('新增'), findsNothing);
+    });
+  });
+
+  group('我的收支', () {
+    Finder inPosition(String text) => find.descendant(
+      of: find.byKey(const ValueKey('expense-position')),
+      matching: find.text(text),
+    );
+
+    testWidgets('各幣別分開列出應收與應付，接著是跟你有關的轉帳', (tester) async {
+      ledgers['okinawa'] = () =>
+          Stream.value(ledgerOf(expenses: [_ramen, _taxi]));
+      await pumpExpense(tester);
+
+      expect(inPosition('應付 ¥2,400'), findsOneWidget);
+      expect(inPosition('應收 NT\$300'), findsOneWidget);
+      expect(inPosition('各幣別分開計算'), findsOneWidget);
+      expect(find.text('跟你有關的轉帳'), findsOneWidget);
+      expect(find.text('阿明（你） → 小美'), findsOneWidget);
+      expect(find.text('小美 → 阿明（你）'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('expense-transfer-repay-JPY-m-a-m-b')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('有結算幣別且匯率齊全時，附上合併的約略值', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          expenses: [_ramen, _taxi],
+          settlementCurrency: 'TWD',
+          rates: const {'JPY': '0.2'},
+        ),
+      );
+      await pumpExpense(tester);
+
+      expect(inPosition('各幣別分開計算 · 合併約應付 NT\$180'), findsOneWidget);
+    });
+
+    testWidgets('都還清了顯示已結清，沒有轉帳', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          expenses: [_ramen],
+          repayments: const [
+            {
+              'id': 'r-1',
+              'currency': 'JPY',
+              'amount': 2400,
+              'fromId': 'm-a',
+              'toId': 'm-b',
+              'date': '2027-03-13',
+              'version': 1,
+            },
+          ],
+        ),
+      );
+      await pumpExpense(tester);
+
+      expect(inPosition('已結清'), findsOneWidget);
+      expect(find.text('沒有跟你有關的轉帳。'), findsOneWidget);
+    });
+
+    testWidgets('從建議轉帳記還款：全部帶入，加入後送出依 id 新增的還款', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+      await pumpExpense(tester);
+
+      await tester.tap(
+        find.byKey(const ValueKey('expense-transfer-repay-JPY-m-a-m-b')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('新增還款'), findsOneWidget);
+      expect(find.text('已依結算建議帶入，可以改金額或幣別。'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('repayment-form-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.collection, LedgerCollection.repayments);
+      expect(op.action, LedgerAction.put);
+      expect(op.body['fromId'], 'm-a');
+      expect(op.body['toId'], 'm-b');
+      expect(op.body['amount'], 2400);
+      expect(op.body['currency'], 'JPY');
+      expect(find.text('新增還款'), findsNothing);
+    });
+
+    testWidgets('改用別的幣別還時提示不會沖抵原幣別的債', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+      await pumpExpense(tester);
+      await tester.tap(
+        find.byKey(const ValueKey('expense-transfer-repay-JPY-m-a-m-b')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('repayment-currency-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('新台幣 TWD').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('repayment-cross-currency')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('viewer 看這趟總花費與全部建議轉帳，沒有記還款', (tester) async {
+      ledgers['tokyo'] = () => Stream.value(
+        ledgerOf(
+          tripId: 'tokyo',
+          canWrite: false,
+          myMemberId: null,
+          expenses: [_ramen],
+        ),
+      );
+      await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
+
+      expect(find.text('這趟總花費'), findsOneWidget);
+      expect(find.text('建議轉帳'), findsOneWidget);
+      expect(find.text('阿明 → 小美'), findsOneWidget);
+      expect(find.text('記還款'), findsNothing);
+    });
+
+    testWidgets('「⋯」：成員有記一筆還款與結算，viewer 只有結算', (tester) async {
+      await pumpExpense(tester);
+      await tester.tap(find.byKey(const ValueKey('expense-more')));
+      await tester.pumpAndSettle();
+      expect(find.text('記一筆還款'), findsOneWidget);
+      expect(find.text('結算'), findsOneWidget);
+
+      await tester.tap(find.text('記一筆還款'));
+      await tester.pumpAndSettle();
+      expect(find.text('新增還款'), findsOneWidget);
+      expect(find.text('各幣別分開結算，還款只會沖抵同一幣別的債。'), findsOneWidget);
+    });
+
+    testWidgets('viewer 的「⋯」沒有記一筆還款', (tester) async {
+      await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
+      await tester.tap(find.byKey(const ValueKey('expense-more')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('結算'), findsOneWidget);
+      expect(find.text('記一筆還款'), findsNothing);
     });
   });
 }
