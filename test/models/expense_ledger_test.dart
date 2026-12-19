@@ -44,6 +44,18 @@ Map<String, dynamic> _ledgerJson({Object? canWrite = true}) => {
       'version': 2,
     },
   ],
+  'repayments': [
+    {
+      'id': 'r-1',
+      'currency': 'JPY',
+      'amount': 2400.0,
+      'fromId': 'm-mom',
+      'toId': 'm-ray',
+      'date': '2027-03-13',
+      'note': '拉麵錢',
+      'version': 1,
+    },
+  ],
   'myMemberId': 'm-ray',
   'canWrite': canWrite,
 };
@@ -90,13 +102,29 @@ void main() {
       expect(ExpenseLedger.fromJson(_ledgerJson(canWrite: 1)).canWrite, isTrue);
     });
 
+    test('還款：付錢與收錢的人、金額、日期與備註，可轉成結算用的還款', () {
+      final repayment = ExpenseLedger.fromJson(_ledgerJson()).repayments.single;
+
+      expect(repayment.id, 'r-1');
+      expect(repayment.amount, 2400);
+      expect(repayment.fromId, 'm-mom');
+      expect(repayment.toId, 'm-ray');
+      expect(repayment.date, '2027-03-13');
+      expect(repayment.note, '拉麵錢');
+      expect(repayment.version, 1);
+      expect(repayment.core.amount, 2400);
+      expect(repayment.core.currency, 'JPY');
+    });
+
     test('缺少清單回空清單', () {
       final json = _ledgerJson()
         ..remove('members')
-        ..remove('expenses');
+        ..remove('expenses')
+        ..remove('repayments');
       final ledger = ExpenseLedger.fromJson(json);
       expect(ledger.members, isEmpty);
       expect(ledger.expenses, isEmpty);
+      expect(ledger.repayments, isEmpty);
     });
   });
 
