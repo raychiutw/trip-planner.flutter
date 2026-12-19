@@ -2051,7 +2051,7 @@ void main() {
     expect(find.byType(TripPrintScreen), findsOneWidget);
   });
 
-  testWidgets('分頁順序為行程、地圖、收藏、Bot，冷啟動停在行程', (tester) async {
+  testWidgets('分頁順序為行程、地圖、分帳、收藏、Bot，冷啟動停在行程', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2068,13 +2068,13 @@ void main() {
     final tabBar = tester.widget<AppleRootTabBar>(find.byType(AppleRootTabBar));
     expect(tabBar.selectedIndex, 0);
     final labels = [
-      for (final label in ['行程', '地圖', '收藏', 'Bot'])
+      for (final label in ['行程', '地圖', '分帳', '收藏', 'Bot'])
         tester.getCenter(find.byKey(ValueKey('regular-root-tab-$label'))).dx,
     ];
     expect(labels, orderedEquals([...labels]..sort()));
     expect(find.byKey(const ValueKey('regular-root-tab-聊天')), findsNothing);
 
-    tabBar.onSelected(3);
+    tabBar.onSelected(RootTab.bot.index);
     await tester.pumpAndSettle();
     expect(router.routerDelegate.currentConfiguration.uri.toString(), '/bot');
     expect(find.byType(BotScreen), findsOneWidget);
