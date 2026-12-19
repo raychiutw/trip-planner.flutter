@@ -478,6 +478,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('新增失敗，請稍後再試'), findsOneWidget);
     expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('create-flex-count')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
       '5',
@@ -670,5 +675,163 @@ void main() {
       ),
     ).called(1);
     expect(find.text('TRIP tokyo-x'), findsOneWidget); // 已導去新行程
+  });
+
+  group('國家（#1838）', () {
+    const naoshima = PoiSearchResult(
+      placeId: 'p2',
+      name: '直島',
+      lat: 34.46,
+      lng: 133.99,
+    );
+
+    void stubCreate() {
+      when(
+        () => tripRepo.createTrip(
+          name: any(named: 'name'),
+          startDate: any(named: 'startDate'),
+          endDate: any(named: 'endDate'),
+          description: any(named: 'description'),
+          countries: any(named: 'countries'),
+          destinations: any(named: 'destinations'),
+        ),
+      ).thenAnswer(
+        (_) async => (tripId: 't-new', daysCreated: 5, destinationsCreated: 1),
+      );
+    }
+
+    String? sentCountries() =>
+        verify(
+              () => tripRepo.createTrip(
+                name: any(named: 'name'),
+                startDate: any(named: 'startDate'),
+                endDate: any(named: 'endDate'),
+                description: any(named: 'description'),
+                countries: captureAny(named: 'countries'),
+                destinations: any(named: 'destinations'),
+              ),
+            ).captured.single
+            as String?;
+
+    Future<void> submit(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('create-submit')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapInCountrySection(WidgetTester tester, Finder f) async {
+      final target = find.descendant(
+        of: find.byKey(const ValueKey('trip-country-section')),
+        matching: f,
+      );
+      await tester.ensureVisible(target.first);
+      await tester.pumpAndSettle();
+      await tester.tap(target.first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('國家從目的地帶入並送出', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('trip-country-section')),
+          matching: find.text('依目的地帶入'),
+        ),
+        findsOneWidget,
+      );
+      await submit(tester);
+      expect(sentCountries(), 'JP');
+    });
+
+    testWidgets('抓不到國家：提示從常去國家挑，不補 JP', (tester) async {
+      stubCreate();
+      when(
+        () => poiRepo.searchPois(
+          q: any(named: 'q'),
+          region: any(named: 'region'),
+        ),
+      ).thenAnswer((_) async => const [naoshima]);
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('dest-poi-search')),
+        '直島',
+      );
+      await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('poi-result-p2')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('大概時間'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('大概時間'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
+      await submit(tester);
+      expect(sentCountries(), isNull);
+    });
+
+    testWidgets('抓不到國家時從常去國家挑一個', (tester) async {
+      stubCreate();
+      when(
+        () => poiRepo.searchPois(
+          q: any(named: 'q'),
+          region: any(named: 'region'),
+        ),
+      ).thenAnswer((_) async => const [naoshima]);
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('dest-poi-search')),
+        '直島',
+      );
+      await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('poi-result-p2')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('大概時間'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('大概時間'));
+      await tester.pumpAndSettle();
+
+      await tapInCountrySection(tester, find.text('日本'));
+      await submit(tester);
+      expect(sentCountries(), 'JP');
+    });
+
+    testWidgets('移除帶入的國家、再從常去國家加別的', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+
+      await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
+      await tapInCountrySection(tester, find.text('泰國'));
+      await submit(tester);
+      expect(sentCountries(), 'TH');
+    });
+
+    testWidgets('熱門目的地帶有國家', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TpChip, '首爾'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('大概時間'));
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(sentCountries(), 'KR');
+    });
   });
 }

@@ -11,6 +11,7 @@ import 'cache/cache_keys.dart';
 import 'cache/cache_store.dart';
 import 'cache/offline_op.dart';
 import 'cache/offline_sync_engine.dart';
+import 'cache/trip_offline_ops.dart';
 import 'dpop/dpop_clock.dart';
 import 'dpop/dpop_proof.dart';
 import 'dpop/proof_key.dart';
@@ -103,7 +104,11 @@ class ApiClient {
 
   late final OfflineSyncEngine? _offline = _cacheStore == null
       ? null
-      : OfflineSyncEngine(send: _sendForOffline, store: _cacheStore);
+      : OfflineSyncEngine(
+          send: _sendForOffline,
+          store: _cacheStore,
+          registry: TripOfflineOps.registry,
+        );
 
   Future<Object?> _sendForOffline(
     String method,

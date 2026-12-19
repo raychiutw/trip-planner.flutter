@@ -6,16 +6,6 @@ import '../../models/destination_input.dart';
 String deriveTripName(List<DestinationInput> dests) =>
     dests.map((d) => d.name).join('、');
 
-/// 目的地 country 去重 join;全無 → 'JP'。
-String deriveCountries(List<DestinationInput> dests) {
-  final codes = <String>[];
-  for (final d in dests) {
-    final c = d.country;
-    if (c != null && c.isNotEmpty && !codes.contains(c)) codes.add(c);
-  }
-  return codes.isEmpty ? 'JP' : codes.join(',');
-}
-
 String _pad2(int n) => n.toString().padLeft(2, '0');
 String _ymd(DateTime d) => '${d.year}-${_pad2(d.month)}-${_pad2(d.day)}';
 

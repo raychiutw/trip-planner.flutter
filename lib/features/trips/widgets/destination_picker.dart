@@ -16,7 +16,14 @@ import '../../../ui/tp_chip.dart';
 import '../../favorites/explore/explore_controller.dart'
     show poiRepositoryProvider;
 
-const _hotDestinations = ['沖繩', '東京', '京都', '首爾', '曼谷', '台北'];
+const _hotDestinations = [
+  ('沖繩', 'JP'),
+  ('東京', 'JP'),
+  ('京都', 'JP'),
+  ('首爾', 'KR'),
+  ('曼谷', 'TH'),
+  ('台北', 'TW'),
+];
 const _maxRecentDestinations = 6;
 
 class DestinationPicker extends ConsumerStatefulWidget {
@@ -141,11 +148,13 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
                 spacing: TpSpacing.s2,
                 runSpacing: TpSpacing.s2,
                 children: [
-                  for (final h in _hotDestinations)
+                  for (final (name, country) in _hotDestinations)
                     TpChip(
-                      label: h,
+                      label: name,
                       onPressed: widget.enabled
-                          ? () => widget.onAdd(DestinationInput(name: h))
+                          ? () => widget.onAdd(
+                              DestinationInput(name: name, country: country),
+                            )
                           : null,
                     ),
                 ],

@@ -1099,6 +1099,11 @@ List<HigScene> higScenes() => [
       ),
     ),
     act: (tester, f) async {
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('edit-delete-day-1')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await _tapKey(tester, 'edit-delete-day-1');
     },
     // 標題「刪除行程日」只出現在確認框（列上的 tooltip 是「刪除 Day 1」）。

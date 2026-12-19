@@ -16,6 +16,7 @@ import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_segmented_control.dart';
 import '../trips_list_screen.dart';
 import '../widgets/destination_picker.dart';
+import '../widgets/trip_country_section.dart';
 import 'create_trip_controller.dart';
 
 class CreateTripScreen extends ConsumerStatefulWidget {
@@ -103,6 +104,16 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen> {
                       onAdd: _ctrl.addDestination,
                       onRemove: _ctrl.removeDestination,
                       onReorder: _ctrl.reorderDestination,
+                    ),
+                    const SizedBox(height: TpSpacing.s5),
+                    _sectionTitle(context, '國家'),
+                    TripCountrySection(
+                      enabled: _ctrl.editingEnabled,
+                      selected: state.countries,
+                      suggested: state.suggestedCountries,
+                      hasDestinations: state.destinations.isNotEmpty,
+                      onAdd: _ctrl.addCountry,
+                      onRemove: _ctrl.removeCountry,
                     ),
                     const SizedBox(height: TpSpacing.s5),
                     _sectionTitle(context, '日期'),

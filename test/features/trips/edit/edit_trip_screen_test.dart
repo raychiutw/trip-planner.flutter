@@ -631,6 +631,12 @@ void main() {
     );
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('edit-shift-days')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
 
     final localizations = MaterialLocalizations.of(
       tester.element(find.byKey(const ValueKey('edit-shift-days'))),
@@ -1365,5 +1371,55 @@ void main() {
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
     expect(fetchCount, 3);
     expect(find.text('2026-04-25（六）'), findsNothing);
+  });
+
+  group('國家（#1838）', () {
+    Future<void> tapInCountrySection(WidgetTester tester, Finder f) async {
+      final target = find.descendant(
+        of: find.byKey(const ValueKey('trip-country-section')),
+        matching: f,
+      );
+      await tester.scrollUntilVisible(
+        target.first,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(target.first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('沒有國家的既有行程：提示從常去國家挑，挑了立即儲存', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('trip-country-hint')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
+      await tapInCountrySection(tester, find.text('日本'));
+
+      verify(() => tripRepo.updateTrip('okinawa', countries: 'JP')).called(1);
+    });
+
+    testWidgets('移除既有國家 → 立即儲存清空', (tester) async {
+      when(() => tripRepo.fetchTrip(any())).thenAnswer(
+        (_) async => const Trip(
+          id: 'okinawa',
+          name: 'Okinawa',
+          title: '原標題',
+          countries: 'JP',
+          destinations: [TripDestination(name: '那霸')],
+        ),
+      );
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
+
+      verify(() => tripRepo.updateTrip('okinawa', countries: '')).called(1);
+    });
   });
 }
