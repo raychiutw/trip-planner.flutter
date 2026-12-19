@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/cache/rebase_merge.dart';
 
@@ -53,6 +55,61 @@ void main() {
       );
       // desc:ours==base==X(沒改)→ 不衝突;title:theirs==base==A(server 沒動)→ 不衝突。
       expect(r, isEmpty);
+    });
+  });
+
+  group('rebaseMerge 清單與物件', () {
+    Map<String, dynamic> roundTrip(Map<String, dynamic> v) =>
+        (jsonDecode(jsonEncode(v)) as Map).cast<String, dynamic>();
+
+    test('持久化往返後的清單與物件與原值相同 → 不算改動', () {
+      final base = {
+        'shares': [
+          {'memberId': 'm1', 'value': 1},
+          {'memberId': 'm2', 'value': 2},
+        ],
+        'meta': {'tags': ['a', 'b'], 'rate': 1},
+      };
+      final ours = roundTrip({...base, 'title': '晚餐'});
+      final theirs = roundTrip({
+        ...base,
+        'meta': {'tags': ['a', 'b'], 'rate': 1.0},
+        'title': '午餐',
+      });
+      expect(rebaseMerge({...base, 'title': '早餐'}, ours, theirs), ['title']);
+      expect(dirtyFields(roundTrip(base), ours), {'title'});
+    });
+
+    test('清單內容雙方改成不同值 → 衝突', () {
+      final base = {
+        'shares': [
+          {'memberId': 'm1', 'value': 1},
+        ],
+      };
+      final ours = roundTrip({
+        'shares': [
+          {'memberId': 'm1', 'value': 2},
+        ],
+      });
+      final theirs = roundTrip({
+        'shares': [
+          {'memberId': 'm1', 'value': 3},
+        ],
+      });
+      expect(rebaseMerge(base, ours, theirs), ['shares']);
+    });
+
+    test('清單雙方改成相同內容 → 無衝突', () {
+      final base = {
+        'shares': ['m1'],
+      };
+      final ours = roundTrip({
+        'shares': ['m1', 'm2'],
+      });
+      final theirs = roundTrip({
+        'shares': ['m1', 'm2'],
+      });
+      expect(rebaseMerge(base, ours, theirs), isEmpty);
     });
   });
 
