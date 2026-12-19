@@ -147,6 +147,7 @@ class Proto extends ChangeNotifier {
   void apply(Map<String, String> cmd) {
     if (cmd['scene'] != null) {
       scene = Scene.values.byName(cmd['scene']!);
+      rootTab = 2;
     }
     int? i(String k) => int.tryParse(cmd[k] ?? '');
     if (i('v') != null) _variant[scene] = i('v')!;
