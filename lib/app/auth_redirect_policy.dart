@@ -3,6 +3,8 @@
 /// 公開路由清單只在這裡;`/s/:token` 依單一動態路徑段比對。
 library;
 
+import 'root_tabs.dart';
+
 const publicShellOutsideRoutes = {
   '/welcome',
   '/login',
@@ -26,14 +28,14 @@ bool isPublicShellOutsideRoute(Uri uri) {
       segments.first == 's';
 }
 
-/// 四個 root 與行程 / 收藏子頁;`/trips/new` 是 shell 外表單。
+/// root tabs 與行程 / 收藏子頁;`/trips/new` 是 shell 外表單。
 bool isShellContentLocation(String path) =>
-    path == '/map' ||
-    path == '/trips' ||
-    path == '/favorites' ||
-    (path.startsWith('/trips/') && path != '/trips/new') ||
-    path.startsWith('/favorites/') ||
-    path == '/bot';
+    path != '/trips/new' &&
+    RootTab.values.any(
+      (tab) =>
+          path == tab.path ||
+          (tab.hasSubpages && path.startsWith('${tab.path}/')),
+    );
 
 /// GoRouter 全域 redirect 的唯一決策。
 String? authRedirect({
