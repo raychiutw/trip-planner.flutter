@@ -210,7 +210,11 @@ void main() {
       final source = File(entry.key).readAsStringSync();
       final contracts = entry.value.values.toSet();
       if (contracts.contains(_HeaderContract.root) &&
-          !source.contains('TpRootScaffold(')) {
+          !source.contains('TpRootScaffold(') &&
+          !(source.contains('CurrentTripShell(') &&
+              File(
+                'lib/features/trips/current_trip_shell.dart',
+              ).readAsStringSync().contains('TpRootScaffold('))) {
         violations.add('${entry.key}: root screen 必須使用 TpRootScaffold');
       }
       if (contracts.contains(_HeaderContract.authenticatedDetail) &&
