@@ -31,7 +31,7 @@ HIG 是設計指引，不是逐像素的認證規格。本文件使用「HIG 必
 
 ### 3.1 Root tabs
 
-iPhone 固定五個 root tabs（[ADR-0021](docs/adr/0021-five-root-tabs-with-expense.md)）：
+iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-expense.md)）：
 
 | 順序 | 標籤 | SF Symbol | Selected |
 |---:|---|---|---|
