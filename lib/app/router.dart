@@ -10,6 +10,8 @@ import '../features/auth/account_flow_screens.dart';
 import '../features/auth/welcome_route.dart';
 import '../features/bot/bot_screen.dart';
 import '../features/bot/connect/bot_connect_screen.dart';
+import '../features/expense/expense_detail_screen.dart';
+import '../features/expense/expense_members_screen.dart';
 import '../features/expense/expense_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
 import '../features/favorites/favorites_screen.dart';
@@ -299,6 +301,20 @@ GoRoute _rootTabRoute(RootTab tab, TripMapCanvasBuilder? mapBuilder) =>
         path: tab.path,
         builder: (context, state) =>
             ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
+        routes: [
+          GoRoute(
+            path: ':tripId/members',
+            builder: (context, state) =>
+                ExpenseMembersScreen(tripId: state.pathParameters['tripId']!),
+          ),
+          GoRoute(
+            path: ':tripId/expenses/:expenseId',
+            builder: (context, state) => ExpenseDetailScreen(
+              tripId: state.pathParameters['tripId']!,
+              expenseId: state.pathParameters['expenseId']!,
+            ),
+          ),
+        ],
       ),
       RootTab.favorites => GoRoute(
         path: tab.path,

@@ -14,6 +14,7 @@ import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/collab_repository.dart';
+import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/map_repository.dart';
 import 'package:tripline/api/oauth/oauth_login_service.dart';
@@ -39,6 +40,8 @@ import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/main.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/models/expense_ledger.dart';
+import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/oauth_tokens.dart';
 import 'package:tripline/models/poi_favorite.dart';
@@ -52,6 +55,31 @@ import 'package:tripline/theme/tokens.dart';
 class MockApiClient extends Mock implements ApiClient {}
 
 class MockAuthRepository extends Mock implements AuthRepository {}
+
+class MockExpenseRepository extends Mock implements ExpenseRepository {}
+
+/// 分帳情境的預設帳本：Ray（目前帳號）與小美兩位成員，可寫、幣別已確認、還沒有支出。
+ExpenseLedger fixtureLedger(
+  String tripId, {
+  bool canWrite = true,
+  int settingsVersion = 1,
+  List<Map<String, dynamic>> expenses = const [],
+}) => ExpenseLedger.fromJson({
+  'tripId': tripId,
+  'settings': {
+    'tripId': tripId,
+    'homeCurrency': 'TWD',
+    'travelCurrencies': ['JPY'],
+    'version': settingsVersion,
+  },
+  'members': [
+    {'id': 'm-ray', 'name': 'Ray', 'userId': 'u-1', 'version': 0},
+    {'id': 'm-mei', 'name': '小美', 'userId': 'u-2', 'version': 0},
+  ],
+  'expenses': expenses,
+  'myMemberId': 'm-ray',
+  'canWrite': canWrite,
+});
 
 class MockTripRepository extends Mock implements TripRepository {}
 
@@ -239,6 +267,7 @@ class AppFlowFixture {
     required this.collab,
     required this.favorites,
     required this.map,
+    required this.expense,
     required this.apiClient,
     required this.favoritesStream,
     required this.pendingCountStream,
@@ -260,6 +289,7 @@ class AppFlowFixture {
     final collab = MockCollabRepository();
     final favorites = MockFavoritesRepository();
     final map = MockMapRepository();
+    final expense = MockExpenseRepository();
     final apiClient = MockApiClient();
     final session = FixtureSession();
     final favoritesStream = StreamController<List<PoiFavorite>>.broadcast();
@@ -341,6 +371,20 @@ class AppFlowFixture {
     when(
       favorites.watchFavorites,
     ).thenAnswer((_) => Stream.value(releaseSmokeFavorites));
+    when(() => expense.watchLedger(any())).thenAnswer(
+      (inv) =>
+          Stream.value(fixtureLedger(inv.positionalArguments.first as String)),
+    );
+    when(() => expense.fetchSettings(any())).thenAnswer(
+      (inv) async =>
+          fixtureLedger(inv.positionalArguments.first as String).settings,
+    );
+    when(expense.fetchCurrencies).thenAnswer(
+      (_) async => const [
+        CurrencyOption(code: 'JPY', name: '日圓', decimals: 0),
+        CurrencyOption(code: 'TWD', name: '新台幣', decimals: 0),
+      ],
+    );
 
     return AppFlowFixture._(
       session: session,
@@ -349,6 +393,7 @@ class AppFlowFixture {
       collab: collab,
       favorites: favorites,
       map: map,
+      expense: expense,
       apiClient: apiClient,
       favoritesStream: favoritesStream,
       pendingCountStream: pendingCountStream,
@@ -364,6 +409,7 @@ class AppFlowFixture {
   final MockCollabRepository collab;
   final MockFavoritesRepository favorites;
   final MockMapRepository map;
+  final MockExpenseRepository expense;
   final MockApiClient apiClient;
   final StreamController<List<PoiFavorite>> favoritesStream;
   final StreamController<int> pendingCountStream;
@@ -416,6 +462,7 @@ class AppFlowFixture {
           (ref) => pendingCountStream.stream,
         ),
         mapRepositoryProvider.overrideWithValue(map),
+        expenseRepositoryProvider.overrideWithValue(expense),
         settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
         tripMapCanvasBuilderProvider.overrideWithValue(mapCanvasBuilder),
         appNetworkAvailabilityProvider.overrideWithValue(const Stream.empty()),

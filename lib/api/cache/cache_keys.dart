@@ -51,6 +51,9 @@ List<String> evictionPrefixesFor(String method, String path, [Object? body]) {
       return ['GET $trip/days', 'GET $trip/segments', 'GET $trip/entries'];
     }
     if (path.contains('/notes')) return ['GET $trip/notes'];
+    if (RegExp(r'/(expenses|expense-members|repayments)(/|$)').hasMatch(path)) {
+      return ['GET $trip/ledger'];
+    }
     if (path.endsWith('/expense-settings')) {
       return ['GET $trip/expense-settings', 'GET $trip/ledger'];
     }

@@ -9,6 +9,7 @@ import 'api_error.dart';
 import 'cache_read_policy.dart';
 import 'cache/cache_keys.dart';
 import 'cache/cache_store.dart';
+import 'cache/expense_offline_ops.dart';
 import 'cache/offline_op.dart';
 import 'cache/offline_sync_engine.dart';
 import 'cache/trip_offline_ops.dart';
@@ -107,7 +108,10 @@ class ApiClient {
       : OfflineSyncEngine(
           send: _sendForOffline,
           store: _cacheStore,
-          registry: TripOfflineOps.registry,
+          registry: OfflineOpRegistry([
+            ...TripOfflineOps.specs,
+            ...ExpenseOfflineOps.specs,
+          ]),
         );
 
   Future<Object?> _sendForOffline(

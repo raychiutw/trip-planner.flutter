@@ -1,0 +1,356 @@
+/// 分帳成員：列出帳本成員；可寫時新增只用名字的成員、修改名稱與預設值、刪除成員。
+library;
+
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/adaptive.dart';
+import '../../app/adaptive_content.dart';
+import '../../app/app_feedback.dart';
+import '../../app/app_loading_skeleton.dart';
+import '../../models/expense_draft.dart';
+import '../../models/expense_ledger.dart';
+import '../../theme/tokens.dart';
+import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_settings_group.dart';
+import '../../ui/tp_state_view.dart';
+import 'expense_providers.dart';
+
+class ExpenseMembersScreen extends ConsumerWidget {
+  const ExpenseMembersScreen({super.key, required this.tripId});
+
+  final String tripId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(expenseLedgerProvider(tripId));
+    final ledger = state.hasError ? null : state.value;
+    final canWrite = canWriteLedger(ledger);
+    return Scaffold(
+      appBar: TpAppBar(
+        role: TpAppBarRole.detail,
+        title: const Text('分帳成員'),
+        actions: [
+          if (canWrite)
+            TpToolbarTextButton(
+              key: const ValueKey('expense-member-add'),
+              label: '新增',
+              onPressed: () =>
+                  unawaited(showMemberFormSheet(context, ledger: ledger!)),
+            ),
+        ],
+      ),
+      body: state.when(
+        skipLoadingOnRefresh: true,
+        skipLoadingOnReload: true,
+        loading: () => const AppListLoadingSkeleton(),
+        error: (error, _) => TpStateView(
+          kind: TpStateKind.error,
+          title: '帳本載入失敗',
+          actionLabel: '重試',
+          onAction: () => ref.invalidate(expenseLedgerProvider(tripId)),
+        ),
+        data: (ledger) => _MembersBody(ledger: ledger),
+      ),
+    );
+  }
+}
+
+class _MembersBody extends StatelessWidget {
+  const _MembersBody({required this.ledger});
+
+  final ExpenseLedger ledger;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final canWrite = canWriteLedger(ledger);
+    return ListView(
+      padding: const EdgeInsets.only(bottom: TpSpacing.s8),
+      children: [
+        AppAdaptiveContent(
+          maxWidth: AppContentWidth.form,
+          contentKey: const ValueKey('expense-members-content'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TpSettingsGroup(
+                children: [
+                  TpGroupedSurface(
+                    children: [
+                      for (final m in visibleMembers(ledger))
+                        TpSettingsRow(
+                          key: ValueKey('expense-member-${m.id}'),
+                          leading: Icon(
+                            m.userId == null
+                                ? CupertinoIcons.person
+                                : CupertinoIcons.person_crop_circle_fill,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          title: m.id == ledger.myMemberId
+                              ? '${m.name}（你）'
+                              : m.name,
+                          subtitle: [
+                            m.userId == null ? '沒有帳號' : '行程成員',
+                            if (!m.defaultIncluded) '新支出預設不包含',
+                            if (m.defaultShares != 1) '預設 ${m.defaultShares} 份',
+                          ].join(' · '),
+                          onTap: canWrite
+                              ? () => unawaited(
+                                  showMemberFormSheet(
+                                    context,
+                                    ledger: ledger,
+                                    member: m,
+                                  ),
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+                child: Text(
+                  '行程的 owner 與旅伴會自動加入。沒有帳號的同行者（長輩、小孩）可以只用名字新增。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> showMemberFormSheet(
+  BuildContext context, {
+  required ExpenseLedger ledger,
+  LedgerMember? member,
+}) async {
+  final controller = AppSheetFormController();
+  try {
+    await showAppFormSheet(
+      context,
+      title: member == null ? '新增分帳成員' : '編輯分帳成員',
+      submitLabel: member == null ? '加入' : '完成',
+      submitKey: const ValueKey('expense-member-submit'),
+      controller: controller,
+      builder: (_) => _MemberForm(
+        ledger: ledger,
+        member: member,
+        formController: controller,
+      ),
+    );
+  } finally {
+    controller.dispose();
+  }
+}
+
+class _MemberForm extends ConsumerStatefulWidget {
+  const _MemberForm({
+    required this.ledger,
+    required this.formController,
+    this.member,
+  });
+
+  final ExpenseLedger ledger;
+  final LedgerMember? member;
+  final AppSheetFormController formController;
+
+  @override
+  ConsumerState<_MemberForm> createState() => _MemberFormState();
+}
+
+class _MemberFormState extends ConsumerState<_MemberForm> {
+  late final TextEditingController _name;
+  late bool _included;
+  late int _shares;
+
+  LedgerMember? get member => widget.member;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: member?.name ?? '');
+    _included = member?.defaultIncluded ?? true;
+    _shares = member?.defaultShares ?? 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.formController.attach(_submit);
+      _sync();
+    });
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Map<String, Object?> get _body => {
+    'name': _name.text.trim(),
+    'defaultIncluded': _included,
+    'defaultShares': _shares,
+  };
+
+  Map<String, Object?> get _changes {
+    final m = member;
+    if (m == null) return _body;
+    return changedFields({
+      'name': m.name,
+      'defaultIncluded': m.defaultIncluded,
+      'defaultShares': m.defaultShares,
+    }, _body);
+  }
+
+  void _sync() {
+    final name = _name.text.trim();
+    widget.formController.update(
+      dirty: _changes.isNotEmpty && (member != null || name.isNotEmpty),
+      canSubmit: name.isNotEmpty && name.length <= 50,
+    );
+  }
+
+  void _set(VoidCallback change) {
+    setState(change);
+    _sync();
+  }
+
+  Future<bool> _submit() async {
+    final m = member;
+    final changes = _changes;
+    if (m != null && changes.isEmpty) return true;
+    final op = m == null
+        ? LedgerOp.put(LedgerCollection.members, newClientId(), _body)
+        : LedgerOp.patch(LedgerCollection.members, m.id, m.version, changes);
+    try {
+      await submitLedgerOp(ref, widget.ledger.tripId, op);
+      return true;
+    } on Exception catch (error) {
+      if (mounted) showAppError(context, ledgerWriteErrorMessage(error));
+      return false;
+    }
+  }
+
+  Future<void> _delete() async {
+    final m = member!;
+    final confirmed = await showAppDestructiveConfirm(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '刪除「${m.name}」？',
+      message: '已出現在支出或還款裡的成員不能刪除。',
+      confirmLabel: '刪除',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await submitLedgerOp(
+        ref,
+        widget.ledger.tripId,
+        LedgerOp.delete(LedgerCollection.members, m.id, m.version),
+      );
+      widget.formController.update(dirty: false);
+      if (mounted) await Navigator.of(context).maybePop();
+    } on Exception catch (error) {
+      if (mounted) showAppError(context, ledgerWriteErrorMessage(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final inUse =
+        member != null &&
+        widget.ledger.expenses.any(
+          (e) =>
+              e.payerId == member!.id ||
+              e.splits.any((s) => s.memberId == member!.id),
+        );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        TpSpacing.s2,
+        TpSpacing.s4,
+        TpSpacing.s8,
+      ),
+      children: [
+        TpGroupedSurface(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+              child: TextField(
+                key: const ValueKey('expense-member-name-field'),
+                controller: _name,
+                maxLength: 50,
+                decoration: const InputDecoration(
+                  labelText: '名稱',
+                  border: InputBorder.none,
+                  counterText: '',
+                ),
+                onChanged: (_) => _sync(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: TpSpacing.s5),
+        TpGroupedSurface(
+          children: [
+            SwitchListTile.adaptive(
+              key: const ValueKey('expense-member-included'),
+              title: const Text('新支出預設包含'),
+              value: _included,
+              onChanged: (v) => _set(() => _included = v),
+            ),
+            TpSettingsRow(
+              title: '預設份數',
+              subtitle: '用「份數」分攤時的起始值，例如一家三口設 3',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: '少一份',
+                    onPressed: _shares > 1 ? () => _set(() => _shares--) : null,
+                    icon: const Icon(CupertinoIcons.minus_circle),
+                  ),
+                  Text('$_shares', style: theme.textTheme.titleMedium),
+                  IconButton(
+                    tooltip: '多一份',
+                    onPressed: () => _set(() => _shares++),
+                    icon: const Icon(CupertinoIcons.plus_circle),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (member != null) ...[
+          const SizedBox(height: TpSpacing.s5),
+          TpGroupedSurface(
+            children: [
+              TpSettingsRow(
+                key: const ValueKey('expense-member-delete'),
+                title: '刪除這位成員',
+                destructive: true,
+                onTap: inUse ? null : () => unawaited(_delete()),
+              ),
+            ],
+          ),
+          const SizedBox(height: TpSpacing.s2),
+          Text(
+            '已出現在支出或還款裡的成員不能刪除。',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

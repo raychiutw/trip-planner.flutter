@@ -1,0 +1,201 @@
+/// 帳本（`GET /api/trips/:id/ledger`）：分帳設定、分帳成員、支出、我的成員 id 與寫入權限；
+/// 以及用戶端產生的 UUID 與送出一個帳本操作的描述。
+library;
+
+import 'dart:math';
+
+import 'expense_settings.dart';
+import 'split_core.dart';
+
+bool _flag(Object? value) => value == true || value == 1;
+
+class LedgerMember {
+  const LedgerMember({
+    required this.id,
+    required this.name,
+    this.userId,
+    this.defaultIncluded = true,
+    this.defaultShares = 1,
+    this.sortOrder = 0,
+    this.version = 0,
+  });
+
+  factory LedgerMember.fromJson(Map<String, dynamic> json) => LedgerMember(
+    id: json['id'] as String,
+    name: json['name'] as String? ?? '',
+    userId: json['userId'] as String?,
+    defaultIncluded: !json.containsKey('defaultIncluded')
+        ? true
+        : _flag(json['defaultIncluded']),
+    defaultShares: (json['defaultShares'] as num?)?.toInt() ?? 1,
+    sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
+    version: (json['version'] as num?)?.toInt() ?? 0,
+  );
+
+  final String id;
+  final String name;
+  final String? userId;
+  final bool defaultIncluded;
+  final int defaultShares;
+  final int sortOrder;
+  final int version;
+}
+
+class LedgerExpense {
+  const LedgerExpense({
+    required this.id,
+    required this.currency,
+    required this.amount,
+    required this.payerId,
+    required this.splitMethod,
+    required this.splits,
+    this.title,
+    this.date,
+    this.category,
+    this.note,
+    this.createdBy,
+    this.updatedBy,
+    this.botName,
+    this.createdAt,
+    this.updatedAt,
+    this.version = 0,
+  });
+
+  factory LedgerExpense.fromJson(Map<String, dynamic> json) {
+    final bot = json['createdByBot'];
+    return LedgerExpense(
+      id: json['id'] as String,
+      currency: json['currency'] as String,
+      amount: (json['amount'] as num).toInt(),
+      payerId: json['payerId'] as String,
+      splitMethod: json['splitMethod'] as String? ?? 'equal',
+      splits: (json['splits'] as List<dynamic>? ?? [])
+          .map((s) => ExpenseSplit.fromJson(s as Map<String, dynamic>))
+          .toList(),
+      title: json['title'] as String?,
+      date: json['date'] as String?,
+      category: json['category'] as String?,
+      note: json['note'] as String?,
+      createdBy: json['createdBy'] as String?,
+      updatedBy: json['updatedBy'] as String?,
+      botName: bot is Map ? bot['name'] as String? : null,
+      createdAt: json['createdAt'] as String?,
+      updatedAt: json['updatedAt'] as String?,
+      version: (json['version'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String id;
+  final String currency;
+  final int amount;
+  final String payerId;
+  final String splitMethod;
+  final List<ExpenseSplit> splits;
+  final String? title;
+  final String? date;
+  final String? category;
+  final String? note;
+  final String? createdBy;
+  final String? updatedBy;
+  final String? botName;
+  final String? createdAt;
+  final String? updatedAt;
+  final int version;
+
+  Expense get core => Expense(
+    id: id,
+    currency: currency,
+    amount: amount,
+    payerId: payerId,
+    splitMethod: splitMethod,
+    splits: splits,
+  );
+}
+
+class ExpenseLedger {
+  const ExpenseLedger({
+    required this.tripId,
+    required this.settings,
+    required this.members,
+    required this.expenses,
+    this.myMemberId,
+    this.canWrite = false,
+  });
+
+  factory ExpenseLedger.fromJson(Map<String, dynamic> json) => ExpenseLedger(
+    tripId: json['tripId'] as String,
+    settings: ExpenseSettings.fromJson(
+      (json['settings'] as Map<String, dynamic>?) ?? {'tripId': json['tripId']},
+    ),
+    members: (json['members'] as List<dynamic>? ?? [])
+        .map((m) => LedgerMember.fromJson(m as Map<String, dynamic>))
+        .toList(),
+    expenses: (json['expenses'] as List<dynamic>? ?? [])
+        .map((e) => LedgerExpense.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    myMemberId: json['myMemberId'] as String?,
+    canWrite: _flag(json['canWrite']),
+  );
+
+  final String tripId;
+  final ExpenseSettings settings;
+  final List<LedgerMember> members;
+  final List<LedgerExpense> expenses;
+  final String? myMemberId;
+  final bool canWrite;
+}
+
+/// 分帳寫入的唯一判斷：帳本還沒讀到（角色未知）或伺服器沒明說可寫時都不給寫。
+bool canWriteLedger(ExpenseLedger? ledger) => ledger?.canWrite == true;
+
+/// 分帳資料的用戶端 id：以安全亂數產生的小寫 UUID v4。
+String newClientId([Random? random]) {
+  final source = random ?? Random.secure();
+  final bytes = [for (var i = 0; i < 16; i++) source.nextInt(256)];
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+enum LedgerCollection {
+  expenses(path: 'expenses', field: 'expenses', type: 'expense'),
+  members(path: 'expense-members', field: 'members', type: 'expenseMember');
+
+  const LedgerCollection({
+    required this.path,
+    required this.field,
+    required this.type,
+  });
+
+  final String path;
+  final String field;
+  final String type;
+}
+
+enum LedgerAction { put, patch, delete }
+
+/// 對帳本送出的一個操作：依 id 新增（PUT）、只改送出的欄位（PATCH）或刪除。
+class LedgerOp {
+  const LedgerOp.put(this.collection, this.id, this.body)
+    : action = LedgerAction.put,
+      expectedVersion = null;
+
+  const LedgerOp.patch(
+    this.collection,
+    this.id,
+    int this.expectedVersion,
+    this.body,
+  ) : action = LedgerAction.patch;
+
+  const LedgerOp.delete(this.collection, this.id, int this.expectedVersion)
+    : action = LedgerAction.delete,
+      body = const {};
+
+  final LedgerCollection collection;
+  final LedgerAction action;
+  final String id;
+  final int? expectedVersion;
+  final Map<String, Object?> body;
+}

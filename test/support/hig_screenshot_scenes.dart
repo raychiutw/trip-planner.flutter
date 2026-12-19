@@ -14,6 +14,8 @@ import 'package:flutter/cupertino.dart'
         CupertinoDialogAction;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemChannels;
+import 'package:dio/dio.dart'
+    show DioException, DioExceptionType, RequestOptions;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -104,6 +106,7 @@ class HigFakes {
   MockAuthRepositoryAlias get auth => fixture.auth;
   MockTripRepository get trips => fixture.trips;
   MockMapRepository get map => fixture.map;
+  MockExpenseRepository get expense => fixture.expense;
   StreamController<List<PoiFavorite>> get favoritesStream =>
       fixture.favoritesStream;
 
@@ -315,6 +318,7 @@ class HigFakes {
           (ref) => f.pendingCountStream.stream,
         ),
         mapRepositoryProvider.overrideWithValue(f.map),
+        expenseRepositoryProvider.overrideWithValue(f.expense),
         settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
         tripMapCanvasBuilderProvider.overrideWithValue(f.mapCanvasBuilder),
         appNetworkAvailabilityProvider.overrideWithValue(network),
@@ -1538,17 +1542,64 @@ List<HigScene> higScenes() => [
     'expense-viewer',
     '#1853',
     location: '/expense?tripId=okinawa',
-    stub: (f) => when(f.trips.watchMyTrips).thenAnswer(
-      (_) => Stream.value(const [
-        TripSummary(
-          tripId: 'okinawa',
-          name: 'okinawa',
-          title: '沖繩家族之旅',
-          role: 'viewer',
-        ),
-      ]),
-    ),
+    stub: (f) {
+      when(f.trips.watchMyTrips).thenAnswer(
+        (_) => Stream.value(const [
+          TripSummary(
+            tripId: 'okinawa',
+            name: 'okinawa',
+            title: '沖繩家族之旅',
+            role: 'viewer',
+          ),
+        ]),
+      );
+      when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+        (_) => Stream.value(fixtureLedger('okinawa', canWrite: false)),
+      );
+    },
     proof: () => find.text('這趟總花費'),
+  ),
+  // ── #1855：本機帳本、記支出、支出明細、分帳成員 ──
+  HigScene(
+    'expense-ledger',
+    '#1855',
+    location: '/expense?tripId=okinawa',
+    stub: _stubLedgerWithExpenses,
+    proof: () => find.text('一蘭拉麵'),
+  ),
+  HigScene(
+    'expense-needs-online',
+    '#1855',
+    location: '/expense?tripId=okinawa',
+    stub: (f) => when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+      (_) => Stream.error(
+        DioException(
+          requestOptions: RequestOptions(path: '/trips/okinawa/ledger'),
+          type: DioExceptionType.connectionError,
+        ),
+      ),
+    ),
+    proof: () => find.text('需要先連線一次'),
+  ),
+  HigScene(
+    'expense-add',
+    '#1855',
+    location: '/expense?tripId=okinawa',
+    act: (tester, f) async => _tapKey(tester, 'expense-add'),
+    proof: () => find.text('新增支出'),
+  ),
+  HigScene(
+    'expense-detail',
+    '#1855',
+    location: '/expense/okinawa/expenses/e-ramen',
+    stub: _stubLedgerWithExpenses,
+    proof: () => find.text('刪除支出'),
+  ),
+  HigScene(
+    'expense-members',
+    '#1855',
+    location: '/expense/okinawa/members',
+    proof: () => find.text('小美'),
   ),
   HigScene(
     'add-to-trip-direct',
@@ -2512,3 +2563,44 @@ void _stubExpiringToken(HigFakes f) {
     ],
   );
 }
+
+void _stubLedgerWithExpenses(HigFakes f) =>
+    when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+      (_) => Stream.value(
+        fixtureLedger(
+          'okinawa',
+          expenses: const [
+            {
+              'id': 'e-ramen',
+              'currency': 'JPY',
+              'amount': 4800,
+              'payerId': 'm-mei',
+              'splitMethod': 'equal',
+              'splits': [
+                {'memberId': 'm-ray'},
+                {'memberId': 'm-mei'},
+              ],
+              'title': '一蘭拉麵',
+              'date': '2027-03-12',
+              'category': 'food',
+              'version': 1,
+            },
+            {
+              'id': 'e-taxi',
+              'currency': 'JPY',
+              'amount': 3200,
+              'payerId': 'm-ray',
+              'splitMethod': 'shares',
+              'splits': [
+                {'memberId': 'm-ray', 'value': 1},
+                {'memberId': 'm-mei', 'value': 3},
+              ],
+              'title': '計程車',
+              'date': '2027-03-13',
+              'category': 'transport',
+              'version': 2,
+            },
+          ],
+        ),
+      ),
+    );
