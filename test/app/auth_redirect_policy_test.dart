@@ -80,7 +80,7 @@ void main() {
     );
   });
 
-  test('shell 內容頁判斷:四個 root 與行程 / 收藏子頁;/trips/new 不算', () {
+  test('shell 內容頁判斷:每個 root 與行程 / 收藏子頁;/trips/new 不算', () {
     for (final p in [
       '/map',
       '/trips',

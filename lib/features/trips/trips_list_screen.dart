@@ -165,7 +165,7 @@ final myTripsProvider = StreamProvider<List<TripSummary>>((ref) {
   return ref.read(myTripsRetryProvider).track(repository.watchMyTrips);
 });
 
-/// 行程清單（4-tab「行程」分頁）：inline 頁首「我的行程」+ 搜尋框 + 分段篩選
+/// 行程清單（root tab「行程」分頁）：inline 頁首「我的行程」+ 搜尋框 + 分段篩選
 /// + 下拉更新 + 單欄卡片清單。搜尋/篩選置於大標題下方,隨內容捲動(Notes/Mail 慣例)。
 /// 點卡片進詳情；「⋯」與長按開同一份錨定選單（分享/共編/健檢、匯出、刪除須二次確認）。
 class TripsListScreen extends ConsumerStatefulWidget {

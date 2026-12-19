@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,10 +10,26 @@ import 'package:tripline/theme/app_theme.dart';
 import '../helpers/root_tab_probe_router.dart';
 
 void main() {
-  test('root tab 表格依序是行程、地圖、收藏、Bot', () {
+  test('root tab 表格依序是行程、地圖、分帳、收藏、Bot', () {
     expect(
       [for (final tab in RootTab.values) (tab.label, tab.path)],
-      [('行程', '/trips'), ('地圖', '/map'), ('收藏', '/favorites'), ('Bot', '/bot')],
+      [
+        ('行程', '/trips'),
+        ('地圖', '/map'),
+        ('分帳', '/expense'),
+        ('收藏', '/favorites'),
+        ('Bot', '/bot'),
+      ],
+    );
+  });
+
+  test('分帳 tab 兩態都用 arrow_right_arrow_left_circle_fill', () {
+    expect(
+      (RootTab.expense.icon, RootTab.expense.activeIcon),
+      (
+        CupertinoIcons.arrow_right_arrow_left_circle_fill,
+        CupertinoIcons.arrow_right_arrow_left_circle_fill,
+      ),
     );
   });
 

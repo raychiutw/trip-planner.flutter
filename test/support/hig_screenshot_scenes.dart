@@ -1510,6 +1510,46 @@ List<HigScene> higScenes() => [
         when(f.trips.watchMyTrips).thenAnswer((_) => Stream.error(_failure)),
     proof: () => find.text('載入失敗'),
   ),
+  // ── #1853：分帳 tab 外殼 ──
+  HigScene(
+    'expense',
+    '#1853',
+    location: '/expense?tripId=okinawa',
+    proof: () => find.text('我的收支'),
+  ),
+  HigScene(
+    'expense-empty',
+    '#1853',
+    location: '/expense',
+    stub: (f) => when(
+      f.trips.watchMyTrips,
+    ).thenAnswer((_) => Stream.value(const <TripSummary>[])),
+    proof: () => find.text('尚無行程'),
+  ),
+  HigScene(
+    'expense-load-failed',
+    '#1853',
+    location: '/expense',
+    stub: (f) =>
+        when(f.trips.watchMyTrips).thenAnswer((_) => Stream.error(_failure)),
+    proof: () => find.text('載入失敗'),
+  ),
+  HigScene(
+    'expense-viewer',
+    '#1853',
+    location: '/expense?tripId=okinawa',
+    stub: (f) => when(f.trips.watchMyTrips).thenAnswer(
+      (_) => Stream.value(const [
+        TripSummary(
+          tripId: 'okinawa',
+          name: 'okinawa',
+          title: '沖繩家族之旅',
+          role: 'viewer',
+        ),
+      ]),
+    ),
+    proof: () => find.text('這趟總花費'),
+  ),
   HigScene(
     'add-to-trip-direct',
     '#535',

@@ -54,6 +54,9 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/bot/my_bot_detail_screen.dart': {
     'MyBotDetailScreen': _HeaderContract.authenticatedDetail,
   },
+  'lib/features/expense/expense_screen.dart': {
+    'ExpenseScreen': _HeaderContract.root,
+  },
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
     'AddToTripRouteScreen': _HeaderContract.modalForm,
     'AddToTripScreen': _HeaderContract.modalForm,

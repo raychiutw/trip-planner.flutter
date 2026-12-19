@@ -31,23 +31,26 @@ HIG 是設計指引，不是逐像素的認證規格。本文件使用「HIG 必
 
 ### 3.1 Root tabs
 
-iPhone 固定四個 root tabs：
+iPhone 固定五個 root tabs（[ADR-0021](docs/adr/0021-five-root-tabs-with-expense.md)）：
 
 | 順序 | 標籤 | SF Symbol | Selected |
 |---:|---|---|---|
 | 1 | 行程 | `suitcase` | `suitcase.fill` |
 | 2 | 地圖 | `map` | `map.fill` |
-| 3 | 收藏 | `heart` | `heart.fill` |
-| 4 | Bot | 機器人（Material `smart_toy`） | 機器人（Material `smart_toy`） |
+| 3 | 分帳 | `arrow.right.arrow.left.circle.fill` | `arrow.right.arrow.left.circle.fill` |
+| 4 | 收藏 | `heart` | `heart.fill` |
+| 5 | Bot | 機器人（Material `smart_toy`） | 機器人（Material `smart_toy`） |
 
 - **HIG 必須**：tab bar 只負責頂層導覽，不放搜尋、輸入、POI、建立或其他動作。
-- **HIG 必須**：四個 tab 永遠存在，不因載入、空狀態、權限或目前頁面隱藏、停用或換位置。
+- **HIG 必須**：五個 tab 永遠存在，不因載入、空狀態、權限或目前頁面隱藏、停用或換位置。
+- **Tripline 決策**：分帳 tab 與地圖一樣依目前行程顯示；在分帳換行程後，行程與地圖 tab 停在同一趟。沒有行程時顯示建立行程的引導。
 - **HIG 必須**：使用單字 label 與 SF Symbols；selected 使用可用的 filled variant。
 - **HIG 必須**：切換 tab 時保留各 branch 的 Navigation Stack、Day、篩選與捲動位置。
 - **Tripline 決策**：再次點擊目前 tab 時，詳情頁回到該 branch 根畫面；已在根畫面時捲回頂端。不得清除搜尋條件或重新載入資料。
 - **HIG 建議**：成功切換時使用輕量 selection haptic。
 - **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選取表面保持中性，品牌 tint 只用於前景。
 - **HIG 必須**：放大文字仍完整可讀且每個 tab 至少 44×44pt；必要時以公開 barHeight 增加高度，並同步 regular 頂部佔位與 compact 底部內容／accessory 留白。
+- **Tripline 決策**：標籤字級封頂 1.35 倍（T3）；字級被封頂時，長按 tab 出現放大提示（Large Content Viewer），放開時切到該 tab。
 - **Tripline 決策**：套件尚未接通的鍵盤與讀屏啟用由薄轉接保留，每次動作只切換一次；轉接區不攔截指標，不取代套件點選或拖曳。
 
 ### 3.2 iPad 與 regular width

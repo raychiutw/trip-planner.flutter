@@ -208,7 +208,7 @@ void main() {
       });
     }
   }
-  group('AppShell 4-tab 導航', () {
+  group('AppShell 5-tab 導航', () {
     testWidgets('iOS／Android 尺寸矩陣依可用寬度選擇導覽', (tester) async {
       final cases = [
         (
@@ -351,7 +351,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
 
-      expect(find.text('PROBE-FAVORITES'), findsOneWidget);
+      expect(find.text('PROBE-EXPENSE'), findsOneWidget);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -928,7 +928,7 @@ void main() {
       expect(find.byKey(const ValueKey('apple-root-tab-bar')), findsNothing);
     });
 
-    testWidgets('載入、空白、離線與錯誤狀態都保留四個可用 tabs', (tester) async {
+    testWidgets('載入、空白、離線與錯誤狀態都保留五個可用 tabs', (tester) async {
       final router = buildStateShellRouter();
       addTearDown(router.dispose);
       await tester.pumpWidget(
@@ -960,7 +960,7 @@ void main() {
       }
     });
 
-    testWidgets('四個 tab 都有 label、系統圖示且目前 tab 具 selected semantics', (
+    testWidgets('五個 tab 都有 label、系統圖示且目前 tab 具 selected semantics', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
@@ -996,7 +996,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('320pt 與 200% 文字下四個單字 label 完整可讀', (tester) async {
+    testWidgets('320pt 與 200% 文字下五個單字 label 完整可讀', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);

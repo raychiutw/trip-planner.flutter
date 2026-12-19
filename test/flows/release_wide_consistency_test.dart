@@ -352,7 +352,7 @@ void main() {
     );
   });
 
-  test('Router 固定四個 root branches', () {
+  test('Router 的 root branches 由五個 RootTab 產生', () {
     final source = File('lib/app/router.dart').readAsStringSync();
     expect(
       RegExp(
@@ -366,7 +366,7 @@ void main() {
     );
     expect(
       [for (final tab in RootTab.values) tab.path],
-      const ['/trips', '/map', '/favorites', '/bot'],
+      const ['/trips', '/map', '/expense', '/favorites', '/bot'],
     );
   });
 }

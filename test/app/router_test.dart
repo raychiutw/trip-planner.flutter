@@ -28,6 +28,7 @@ import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/root_tabs.dart';
+import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/app/router.dart';
 import 'package:tripline/features/auth/account_flow_screens.dart';
 import 'package:tripline/features/auth/welcome_screen.dart';
@@ -2598,7 +2599,7 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/favorites');
   });
 
-  testWidgets('帳號 deep link 在四個 root tabs 上開啟並返回原 branch', (tester) async {
+  testWidgets('帳號 deep link 在每個 root tab 上開啟並返回原 branch', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2611,7 +2612,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final router = container.read(appRouterProvider);
-    for (final origin in ['/trips', '/map', '/favorites', '/bot']) {
+    final origins = [for (final tab in RootTab.values) tab.path];
+    expect(origins, contains('/expense'));
+    for (final origin in origins) {
       router.go(origin);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -2864,6 +2867,60 @@ void main() {
     expect(
       router.routerDelegate.currentConfiguration.uri.toString(),
       '/trips/trip-1?day=1',
+    );
+  });
+
+  testWidgets('在分帳 tab 換行程後，地圖與行程 tab 都停在同一趟', (tester) async {
+    final container = _buildContainer(
+      currentUser: _loggedInUser,
+      trips: const [
+        TripSummary(tripId: 'trip-1', name: '沖繩'),
+        TripSummary(tripId: 'trip-2', name: '東京'),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final router = container.read(appRouterProvider);
+    router.go('/trips/trip-1');
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('分帳')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpenseScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<AppleRootTabBar>(find.byType(AppleRootTabBar))
+          .selectedIndex,
+      RootTab.expense.index,
+    );
+    expect(find.byKey(const ValueKey('expense-trip-trip-1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('trip-title-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-picker-item-trip-2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('expense-trip-trip-2')), findsOneWidget);
+
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('地圖')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('global-trip-map-trip-2')),
+      findsOneWidget,
+    );
+
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('行程')));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/trips/trip-2',
     );
   });
 
