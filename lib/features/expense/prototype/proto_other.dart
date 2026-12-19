@@ -39,11 +39,16 @@ class ExpenseDetailPage extends StatelessWidget {
     return _page(
       context,
       '支出明細',
+      actions: [
+        if (!isViewer)
+          TextButton(onPressed: () => openExpenseForm(context), child: const Text('編輯')),
+      ],
       (context) {
         final theme = Theme.of(context);
         final bot = proto.stateOf(Scene.expenseDetail) == 1;
         final e = bot ? sampleExpenses[0] : sampleExpenses[2];
         return ListView(
+          controller: protoScroll(),
           padding: const EdgeInsets.all(16),
           children: [
             Text(e.title, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
@@ -92,15 +97,31 @@ class ExpenseDetailPage extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: 24),
-            if (!isViewer) ...[
-              TpFilledButton(label: '編輯', onPressed: () => openExpenseForm(context)),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () {},
-                style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-                child: const Text('刪除這筆支出'),
-              ),
-            ],
+            if (!isViewer)
+              TpGroupedSurface(children: [
+                TpSettingsRow(
+                  title: '刪除支出',
+                  destructive: true,
+                  trailing: const SizedBox.shrink(),
+                  onTap: () => showCupertinoModalPopup<void>(
+                    context: context,
+                    builder: (ctx) => CupertinoActionSheet(
+                      message: const Text('刪除後，結算會重新計算。'),
+                      actions: [
+                        CupertinoActionSheetAction(
+                          isDestructiveAction: true,
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('刪除支出'),
+                        ),
+                      ],
+                      cancelButton: CupertinoActionSheetAction(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('取消'),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
           ],
         );
       },
@@ -372,7 +393,7 @@ Future<void> openMemberSheet(BuildContext context, Member? m) async {
   await showAppFormSheet(
     context,
     title: m == null ? '新增分帳成員' : '編輯分帳成員',
-    submitLabel: '儲存',
+    submitLabel: m == null ? '加入' : '完成',
     controller: controller,
     builder: (ctx) {
       final theme = Theme.of(ctx);
@@ -424,7 +445,7 @@ class ExpenseSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _page(context, '幣別與匯率', (context) {
+    return _page(context, '幣別與匯率', actions: [TextButton(onPressed: () {}, child: const Text('編輯'))], (context) {
       final firstTime = proto.scene == Scene.settings && proto.stateOf(Scene.settings) == 1;
       return ListView(padding: const EdgeInsets.all(16), children: [
         if (firstTime) ...[
@@ -435,18 +456,12 @@ class ExpenseSettingsPage extends StatelessWidget {
         const SizedBox(height: 6),
         TpGroupedSurface(children: [
           TpSettingsRow(
-            leading: const Icon(CupertinoIcons.line_horizontal_3),
             title: '日圓 JPY',
-            tags: const [TpChip(label: '預設')],
             subtitle: firstTime ? '依目的地建議' : null,
-            trailing: const Icon(CupertinoIcons.minus_circle_fill, color: Color(0xFFD70015)),
+            value: '預設',
           ),
           if (!firstTime)
-            const TpSettingsRow(
-              leading: Icon(CupertinoIcons.line_horizontal_3),
-              title: '歐元 EUR',
-              trailing: Icon(CupertinoIcons.minus_circle_fill, color: Color(0xFFD70015)),
-            ),
+            const TpSettingsRow(title: '歐元 EUR'),
           TpSettingsRow(
             leading: Icon(CupertinoIcons.plus_circle_fill, color: Theme.of(context).colorScheme.primary),
             title: '新增幣別',
@@ -454,7 +469,7 @@ class ExpenseSettingsPage extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 6),
-        Text('拖曳調整順序，排第一的是記支出時的預設幣別。已經有支出用到的幣別不能移除。', style: _sub(context)),
+        Text('排第一的是記支出時的預設幣別。點右上角「編輯」可以拖曳排序或移除；已經有支出用到的幣別不能移除。', style: _sub(context)),
         const SizedBox(height: 20),
         Text('本國幣別', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
@@ -548,7 +563,7 @@ class TripFormPage extends StatelessWidget {
             title: Text(edit ? '編輯行程' : '新增行程'),
             leading: TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
             leadingWidth: 72,
-            actions: [TextButton(onPressed: () {}, child: Text(edit ? '儲存' : '建立'))],
+            actions: [TextButton(onPressed: () {}, child: Text(edit ? '完成' : '加入', style: const TextStyle(fontWeight: FontWeight.w600)))],
           ),
           body: ListView(controller: protoScroll(), padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
             if (edit) ...[
@@ -612,7 +627,7 @@ Future<void> openConflict(BuildContext context) async {
   await showAppFormSheet(
     context,
     title: '同步衝突',
-    submitLabel: '套用所選版本',
+    submitLabel: '完成',
     controller: controller,
     builder: (_) => ListenableBuilder(listenable: proto, builder: (_, _) => _ConflictBody()),
   );

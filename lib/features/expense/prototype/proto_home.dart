@@ -13,6 +13,7 @@ import '../../../ui/tp_root_scaffold.dart';
 import '../../../ui/tp_segmented_control.dart';
 import '../../../ui/tp_settings_group.dart';
 import '../../../ui/tp_state_view.dart';
+import '../../../ui/swipe_to_delete.dart';
 import 'proto_data.dart';
 import 'proto_forms.dart';
 import 'proto_main.dart';
@@ -187,7 +188,7 @@ class ExpenseRow extends StatelessWidget {
         ? e.amount ~/ e.participants.length
         : 0;
     final mine = e.payer == 'm1';
-    return InkWell(
+    final row = InkWell(
       onTap: () => pushPage(context, const ExpenseDetailPage()),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -265,7 +266,53 @@ class ExpenseRow extends StatelessWidget {
         ),
       ),
     );
+    if (isViewer) return row;
+    // HIG：清單列左滑出現刪除；長按出現情境選單。
+    return SwipeToDelete(
+      dismissKey: ValueKey(e.title),
+      onDelete: () async {},
+      child: CupertinoContextMenu.builder(
+        actions: [
+          CupertinoContextMenuAction(
+            trailingIcon: CupertinoIcons.pencil,
+            onPressed: () => Navigator.pop(context),
+            child: const Text('編輯'),
+          ),
+          CupertinoContextMenuAction(
+            trailingIcon: CupertinoIcons.doc_on_doc,
+            onPressed: () => Navigator.pop(context),
+            child: const Text('複製一筆'),
+          ),
+          CupertinoContextMenuAction(
+            isDestructiveAction: true,
+            trailingIcon: CupertinoIcons.delete,
+            onPressed: () => Navigator.pop(context),
+            child: const Text('刪除'),
+          ),
+        ],
+        builder: (context, _) => Material(color: Colors.transparent, child: row),
+      ),
+    );
   }
+}
+
+List<Widget> viewerTotals(BuildContext context) {
+  final theme = Theme.of(context);
+  final totals = <Cur, int>{};
+  for (final e in sampleExpenses) {
+    totals[e.cur] = (totals[e.cur] ?? 0) + e.amount;
+  }
+  return [
+    Text('這趟總花費',
+        style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+    const SizedBox(height: TpSpacing.s2),
+    for (final t in totals.entries)
+      Text(fmt(t.key, t.value),
+          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+    const SizedBox(height: TpSpacing.s2),
+    Text('${sampleExpenses.length} 筆支出 · ${members.length} 位成員',
+        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+  ];
 }
 
 class TransferRow extends StatelessWidget {
@@ -626,7 +673,7 @@ class _VariantC extends StatelessWidget {
     final mine = [
       for (final l in transfers.values)
         for (final t in l)
-          if (t.from == 'm1' || t.to == 'm1') t,
+          if (isViewer || t.from == 'm1' || t.to == 'm1') t,
     ];
     return TpRootScrollView(
       slivers: [
@@ -642,8 +689,9 @@ class _VariantC extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (isViewer) ...viewerTotals(context) else ...[
                         Text(
-                          isViewer ? '小宇（小孩）目前' : '你目前',
+                          '你目前',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -655,12 +703,13 @@ class _VariantC extends StatelessWidget {
                             child: Wrap(
                               crossAxisAlignment: WrapCrossAlignment.end,
                               spacing: 8,
+                              runSpacing: 0,
                               children: [
                                 Text(
                                   (entry.value['m1'] ?? 0) >= 0 ? '應收' : '應付',
                                   style: theme.textTheme.bodyLarge,
                                 ),
-                                Text(
+                                FittedBox(fit: BoxFit.scaleDown, child: Text(
                                   fmt(entry.key, (entry.value['m1'] ?? 0).abs()),
                                   style: theme.textTheme.headlineSmall?.copyWith(
                                     fontWeight: FontWeight.w700,
@@ -668,17 +717,18 @@ class _VariantC extends StatelessWidget {
                                         ? const Color(0xFF248A3D)
                                         : theme.colorScheme.error,
                                   ),
-                                ),
+                                )),
                               ],
                             ),
                           ),
                         const SizedBox(height: TpSpacing.s2),
                         Text(
-                          '各幣別分開計算 · 合併成台幣約 +NT\$5,812',
+                          '各幣別分開計算 · 合併成台幣約 +${fmt(curTWD, ((net[curJPY]?['m1'] ?? 0) * jpyToTwd).round() + (net[curTWD]?['m1'] ?? 0))}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
+                        ],
                       ],
                     ),
                   ),
@@ -686,7 +736,7 @@ class _VariantC extends StatelessWidget {
               ),
             ),
             SectionTitle(
-              '跟你有關的轉帳',
+              isViewer ? '建議的轉帳' : '跟你有關的轉帳',
               trailing: TextButton(
                 onPressed: () => pushPage(context, const SettlementPage()),
                 child: const Text('全部結算'),

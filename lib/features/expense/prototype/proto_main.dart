@@ -99,10 +99,10 @@ const tabIcons = [
 
 class Proto extends ChangeNotifier {
   Scene scene = Scene.home;
-  final Map<Scene, int> _variant = {};
+  final Map<Scene, int> _variant = {Scene.home: 2};
   final Map<Scene, int> _state = {};
-  int tabVariant = 0;
-  int iconIndex = 1;
+  int tabVariant = 2;
+  int iconIndex = 5;
   int rootTab = 2;
   bool switcherVisible = true;
   bool w320 = true;

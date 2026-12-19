@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 
 import '../../../app/adaptive.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/tp_chip.dart';
+import '../../../ui/dynamic_type.dart';
+import '../../../ui/tp_action_item.dart';
+import '../../../ui/tp_more_menu.dart';
+import '../../../ui/tp_segmented_control.dart';
 import '../../../ui/tp_filled_button.dart';
 import '../../../ui/tp_selection_circle.dart';
 import '../../../ui/tp_settings_group.dart';
@@ -24,12 +27,12 @@ Future<void> openExpenseForm(BuildContext context) async {
   final controller = AppSheetFormController();
   WidgetsBinding.instance.addPostFrameCallback((_) {
     controller.attach(() async => true);
-    controller.update(dirty: false, canSubmit: true);
+    controller.update(dirty: true, canSubmit: true);
   });
   await showAppFormSheet(
     context,
-    title: '記一筆支出',
-    submitLabel: '儲存',
+    title: '新增支出',
+    submitLabel: '加入',
     controller: controller,
     builder: (_) => ListenableBuilder(
       listenable: proto,
@@ -56,45 +59,24 @@ class _ExpenseFormBody extends StatelessWidget {
         TpGroupedSurface(
           children: [
             const TpSettingsRow(title: '名稱', value: '一蘭拉麵'),
-            TpSettingsRow(
-              title: '付款人',
-              value: '阿明（你）',
-              trailing: Icon(CupertinoIcons.chevron_up_chevron_down,
-                  size: 16, color: theme.colorScheme.onSurfaceVariant),
-              onTap: () {},
+            PopRow(title: '付款人', child: PopUpButton(
+                value: '阿明（你）',
+                options: [for (final m in members) m.me ? '${m.name}（你）' : m.name],
+              ),
             ),
           ],
         ),
         const SizedBox(height: TpSpacing.s5),
-        Text('怎麼分', style: theme.textTheme.titleSmall),
-        const SizedBox(height: TpSpacing.s2),
         ModeChips(),
         const SizedBox(height: TpSpacing.s2),
         SplitEditor(),
         const SizedBox(height: TpSpacing.s5),
         TpGroupedSurface(
           children: [
-            TpSettingsRow(title: '日期', value: dateLabel(day1), onTap: () {}),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('分類', style: theme.textTheme.bodyLarge),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final c in Category.values)
-                        TpChip(
-                          label: categoryLabels[c]!,
-                          selected: c == Category.food,
-                          onPressed: () {},
-                        ),
-                    ],
-                  ),
-                ],
+            const PopRow(title: '日期', child: CompactDate('2026年3月12日')),
+            PopRow(title: '分類', child: PopUpButton(
+                value: categoryLabels[Category.food]!,
+                options: [for (final c in Category.values) categoryLabels[c]!],
               ),
             ),
             const TpSettingsRow(title: '備註', value: '選填'),
@@ -111,13 +93,17 @@ class _AmountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final large = isLargeTextScale(context);
     return TpGroupedSurface(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-          child: Row(
+          child: Flex(
+            mainAxisSize: MainAxisSize.min,
+            direction: large ? Axis.vertical : Axis.horizontal,
+            crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
-              Expanded(
+              amountSlot(large,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -125,10 +111,13 @@ class _AmountField extends StatelessWidget {
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         )),
-                    Text(
-                      '¥4,800',
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '¥4,800',
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -152,38 +141,102 @@ class _AmountField extends StatelessWidget {
   }
 }
 
+Widget amountSlot(bool large, {required Widget child}) =>
+    large ? child : Expanded(child: child);
+
 class _CurrencyButton extends StatelessWidget {
   const _CurrencyButton({required this.cur});
   final Cur cur;
 
   @override
+  Widget build(BuildContext context) => PopUpButton(
+    value: cur.code,
+    options: [for (final c in [curJPY, curTWD]) c.code],
+    labels: {for (final c in [curJPY, curTWD]) c.code: '${c.name} ${c.code}'},
+  );
+}
+
+/// HIG 彈出式按鈕：目前值＋上下箭頭，點開是錨定選單、目前值打勾。
+class PopUpButton extends StatelessWidget {
+  const PopUpButton({super.key, required this.value, required this.options, this.labels});
+  final String value;
+  final List<String> options;
+  final Map<String, String>? labels;
+
+  @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(44, 44),
-        shape: const StadiumBorder(),
-      ),
-      onPressed: () {
-        showCupertinoModalPopup<void>(
-          context: context,
-          builder: (ctx) => CupertinoActionSheet(
-            title: const Text('幣別'),
-            message: const Text('旅行幣別排前面，第一個是預設'),
-            actions: [
-              for (final c in [curJPY, curTWD])
-                CupertinoActionSheetAction(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text('${c.name} ${c.code}${c == curJPY ? '  ✓' : ''}'),
+    final theme = Theme.of(context);
+    return TpMoreMenuButton<String>(
+      tooltip: value,
+      onSelected: (_) {},
+      items: [
+        for (final o in options)
+          TpActionItem(value: o, label: labels?[o] ?? o, selected: o == value),
+      ],
+      triggerBuilder: (context, onPressed) => InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(TpRadius.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(value,
+                      style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.primary)),
                 ),
-            ],
-            cancelButton: CupertinoActionSheetAction(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
+                const SizedBox(width: 4),
+                Icon(CupertinoIcons.chevron_up_chevron_down, size: 14, color: theme.colorScheme.primary),
+              ],
             ),
           ),
-        );
-      },
-      child: Text('${cur.code} ▾'),
+        ),
+      ),
+    );
+  }
+}
+
+/// 標題＋右側控制的清單列；大字級時改成上下排，控制靠左（HIG：大字級時橫排放不下就換行）。
+class PopRow extends StatelessWidget {
+  const PopRow({super.key, required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (!isLargeTextScale(context)) {
+      return TpSettingsRow(title: title, trailing: child);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Text(title, style: theme.textTheme.bodyLarge), child],
+      ),
+    );
+  }
+}
+
+/// HIG 精簡日期選擇器：灰底圓角的日期，點開是日曆。
+class CompactDate extends StatelessWidget {
+  const CompactDate(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 36),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(TpRadius.sm),
+      ),
+      child: Text(text, style: theme.textTheme.bodyLarge),
     );
   }
 }
@@ -546,8 +599,8 @@ Future<void> openRepaymentForm(BuildContext context, {Transfer? prefill}) async 
   final t = prefill ?? currentTransfers()[curJPY]!.first;
   await showAppFormSheet(
     context,
-    title: '記一筆還款',
-    submitLabel: '儲存',
+    title: '新增還款',
+    submitLabel: '加入',
     controller: controller,
     builder: (sheetContext) {
       final theme = Theme.of(sheetContext);
@@ -617,7 +670,7 @@ Future<void> openRepaymentForm(BuildContext context, {Transfer? prefill}) async 
           const SizedBox(height: 16),
           TpGroupedSurface(
             children: [
-              TpSettingsRow(title: '日期', value: dateLabel(day3), onTap: () {}),
+              const PopRow(title: '日期', child: CompactDate('2026年3月14日')),
               const TpSettingsRow(title: '備註', value: '選填'),
             ],
           ),
@@ -632,19 +685,31 @@ class ModeChips extends StatelessWidget {
   // ignore: prefer_const_constructors_in_immutables
   ModeChips({super.key});
 
+  static const _short = {
+    SplitMode.equal: '均分',
+    SplitMode.exact: '金額',
+    SplitMode.percent: '比例',
+    SplitMode.shares: '份數',
+  };
+
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final m in SplitMode.values)
-          TpChip(
-            label: splitModeLabels[m]!,
-            selected: m == _mode,
-            onPressed: () => proto.apply({'s': '${m.index}'}),
+    // HIG：互斥的少數模式用分段控制；大字級放不下時改成一列彈出式選單。
+    if (isLargeTextScale(context)) {
+      return TpGroupedSurface(
+        children: [
+          PopRow(title: '分攤方式', child: PopUpButton(
+              value: splitModeLabels[_mode]!,
+              options: [for (final m in SplitMode.values) splitModeLabels[m]!],
+            ),
           ),
-      ],
+        ],
+      );
+    }
+    return TpSegmentedControl<SplitMode>(
+      value: _mode,
+      options: _short,
+      onChanged: (m) => proto.apply({'s': '${m.index}'}),
     );
   }
 }
