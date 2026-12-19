@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../models/expense_settings.dart';
+import '../../expense/expense_providers.dart';
 import '../trip_currencies.dart';
 
 class TripExpenseSettingsState {
@@ -138,6 +139,7 @@ class TripExpenseSettingsController extends Notifier<TripExpenseSettingsState> {
               .updateSettings(tripId, body);
           if (_disposed) return;
           state = TripExpenseSettingsState(settings: updated);
+          ref.invalidate(expenseLedgerProvider(tripId));
         } on Exception catch (error) {
           if (_disposed) return;
           state = TripExpenseSettingsState(

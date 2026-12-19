@@ -3,10 +3,14 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
+import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/providers.dart';
+import 'package:tripline/features/expense/expense_providers.dart';
+import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/features/offline/conflict_resolve_sheet.dart';
 import 'package:tripline/theme/app_theme.dart';
 
@@ -24,7 +28,58 @@ ConflictRecord _conflict() => ConflictRecord(
   createdAt: 't',
 );
 
+class _MockExpenseRepo extends Mock implements ExpenseRepository {}
+
 void main() {
+  testWidgets('解決衝突後重新讀取帳本', (tester) async {
+    final cache = InMemoryCacheStore();
+    await cache.appendConflict(_conflict());
+    final repo = _MockExpenseRepo();
+    var reads = 0;
+    when(() => repo.watchLedger('t')).thenAnswer((_) {
+      reads++;
+      return Stream.value(
+        ExpenseLedger.fromJson(const {'tripId': 't', 'canWrite': true}),
+      );
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cacheStoreProvider.overrideWithValue(cache),
+          apiClientProvider.overrideWithValue(ApiClient(cacheStore: cache)),
+          expenseRepositoryProvider.overrideWithValue(repo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Consumer(
+            builder: (context, ref, _) {
+              ref.watch(expenseLedgerProvider('t'));
+              return Scaffold(
+                body: FilledButton(
+                  onPressed: () => showConflictResolveSheet(context, ref),
+                  child: const Text('開啟'),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+
+    await tester.tap(find.text('開啟'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('conflict-keep-theirs-c1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+    await tester.pumpAndSettle();
+
+    expect(await cache.readConflicts(), isEmpty);
+    expect(reads, 2);
+  });
+
   testWidgets('取消衝突選擇只捨棄 pending choice，不呼叫解決 API', (tester) async {
     final semantics = tester.ensureSemantics();
     final cache = InMemoryCacheStore();

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/cache/cache_store.dart';
 import '../../api/providers.dart';
+import '../expense/expense_providers.dart';
 import '../favorites/favorites_providers.dart';
 import '../trip_detail/entry_mutations.dart';
 import '../trips/trips_list_screen.dart';
@@ -93,6 +94,7 @@ class OfflineSyncController extends Notifier<AsyncValue<void>> {
         //(臨時 id 的樂觀資料換成真實資料)。保守起見 invalidate 行程相關家族 + 清單
         //(family 不帶參數 = 全實例);精準 per-tripId 失效列為後續優化。
         invalidateTripFamilies(ref);
+        ref.invalidate(expenseLedgerProvider);
         ref.invalidate(myTripsProvider);
         ref.invalidate(favoritesProvider);
       }

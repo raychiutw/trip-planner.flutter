@@ -1,0 +1,56 @@
+/// 分帳畫面共用的資料來源：目前帳本、幣別清單，以及送出一個帳本操作。
+library;
+
+import 'package:dio/dio.dart' show DioException;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../api/api_client.dart' show isOfflineError;
+import '../../api/api_error.dart';
+import '../../api/providers.dart';
+import '../../models/expense_ledger.dart';
+import '../../models/split_core.dart';
+import '../trips/trip_currencies.dart';
+
+/// 目前帳本（本機帳本＋尚未送出的操作，連線時再換成伺服器版本）。
+final expenseLedgerProvider = StreamProvider.family<ExpenseLedger, String>(
+  (ref, tripId) => ref.watch(expenseRepositoryProvider).watchLedger(tripId),
+);
+
+/// 格式化金額用的幣別清單；讀不到時用空清單，金額退回代碼加數字。
+final expenseCurrenciesProvider = Provider<List<Currency>>(
+  (ref) => [
+    for (final c in ref.watch(currencyOptionsProvider).value ?? const [])
+      c.core,
+  ],
+);
+
+/// 送出一個帳本操作後重新讀取帳本；離線時操作排進佇列並已套到本機帳本。
+Future<void> submitLedgerOp(WidgetRef ref, String tripId, LedgerOp op) async {
+  await ref.read(expenseRepositoryProvider).submit(tripId, op);
+  ref.invalidate(expenseLedgerProvider(tripId));
+}
+
+enum LedgerLoadFailure { needsOnline, denied, other }
+
+LedgerLoadFailure ledgerLoadFailure(Object error) {
+  if (error is DioException && isOfflineError(error)) {
+    return LedgerLoadFailure.needsOnline;
+  }
+  if (error is ApiError && (error.status == 403 || error.status == 404)) {
+    return LedgerLoadFailure.denied;
+  }
+  return LedgerLoadFailure.other;
+}
+
+/// 寫入失敗時給使用者看的原因。
+String ledgerWriteErrorMessage(Object error) {
+  if (error is! ApiError) return '目前無法儲存，請稍後再試。';
+  return switch (error.code) {
+    'PERM_DENIED' => '你沒有記帳的權限。',
+    'STALE_ENTRY' => '這筆已被其他人修改，請重新整理後再試。',
+    'EXPENSE_MEMBER_IN_USE' => '這位成員已出現在支出或還款裡，不能刪除。',
+    'EXPENSE_MEMBER_USER_TAKEN' => '這個帳號已經對應到其他分帳成員。',
+    'DATA_NOT_FOUND' => '這筆已經不存在。',
+    _ => '目前無法儲存，請稍後再試。',
+  };
+}

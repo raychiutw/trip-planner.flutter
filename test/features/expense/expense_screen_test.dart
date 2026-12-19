@@ -1,18 +1,29 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
+import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/providers.dart';
+import 'package:tripline/app/adaptive.dart' show AppKeyboardDismissRegion;
+import 'package:tripline/features/expense/expense_detail_screen.dart';
+import 'package:tripline/features/expense/expense_members_screen.dart';
 import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/features/trips/current_trip_provider.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
+import 'package:tripline/models/expense_ledger.dart';
+import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 
 import '../../helpers/fake_oauth.dart';
+
+class _MockExpenseRepo extends Mock implements ExpenseRepository {}
 
 const _okinawa = TripSummary(
   tripId: 'okinawa',
@@ -27,9 +38,81 @@ const _tokyo = TripSummary(
   role: 'viewer',
 );
 
+const _ramen = {
+  'id': 'e-1',
+  'currency': 'JPY',
+  'amount': 4800,
+  'payerId': 'm-b',
+  'splitMethod': 'equal',
+  'splits': [
+    {'memberId': 'm-a'},
+    {'memberId': 'm-b'},
+  ],
+  'title': '一蘭拉麵',
+  'date': '2027-03-12',
+  'category': 'food',
+  'note': null,
+  'version': 1,
+};
+
+ExpenseLedger ledgerOf({
+  String tripId = 'okinawa',
+  List<Map<String, dynamic>> expenses = const [],
+  bool canWrite = true,
+  String? myMemberId = 'm-a',
+  int settingsVersion = 1,
+}) => ExpenseLedger.fromJson({
+  'tripId': tripId,
+  'settings': {
+    'tripId': tripId,
+    'homeCurrency': 'TWD',
+    'travelCurrencies': ['JPY'],
+    'version': settingsVersion,
+  },
+  'members': [
+    {'id': 'm-a', 'name': '阿明', 'userId': 'u-a', 'version': 0},
+    {'id': 'm-b', 'name': '小美', 'userId': 'u-b', 'version': 0},
+  ],
+  'expenses': expenses,
+  'myMemberId': myMemberId,
+  'canWrite': canWrite,
+});
+
 void main() {
   late ProviderContainer container;
   late GoRouter router;
+  late _MockExpenseRepo repo;
+  late Map<String, Stream<ExpenseLedger> Function()> ledgers;
+  late List<LedgerOp> submitted;
+
+  setUpAll(() {
+    registerFallbackValue(
+      const LedgerOp.delete(LedgerCollection.expenses, 'x', 0),
+    );
+  });
+
+  setUp(() {
+    repo = _MockExpenseRepo();
+    submitted = [];
+    ledgers = {
+      'okinawa': () => Stream.value(ledgerOf()),
+      'tokyo': () => Stream.value(
+        ledgerOf(tripId: 'tokyo', canWrite: false, myMemberId: null),
+      ),
+    };
+    when(
+      () => repo.watchLedger(any()),
+    ).thenAnswer((inv) => ledgers[inv.positionalArguments.first as String]!());
+    when(repo.fetchCurrencies).thenAnswer(
+      (_) async => const [
+        CurrencyOption(code: 'JPY', name: '日圓', decimals: 0),
+        CurrencyOption(code: 'TWD', name: '新台幣', decimals: 0),
+      ],
+    );
+    when(() => repo.submit(any(), any())).thenAnswer((inv) async {
+      submitted.add(inv.positionalArguments[1] as LedgerOp);
+    });
+  });
 
   Future<void> pumpExpense(
     WidgetTester tester, {
@@ -48,6 +131,7 @@ void main() {
         unstubbedApiClientOverride,
         cacheStoreProvider.overrideWithValue(InMemoryCacheStore()),
         myTripsProvider.overrideWith((ref) => tripsStream.stream),
+        expenseRepositoryProvider.overrideWithValue(repo),
       ],
     );
     addTearDown(container.dispose);
@@ -58,10 +142,29 @@ void main() {
           path: '/expense',
           builder: (context, state) =>
               ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
+          routes: [
+            GoRoute(
+              path: ':tripId/members',
+              builder: (context, state) =>
+                  ExpenseMembersScreen(tripId: state.pathParameters['tripId']!),
+            ),
+            GoRoute(
+              path: ':tripId/expenses/:expenseId',
+              builder: (context, state) => ExpenseDetailScreen(
+                tripId: state.pathParameters['tripId']!,
+                expenseId: state.pathParameters['expenseId']!,
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: '/new-trip',
           builder: (context, state) => const Text('new-trip'),
+        ),
+        GoRoute(
+          path: '/edit-trip/:tripId',
+          builder: (context, state) =>
+              Text('edit-trip:${state.pathParameters['tripId']}'),
         ),
       ],
     );
@@ -72,6 +175,7 @@ void main() {
         child: MaterialApp.router(
           theme: AppTheme.light(),
           routerConfig: router,
+          builder: (context, child) => AppKeyboardDismissRegion(child: child!),
         ),
       ),
     );
@@ -80,6 +184,8 @@ void main() {
 
   String location() =>
       router.routerDelegate.currentConfiguration.uri.toString();
+
+  final addButton = find.byKey(const ValueKey('expense-add'));
 
   testWidgets('標題是目前行程，從標題換行程後網址與目前行程一起換', (tester) async {
     await pumpExpense(tester);
@@ -110,15 +216,34 @@ void main() {
     expect(find.text('還沒有支出'), findsOneWidget);
     expect(find.text('記下第一筆支出後，這裡會顯示你目前應收或應付的金額。'), findsOneWidget);
     expect(find.text('這趟總花費'), findsNothing);
+    expect(addButton, findsOneWidget);
   });
 
-  testWidgets('viewer 看到「這趟總花費」與唯讀說明', (tester) async {
+  testWidgets('不能寫的人看到「這趟總花費」與唯讀說明，沒有「＋」', (tester) async {
     await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
 
     expect(find.text('這趟總花費'), findsOneWidget);
     expect(find.text('還沒有支出'), findsOneWidget);
     expect(find.text('你可以查看這趟的花費與建議轉帳，但不能記帳。'), findsOneWidget);
     expect(find.text('我的收支'), findsNothing);
+    expect(addButton, findsNothing);
+  });
+
+  testWidgets('寫入權限看帳本不看行程角色：owner 但帳本說不能寫就沒有「＋」', (tester) async {
+    ledgers['okinawa'] = () => Stream.value(ledgerOf(canWrite: false));
+    await pumpExpense(tester);
+
+    expect(addButton, findsNothing);
+    expect(find.text('這趟總花費'), findsOneWidget);
+  });
+
+  testWidgets('帳本還沒讀到時不給寫', (tester) async {
+    final pending = StreamController<ExpenseLedger>();
+    addTearDown(pending.close);
+    ledgers['okinawa'] = () => pending.stream;
+    await pumpExpense(tester);
+
+    expect(addButton, findsNothing);
   });
 
   testWidgets('沒有行程時引導建立行程', (tester) async {
@@ -128,5 +253,287 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '新增行程'));
     await tester.pumpAndSettle();
     expect(find.text('new-trip'), findsOneWidget);
+  });
+
+  testWidgets('從沒在線上打開過分帳的行程，離線時顯示需要先連線一次', (tester) async {
+    ledgers['okinawa'] = () => Stream.error(
+      DioException(
+        requestOptions: RequestOptions(path: '/trips/okinawa/ledger'),
+        type: DioExceptionType.connectionError,
+      ),
+    );
+    await pumpExpense(tester);
+
+    expect(find.text('需要先連線一次'), findsOneWidget);
+    expect(addButton, findsNothing);
+  });
+
+  testWidgets('不是這趟的分帳成員時說明，不顯示重試', (tester) async {
+    ledgers['okinawa'] = () => Stream.error(
+      const ApiError(status: 403, code: 'PERM_DENIED', message: 'denied'),
+    );
+    await pumpExpense(tester);
+
+    expect(find.text('看不到這趟的帳本'), findsOneWidget);
+    expect(addButton, findsNothing);
+  });
+
+  testWidgets('其他讀取錯誤可以重試', (tester) async {
+    var calls = 0;
+    ledgers['okinawa'] = () {
+      calls++;
+      return calls == 1
+          ? Stream.error(
+              const ApiError(status: 500, code: 'SYS', message: 'boom'),
+            )
+          : Stream.value(ledgerOf());
+    };
+    await pumpExpense(tester);
+    expect(find.text('帳本載入失敗'), findsOneWidget);
+
+    await tester.tap(find.text('重試'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('我的收支'), findsOneWidget);
+  });
+
+  testWidgets('幣別還沒確認時，提示先確認並導向行程的幣別設定', (tester) async {
+    ledgers['okinawa'] = () => Stream.value(ledgerOf(settingsVersion: 0));
+    await pumpExpense(tester);
+
+    expect(find.text('先確認這趟的旅行幣別'), findsOneWidget);
+    await tester.tap(find.text('確認幣別'));
+    await tester.pumpAndSettle();
+    expect(find.text('edit-trip:okinawa'), findsOneWidget);
+  });
+
+  testWidgets('帳本列：名稱、付款人與分攤、金額與你的份', (tester) async {
+    ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+    await pumpExpense(tester);
+
+    expect(find.text('一蘭拉麵'), findsOneWidget);
+    expect(find.text('小美付 · 2 人均分'), findsOneWidget);
+    expect(find.text('¥4,800'), findsWidgets);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('expense-row-e-1')),
+        matching: find.text('你的份 ¥2,400'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('不能寫的人看到總花費，帳本列沒有選單', (tester) async {
+    ledgers['tokyo'] = () => Stream.value(
+      ledgerOf(
+        tripId: 'tokyo',
+        canWrite: false,
+        myMemberId: null,
+        expenses: [_ramen],
+      ),
+    );
+    await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
+
+    expect(find.text('這趟總花費'), findsOneWidget);
+    expect(find.text('¥4,800'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('expense-row-more-e-1')), findsNothing);
+  });
+
+  group('記支出', () {
+    Future<void> openForm(WidgetTester tester) async {
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+      expect(find.text('新增支出'), findsOneWidget);
+    }
+
+    testWidgets('輸入金額與名稱後加入：送出依 id 新增的操作，再重新讀取帳本', (tester) async {
+      await pumpExpense(tester);
+      await openForm(tester);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-amount-field')),
+        '1200',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-title-field')),
+        '章魚燒',
+      );
+      await tester.pump();
+      expect(find.text('2 人均分，每人 ¥600'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.action, LedgerAction.put);
+      expect(op.collection, LedgerCollection.expenses);
+      expect(
+        RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(op.id),
+        isTrue,
+      );
+      expect(op.body['amount'], 1200);
+      expect(op.body['currency'], 'JPY');
+      expect(op.body['payerId'], 'm-a');
+      expect(op.body['title'], '章魚燒');
+      expect(op.body['splits'], [
+        {'memberId': 'm-a'},
+        {'memberId': 'm-b'},
+      ]);
+      expect(find.text('新增支出'), findsNothing);
+      verify(() => repo.watchLedger('okinawa')).called(2);
+    });
+
+    testWidgets('沒填金額不能加入', (tester) async {
+      await pumpExpense(tester);
+      await openForm(tester);
+
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+
+      expect(submitted, isEmpty);
+      expect(find.text('新增支出'), findsOneWidget);
+    });
+
+    testWidgets('改過再取消會先確認捨棄', (tester) async {
+      await pumpExpense(tester);
+      await openForm(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-amount-field')),
+        '300',
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+    });
+
+    testWidgets('分攤選「金額」加總不符時紅字顯示還差多少，不能加入', (tester) async {
+      await pumpExpense(tester);
+      await openForm(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-amount-field')),
+        '1000',
+      );
+      await tester.tap(find.text('金額').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-split-value-m-a')),
+        '600',
+      );
+      await tester.pump();
+
+      final hint = tester.widget<Text>(find.text('還差 ¥400 未分配'));
+      expect(
+        hint.style?.color,
+        Theme.of(tester.element(find.text('還差 ¥400 未分配'))).colorScheme.error,
+      );
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+      expect(submitted, isEmpty);
+    });
+  });
+
+  group('支出明細', () {
+    setUp(() {
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+    });
+
+    testWidgets('點帳本列打開明細；刪除支出要先確認，再送出帶版本的刪除', (tester) async {
+      await pumpExpense(tester);
+      await tester.tap(find.text('一蘭拉麵'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('支出明細'), findsOneWidget);
+      expect(find.text('編輯'), findsOneWidget);
+      expect(find.text('小美 付了'), findsOneWidget);
+
+      await tester.tap(find.text('刪除支出'));
+      await tester.pumpAndSettle();
+      expect(find.text('刪除後，結算會重新計算。'), findsOneWidget);
+      expect(submitted, isEmpty);
+
+      await tester.tap(find.text('刪除支出').last);
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.action, LedgerAction.delete);
+      expect(op.id, 'e-1');
+      expect(op.expectedVersion, 1);
+      expect(find.text('支出明細'), findsNothing);
+    });
+
+    testWidgets('編輯只送出改到的欄位與目前版本', (tester) async {
+      await pumpExpense(tester);
+      await tester.tap(find.text('一蘭拉麵'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('編輯'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('編輯支出'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-title-field')),
+        '一蘭拉麵（宵夜）',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.action, LedgerAction.patch);
+      expect(op.expectedVersion, 1);
+      expect(op.body, {'title': '一蘭拉麵（宵夜）'});
+    });
+
+    testWidgets('帳本列左滑刪除', (tester) async {
+      await pumpExpense(tester);
+      await tester.drag(find.text('一蘭拉麵'), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除支出').last);
+      await tester.pumpAndSettle();
+
+      expect(submitted.single.action, LedgerAction.delete);
+    });
+  });
+
+  group('分帳成員', () {
+    testWidgets('從「⋯」打開分帳成員，新增只有名字的成員', (tester) async {
+      await pumpExpense(tester);
+      await tester.tap(find.byKey(const ValueKey('expense-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('分帳成員'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('分帳成員'), findsOneWidget);
+      expect(find.text('阿明（你）'), findsOneWidget);
+      expect(find.text('小美'), findsOneWidget);
+
+      await tester.tap(find.text('新增'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-member-name-field')),
+        '阿嬤',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('expense-member-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.collection, LedgerCollection.members);
+      expect(op.action, LedgerAction.put);
+      expect(op.body['name'], '阿嬤');
+    });
+
+    testWidgets('不能寫的人看不到新增', (tester) async {
+      await pumpExpense(tester, initialLocation: '/expense/tokyo/members');
+
+      expect(find.text('小美'), findsOneWidget);
+      expect(find.text('新增'), findsNothing);
+    });
   });
 }

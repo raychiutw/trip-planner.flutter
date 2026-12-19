@@ -11,6 +11,7 @@ import '../../app/adaptive.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_filled_button.dart';
 import '../../ui/tp_settings_group.dart';
+import '../expense/expense_providers.dart';
 import '../trip_detail/entry_mutations.dart';
 import 'offline_sync.dart';
 
@@ -115,6 +116,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
         }
       }
       invalidateTripFamilies(ref);
+      ref.invalidate(expenseLedgerProvider);
       return true;
     } on Exception {
       if (mounted) showAppNotice(context, '仍離線，稍後重試');
