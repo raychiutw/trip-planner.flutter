@@ -8,6 +8,7 @@ import 'api_client.dart';
 import 'api_error.dart';
 import 'cache/expense_offline_ops.dart';
 
+/// 分帳 API 的存取入口；帳本寫入走 [ApiClient.sendMutation]，離線時排進佇列。
 class ExpenseRepository {
   ExpenseRepository({required ApiClient client}) : _client = client;
 
@@ -49,6 +50,8 @@ class ExpenseRepository {
       .getStream('/trips/${Uri.encodeComponent(tripId)}/ledger')
       .map((body) => ExpenseLedger.fromJson(body as Map<String, dynamic>));
 
+  /// PUT|PATCH|DELETE /trips/:id/{expenses|expense-members|repayments}/:itemId
+  /// （PATCH／DELETE 帶 expectedVersion，DELETE 放 query）。
   /// 送出一個帳本操作；離線時排進佇列並立即套到本機帳本。
   Future<void> submit(String tripId, LedgerOp op) async {
     final path =
