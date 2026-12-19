@@ -512,7 +512,7 @@ class _RatesFormState extends ConsumerState<_RatesForm> {
               ),
             ),
           ),
-        const SizedBox(height: TpSpacing.s2),
+        const SizedBox(height: TpSpacing.s3),
         Align(
           alignment: Alignment.centerRight,
           child: TpFilledButton(

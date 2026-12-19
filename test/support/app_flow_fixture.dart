@@ -64,12 +64,17 @@ ExpenseLedger fixtureLedger(
   bool canWrite = true,
   int settingsVersion = 1,
   List<Map<String, dynamic>> expenses = const [],
+  List<Map<String, dynamic>> repayments = const [],
+  String? settlementCurrency,
+  Map<String, String> rates = const {},
 }) => ExpenseLedger.fromJson({
   'tripId': tripId,
   'settings': {
     'tripId': tripId,
     'homeCurrency': 'TWD',
     'travelCurrencies': ['JPY'],
+    'settlementCurrency': settlementCurrency,
+    'rates': rates,
     'version': settingsVersion,
   },
   'members': [
@@ -77,6 +82,7 @@ ExpenseLedger fixtureLedger(
     {'id': 'm-mei', 'name': '小美', 'userId': 'u-2', 'version': 0},
   ],
   'expenses': expenses,
+  'repayments': repayments,
   'myMemberId': 'm-ray',
   'canWrite': canWrite,
 });

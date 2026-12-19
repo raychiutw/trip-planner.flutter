@@ -360,30 +360,33 @@ class _ConflictCard extends StatelessWidget {
                 ),
                 const SizedBox(height: TpSpacing.s2),
               ],
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: TpSpacing.s2,
-                runSpacing: TpSpacing.s2,
-                children: rejected
-                    ? [
-                        choiceButton(_ConflictChoice.theirs, '捨棄'),
-                        if (view != null && view.fixable)
-                          TpFilledButton(
-                            key: ValueKey('conflict-fix-${conflict.id}'),
-                            tonal: true,
-                            onPressed: () => onFix(view),
-                            label: '修正…',
-                          ),
-                      ]
-                    : conflict.kind == ConflictKind.deleteStale
-                    ? [
-                        choiceButton(_ConflictChoice.theirs, '保留對方的'),
-                        choiceButton(_ConflictChoice.ours, '仍要刪除'),
-                      ]
-                    : [
-                        choiceButton(_ConflictChoice.theirs, '用對方的'),
-                        choiceButton(_ConflictChoice.ours, '保留你的'),
-                      ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: TpSpacing.s2,
+                  runSpacing: TpSpacing.s2,
+                  children: rejected
+                      ? [
+                          choiceButton(_ConflictChoice.theirs, '捨棄'),
+                          if (view != null && view.fixable)
+                            TpFilledButton(
+                              key: ValueKey('conflict-fix-${conflict.id}'),
+                              tonal: true,
+                              onPressed: () => onFix(view),
+                              label: '修正…',
+                            ),
+                        ]
+                      : conflict.kind == ConflictKind.deleteStale
+                      ? [
+                          choiceButton(_ConflictChoice.theirs, '保留對方的'),
+                          choiceButton(_ConflictChoice.ours, '仍要刪除'),
+                        ]
+                      : [
+                          choiceButton(_ConflictChoice.theirs, '用對方的'),
+                          choiceButton(_ConflictChoice.ours, '保留你的'),
+                        ],
+                ),
               ),
             ],
           ),
