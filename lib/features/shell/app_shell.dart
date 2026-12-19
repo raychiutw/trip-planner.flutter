@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_feedback.dart';
+import '../../app/root_tabs.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_glass_surface.dart';
@@ -48,7 +49,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final _rootReselects = ValueNotifier<int>(0);
   final _rootTabFocusNodes = List.generate(
-    4,
+    RootTab.values.length,
     (index) => FocusNode(debugLabel: 'root-tab-$index'),
   );
 
@@ -71,7 +72,7 @@ class _AppShellState extends State<AppShell> {
   bool get _onMediaBranch {
     final shell = widget.navigationShell;
     return shell.route.branches[shell.currentIndex].defaultRoute?.path ==
-        '/map';
+        RootTab.map.path;
   }
 
   @override

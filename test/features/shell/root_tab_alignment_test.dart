@@ -7,33 +7,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:tripline/features/shell/app_shell.dart';
+import 'package:tripline/app/root_tabs.dart';
 import 'package:tripline/theme/app_theme.dart';
+
+import '../../helpers/root_tab_probe_router.dart';
 
 // #305：以公開語意、實際文字與觸控結果驗證；不限制套件選取膠囊比例。
 
-const _labels = ['行程', '地圖', '收藏', 'Bot'];
+final _labels = [for (final tab in RootTab.values) tab.label];
 
-GoRouter _shellRouter() {
-  StatefulShellBranch probe(String path, String marker) => StatefulShellBranch(
-    routes: [GoRoute(path: path, builder: (_, _) => Text(marker))],
-  );
-  return GoRouter(
-    initialLocation: '/bot',
-    routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
-        branches: [
-          probe('/trips', 'PROBE-TRIPS'),
-          probe('/map', 'PROBE-MAP'),
-          probe('/favorites', 'PROBE-FAV'),
-          probe('/bot', 'PROBE-BOT'),
-        ],
-      ),
-    ],
-  );
-}
+GoRouter _shellRouter() => rootTabProbeRouter();
 
 Future<void> _loadLabelFont(WidgetTester tester) async {
   await tester.runAsync(() async {
@@ -142,7 +125,12 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find.text(
-              ['PROBE-TRIPS', 'PROBE-MAP', 'PROBE-FAV', 'PROBE-BOT'][selected],
+              [
+                'PROBE-TRIPS',
+                'PROBE-MAP',
+                'PROBE-FAVORITES',
+                'PROBE-BOT',
+              ][selected],
             ),
             findsOneWidget,
           );

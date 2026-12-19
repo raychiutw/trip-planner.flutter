@@ -27,6 +27,7 @@ void main() {
     'lib/features/trip_detail/entry_action_route_screen.dart',
     'lib/features/trip_detail/widgets/entry_edit_sheet.dart',
     'lib/features/shell/apple_root_tab_bar.dart',
+    'lib/app/root_tabs.dart',
   ];
 
   // 登記於 CODING_STANDARDS 的例外:Cupertino 沒有對應符號。
@@ -35,7 +36,7 @@ void main() {
     r'directions_bus|train|tram|flight|directions_boat|directions_bike|route)\b',
   );
   final allowedByFile = {
-    'lib/features/shell/apple_root_tab_bar.dart': RegExp(
+    'lib/app/root_tabs.dart': RegExp(
       r'Icons\.(smart_toy|smart_toy_outlined)\b',
     ),
     'lib/features/trip_detail/trip_notes_screen.dart': RegExp(

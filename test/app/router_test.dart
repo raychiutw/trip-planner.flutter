@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
 import 'package:tripline/api/account_repository.dart';
@@ -26,6 +27,7 @@ import 'package:tripline/models/oauth_tokens.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/app/root_tabs.dart';
 import 'package:tripline/app/router.dart';
 import 'package:tripline/features/auth/account_flow_screens.dart';
 import 'package:tripline/features/auth/welcome_screen.dart';
@@ -336,6 +338,29 @@ bool welcomeExposed(WidgetTester tester) =>
     find.byKey(const ValueKey('welcome-login-progress')).evaluate().isEmpty;
 
 void main() {
+  testWidgets('shell 分支與 root tab 表格逐一對應', (tester) async {
+    final container = _buildContainer(currentUser: _loggedInUser);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final shell = container
+        .read(appRouterProvider)
+        .configuration
+        .routes
+        .whereType<StatefulShellRoute>()
+        .single;
+    expect(
+      [for (final branch in shell.branches) branch.defaultRoute?.path],
+      [for (final tab in RootTab.values) tab.path],
+    );
+  });
+
   testWidgets('舊路徑經 GoRouter 到達行程與停留點畫面', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
