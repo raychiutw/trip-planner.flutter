@@ -31,8 +31,11 @@ class TripCountrySection extends StatefulWidget {
   State<TripCountrySection> createState() => _TripCountrySectionState();
 }
 
+const _collapsedCount = 8;
+
 class _TripCountrySectionState extends State<TripCountrySection> {
   bool _picking = false;
+  bool _showAll = false;
 
   @override
   Widget build(BuildContext context) {
@@ -96,16 +99,26 @@ class _TripCountrySectionState extends State<TripCountrySection> {
             spacing: TpSpacing.s2,
             runSpacing: TpSpacing.s2,
             children: [
-              for (final (code, name) in kTripCountries)
+              for (final (index, (code, name)) in kTripCountries.indexed)
+                if (_showAll ||
+                    index < _collapsedCount ||
+                    widget.selected.contains(code))
+                  TpChip(
+                    key: ValueKey('trip-country-chip-$code'),
+                    label: name,
+                    selected: widget.selected.contains(code),
+                    onPressed: widget.enabled
+                        ? () => widget.selected.contains(code)
+                              ? widget.onRemove(code)
+                              : widget.onAdd(code)
+                        : null,
+                  ),
+              if (!_showAll)
                 TpChip(
-                  key: ValueKey('trip-country-chip-$code'),
-                  label: name,
-                  selected: widget.selected.contains(code),
-                  onPressed: widget.enabled
-                      ? () => widget.selected.contains(code)
-                            ? widget.onRemove(code)
-                            : widget.onAdd(code)
-                      : null,
+                  key: const ValueKey('trip-country-more'),
+                  label: '更多國家',
+                  selected: false,
+                  onPressed: () => setState(() => _showAll = true),
                 ),
             ],
           ),

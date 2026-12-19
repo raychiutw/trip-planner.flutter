@@ -14,6 +14,7 @@ import 'api_client.dart';
 import 'auth_repository.dart';
 import 'cache/cache_store.dart';
 import 'collab_repository.dart';
+import 'expense_repository.dart';
 import 'map_repository.dart';
 import 'oauth/id_token.dart';
 import 'oauth/oauth_config.dart';
@@ -51,6 +52,10 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 
 final tripRepositoryProvider = Provider<TripRepository>(
   (ref) => TripRepository(client: ref.watch(apiClientProvider)),
+);
+
+final expenseRepositoryProvider = Provider<ExpenseRepository>(
+  (ref) => ExpenseRepository(client: ref.watch(apiClientProvider)),
 );
 
 final reportsRepositoryProvider = Provider<ReportsRepository>(

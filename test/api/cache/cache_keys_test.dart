@@ -77,6 +77,15 @@ void main() {
         );
       }
     });
+    test('分帳設定修改 → 只失效分帳設定與帳本，不動行程其他快取', () {
+      expect(
+        evictionPrefixesFor('PATCH', '/trips/t/expense-settings'),
+        unorderedEquals(<String>[
+          'GET /trips/t/expense-settings',
+          'GET /trips/t/ledger',
+        ]),
+      );
+    });
     test('trip 編輯/刪除 → trip + 清單', () {
       final p = evictionPrefixesFor('PUT', '/trips/t');
       expect(
