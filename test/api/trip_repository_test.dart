@@ -1779,6 +1779,7 @@ void main() {
       name: '東京',
       startDate: '2026-07-01',
       endDate: '2026-07-05',
+      countries: 'JP',
       destinations: const [
         DestinationInput(name: '東京', lat: 35.68, lng: 139.76, country: 'JP'),
       ],
@@ -1786,6 +1787,37 @@ void main() {
     expect(r.tripId, 'tokyo-abcd');
     expect(r.daysCreated, 5);
     expect(r.destinationsCreated, 1);
+  });
+
+  test('createTrip：沒給國家就不送 countries（#1838 不再預設 JP）', () async {
+    dioAdapter.onPost(
+      '/trips',
+      (server) => server.reply(201, {
+        'ok': true,
+        'tripId': 'naoshima-abcd',
+        'daysCreated': 1,
+        'destinationsCreated': 1,
+      }),
+      data: {
+        'name': '直島',
+        'startDate': '2026-07-01',
+        'endDate': '2026-07-01',
+        'published': 0,
+        'data_source': 'manual',
+        'lang': 'zh-TW',
+        'destinations': [
+          {'name': '直島'},
+        ],
+      },
+    );
+
+    final r = await tripRepository.createTrip(
+      name: '直島',
+      startDate: '2026-07-01',
+      endDate: '2026-07-01',
+      destinations: const [DestinationInput(name: '直島')],
+    );
+    expect(r.tripId, 'naoshima-abcd');
   });
 
   test('updateTrip：diff-only PUT（只送 title,無 expectedVersion）', () async {

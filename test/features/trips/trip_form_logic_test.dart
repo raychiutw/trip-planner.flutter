@@ -13,22 +13,6 @@ void main() {
     );
   });
 
-  group('deriveCountries', () {
-    test('去重 join', () {
-      expect(
-        deriveCountries(const [
-          DestinationInput(name: 'A', country: 'JP'),
-          DestinationInput(name: 'B', country: 'KR'),
-          DestinationInput(name: 'C', country: 'JP'),
-        ]),
-        'JP,KR',
-      );
-    });
-    test('全無 → JP', () {
-      expect(deriveCountries(const [DestinationInput(name: 'A')]), 'JP');
-    });
-  });
-
   test('flexibleRange：該月 1 號起 dayCount 天', () {
     expect(flexibleRange(2026, 7, 5), ('2026-07-01', '2026-07-05'));
   });
