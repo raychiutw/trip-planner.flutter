@@ -8,6 +8,7 @@ import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/offline_op.dart';
+import 'package:tripline/api/cache/trip_offline_ops.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
 
@@ -145,12 +146,10 @@ void main() {
           'POST',
           '/trips/t/days/1/entries',
           body: const {'title': 'later'},
-          optimistic: OfflineOp(
-            'entry.add',
-            OfflineResource.tripDays,
-            't',
-            const {'dayNum': 1, 'title': 'later'},
-          ),
+          optimistic: OfflineOp(TripOfflineOps.entryAdd, 't', const {
+            'dayNum': 1,
+            'title': 'later',
+          }),
         );
     for (var attempt = 0; attempt < 20; attempt++) {
       if (container.read(offlineSyncControllerProvider).hasError) break;

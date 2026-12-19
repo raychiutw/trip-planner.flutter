@@ -68,12 +68,18 @@ void main() {
           {'memberId': 'm1', 'value': 1},
           {'memberId': 'm2', 'value': 2},
         ],
-        'meta': {'tags': ['a', 'b'], 'rate': 1},
+        'meta': {
+          'tags': ['a', 'b'],
+          'rate': 1,
+        },
       };
       final ours = roundTrip({...base, 'title': '晚餐'});
       final theirs = roundTrip({
         ...base,
-        'meta': {'tags': ['a', 'b'], 'rate': 1.0},
+        'meta': {
+          'tags': ['a', 'b'],
+          'rate': 1.0,
+        },
         'title': '午餐',
       });
       expect(rebaseMerge({...base, 'title': '早餐'}, ours, theirs), ['title']);

@@ -12,7 +12,6 @@ import 'cache_keys.dart';
 import 'cache_store.dart';
 import 'flush_policy.dart';
 import 'offline_op.dart';
-import 'optimistic_patchers.dart';
 import 'rebase_merge.dart';
 
 /// 引擎與 transport 之間的 seam：同參數送一次請求，不讀寫或淘汰快取；
@@ -64,12 +63,17 @@ Future<void> evictForMutation(
 /// 管理離線佇列、樂觀快取與 OCC 衝突；只依賴送出函式與持久化快取。
 class OfflineSyncEngine {
   /// [send] 由 transport 注入；引擎自行處理快取與佇列副作用。
-  OfflineSyncEngine({required OfflineSend send, required CacheStore store})
-    : _send = send,
-      _store = store;
+  OfflineSyncEngine({
+    required OfflineSend send,
+    required CacheStore store,
+    required OfflineOpRegistry registry,
+  }) : _send = send,
+       _store = store,
+       _registry = registry;
 
   final OfflineSend _send;
   final CacheStore _store;
+  final OfflineOpRegistry _registry;
   int _mutationCounter = 0;
   bool _flushing = false;
   bool _flushAgain = false;
@@ -111,6 +115,9 @@ class OfflineSyncEngine {
     Map<String, dynamic>? query,
     required OfflineOp optimistic,
   }) async {
+    if (!_registry.contains(optimistic.spec)) {
+      throw ArgumentError.value(optimistic.type, 'optimistic', '未註冊的離線操作');
+    }
     final store = _store;
     // 只有等待同資源前一筆寫入時才預先保存快取；一般 enqueue 仍在
     // queue lock 內讀取，避免與 flush 收尾的 eviction 交錯。
@@ -233,7 +240,7 @@ class OfflineSyncEngine {
           };
     final current =
         await store.readResponse(optimistic.cacheKey) ?? fallbackCache;
-    final base = _extractBase(current?.data, optimistic);
+    final base = optimistic.spec.rebase?.pick(current?.data, optimistic.args);
     await store.appendMutation(
       QueuedMutation(
         id: id,
@@ -248,7 +255,7 @@ class OfflineSyncEngine {
         base: base,
       ),
     );
-    final patched = applyOptimisticPatch(optimistic.type, current?.data, args);
+    final patched = optimistic.spec.patch(current?.data, args);
     // null 代表無 base 可 patch(該資源未快取)→ 不寫,僅留佇列待 flush。
     if (patched != null) {
       await store.writeResponse(optimistic.cacheKey, patched);
@@ -256,7 +263,7 @@ class OfflineSyncEngine {
   }
 
   /// 重連後依序重播離線佇列。成功 → 移除(_send 已 evict 受影響快取);
-  /// 409 STALE_ENTRY 且可 rebase(entry.update / note.update)→ 重抓 server 真相
+  /// 409 STALE_ENTRY 且規格可 rebase → 重抓 server 真相
   /// 三方 merge:無衝突重送(帶新 version)、有衝突入 conflict store 並上報;
   /// 其他 HTTP 錯誤(409 非 STALE / 400 / 404 等永久無效)→ 上報並移除;
   /// 5xx / 401 / 403 / 連線錯誤 → 中止並保留剩餘佇列(下次再試)。重入時直接回 empty。
@@ -300,7 +307,10 @@ class OfflineSyncEngine {
               refetchCache.remove(m.cacheKey);
             }
           } on ApiError catch (e) {
-            final action = classifyFlushError(e, rebasable: _rebasable(m.type));
+            final action = classifyFlushError(
+              e,
+              rebasable: _registry[m.type]?.rebase != null,
+            );
             if (action == FlushErrorAction.rebase) {
               final outcome = await _tryRebase(
                 m,
@@ -370,9 +380,6 @@ class OfflineSyncEngine {
     }
   });
 
-  static const _rebasableTypes = {'entry.update', 'note.update'};
-  bool _rebasable(String type) => _rebasableTypes.contains(type);
-
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
   Future<RebaseOutcome> _tryRebase(
     QueuedMutation m,
@@ -380,22 +387,28 @@ class OfflineSyncEngine {
     bool evictAfterSuccess = true,
   }) async {
     final store = _store;
+    final rebase = _registry[m.type]?.rebase;
     final tripId = _tripIdFromPath(m.path);
-    if (tripId == null) return RebaseOutcome.conflict;
+    if (rebase == null || tripId == null) return RebaseOutcome.conflict;
     final Object? fresh;
     try {
-      fresh = await refetchCache.putIfAbsent(
-        m.cacheKey,
-        () => _refetchFor(m, tripId),
-      );
+      fresh = await refetchCache.putIfAbsent(m.cacheKey, () {
+        final refetch = rebase.refetch(tripId);
+        return _send('GET', refetch.path, query: refetch.query);
+      });
     } on OfflineSendFailure catch (e) {
       return e.isOffline ? RebaseOutcome.offline : RebaseOutcome.conflict;
     }
-    final theirs = _theirsFrom(m, fresh);
+    final theirs = rebase.pick(fresh, m.args);
     if (theirs == null) return RebaseOutcome.conflict; // row 可能已被刪
     final newVersion = (theirs.remove('version') as num?)?.toInt();
-    final ours = _oursFrom(m);
-    final conflictFields = rebaseMerge(m.base, ours, theirs);
+    final ours = rebase.ours(m.args);
+    final conflictFields = rebaseMerge(
+      m.base,
+      ours,
+      theirs,
+      groups: rebase.fieldGroups,
+    );
     // newVersion 缺失(server row 無 version,異常)→ 無法安全重送(會送回舊
     // expectedVersion 造成永久 STALE livelock)→ 當衝突上報,交使用者處理。
     // conflictFields 可能為空(僅 version 異常),此時退而標記所有 ours 欄位。
@@ -460,43 +473,6 @@ class OfflineSyncEngine {
   static final _tripIdRe = RegExp(r'/trips/([^/]+)/');
   String? _tripIdFromPath(String path) => _tripIdRe.firstMatch(path)?.group(1);
 
-  /// 依 type 重抓對應整包(entry→days?all=1;note→notes),noStore
-  /// (重抓是「拿 server 真相做 merge」,不可覆寫已含 pending patch 的快取)。
-  Future<Object?> _refetchFor(QueuedMutation m, String tripId) {
-    if (m.type == 'entry.update') {
-      return _send('GET', '/trips/$tripId/days', query: {'all': '1'});
-    }
-    return _send('GET', '/trips/$tripId/notes');
-  }
-
-  /// 從重抓結果抽 theirs(含 version);找不到 row → null。
-  Map<String, dynamic>? _theirsFrom(QueuedMutation m, Object? fresh) {
-    if (m.type == 'entry.update') {
-      return extractEntryFields(fresh, m.args['entryId'] as int, _ourKeys(m));
-    }
-    final fields = (m.args['fields'] as Map).cast<String, dynamic>();
-    return extractNoteFields(
-      fresh,
-      m.args['sectionKey'] as String,
-      m.args['rowId'] as int,
-      fields.keys.map(snakeToCamel).toList(),
-    );
-  }
-
-  /// ours = 離線改成的值(camelCase),與 base/theirs 同鍵集合。
-  Map<String, dynamic> _oursFrom(QueuedMutation m) {
-    if (m.type == 'entry.update') {
-      return {for (final k in _ourKeys(m)) k: m.args[k]};
-    }
-    final fields = (m.args['fields'] as Map).cast<String, dynamic>();
-    return {for (final e in fields.entries) snakeToCamel(e.key): e.value};
-  }
-
-  List<String> _ourKeys(QueuedMutation m) => [
-    for (final k in const ['title', 'description', 'startTime', 'endTime'])
-      if (m.args.containsKey(k)) k,
-  ];
-
   // ─────────────────────────────────────────────────────────────────────────
   // 衝突解決 API(供 T10 衝突 UI 呼叫)
   // ─────────────────────────────────────────────────────────────────────────
@@ -555,51 +531,23 @@ class OfflineSyncEngine {
     base: c.base, // 原始離線 base 供 dirty-aware 三方 merge
   );
 
-  /// 依佇列順序套用同資源 patch，並同步 entry detail 的跨資源 update。
+  /// 依佇列順序套用同資源 patch，並同步規格宣告的單筆資源快取。
   /// patcher 以穩定 tempId 保持冪等，因此 queue 已寫、cache 尚未寫就崩潰時，
   /// stale leg 仍可安全重播而不會重複新增。
   Future<Object?> _applyPendingPatches(String key, Object? base) async {
     final queue = await _store.readQueue();
     var result = base;
     for (final mutation in queue) {
+      final spec = _registry[mutation.type];
+      if (spec == null) continue;
       final sameResource = mutation.cacheKey == key;
-      final crossResource =
+      final detailResource =
           mutation.cacheKey != key &&
-          mutation.type == 'entry.update' &&
-          key == cacheKeyFor('GET', mutation.path);
-      if (sameResource || crossResource) {
-        result = applyOptimisticPatch(mutation.type, result, mutation.args);
+          spec.detailCacheKey?.call(mutation.path) == key;
+      if (sameResource || detailResource) {
+        result = spec.patch(result, mutation.args);
       }
     }
     return result;
   }
-
-  /// 入佇列時從快取擷取「離線改過欄位」的當下值,供 flush rebase 三方比對。
-  /// 只對 entry.update / note.update;其餘回 null。
-  Map<String, dynamic>? _extractBase(Object? cached, OfflineOp op) {
-    if (op.type == 'entry.update') {
-      return extractEntryFields(
-        cached,
-        op.args['entryId'] as int,
-        _entryFieldKeys(op.args),
-      );
-    }
-    if (op.type == 'note.update') {
-      final fields = (op.args['fields'] as Map).cast<String, dynamic>();
-      final camelKeys = fields.keys.map(snakeToCamel).toList();
-      return extractNoteFields(
-        cached,
-        op.args['sectionKey'] as String,
-        op.args['rowId'] as int,
-        camelKeys,
-      );
-    }
-    return null;
-  }
-
-  /// entry.update args 內實際帶的可編輯欄位(camelCase)。
-  List<String> _entryFieldKeys(Map<String, dynamic> args) => [
-    for (final k in const ['title', 'description', 'startTime', 'endTime'])
-      if (args.containsKey(k)) k,
-  ];
 }

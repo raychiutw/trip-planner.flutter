@@ -1,6 +1,5 @@
 /// 三方 merge: 回傳 ours 改過且與 theirs 真衝突的欄位名。
 /// 空 list = 可自動 rebase；base == null 時視為無衝突。
-/// [groups] 內的每組欄位視為一體：雙方都改到該組且結果不同時整組算衝突。
 library;
 
 List<String> rebaseMerge(

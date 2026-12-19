@@ -1,21 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/offline_op.dart';
+import 'package:tripline/api/cache/trip_offline_ops.dart';
 import 'package:tripline/api/cache/offline_sync_engine.dart';
 
 void main() {
-  test('離線操作以資源產生與讀取一致的快取鍵', () {
-    final op = OfflineOp('entry.add', OfflineResource.tripDays, 't', const {});
+  test('離線操作以規格產生與讀取一致的快取鍵', () {
+    final op = OfflineOp(TripOfflineOps.entryAdd, 't', const {});
     expect(op.cacheKey, 'GET /trips/t/days?all=1');
-    expect(
-      () => OfflineOp('entry.update', OfflineResource.tripNotes, 't', const {}),
-      throwsArgumentError,
-    );
+    final note = OfflineOp(TripOfflineOps.noteUpdate, 'a b', const {});
+    expect(note.cacheKey, 'GET /trips/a%20b/notes');
   });
 
   test('讀取與接收新資料時都保留尚未同步的樂觀 patch', () async {
     final store = InMemoryCacheStore();
     final engine = OfflineSyncEngine(
+      registry: TripOfflineOps.registry,
       store: store,
       send: (method, path, {body, query}) async => null,
     );
@@ -47,6 +47,7 @@ void main() {
     var online = false;
     final sent = <String>[];
     final engine = OfflineSyncEngine(
+      registry: TripOfflineOps.registry,
       store: store,
       send: (method, path, {body, query}) async {
         if (!online) {
@@ -65,7 +66,7 @@ void main() {
       'POST',
       '/trips/t/days/1/entries',
       body: const {'title': '新停留點'},
-      optimistic: OfflineOp('entry.add', OfflineResource.tripDays, 't', const {
+      optimistic: OfflineOp(TripOfflineOps.entryAdd, 't', const {
         'dayNum': 1,
         'title': '新停留點',
       }),
