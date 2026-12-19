@@ -333,6 +333,7 @@ class OfflineSyncEngine {
               break;
             } else {
               conflicts.add(m);
+              await _keepRejected(m, e.code);
               await _removeQueuedMutation(store, m);
             }
           } on OfflineSendFailure catch (e) {
@@ -400,7 +401,11 @@ class OfflineSyncEngine {
       return e.isOffline ? RebaseOutcome.offline : RebaseOutcome.conflict;
     }
     final theirs = rebase.pick(fresh, m.args);
-    if (theirs == null) return RebaseOutcome.conflict; // row 可能已被刪
+    if (theirs == null) {
+      // row 可能已被刪
+      await _keepRejected(m, 'DATA_NOT_FOUND');
+      return RebaseOutcome.conflict;
+    }
     final newVersion = (theirs.remove('version') as num?)?.toInt();
     final ours = rebase.ours(m.args);
     final conflictFields = rebaseMerge(
@@ -448,6 +453,30 @@ class OfflineSyncEngine {
     return RebaseOutcome.conflict;
   }
 
+  Future<void> _keepRejected(QueuedMutation m, String errorCode) async {
+    final spec = _registry[m.type];
+    if (spec == null || !spec.keepWhenRejected) return;
+    await _store.appendConflict(
+      ConflictRecord(
+        id: m.id,
+        kind: ConflictKind.rejected,
+        errorCode: errorCode,
+        method: m.method,
+        type: m.type,
+        path: m.path,
+        body: m.body,
+        args: m.args,
+        cacheKey: m.cacheKey,
+        ours: spec.rebase?.ours(m.args) ?? const {},
+        theirs: const {},
+        newVersion: null,
+        conflictFields: const [],
+        createdAt: m.createdAt,
+        base: m.base,
+      ),
+    );
+  }
+
   /// 由單筆 mutation + 三方 merge 結果組 ConflictRecord(真衝突與 version 缺失共用)。
   ConflictRecord _conflictFor(
     QueuedMutation m,
@@ -457,6 +486,7 @@ class OfflineSyncEngine {
     List<String> conflictFields,
   ) => ConflictRecord(
     id: m.id,
+    method: m.method,
     type: m.type,
     path: m.path,
     body: m.body,
@@ -484,11 +514,13 @@ class OfflineSyncEngine {
     final store = _store;
     try {
       await _send(
-        'PATCH',
+        c.method,
         c.path,
-        body: rebasedBody(c.base, c.ours, c.body, c.newVersion),
+        body: c.kind == ConflictKind.rejected
+            ? c.body
+            : rebasedBody(c.base, c.ours, c.body, c.newVersion),
       );
-      await evictForMutation(store, 'PATCH', c.path, c.body);
+      await evictForMutation(store, c.method, c.path, c.body);
       await store.removeConflict(c.id);
     } on ApiError catch (e) {
       if (e.status == 409 && e.code == 'STALE_ENTRY') {
@@ -521,7 +553,7 @@ class OfflineSyncEngine {
   /// 真正改過的欄位);c.base 為 null(降級)→ 全送 last-write-wins,可接受。
   QueuedMutation _asQueued(ConflictRecord c) => QueuedMutation(
     id: c.id,
-    method: 'PATCH',
+    method: c.method,
     path: c.path,
     body: c.body,
     type: c.type,

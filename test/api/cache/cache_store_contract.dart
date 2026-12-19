@@ -236,6 +236,40 @@ void cacheStoreContract(
         await store.removeConflict('c1');
         expect(await store.readConflicts(), isEmpty);
       });
+
+      test('被拒絕的衝突保留類型、錯誤碼與原本的 method', () async {
+        await store.appendConflict(
+          ConflictRecord(
+            id: 'r1',
+            kind: ConflictKind.rejected,
+            errorCode: 'VALIDATION_ERROR',
+            method: 'POST',
+            type: 'expense.add',
+            path: '/trips/t1/expenses',
+            body: {'amount': '-1'},
+            args: {'tempId': -1},
+            cacheKey: 'GET /trips/t1/expenses',
+            ours: {'amount': '-1'},
+            theirs: const {},
+            newVersion: null,
+            conflictFields: const [],
+            createdAt: '2026-12-20T00:00:00.000Z',
+          ),
+        );
+        final c = (await store.readConflicts()).single;
+        expect(c.kind, ConflictKind.rejected);
+        expect(c.errorCode, 'VALIDATION_ERROR');
+        expect(c.method, 'POST');
+        expect(c.newVersion, isNull);
+      });
+
+      test('既有衝突未帶類型與 method 時視為版本衝突、PATCH', () async {
+        await store.appendConflict(_conflict('c1'));
+        final c = (await store.readConflicts()).single;
+        expect(c.kind, ConflictKind.stale);
+        expect(c.errorCode, isNull);
+        expect(c.method, 'PATCH');
+      });
     });
 
     group('changes 事件流', () {
