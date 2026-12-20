@@ -134,9 +134,10 @@ check '剛好 2,099,999,999 → 2,100,000,000', run(FakeStores.new(asc_pages: [%
 check '已是 2,100,000,000 → 超過上限失敗', failed?(run(FakeStores.new(asc_pages: [%w[2100000000]])))
 check 'Play 最大值超過上限也失敗', failed?(run(FakeStores.new(tracks: [%w[2100000000]])))
 # 2026-12-20 正式版 run 50597642868 算出 29588867494:不猜原因，失敗並列出是哪個 build。
-big = run(FakeStores.new(asc_pages: [%w[29588867493 80001]], tracks: [%w[80001]], bundles: [80_001]))
-check 'ASC 有超過上限的 build 號:失敗並列出號碼、上傳時間、處理狀態', failed?(big) &&
-  big.message.include?('29588867493') && big.message.include?('2026-07-01T00:00:00Z') && big.message.include?('VALID')
+# 查證結果(run 50606309943):是 2026-07-13～17 舊流程用 GitHub run id 當 iOS build 號的 13 個 build,
+# 留在舊版本 train;Apple 的 build 號只在同一版本內比較，Android 也不可能有這種號碼 → 不計入，照常 +1。
+check 'ASC 有超過上限的舊 build 號:不計入，照常 +1', run(FakeStores.new(asc_pages: [%w[29588867493 80001]], tracks: [%w[80001]], bundles: [80_001])) == 80_002
+check 'ASC 只有超過上限的舊 build 號:取起點', run(FakeStores.new(asc_pages: [%w[29588867493]], tracks: [], bundles: [])) == 80_000
 over = run(FakeStores.new(asc_pages: [%w[2100000000]], tracks: [%w[80001]], bundles: [80_001]))
 check '超過上限的錯誤訊息分別列出 ASC 與 Play 的最大值(才查得出是哪邊)', failed?(over) &&
   over.message.include?('App Store Connect 最大 2100000000') && over.message.include?('Play 最大 80001')
