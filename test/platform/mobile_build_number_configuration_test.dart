@@ -6,14 +6,17 @@ void main() {
   test(
     'Beta 與正式 workflow 的 build 號都來自 build-number job 與 tool/next-build-number.rb',
     () {
-      for (final file in ['mobile-beta.yml', 'mobile-production.yml']) {
+      // iOS 與 Android 建置各一處；正式版另有「推到封閉測試」指定同一個 build。
+      // 都只驗證 build-number job 的輸出，公式只在腳本裡。
+      for (final (file, uses) in [
+        ('mobile-beta.yml', 2),
+        ('mobile-production.yml', 3),
+      ]) {
         final workflow = File('.github/workflows/$file').readAsStringSync();
-
-        // iOS 與 Android 各一處，只驗證 build-number job 的輸出，公式只在腳本裡。
         expect(
           'build_number="\$(ruby tool/next-build-number.rb validate "\$BUILD_NUMBER")"'
               .allMatches(workflow),
-          hasLength(2),
+          hasLength(uses),
           reason: file,
         );
         expect(workflow, contains('build-number:'), reason: file);
