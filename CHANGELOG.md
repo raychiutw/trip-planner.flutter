@@ -2,7 +2,7 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
-## [0.50.3] - 2026-12-20
+## [0.50.4] - 2026-12-20
 
 ### 修正
 
@@ -12,6 +12,7 @@
 ### 變更
 
 - Android 正式版上傳 Play 內部測試後，同一個 build 自動推到封閉測試，外部測試人員也會收到。
+- 決定 build 號時忽略 App Store Connect 上舊流程留下、超過 Android 上限的 build 號，照常加 1；log 會列出兩邊商店的最大號。
 
 ## [0.50.0] - 2026-12-20
 

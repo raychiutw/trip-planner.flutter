@@ -132,6 +132,10 @@ check 'Play 服務帳戶 JSON 壞掉:失敗', failed?(bad_account)
 check '剛好 2,099,999,999 → 2,100,000,000', run(FakeStores.new(asc_pages: [%w[2099999999]])) == 2_100_000_000
 check '已是 2,100,000,000 → 超過上限失敗', failed?(run(FakeStores.new(asc_pages: [%w[2100000000]])))
 check 'Play 最大值超過上限也失敗', failed?(run(FakeStores.new(tracks: [%w[2100000000]])))
+# 舊流程用 GitHub run id 當 iOS build 號(例如 29588867493),Android 不可能有這種號碼;
+# Apple 的 build 號只在同一版本內比較，所以忽略，照常 +1。
+check 'ASC 有超過上限的舊 build 號:忽略，照常 +1', run(FakeStores.new(asc_pages: [%w[29588867493 80001]], tracks: [%w[80001]], bundles: [80_001])) == 80_002
+check 'ASC 只有超過上限的舊 build 號:取起點', run(FakeStores.new(asc_pages: [%w[29588867493]], tracks: [], bundles: [])) == 80_000
 # --- 查詢的對象 ---
 s = FakeStores.new
 run(s)

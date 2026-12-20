@@ -8,6 +8,7 @@
 #              Play 這個 package 所有軌道與已上傳 bundle 的最大 versionCode,
 #              起點 - 1) + 1
 #   起點:正式 80,000(承接舊算式在商店留下的最大號約 78,6xx)、Beta 1(新 App)。上限 2,100,000,000(Android versionCode)。
+#   App Store Connect 上超過上限的舊 build 號(舊流程的 run id)不計入。
 #
 # 任一邊查詢失敗、回應看不懂、號碼不是數字、超過上限,一律失敗(結束碼 1、stdout 不輸出任何號碼),
 # 沒有任何退路(不退回 run number、不猜值)。這樣號碼只在真的上傳時才增長,兩個商店永遠同號。
@@ -90,6 +91,7 @@ module NextBuildNumber
     raise Error, 'App Store Connect(找 App)沒有 id' if app_id.empty?
 
     max = 0
+    ignored = []
     url = "#{origin}/v1/builds?#{URI.encode_www_form('filter[app]' => app_id, 'fields[builds]' => 'version', 'limit' => '200')}"
     pages = 0
     while url
@@ -102,10 +104,17 @@ module NextBuildNumber
 
       builds.each do |b|
         n = parse_number(b.dig('attributes', 'version'), 'App Store Connect build 號')
+        # 舊流程用 GitHub run id 當 iOS build 號(例如 29588867493),超過 Android versionCode 上限，
+        # 不可能是兩邊共用的號碼;Apple 的 build 號只在同一版本內比較，忽略不影響新版本。
+        if n > LIMIT
+          ignored << n
+          next
+        end
         max = n if n > max
       end
       url = body.dig('links', 'next')
     end
+    warn "next-build-number: 忽略 App Store Connect 超過上限的舊 build 號 #{ignored.uniq.sort.join('、')}" unless ignored.empty?
     max
   end
 
@@ -172,7 +181,10 @@ module NextBuildNumber
     asc_max = asc_max(bundle_id: bundle_id, key_pem: asc.fetch(:key_pem), key_id: asc.fetch(:key_id), issuer_id: asc.fetch(:issuer_id), transport: transport)
     play_max = play_max(package_name: package_name, service_account: play_service_account, transport: transport)
     n = [asc_max, play_max, start - 1].max + 1
-    raise Error, "build 號 #{n} 超過上限 #{LIMIT}(Android versionCode)" if n > LIMIT
+    sources = "App Store Connect 最大 #{asc_max}、Play 最大 #{play_max}、起點 #{start}"
+    raise Error, "build 號 #{n} 超過上限 #{LIMIT}(Android versionCode;#{sources})" if n > LIMIT
+
+    warn "next-build-number: #{sources} → #{n}"
 
     n
   end
