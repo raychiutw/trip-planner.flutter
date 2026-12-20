@@ -122,29 +122,28 @@ void main() {
   });
 
   group('Google Play 發版流程', () {
-    final workflow = File('.github/workflows/mobile.yml').readAsStringSync();
+    for (final file in ['mobile-beta.yml', 'mobile-production.yml']) {
+      final workflow = File('.github/workflows/$file').readAsStringSync();
 
-    test('上傳前用 bundletool 讀 release AAB 的 manifest 並檢查權限', () {
-      final build = workflow.indexOf('flutter build appbundle');
-      final dump = workflow.indexOf('dump manifest');
-      final checkStep = workflow.indexOf(
-        'tool/check_android_release_permissions.sh',
-      );
-      final upload = workflow.indexOf('Upload AAB to Google Play');
+      test('$file 上傳前用 bundletool 讀 release AAB 的 manifest 並檢查權限', () {
+        final build = workflow.indexOf('flutter build appbundle');
+        final dump = workflow.indexOf('dump manifest');
+        final checkStep = workflow.indexOf(
+          'tool/check_android_release_permissions.sh',
+        );
+        final upload = workflow.indexOf('fastlane supply');
 
-      expect(build, greaterThan(0));
-      expect(dump, greaterThan(build));
-      expect(checkStep, greaterThan(dump));
-      expect(upload, greaterThan(checkStep));
-      expect(
-        workflow,
-        contains('build/app/outputs/bundle/release/app-release.aab'),
-      );
-    });
+        expect(build, greaterThan(0));
+        expect(dump, greaterThan(build));
+        expect(checkStep, greaterThan(dump));
+        expect(upload, greaterThan(checkStep));
+        expect(workflow, contains('build/app/outputs/bundle/'));
+      });
 
-    test('bundletool 下載後驗證 SHA-256', () {
-      expect(workflow, contains('BUNDLETOOL_SHA256'));
-      expect(workflow, contains('sha256sum --check'));
-    });
+      test('$file 的 bundletool 下載後驗證 SHA-256', () {
+        expect(workflow, contains('BUNDLETOOL_SHA256'));
+        expect(workflow, contains('sha256sum --check'));
+      });
+    }
   });
 }

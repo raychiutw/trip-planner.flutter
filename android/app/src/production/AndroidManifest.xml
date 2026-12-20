@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 只合併進正式版 flavor:Tripline Beta(com.raychiu.tripline.beta)不認分享連結。
+             assetlinks.json 不分路徑，Beta 若也宣告 /s/,兩顆都裝時 Android 會跳選擇器;
+             iOS 由 AASA 的 paths 擋掉(Beta 只登記 /mobile/beta/oauth/callback)。 -->
+        <activity android:name=".MainActivity">
+            <!-- 旅伴的分享連結 https://<主站>/s/<token>:已安裝 App 就在 App 內開(#454)。
+                 host 由 build.gradle.kts 的 shareLinkHost 注入;主站要提供 assetlinks.json。 -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="${shareLinkHost}"
+                    android:pathPrefix="/s/" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
