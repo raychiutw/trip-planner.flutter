@@ -81,6 +81,33 @@ void main() {
     verify(() => repository.fetchAuditLog('trip-1', limit: 50)).called(1);
   });
 
+  testWidgets('已退場的 trip_requests 不再有「請求」對照名稱', (tester) async {
+    when(
+      () => repository.fetchAuditLog(
+        'trip-1',
+        limit: any(named: 'limit'),
+        requestId: any(named: 'requestId'),
+      ),
+    ).thenAnswer(
+      (_) async => [
+        TripAuditRow(
+          id: 10,
+          tripId: 'trip-1',
+          tableName: 'trip_requests',
+          recordId: 7,
+          action: TripAuditAction.update,
+          changedBy: 'ray@example.com',
+          requestId: 45,
+          diffJson: '{"title":{"old":"a","new":"b"}}',
+          createdAt: '2026-07-09T10:00:00Z',
+        ),
+      ],
+    );
+    await pumpScreen(tester);
+
+    expect(find.text('請求'), findsNothing);
+  });
+
   testWidgets('異動時間是 UTC：以裝置時區顯示，不直接截字串', (tester) async {
     when(
       () => repository.fetchAuditLog(
