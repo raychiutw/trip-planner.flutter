@@ -94,7 +94,7 @@ class ExpenseDraft {
   );
 }
 
-/// 試算結果：[error] 是分帳核心的錯誤碼，或 `AMOUNT_FORMAT`／`SPLIT_VALUE_FORMAT`；
+/// 試算結果：[error] 是分帳核心的錯誤碼，或 `AMOUNT_FORMAT`／`SPLIT_VALUE_FORMAT`／`DATE_MISSING`；
 /// [remaining] 是指定金額（最小單位）或比例（萬分比）還差多少，其他方式為 null。
 class DraftEvaluation {
   const DraftEvaluation({
@@ -330,13 +330,25 @@ DraftEvaluation evaluateDraft(
   );
   if (error != null) return failed(error.code);
   final shares = {for (final s in apportion(expense)) s.memberId: s.amount};
+  final preview = {for (final r in draft.rows) r.memberId: shares[r.memberId]};
+  // 日期必填（和 API、還款一致）：分攤預覽照算，但不能送出。
+  if (!_isoDate.hasMatch(draft.date)) {
+    return DraftEvaluation(
+      expense: null,
+      error: 'DATE_MISSING',
+      preview: preview,
+      remaining: remaining,
+    );
+  }
   return DraftEvaluation(
     expense: expense,
     error: null,
-    preview: {for (final r in draft.rows) r.memberId: shares[r.memberId]},
+    preview: preview,
     remaining: remaining,
   );
 }
+
+final _isoDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
 Map<String, Object?> expenseBody(ExpenseDraft draft, Expense expense) {
   String? text(String s) => s.trim().isEmpty ? null : s.trim();
