@@ -33,9 +33,10 @@ SERVICE_ACCOUNT = JSON.generate(client_email: 'ci@example.iam.gserviceaccount.co
 class FakeStores
   attr_reader :calls
 
-  def initialize(asc_pages: [%w[10 20]], app_found: true, asc_status: 200, asc_raw: nil,
+  def initialize(asc_pages: [%w[10 20]], app_found: true, app_bundle: 'com.raychiu.tripline', asc_status: 200, asc_raw: nil,
                  token_status: 200, edit_status: 200, tracks: [%w[5 7]], bundles: [6], tracks_raw: nil, tracks_status: 200)
     @asc_pages = asc_pages
+    @app_bundle = app_bundle
     @app_found = app_found
     @asc_status = asc_status
     @asc_raw = asc_raw
@@ -54,7 +55,7 @@ class FakeStores
     in ['GET', %r{/v1/apps\?}]
       return [@asc_status, @asc_raw] if @asc_raw && @asc_status != 200
 
-      [@asc_status, JSON.generate(data: @app_found ? [{ 'id' => 'APP1' }] : [])]
+      [@asc_status, JSON.generate(data: @app_found ? [{ 'id' => 'APP1', 'attributes' => { 'bundleId' => @app_bundle } }] : [])]
     in ['GET', %r{/v1/builds\?}]
       return [@asc_status, @asc_raw] if @asc_raw
 
@@ -80,7 +81,7 @@ class FakeStores
 
   def page(index)
     nxt = index + 1 < @asc_pages.length ? { next: "https://api.appstoreconnect.apple.com/page/#{index + 1}" } : {}
-    { data: @asc_pages[index].map { |v| { 'attributes' => { 'version' => v } } }, links: nxt }
+    { data: @asc_pages[index].map { |v| { 'attributes' => { 'version' => v, 'uploadedDate' => '2026-07-01T00:00:00Z', 'processingState' => 'VALID' } } }, links: nxt }
   end
 end
 
@@ -132,6 +133,15 @@ check 'Play 服務帳戶 JSON 壞掉:失敗', failed?(bad_account)
 check '剛好 2,099,999,999 → 2,100,000,000', run(FakeStores.new(asc_pages: [%w[2099999999]])) == 2_100_000_000
 check '已是 2,100,000,000 → 超過上限失敗', failed?(run(FakeStores.new(asc_pages: [%w[2100000000]])))
 check 'Play 最大值超過上限也失敗', failed?(run(FakeStores.new(tracks: [%w[2100000000]])))
+# 2026-12-20 正式版 run 50597642868 算出 29588867494:不猜原因，失敗並列出是哪個 build。
+big = run(FakeStores.new(asc_pages: [%w[29588867493 80001]], tracks: [%w[80001]], bundles: [80_001]))
+check 'ASC 有超過上限的 build 號:失敗並列出號碼、上傳時間、處理狀態', failed?(big) &&
+  big.message.include?('29588867493') && big.message.include?('2026-07-01T00:00:00Z') && big.message.include?('VALID')
+over = run(FakeStores.new(asc_pages: [%w[2100000000]], tracks: [%w[80001]], bundles: [80_001]))
+check '超過上限的錯誤訊息分別列出 ASC 與 Play 的最大值(才查得出是哪邊)', failed?(over) &&
+  over.message.include?('App Store Connect 最大 2100000000') && over.message.include?('Play 最大 80001')
+wrong_app = run(FakeStores.new(app_bundle: 'com.raychiu.tripline.beta'))
+check '找到的 App 不是這個 bundle id:失敗並列出實際拿到的', failed?(wrong_app) && wrong_app.message.include?('com.raychiu.tripline.beta')
 # --- 查詢的對象 ---
 s = FakeStores.new
 run(s)

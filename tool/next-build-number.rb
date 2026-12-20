@@ -89,8 +89,12 @@ module NextBuildNumber
     app_id = app.first['id'].to_s
     raise Error, 'App Store Connect(找 App)沒有 id' if app_id.empty?
 
+    got = app.first.dig('attributes', 'bundleId').to_s
+    raise Error, "App Store Connect 找到的 App 是 #{got.inspect}(#{app_id}),不是 #{bundle_id}" unless got == bundle_id
+
     max = 0
-    url = "#{origin}/v1/builds?#{URI.encode_www_form('filter[app]' => app_id, 'fields[builds]' => 'version', 'limit' => '200')}"
+    oversized = []
+    url = "#{origin}/v1/builds?#{URI.encode_www_form('filter[app]' => app_id, 'fields[builds]' => 'version,uploadedDate,processingState', 'limit' => '200')}"
     pages = 0
     while url
       pages += 1
@@ -102,9 +106,14 @@ module NextBuildNumber
 
       builds.each do |b|
         n = parse_number(b.dig('attributes', 'version'), 'App Store Connect build 號')
+        # 超過 Android 上限的號碼不可能是兩邊共用的號碼:記下細節，查完再一起報(不猜、不略過)。
+        oversized << "#{n}(上傳 #{b.dig('attributes', 'uploadedDate')}、#{b.dig('attributes', 'processingState')})" if n > LIMIT
         max = n if n > max
       end
       url = body.dig('links', 'next')
+    end
+    unless oversized.empty?
+      raise Error, "App Store Connect(#{bundle_id},#{app_id})有超過上限 #{LIMIT} 的 build 號:#{oversized.uniq.join('；')}"
     end
     max
   end
@@ -172,7 +181,10 @@ module NextBuildNumber
     asc_max = asc_max(bundle_id: bundle_id, key_pem: asc.fetch(:key_pem), key_id: asc.fetch(:key_id), issuer_id: asc.fetch(:issuer_id), transport: transport)
     play_max = play_max(package_name: package_name, service_account: play_service_account, transport: transport)
     n = [asc_max, play_max, start - 1].max + 1
-    raise Error, "build 號 #{n} 超過上限 #{LIMIT}(Android versionCode)" if n > LIMIT
+    sources = "App Store Connect 最大 #{asc_max}、Play 最大 #{play_max}、起點 #{start}"
+    raise Error, "build 號 #{n} 超過上限 #{LIMIT}(Android versionCode;#{sources})" if n > LIMIT
+
+    warn "next-build-number: #{sources} → #{n}"
 
     n
   end
