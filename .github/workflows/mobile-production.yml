@@ -613,6 +613,24 @@ jobs:
             --release_status completed \
             --skip_upload_metadata --skip_upload_images --skip_upload_screenshots --skip_upload_changelogs
 
+      # 同一個 build 從 internal 推到封閉測試(外部測試人員,owner 2026-12-20 決定)。
+      # alpha 是 Play 預設封閉測試軌道的 id;重跑時再推一次同一個 build 不會重複建立。
+      - name: 推到封閉測試
+        env:
+          BUILD_NUMBER: ${{ needs.build-number.outputs.number }}
+        run: |
+          set -euo pipefail
+          build_number="$(ruby tool/next-build-number.rb validate "$BUILD_NUMBER")"
+          sh tool/upload-with-retry.sh upload -- fastlane supply \
+            --json_key "$RUNNER_TEMP/play-service-account.json" \
+            --package_name com.raychiu.tripline \
+            --track internal \
+            --track_promote_to alpha \
+            --track_promote_release_status completed \
+            --version_code "$build_number" \
+            --skip_upload_aab --skip_upload_apk \
+            --skip_upload_metadata --skip_upload_images --skip_upload_screenshots --skip_upload_changelogs
+
   github-release:
     name: 建立 GitHub Release
     needs: [preflight, ios, android]

@@ -2,6 +2,17 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.50.3] - 2026-12-20
+
+### 修正
+
+- 用 Bot（MCP）、網頁或其他成員改的行程與帳本，App 回到前景就會重新讀取，不用重開 App（#698）。
+- 記支出一定要有日期：沒選日期時不能送出，日期列顯示「請選日期」（#697）。
+
+### 變更
+
+- Android 正式版上傳 Play 內部測試後，同一個 build 自動推到封閉測試，外部測試人員也會收到。
+
 ## [0.50.0] - 2026-12-20
 
 ### 新增
