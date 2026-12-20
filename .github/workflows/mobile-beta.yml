@@ -246,7 +246,8 @@ jobs:
           beta_name="Tripline Beta"
           beta_version="$(sh tool/beta-version.sh HEAD)"
           build_number="$(ruby tool/next-build-number.rb validate "$BUILD_NUMBER")"
-          mapfile -t defines < <(sh tool/app_environment.sh beta-defines)
+          defines=()
+          while IFS= read -r define; do defines+=("$define"); done < <(sh tool/app_environment.sh beta-defines)
           echo "beta 版本號:$beta_version(build 號 $build_number)"
           xcodebuild -version
 
@@ -446,7 +447,8 @@ jobs:
 
           beta_version="$(sh tool/beta-version.sh HEAD)"
           build_number="$(ruby tool/next-build-number.rb validate "$BUILD_NUMBER")"
-          mapfile -t defines < <(sh tool/app_environment.sh beta-defines)
+          defines=()
+          while IFS= read -r define; do defines+=("$define"); done < <(sh tool/app_environment.sh beta-defines)
           echo "beta 版本號:$beta_version(build 號 $build_number)"
           flutter build appbundle --release --flavor beta \
             --build-name="$beta_version" --build-number="$build_number" "${defines[@]}"
@@ -507,6 +509,11 @@ jobs:
           : "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:?缺少 secret GOOGLE_PLAY_SERVICE_ACCOUNT_JSON}"
           umask 077
           printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-service-account.json"
+
+      - name: 安裝 Ruby(fastlane 2.243 需要 3.3 以上，runner 內建 3.2)
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '3.4'
 
       - name: 安裝 fastlane(上傳用)
         run: gem install fastlane --version 2.243.0 --no-document
