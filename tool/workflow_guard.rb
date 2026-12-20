@@ -11,9 +11,11 @@ require 'yaml'
 # secret 名稱 => 允許出現的步驟名稱(同名步驟在 beta 與正式各一)。
 SECRET_STEPS = {
   'GOOGLE_MAPS_IOS_API_KEY' => ['寫入 iOS 建置機密'],
-  'APPSTORE_ISSUER_ID' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號'],
-  'APPSTORE_API_KEY_ID' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號'],
-  'APPSTORE_API_PRIVATE_KEY' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號'],
+  'APPSTORE_ISSUER_ID' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號', '下載 App Store 描述檔'],
+  'APPSTORE_API_KEY_ID' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號', '下載 App Store 描述檔'],
+  'APPSTORE_API_PRIVATE_KEY' => ['匯出並上傳到 TestFlight', '查商店並算出 build 號', '下載 App Store 描述檔'],
+  'APPLE_DISTRIBUTION_CERTIFICATE_P12' => ['匯入 Distribution 憑證'],
+  'APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD' => ['匯入 Distribution 憑證'],
   'GOOGLE_MAPS_ANDROID_API_KEY' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
   'ANDROID_KEYSTORE_BASE64' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
   'ANDROID_KEYSTORE_PASSWORD' => ['建置簽章的 aab(Beta)', '建置簽章的 aab(正式)'],
@@ -192,7 +194,16 @@ def check_ios(job, jid, flavor_label, bundle_id, bundle_value)
     need(run.include?(%(#{bundle_id}="#{bundle_value}")), "jobs.#{jid}:步驟「#{st['name']}」用到 $#{bundle_id},它必須在同一步驟賦值為 #{bundle_value}")
   end
   need(text.include?(%(CFBundleIdentifier "$#{bundle_id}")), "jobs.#{jid}:archive 後必須核對 CFBundleIdentifier 是 #{flavor_label} 的 bundle id")
-  need(text.include?('-allowProvisioningUpdates') && text.include?('-authenticationKeyPath'), "jobs.#{jid}:匯出以 App Store Connect API key 雲端簽章")
+  need(text.include?('-authenticationKeyPath'), "jobs.#{jid}:匯出與上傳以 App Store Connect API key 認證")
+  # 手動簽章(2026-12-20 由雲端簽章改回):非 Admin 的 API key 沒有雲端簽章權限(Cloud signing permission error),
+  # 所以匯出前先匯入 Distribution 憑證(p12,secret 只經步驟層 env),再以 tool/download-profile.rb 下載這個 bundle id 既有的 App Store 描述檔(只需讀取權限)。
+  steps = steps_of(job)
+  export_i = steps.index { |s| cmd(s).include?('xcodebuild -exportArchive') }
+  cert_i = steps.index { |s| cmd(s).include?('security import') }
+  prof_i = steps.index { |s| cmd(s).include?('ruby tool/download-profile.rb') }
+  need(cert_i && steps[cert_i].dig('env', 'P12_BASE64') == '${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_P12 }}', "jobs.#{jid}:匯出前要匯入 Distribution 憑證(APPLE_DISTRIBUTION_CERTIFICATE_P12)")
+  need(prof_i && cmd(steps[prof_i]).include?("--bundle-id #{bundle_value} "), "jobs.#{jid}:匯出前要以 tool/download-profile.rb 下載 #{bundle_value} 的 App Store 描述檔")
+  need(export_i && cert_i && prof_i && cert_i < export_i && prof_i < export_i, "jobs.#{jid}:憑證與描述檔要在 xcodebuild -exportArchive 之前就緒")
   need(text.include?('ios/ExportOptions.plist'), "jobs.#{jid}:匯出設定是 ios/ExportOptions.plist")
   need(text.include?("grep -q 'applinks:trip-planner-dby.pages.dev'"), "jobs.#{jid}:上傳前核對 Associated Domains entitlements")
   need(text.include?('--no-codesign'), "jobs.#{jid}:archive 不簽章(--no-codesign)")

@@ -108,6 +108,9 @@ end
   mutate(k, '簽章檢查匯出不經重試腳本', 'sh tool/upload-with-retry.sh check -- xcodebuild', 'xcodebuild')
   mutate(k, 'Play 上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- fastlane supply', 'fastlane supply')
   mutate(k, 'fastlane 不釘版本', 'gem install fastlane --version 2.243.0', 'gem install fastlane')
+  mutate(k, '沒有匯入 Distribution 憑證', 'secrets.APPLE_DISTRIBUTION_CERTIFICATE_P12', 'secrets.APPLE_DEVELOPMENT_CERTIFICATE_P12')
+  mutate(k, '沒有把憑證匯入 keychain', 'security import "$p12"', 'true "$p12"')
+  mutate(k, '拿掉下載描述檔') { |t| t.sub(/      - name: 下載 App Store 描述檔\n.*?\n\n/m, '') }
   mutate(k, 'macOS job 用 mapfile(bash 3.2 沒有)', "          xcodebuild -version\n", "          mapfile -t x < /dev/null\n          xcodebuild -version\n")
   mutate(k, '安裝 fastlane 前沒有 setup-ruby') { |t| t.sub(/      - name: 安裝 Ruby[^\n]*\n        uses: ruby\/setup-ruby@[^\n]*\n        with:\n          ruby-version: '[^']*'\n/, '') }
   mutate(k, 'Ruby 版本低於 3.3', "ruby-version: '3.4'", "ruby-version: '3.2'")
@@ -178,6 +181,8 @@ mutate('beta', 'PR 的 CI 用合併 commit 的 SHA 查', 'head_sha=$head&event=p
 mutate('beta', '不看 PR head', '.parents[1].sha', '.sha')
 mutate('beta', 'ios 不等 test', "    needs: [check, test, build-number]\n    # test", "    needs: [check, build-number]\n    # test")
 mutate('beta', 'beta 加上專案檔改寫', "          xcodebuild -version\n", "          sed -i '' s/0.49.0/0.49.7/ pubspec.yaml\n          xcodebuild -version\n")
+mutate('beta', '描述檔下載成正式 App 的', '--bundle-id com.raychiu.tripline.beta ', '--bundle-id com.raychiu.tripline ')
+mutate('production', '描述檔下載成 Beta 的', '--bundle-id com.raychiu.tripline ', '--bundle-id com.raychiu.tripline.beta ')
 mutate('beta', 'ios 缺 Associated Domains 核對', "grep -q 'applinks:trip-planner-dby.pages.dev'", "grep -q 'applinks:x'")
 
 # --- 正式專屬 ---
