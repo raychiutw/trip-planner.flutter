@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/adaptive.dart';
 import '../../app/adaptive_content.dart';
 import '../../app/app_loading_skeleton.dart';
+import '../../models/display_format.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
@@ -197,13 +198,29 @@ class _DetailBody extends ConsumerWidget {
                     ),
                   ],
                 ),
-              if (expense.botName case final bot?)
+              if (expense.createdAt case final createdAt?)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: TpSpacing.s4,
                     vertical: TpSpacing.s2,
                   ),
-                  child: Text('由 Bot「$bot」記錄', style: secondary),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${writerName(ledger, expense.createdBy, expense.botName)}'
+                        '記錄 · ${formatUtcTimestamp(createdAt)}',
+                        style: secondary,
+                      ),
+                      if (expense.updatedAt case final updatedAt?
+                          when updatedAt != createdAt)
+                        Text(
+                          '${writerName(ledger, expense.updatedBy, expense.updatedByBotName)}'
+                          '最後修改 · ${formatUtcTimestamp(updatedAt)}',
+                          style: secondary,
+                        ),
+                    ],
+                  ),
                 ),
               if (canWriteLedger(ledger))
                 TpSettingsGroup(

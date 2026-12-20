@@ -516,6 +516,74 @@ void main() {
       expect(op.body, {'title': '一蘭拉麵（宵夜）'});
     });
 
+    testWidgets('明細顯示誰記的與最後誰改的', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          expenses: [
+            {
+              ..._ramen,
+              'createdBy': 'u-a',
+              'updatedBy': 'u-b',
+              'createdAt': '2027-03-12 03:00:00',
+              'updatedAt': '2027-03-13 04:30:00',
+            },
+          ],
+        ),
+      );
+      await pumpExpense(
+        tester,
+        initialLocation: '/expense/okinawa/expenses/e-1',
+      );
+
+      expect(find.textContaining('阿明記錄 · '), findsOneWidget);
+      expect(find.textContaining('小美最後修改 · '), findsOneWidget);
+    });
+
+    testWidgets('Bot 記的顯示 Bot 名稱；沒改過不顯示最後修改', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          expenses: [
+            {
+              ..._ramen,
+              'createdBy': 'u-a',
+              'updatedBy': 'u-a',
+              'createdByBot': {'name': 'Claude'},
+              'createdAt': '2027-03-12 03:00:00',
+              'updatedAt': '2027-03-12 03:00:00',
+            },
+          ],
+        ),
+      );
+      await pumpExpense(
+        tester,
+        initialLocation: '/expense/okinawa/expenses/e-1',
+      );
+
+      expect(find.textContaining('Claude（Bot）記錄 · '), findsOneWidget);
+      expect(find.textContaining('最後修改'), findsNothing);
+    });
+
+    testWidgets('對應不到成員的帳號顯示旅伴', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          expenses: [
+            {
+              ..._ramen,
+              'createdBy': 'u-gone',
+              'createdAt': '2027-03-12 03:00:00',
+              'updatedAt': '2027-03-12 03:00:00',
+            },
+          ],
+        ),
+      );
+      await pumpExpense(
+        tester,
+        initialLocation: '/expense/okinawa/expenses/e-1',
+      );
+
+      expect(find.textContaining('旅伴記錄 · '), findsOneWidget);
+    });
+
     testWidgets('帳本列左滑刪除', (tester) async {
       await pumpExpense(tester);
       await tester.drag(find.text('一蘭拉麵'), const Offset(-300, 0));

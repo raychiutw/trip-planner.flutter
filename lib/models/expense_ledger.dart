@@ -101,6 +101,7 @@ class LedgerExpense {
     this.createdBy,
     this.updatedBy,
     this.botName,
+    this.updatedByBotName,
     this.createdAt,
     this.updatedAt,
     this.version = 0,
@@ -108,6 +109,7 @@ class LedgerExpense {
 
   factory LedgerExpense.fromJson(Map<String, dynamic> json) {
     final bot = json['createdByBot'];
+    final updatedBot = json['updatedByBot'];
     return LedgerExpense(
       id: json['id'] as String,
       currency: json['currency'] as String,
@@ -124,6 +126,9 @@ class LedgerExpense {
       createdBy: json['createdBy'] as String?,
       updatedBy: json['updatedBy'] as String?,
       botName: bot is Map ? bot['name'] as String? : null,
+      updatedByBotName: updatedBot is Map
+          ? updatedBot['name'] as String?
+          : null,
       createdAt: json['createdAt'] as String?,
       updatedAt: json['updatedAt'] as String?,
       version: (json['version'] as num?)?.toInt() ?? 0,
@@ -143,6 +148,7 @@ class LedgerExpense {
   final String? createdBy;
   final String? updatedBy;
   final String? botName;
+  final String? updatedByBotName;
   final String? createdAt;
   final String? updatedAt;
   final int version;

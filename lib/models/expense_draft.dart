@@ -460,5 +460,13 @@ LedgerExpense correctedExpense(
 String memberName(ExpenseLedger ledger, String id) =>
     ledger.members.where((m) => m.id == id).firstOrNull?.name ?? '已移除的成員';
 
+/// 寫入者的稱呼：Bot 寫入是「名稱（Bot）」，否則是對應到這個帳號的分帳成員，找不到時是「旅伴」。
+String writerName(ExpenseLedger ledger, String? userId, String? botName) {
+  if (botName != null) return '$botName（Bot）';
+  if (userId == null) return '旅伴';
+  return ledger.members.where((m) => m.userId == userId).firstOrNull?.name ??
+      '旅伴';
+}
+
 String todayIso(DateTime now) =>
     '${now.year}-${'${now.month}'.padLeft(2, '0')}-${'${now.day}'.padLeft(2, '0')}';
