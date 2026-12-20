@@ -43,7 +43,7 @@ class LedgerConflictView {
   final String? summary;
   final String? message;
 
-  /// 被拒絕的新增或修改可以打開編輯修正（目前支援支出與還款）。
+  /// 被拒絕的新增或修改可以打開編輯修正。
   final bool fixable;
 }
 
@@ -199,7 +199,6 @@ LedgerConflictView? describeLedgerConflict(
         summary: summary.isEmpty ? null : summary,
         message: _rejectionMessage(c, mine),
         fixable:
-            entity != LedgerConflictEntity.member &&
             c.method != 'DELETE' &&
             !(c.errorCode == 'DATA_NOT_FOUND' && c.method != 'PUT'),
       );

@@ -130,22 +130,36 @@ class _MembersBody extends StatelessWidget {
   }
 }
 
+/// [member] 有值是編輯；[correction] 是被拒絕的成員（id 與送出內容），套在 [member]
+/// （沒有就是新增）上修正，成功後呼叫 [onSubmitted]。
 Future<void> showMemberFormSheet(
   BuildContext context, {
   required ExpenseLedger ledger,
   LedgerMember? member,
+  ({String id, Map<String, dynamic> body})? correction,
+  Future<void> Function()? onSubmitted,
 }) async {
   final controller = AppSheetFormController();
   try {
     await showAppFormSheet(
       context,
-      title: member == null ? '新增分帳成員' : '編輯分帳成員',
-      submitLabel: member == null ? '加入' : '完成',
+      title: correction != null
+          ? '修正分帳成員'
+          : member == null
+          ? '新增分帳成員'
+          : '編輯分帳成員',
+      submitLabel: correction != null
+          ? '送出'
+          : member == null
+          ? '加入'
+          : '完成',
       submitKey: const ValueKey('expense-member-submit'),
       controller: controller,
       builder: (_) => _MemberForm(
         ledger: ledger,
         member: member,
+        correction: correction,
+        onSubmitted: onSubmitted,
         formController: controller,
       ),
     );
@@ -159,10 +173,14 @@ class _MemberForm extends ConsumerStatefulWidget {
     required this.ledger,
     required this.formController,
     this.member,
+    this.correction,
+    this.onSubmitted,
   });
 
   final ExpenseLedger ledger;
   final LedgerMember? member;
+  final ({String id, Map<String, dynamic> body})? correction;
+  final Future<void> Function()? onSubmitted;
   final AppSheetFormController formController;
 
   @override
@@ -180,10 +198,18 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: member?.name ?? '');
-    _included = member?.defaultIncluded ?? true;
-    _shares = member?.defaultShares ?? 1;
-    _userId = member?.userId;
+    final body = widget.correction?.body ?? const <String, dynamic>{};
+    _name = TextEditingController(
+      text: body['name'] as String? ?? member?.name ?? '',
+    );
+    _included = body.containsKey('defaultIncluded')
+        ? body['defaultIncluded'] == true || body['defaultIncluded'] == 1
+        : member?.defaultIncluded ?? true;
+    _shares =
+        (body['defaultShares'] as num?)?.toInt() ?? member?.defaultShares ?? 1;
+    _userId = body.containsKey('userId')
+        ? body['userId'] as String?
+        : member?.userId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.formController.attach(_submit);
@@ -220,7 +246,9 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   void _sync() {
     final name = _name.text.trim();
     widget.formController.update(
-      dirty: _changes.isNotEmpty && (member != null || name.isNotEmpty),
+      dirty:
+          widget.correction != null ||
+          _changes.isNotEmpty && (member != null || name.isNotEmpty),
       canSubmit: name.isNotEmpty && name.length <= 50,
     );
   }
@@ -233,12 +261,20 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   Future<bool> _submit() async {
     final m = member;
     final changes = _changes;
-    if (m != null && changes.isEmpty) return true;
+    if (m != null && changes.isEmpty) {
+      await widget.onSubmitted?.call();
+      return true;
+    }
     final op = m == null
-        ? LedgerOp.put(LedgerCollection.members, newClientId(), _body)
+        ? LedgerOp.put(
+            LedgerCollection.members,
+            widget.correction?.id ?? newClientId(),
+            _body,
+          )
         : LedgerOp.patch(LedgerCollection.members, m.id, m.version, changes);
     try {
       await submitLedgerOp(ref, widget.ledger.tripId, op);
+      await widget.onSubmitted?.call();
       return true;
     } on Exception catch (error) {
       if (mounted) showAppError(context, ledgerWriteErrorMessage(error));

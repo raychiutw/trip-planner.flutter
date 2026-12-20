@@ -15,6 +15,7 @@ import '../../ui/tp_filled_button.dart';
 import '../../ui/tp_settings_group.dart';
 import '../expense/expense_conflict_view.dart';
 import '../expense/expense_form_sheet.dart';
+import '../expense/expense_members_screen.dart' show showMemberFormSheet;
 import '../expense/expense_providers.dart';
 import '../expense/repayment_form_sheet.dart';
 import '../trip_detail/entry_mutations.dart';
@@ -160,7 +161,17 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
           onSubmitted: resolved,
         );
       case LedgerConflictEntity.member:
-        return;
+        final member = ledger.members
+            .where((m) => m.id == view.entityId)
+            .firstOrNull;
+        if (member == null && conflict.method != 'PUT') return;
+        await showMemberFormSheet(
+          context,
+          ledger: ledger,
+          member: member,
+          correction: correction,
+          onSubmitted: resolved,
+        );
     }
   }
 
