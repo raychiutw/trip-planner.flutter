@@ -4,31 +4,6 @@ library;
 import 'expense_ledger.dart';
 import 'split_core.dart';
 
-const kSplitMethods = ['equal', 'exact', 'percent', 'shares'];
-
-const kSplitMethodLabels = {
-  'equal': '均分',
-  'exact': '金額',
-  'percent': '比例',
-  'shares': '份數',
-};
-
-const _splitSummaryLabels = {
-  'equal': '均分',
-  'exact': '指定金額',
-  'percent': '依比例',
-  'shares': '依份數',
-};
-
-const kExpenseCategories = {
-  'food': '餐飲',
-  'transport': '交通',
-  'lodging': '住宿',
-  'ticket': '門票',
-  'shopping': '購物',
-  'other': '其他',
-};
-
 class DraftRow {
   const DraftRow({
     required this.memberId,
@@ -68,7 +43,7 @@ class ExpenseDraft {
     required this.rows,
     this.title = '',
     this.date = '',
-    this.category = '',
+    this.category,
     this.note = '',
   });
 
@@ -76,22 +51,21 @@ class ExpenseDraft {
   final String amount;
   final String currency;
   final String payerId;
-  final String splitMethod;
+  final SplitMethod splitMethod;
   final List<DraftRow> rows;
   final String title;
   final String date;
-  final String category;
+  final ExpenseCategory? category;
   final String note;
 
   ExpenseDraft copyWith({
     String? amount,
     String? currency,
     String? payerId,
-    String? splitMethod,
+    SplitMethod? splitMethod,
     List<DraftRow>? rows,
     String? title,
     String? date,
-    String? category,
     String? note,
   }) => ExpenseDraft(
     id: id,
@@ -102,8 +76,21 @@ class ExpenseDraft {
     rows: rows ?? this.rows,
     title: title ?? this.title,
     date: date ?? this.date,
-    category: category ?? this.category,
+    category: category,
     note: note ?? this.note,
+  );
+
+  ExpenseDraft withCategory(ExpenseCategory? category) => ExpenseDraft(
+    id: id,
+    amount: amount,
+    currency: currency,
+    payerId: payerId,
+    splitMethod: splitMethod,
+    rows: rows,
+    title: title,
+    date: date,
+    category: category,
+    note: note,
   );
 }
 
@@ -159,7 +146,7 @@ ExpenseDraft newExpenseDraft(
     amount: '',
     currency: defaultCurrency(ledger),
     payerId: payerId,
-    splitMethod: 'equal',
+    splitMethod: SplitMethod.equal,
     rows: [
       for (final m in members)
         DraftRow(
@@ -214,11 +201,13 @@ ExpenseDraft draftFromExpense(
           return DraftRow(
             memberId: id,
             included: split != null,
-            exact: expense.splitMethod == 'exact' && v != null ? money(v) : '',
-            percent: expense.splitMethod == 'percent' && v != null
+            exact: expense.splitMethod == SplitMethod.exact && v != null
+                ? money(v)
+                : '',
+            percent: expense.splitMethod == SplitMethod.percent && v != null
                 ? _percentText(v)
                 : '',
-            shares: expense.splitMethod == 'shares' && v != null
+            shares: expense.splitMethod == SplitMethod.shares && v != null
                 ? '$v'
                 : '${member?.defaultShares ?? 1}',
           );
@@ -226,7 +215,7 @@ ExpenseDraft draftFromExpense(
     ],
     title: expense.title ?? '',
     date: expense.date ?? '',
-    category: expense.category ?? '',
+    category: expense.category,
     note: expense.note ?? '',
   );
 }
@@ -260,7 +249,7 @@ DraftEvaluation evaluateDraft(
       ? null
       : toMinorUnits(_plain(draft.amount), currency);
   final values = switch (draft.splitMethod) {
-    'exact' => [
+    SplitMethod.exact => [
       for (final r in included)
         currency == null
             ? null
@@ -269,18 +258,18 @@ DraftEvaluation evaluateDraft(
                 currency,
               ),
     ],
-    'percent' => [
+    SplitMethod.percent => [
       for (final r in included)
         _parsePercent(r.percent.trim().isEmpty ? '0' : r.percent),
     ],
-    'shares' => [for (final r in included) _parseShares(r.shares)],
-    _ => <int?>[],
+    SplitMethod.shares => [for (final r in included) _parseShares(r.shares)],
+    SplitMethod.equal => <int?>[],
   };
   final sum = values.fold<int>(0, (t, v) => t + (v ?? 0));
   final remaining = switch (draft.splitMethod) {
-    'exact' => (amount ?? 0) - sum,
-    'percent' => 10000 - sum,
-    _ => null,
+    SplitMethod.exact => (amount ?? 0) - sum,
+    SplitMethod.percent => 10000 - sum,
+    SplitMethod.equal || SplitMethod.shares => null,
   };
   DraftEvaluation failed(String error) => DraftEvaluation(
     expense: null,
@@ -295,12 +284,12 @@ DraftEvaluation evaluateDraft(
     currency: draft.currency,
     amount: amount,
     payerId: draft.payerId,
-    splitMethod: draft.splitMethod,
+    splitMethod: draft.splitMethod.wire,
     splits: [
       for (var i = 0; i < included.length; i++)
         ExpenseSplit(
           memberId: included[i].memberId,
-          value: draft.splitMethod == 'equal' ? null : values[i],
+          value: draft.splitMethod == SplitMethod.equal ? null : values[i],
         ),
     ],
   );
@@ -337,7 +326,7 @@ Map<String, Object?> expenseBody(ExpenseDraft draft, Expense expense) {
     ],
     'title': text(draft.title),
     'date': text(draft.date),
-    'category': text(draft.category),
+    'category': draft.category?.wire,
     'note': text(draft.note),
   };
 }
@@ -441,8 +430,8 @@ String dateLabel(String? date) {
 String splitSummary(LedgerExpense expense) =>
     splitSummaryOf(expense.splitMethod, expense.splits.length);
 
-String splitSummaryOf(String splitMethod, int count) =>
-    '$count 人${_splitSummaryLabels[splitMethod] ?? ''}';
+String splitSummaryOf(SplitMethod splitMethod, int count) =>
+    '$count 人${splitMethod.summary}';
 
 /// 被拒絕的支出（送出內容）套在帳本上目前那筆（沒有就是新增）上，給「修正…」當草稿來源。
 LedgerExpense correctedExpense(
@@ -453,14 +442,14 @@ LedgerExpense correctedExpense(
   'currency': current?.currency ?? '',
   'amount': current?.amount ?? 0,
   'payerId': current?.payerId ?? '',
-  'splitMethod': current?.splitMethod ?? 'equal',
+  'splitMethod': current?.splitMethod.wire ?? SplitMethod.equal.wire,
   'splits': [
     for (final s in current?.splits ?? const <ExpenseSplit>[])
       {'memberId': s.memberId, 'value': ?s.value},
   ],
   'title': current?.title,
   'date': current?.date,
-  'category': current?.category,
+  'category': current?.category?.wire,
   'note': current?.note,
   'version': current?.version ?? 0,
   for (final e in body.entries)

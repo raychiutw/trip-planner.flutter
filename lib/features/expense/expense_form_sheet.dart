@@ -156,9 +156,9 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   }
 
   String _valueOf(DraftRow row) => switch (_draft.splitMethod) {
-    'exact' => row.exact,
-    'percent' => row.percent,
-    _ => row.shares,
+    SplitMethod.exact => row.exact,
+    SplitMethod.percent => row.percent,
+    SplitMethod.equal || SplitMethod.shares => row.shares,
   };
 
   void _syncValueControllers() {
@@ -229,7 +229,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     }
   }
 
-  void _setMethod(String method) {
+  void _setMethod(SplitMethod method) {
     setState(() => _draft = _draft.copyWith(splitMethod: method));
     _syncValueControllers();
     _syncFormState();
@@ -248,9 +248,9 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   void _setRowValue(String memberId, String text) => _setRow(
     memberId,
     (r) => switch (_draft.splitMethod) {
-      'exact' => r.copyWith(exact: text),
-      'percent' => r.copyWith(percent: text),
-      _ => r.copyWith(shares: text),
+      SplitMethod.exact => r.copyWith(exact: text),
+      SplitMethod.percent => r.copyWith(percent: text),
+      SplitMethod.equal || SplitMethod.shares => r.copyWith(shares: text),
     },
   );
 
@@ -366,19 +366,19 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
             children: [
               ExpensePopRow(
                 title: '分攤方式',
-                child: ExpensePopUpButton<String>(
+                child: ExpensePopUpButton<SplitMethod>(
                   tooltip: '分攤方式',
                   value: _draft.splitMethod,
-                  options: kSplitMethodLabels,
+                  options: _splitMethodLabels,
                   onChanged: _setMethod,
                 ),
               ),
             ],
           )
         else
-          TpSegmentedControl<String>(
+          TpSegmentedControl<SplitMethod>(
             value: _draft.splitMethod,
-            options: kSplitMethodLabels,
+            options: _splitMethodLabels,
             onChanged: _setMethod,
           ),
         const SizedBox(height: TpSpacing.s2),
@@ -421,12 +421,15 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
             ),
             ExpensePopRow(
               title: '分類',
-              child: ExpensePopUpButton<String>(
+              child: ExpensePopUpButton<ExpenseCategory?>(
                 key: const ValueKey('expense-category-button'),
                 tooltip: '分類',
                 value: _draft.category,
-                options: const {'': '未分類', ...kExpenseCategories},
-                onChanged: (v) => _update(_draft.copyWith(category: v)),
+                options: {
+                  null: '未分類',
+                  for (final c in ExpenseCategory.values) c: c.label,
+                },
+                onChanged: (v) => _update(_draft.withCategory(v)),
               ),
             ),
             Padding(
@@ -474,7 +477,7 @@ class _SplitRow extends StatelessWidget {
 
   final String label;
   final DraftRow row;
-  final String method;
+  final SplitMethod method;
   final TextEditingController controller;
   final int? preview;
   final String currency;
@@ -497,13 +500,14 @@ class _SplitRow extends StatelessWidget {
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
-    final Widget? control = method == 'equal' || !row.included
+    final Widget? control = method == SplitMethod.equal || !row.included
         ? null
-        : method == 'shares'
-        ? _SharesStepper(
-            memberId: row.memberId,
-            value: row.shares,
-            onChanged: onValue,
+        : method == SplitMethod.shares
+        ? ExpenseSharesStepper(
+            value: int.tryParse(row.shares) ?? 1,
+            onChanged: (n) => onValue('$n'),
+            minusKey: ValueKey('expense-shares-minus-${row.memberId}'),
+            plusKey: ValueKey('expense-shares-plus-${row.memberId}'),
           )
         : SizedBox(
             width: 104,
@@ -516,7 +520,7 @@ class _SplitRow extends StatelessWidget {
               ),
               decoration: InputDecoration(
                 isDense: true,
-                suffixText: method == 'percent' ? '%' : null,
+                suffixText: method == SplitMethod.percent ? '%' : null,
                 hintText: '0',
               ),
               onChanged: onValue,
@@ -573,41 +577,6 @@ class _SplitRow extends StatelessWidget {
   }
 }
 
-class _SharesStepper extends StatelessWidget {
-  const _SharesStepper({
-    required this.memberId,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String memberId;
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final n = int.tryParse(value) ?? 1;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          key: ValueKey('expense-shares-minus-$memberId'),
-          tooltip: '少一份',
-          onPressed: n > 1 ? () => onChanged('${n - 1}') : null,
-          icon: const Icon(CupertinoIcons.minus_circle),
-        ),
-        Text('$n', style: Theme.of(context).textTheme.bodyLarge),
-        IconButton(
-          key: ValueKey('expense-shares-plus-$memberId'),
-          tooltip: '多一份',
-          onPressed: () => onChanged('${n + 1}'),
-          icon: const Icon(CupertinoIcons.plus_circle),
-        ),
-      ],
-    );
-  }
-}
-
 class _SplitFooter extends StatelessWidget {
   const _SplitFooter({
     required this.draft,
@@ -632,17 +601,32 @@ class _SplitFooter extends StatelessWidget {
     final remaining = evaluation.remaining ?? 0;
     String money(int n) => formatMoney(n, draft.currency, currencies);
     final (String text, bool ok) = switch (draft.splitMethod) {
-      'exact' when remaining > 0 => ('還差 ${money(remaining)} 未分配', false),
-      'exact' when remaining < 0 => ('超出 ${money(-remaining)}', false),
-      'percent' when remaining > 0 => ('還差 ${_percent(remaining)} 未分配', false),
-      'percent' when remaining < 0 => ('超出 ${_percent(remaining)}', false),
-      'exact' => ('合計 ${money(evaluation.expense?.amount.toInt() ?? 0)}', true),
-      'percent' => ('合計 100%', true),
-      'shares' => (
+      SplitMethod.exact when remaining > 0 => (
+        '還差 ${money(remaining)} 未分配',
+        false,
+      ),
+      SplitMethod.exact when remaining < 0 => (
+        '超出 ${money(-remaining)}',
+        false,
+      ),
+      SplitMethod.percent when remaining > 0 => (
+        '還差 ${_percent(remaining)} 未分配',
+        false,
+      ),
+      SplitMethod.percent when remaining < 0 => (
+        '超出 ${_percent(remaining)}',
+        false,
+      ),
+      SplitMethod.exact => (
+        '合計 ${money(evaluation.expense?.amount.toInt() ?? 0)}',
+        true,
+      ),
+      SplitMethod.percent => ('合計 100%', true),
+      SplitMethod.shares => (
         '共 ${draft.rows.where((r) => r.included).fold<int>(0, (t, r) => t + (int.tryParse(r.shares) ?? 0))} 份',
         true,
       ),
-      _ => () {
+      SplitMethod.equal => () {
         final amounts = {
           for (final r in draft.rows)
             if (r.included && evaluation.preview[r.memberId] != null)
@@ -685,3 +669,5 @@ class _SplitFooter extends StatelessWidget {
     );
   }
 }
+
+final _splitMethodLabels = {for (final m in SplitMethod.values) m: m.label};

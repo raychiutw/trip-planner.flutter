@@ -34,6 +34,10 @@ final expenseCurrenciesProvider = Provider<List<Currency>>(
   (ref) => [for (final c in ref.watch(expenseCurrencyOptionsProvider)) c.core],
 );
 
+/// 已讀到的帳本；載入中（還沒有舊值）或讀取失敗時是 null，寫入入口據此不顯示。
+ExpenseLedger? loadedLedger(AsyncValue<ExpenseLedger> state) =>
+    state.hasError ? null : state.value;
+
 /// 送出一個帳本操作後重新讀取帳本；離線時操作排進佇列並已套到本機帳本。
 Future<void> submitLedgerOp(WidgetRef ref, String tripId, LedgerOp op) async {
   await ref.read(expenseRepositoryProvider).submit(tripId, op);

@@ -83,7 +83,7 @@ void main() {
       expect(expense.amount, 4800);
       expect(expense.splits.map((s) => s.memberId), ['m-ray', 'm-mom']);
       expect(expense.title, '一蘭拉麵');
-      expect(expense.category, 'food');
+      expect(expense.category, ExpenseCategory.food);
       expect(expense.note, isNull);
       expect(expense.botName, 'Claude');
       expect(expense.version, 2);
@@ -155,6 +155,26 @@ void main() {
     test('亂數來源可注入，同一來源產生同一個 id', () {
       expect(newClientId(Random(7)), newClientId(Random(7)));
       expect(uuid.hasMatch(newClientId(Random(7))), isTrue);
+    });
+  });
+
+  group('分攤方式與分類', () {
+    test('不認得的分攤方式當成均分，缺漏也是均分', () {
+      expect(parseSplitMethod('shares'), SplitMethod.shares);
+      expect(parseSplitMethod('weighted'), SplitMethod.equal);
+      expect(parseSplitMethod(null), SplitMethod.equal);
+    });
+
+    test('沒有分類是未分類，不認得的分類歸為其他', () {
+      expect(parseExpenseCategory('ticket'), ExpenseCategory.ticket);
+      expect(parseExpenseCategory(null), isNull);
+      expect(parseExpenseCategory(''), isNull);
+      expect(parseExpenseCategory('spa'), ExpenseCategory.other);
+    });
+
+    test('分類名稱與 web 一致', () {
+      expect(ExpenseCategory.ticket.label, '門票');
+      expect(SplitMethod.exact.summary, '指定金額');
     });
   });
 }

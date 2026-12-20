@@ -42,7 +42,7 @@ class ExpenseDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(expenseLedgerProvider(tripId));
-    final ledger = state.hasError ? null : state.value;
+    final ledger = loadedLedger(state);
     final expense = ledger?.expenses
         .where((e) => e.id == expenseId)
         .firstOrNull;
@@ -123,7 +123,7 @@ class _DetailBody extends ConsumerWidget {
     final secondary = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final category = kExpenseCategories[expense.category];
+    final category = expense.category?.label;
     return ListView(
       padding: const EdgeInsets.only(bottom: TpSpacing.s8),
       children: [

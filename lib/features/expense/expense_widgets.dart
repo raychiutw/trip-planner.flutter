@@ -141,19 +141,57 @@ class ExpensePopRow extends StatelessWidget {
   }
 }
 
-IconData expenseCategoryIcon(String? category) => switch (category) {
-  'food' => CupertinoIcons.cart_fill,
-  'transport' => CupertinoIcons.tram_fill,
-  'lodging' => CupertinoIcons.bed_double_fill,
-  'ticket' => CupertinoIcons.tickets_fill,
-  'shopping' => CupertinoIcons.bag_fill,
-  _ => CupertinoIcons.ellipsis_circle_fill,
+IconData expenseCategoryIcon(ExpenseCategory? category) => switch (category) {
+  ExpenseCategory.food => CupertinoIcons.cart_fill,
+  ExpenseCategory.transport => CupertinoIcons.tram_fill,
+  ExpenseCategory.lodging => CupertinoIcons.bed_double_fill,
+  ExpenseCategory.ticket => CupertinoIcons.tickets_fill,
+  ExpenseCategory.shopping => CupertinoIcons.bag_fill,
+  ExpenseCategory.other || null => CupertinoIcons.ellipsis_circle_fill,
 };
 
 String expenseTitle(LedgerExpense expense) {
   final title = expense.title;
   if (title != null && title.isNotEmpty) return title;
-  return kExpenseCategories[expense.category] ?? '支出';
+  return expense.category?.label ?? '支出';
+}
+
+/// 份數增減：減到 1 為止。
+class ExpenseSharesStepper extends StatelessWidget {
+  const ExpenseSharesStepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.minusKey,
+    this.plusKey,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final Key? minusKey;
+  final Key? plusKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          key: minusKey,
+          tooltip: '少一份',
+          onPressed: value > 1 ? () => onChanged(value - 1) : null,
+          icon: const Icon(CupertinoIcons.minus_circle),
+        ),
+        Text('$value', style: Theme.of(context).textTheme.bodyLarge),
+        IconButton(
+          key: plusKey,
+          tooltip: '多一份',
+          onPressed: () => onChanged(value + 1),
+          icon: const Icon(CupertinoIcons.plus_circle),
+        ),
+      ],
+    );
+  }
 }
 
 /// 先確認再送出刪除；成功回 true。

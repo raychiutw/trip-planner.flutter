@@ -18,6 +18,7 @@ import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_state_view.dart';
 import 'expense_providers.dart';
+import 'expense_widgets.dart';
 
 class ExpenseMembersScreen extends ConsumerWidget {
   const ExpenseMembersScreen({super.key, required this.tripId});
@@ -27,7 +28,7 @@ class ExpenseMembersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(expenseLedgerProvider(tripId));
-    final ledger = state.hasError ? null : state.value;
+    final ledger = loadedLedger(state);
     final canWrite = canWriteLedger(ledger);
     return Scaffold(
       appBar: TpAppBar(
@@ -310,21 +311,9 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
             TpSettingsRow(
               title: '預設份數',
               subtitle: '用「份數」分攤時的起始值，例如一家三口設 3',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: '少一份',
-                    onPressed: _shares > 1 ? () => _set(() => _shares--) : null,
-                    icon: const Icon(CupertinoIcons.minus_circle),
-                  ),
-                  Text('$_shares', style: theme.textTheme.titleMedium),
-                  IconButton(
-                    tooltip: '多一份',
-                    onPressed: () => _set(() => _shares++),
-                    icon: const Icon(CupertinoIcons.plus_circle),
-                  ),
-                ],
+              trailing: ExpenseSharesStepper(
+                value: _shares,
+                onChanged: (n) => _set(() => _shares = n),
               ),
             ),
           ],

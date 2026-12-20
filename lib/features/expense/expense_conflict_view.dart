@@ -124,7 +124,10 @@ LedgerConflictView? describeLedgerConflict(
     final method = f['splitMethod'];
     final splits = f['splits'];
     return method is String
-        ? splitSummaryOf(method, splits is List ? splits.length : 0)
+        ? splitSummaryOf(
+            parseSplitMethod(method),
+            splits is List ? splits.length : 0,
+          )
         : '';
   }
 
@@ -137,7 +140,9 @@ LedgerConflictView? describeLedgerConflict(
   ];
   String value(String field, Object? v) {
     if (v == null || v == '') return '（空白）';
-    if (field == 'category' && v is String) return kExpenseCategories[v] ?? v;
+    if (field == 'category' && v is String) {
+      return parseExpenseCategory(v)?.label ?? v;
+    }
     if (field == 'payerId' || field == 'fromId' || field == 'toId') {
       return member(v);
     }

@@ -50,7 +50,7 @@ ExpenseDraft _draft(
   return base.copyWith(
     amount: amount,
     currency: currency,
-    splitMethod: method,
+    splitMethod: parseSplitMethod(method),
     rows: [
       for (final r in base.rows)
         r.copyWith(
@@ -69,7 +69,7 @@ void main() {
       final draft = newExpenseDraft(_ledger(), id: 'e-1', today: '2027-03-12');
       expect(draft.payerId, 'b');
       expect(draft.currency, 'JPY');
-      expect(draft.splitMethod, 'equal');
+      expect(draft.splitMethod, SplitMethod.equal);
       expect(draft.date, '2027-03-12');
       expect(draft.rows.map((r) => (r.memberId, r.included, r.shares)), [
         ('a', true, '1'),
@@ -319,7 +319,7 @@ void main() {
 
     expect(fixed.id, 'e-9');
     expect(fixed.currency, 'KRW');
-    expect(fixed.splitMethod, 'equal');
+    expect(fixed.splitMethod, SplitMethod.equal);
     expect(fixed.splits.single.memberId, 'm-b');
     expect(fixed.version, 0);
   });

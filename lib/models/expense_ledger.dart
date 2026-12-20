@@ -9,6 +9,51 @@ import 'split_core.dart';
 
 bool _flag(Object? value) => value == true || value == 1;
 
+/// 分攤方式：[wire] 是 API 與分帳核心的字串，[label] 是分段控制的名稱，
+/// [summary] 是帳本列「N 人…」的說法。
+enum SplitMethod {
+  equal('equal', label: '均分', summary: '均分'),
+  exact('exact', label: '金額', summary: '指定金額'),
+  percent('percent', label: '比例', summary: '依比例'),
+  shares('shares', label: '份數', summary: '依份數');
+
+  const SplitMethod(this.wire, {required this.label, required this.summary});
+
+  final String wire;
+  final String label;
+  final String summary;
+}
+
+/// 未知或缺漏的分攤方式當成均分，不 throw。
+SplitMethod parseSplitMethod(String? raw) => SplitMethod.values.firstWhere(
+  (m) => m.wire == raw,
+  orElse: () => SplitMethod.equal,
+);
+
+/// 支出分類；未分類是 null。
+enum ExpenseCategory {
+  food('food', '餐飲'),
+  transport('transport', '交通'),
+  lodging('lodging', '住宿'),
+  ticket('ticket', '門票'),
+  shopping('shopping', '購物'),
+  other('other', '其他');
+
+  const ExpenseCategory(this.wire, this.label);
+
+  final String wire;
+  final String label;
+}
+
+/// 缺漏或空字串是未分類（null）；不認得的分類歸為「其他」，不 throw。
+ExpenseCategory? parseExpenseCategory(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  return ExpenseCategory.values.firstWhere(
+    (c) => c.wire == raw,
+    orElse: () => ExpenseCategory.other,
+  );
+}
+
 class LedgerMember {
   const LedgerMember({
     required this.id,
@@ -68,13 +113,13 @@ class LedgerExpense {
       currency: json['currency'] as String,
       amount: (json['amount'] as num).toInt(),
       payerId: json['payerId'] as String,
-      splitMethod: json['splitMethod'] as String? ?? 'equal',
+      splitMethod: parseSplitMethod(json['splitMethod'] as String?),
       splits: (json['splits'] as List<dynamic>? ?? [])
           .map((s) => ExpenseSplit.fromJson(s as Map<String, dynamic>))
           .toList(),
       title: json['title'] as String?,
       date: json['date'] as String?,
-      category: json['category'] as String?,
+      category: parseExpenseCategory(json['category'] as String?),
       note: json['note'] as String?,
       createdBy: json['createdBy'] as String?,
       updatedBy: json['updatedBy'] as String?,
@@ -89,11 +134,11 @@ class LedgerExpense {
   final String currency;
   final int amount;
   final String payerId;
-  final String splitMethod;
+  final SplitMethod splitMethod;
   final List<ExpenseSplit> splits;
   final String? title;
   final String? date;
-  final String? category;
+  final ExpenseCategory? category;
   final String? note;
   final String? createdBy;
   final String? updatedBy;
@@ -107,7 +152,7 @@ class LedgerExpense {
     currency: currency,
     amount: amount,
     payerId: payerId,
-    splitMethod: splitMethod,
+    splitMethod: splitMethod.wire,
     splits: splits,
   );
 }

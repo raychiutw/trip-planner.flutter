@@ -71,7 +71,7 @@ class _ExpenseTripView extends ConsumerWidget {
           error: (_, _) => const <TripSummary>[],
         );
     final ledgerState = ref.watch(expenseLedgerProvider(trip.tripId));
-    final ledger = ledgerState.hasError ? null : ledgerState.value;
+    final ledger = loadedLedger(ledgerState);
     final canWrite = canWriteLedger(ledger);
     final encodedTrip = Uri.encodeComponent(trip.tripId);
     return TpRootScaffold(
