@@ -56,6 +56,9 @@ LedgerLoadFailure ledgerLoadFailure(Object error) {
   return LedgerLoadFailure.other;
 }
 
+/// 刪不掉被引用的成員時，告訴使用者可以改成不分到新支出。
+const kMemberInUseAlternative = '不想再分到新支出，可以改用「取消新支出預設包含」。';
+
 /// 寫入失敗是否值得原樣重送：伺服器明確拒絕（4xx，429 除外）的不重試。
 bool ledgerWriteRetryable(Object error) =>
     error is! ApiError || error.status >= 500 || error.status == 429;
@@ -66,7 +69,7 @@ String ledgerWriteErrorMessage(Object error) {
   return switch (error.code) {
     'PERM_DENIED' => '你沒有記帳的權限。',
     'STALE_ENTRY' => '這筆已被其他人修改，請重新整理後再試。',
-    'EXPENSE_MEMBER_IN_USE' => '這位成員已出現在支出或還款裡，不能刪除。',
+    'EXPENSE_MEMBER_IN_USE' => '這位成員已出現在支出或還款裡，不能刪除。$kMemberInUseAlternative',
     'EXPENSE_MEMBER_USER_TAKEN' => '這個帳號已經對應到其他分帳成員。',
     'DATA_NOT_FOUND' => '這筆已經不存在。',
     _ => '目前無法儲存，請稍後再試。',

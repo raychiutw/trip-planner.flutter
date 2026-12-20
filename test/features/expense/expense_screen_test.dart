@@ -21,6 +21,7 @@ import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 
 import '../../helpers/fake_oauth.dart';
 
@@ -726,6 +727,61 @@ void main() {
       final op = submitted.single;
       expect(op.id, 'm-c');
       expect(op.body, {'userId': null});
+    });
+
+    testWidgets('只出現在還款裡的成員也不能刪除，並說明可以改用取消新支出預設包含', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          extraMembers: const [
+            {'id': 'm-c', 'name': '阿嬤', 'version': 1},
+          ],
+          repayments: const [
+            {
+              'id': 'r-1',
+              'currency': 'JPY',
+              'amount': 500,
+              'fromId': 'm-a',
+              'toId': 'm-c',
+              'date': '2027-03-13',
+              'version': 1,
+            },
+          ],
+        ),
+      );
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/members');
+      await tester.tap(find.text('阿嬤'));
+      await tester.pumpAndSettle();
+
+      final delete = tester.widget<TpSettingsRow>(
+        find.byKey(const ValueKey('expense-member-delete')),
+      );
+      expect(delete.onTap, isNull);
+      expect(
+        find.text('已出現在支出或還款裡的成員不能刪除。不想再分到新支出，可以改用「取消新支出預設包含」。'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('刪除成員被拒絕時說明可以改用取消新支出預設包含', (tester) async {
+      when(() => repo.submit(any(), any())).thenThrow(
+        const ApiError(
+          status: 409,
+          code: 'EXPENSE_MEMBER_IN_USE',
+          message: 'in use',
+        ),
+      );
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/members');
+      await tester.tap(find.text('小美'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expense-member-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('這位成員已出現在支出或還款裡，不能刪除。不想再分到新支出，可以改用「取消新支出預設包含」。'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('新增成員時沒有對應帳號', (tester) async {

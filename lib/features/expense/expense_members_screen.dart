@@ -252,7 +252,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
       context,
       source: TpDestructiveConfirmSource.direct,
       title: '刪除「${m.name}」？',
-      message: '已出現在支出或還款裡的成員不能刪除。',
+      message: '已出現在支出或還款裡的成員不能刪除。$kMemberInUseAlternative',
       confirmLabel: '刪除',
     );
     if (!confirmed || !mounted) return;
@@ -272,13 +272,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final inUse =
-        member != null &&
-        widget.ledger.expenses.any(
-          (e) =>
-              e.payerId == member!.id ||
-              e.splits.any((s) => s.memberId == member!.id),
-        );
+    final inUse = member != null && memberInUse(widget.ledger, member!.id);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
@@ -362,7 +356,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
           ),
           const SizedBox(height: TpSpacing.s2),
           Text(
-            '已出現在支出或還款裡的成員不能刪除。',
+            '已出現在支出或還款裡的成員不能刪除。$kMemberInUseAlternative',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,

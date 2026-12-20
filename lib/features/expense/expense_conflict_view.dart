@@ -5,6 +5,7 @@ import '../../api/cache/cache_store.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
+import 'expense_providers.dart' show kMemberInUseAlternative;
 
 enum LedgerConflictEntity { expense, member, repayment }
 
@@ -280,7 +281,7 @@ String _rejectionMessage(ConflictRecord c, Map<String, dynamic> fields) {
           ? '這趟行程或這筆已不存在，這筆沒有存進去。'
           : '這筆已被別人刪除，這次的修改沒有存進去。';
     case 'EXPENSE_MEMBER_IN_USE':
-      return '這位分帳成員已被支出或還款引用，不能刪除。';
+      return '這位分帳成員已被支出或還款引用，不能刪除。$kMemberInUseAlternative';
     case 'EXPENSE_MEMBER_USER_TAKEN':
       return '這個帳號已對應到其他分帳成員，這次的修改沒有存進去。';
     case 'STALE_ENTRY':

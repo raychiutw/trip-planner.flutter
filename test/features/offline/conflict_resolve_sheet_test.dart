@@ -424,7 +424,10 @@ void main() {
       );
 
       expect(inCard('d2', '被拒絕、請修正 · 分帳成員'), findsOneWidget);
-      expect(inCard('d2', '這位分帳成員已被支出或還款引用，不能刪除。'), findsOneWidget);
+      expect(
+        inCard('d2', '這位分帳成員已被支出或還款引用，不能刪除。不想再分到新支出，可以改用「取消新支出預設包含」。'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('conflict-fix-d2')), findsNothing);
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();

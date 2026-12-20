@@ -123,6 +123,14 @@ List<LedgerMember> visibleMembers(ExpenseLedger ledger) {
   ];
 }
 
+/// 成員是否已出現在支出（付款人、分攤）或還款（付錢、收錢）裡；出現過就不能刪除。
+bool memberInUse(ExpenseLedger ledger, String memberId) =>
+    ledger.expenses.any(
+      (e) =>
+          e.payerId == memberId || e.splits.any((s) => s.memberId == memberId),
+    ) ||
+    ledger.repayments.any((r) => r.fromId == memberId || r.toId == memberId);
+
 /// 分帳成員可以對應的帳號：自動帶入（還沒存過）且帳號沒被其他存著的成員對應走的成員；
 /// 已對應的成員自己的帳號排第一。
 List<({String userId, String name})> linkableAccounts(
