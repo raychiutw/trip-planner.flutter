@@ -106,6 +106,8 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('請求'), findsNothing);
+    // 對照表已無此項，fallback 顯示原始表名。
+    expect(find.text('trip_requests'), findsOneWidget);
   });
 
   testWidgets('異動時間是 UTC：以裝置時區顯示，不直接截字串', (tester) async {
