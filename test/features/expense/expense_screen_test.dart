@@ -930,4 +930,103 @@ void main() {
       verify(repo.fetchCurrencies).called(2);
     });
   });
+
+  group('寫入失敗可以重試', () {
+    const serverDown = ApiError(
+      status: 500,
+      code: 'SYS_INTERNAL',
+      message: 'internal',
+    );
+    final banner = find.byKey(const ValueKey('app-error-banner'));
+    final bannerRetry = find.descendant(of: banner, matching: find.text('重試'));
+
+    void failSubmitOnce(Object error) {
+      var calls = 0;
+      when(() => repo.submit(any(), any())).thenAnswer((inv) async {
+        calls++;
+        if (calls == 1) throw error;
+        submitted.add(inv.positionalArguments[1] as LedgerOp);
+      });
+    }
+
+    testWidgets('結算存匯率失敗：重試再存一次', (tester) async {
+      var calls = 0;
+      when(() => repo.updateSettings(any(), any())).thenAnswer((_) async {
+        calls++;
+        if (calls == 1) throw serverDown;
+        return ledgerOf().settings;
+      });
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(expenses: [_ramen, _taxi], settlementCurrency: 'TWD'),
+      );
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/settlement');
+      await tester.enterText(
+        find.byKey(const ValueKey('settle-rate-JPY')),
+        '0.2',
+      );
+      await tester.tap(find.byKey(const ValueKey('settle-rates-save')));
+      await tester.pumpAndSettle();
+
+      expect(bannerRetry, findsOneWidget);
+      await tester.tap(bannerRetry);
+      await tester.pumpAndSettle();
+
+      expect(calls, 2);
+      expect(banner, findsNothing);
+    });
+
+    testWidgets('結算存匯率遇到版本衝突不給重試', (tester) async {
+      when(() => repo.updateSettings(any(), any())).thenThrow(
+        const ApiError(status: 409, code: 'STALE_ENTRY', message: 'stale'),
+      );
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(expenses: [_ramen, _taxi], settlementCurrency: 'TWD'),
+      );
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/settlement');
+      await tester.enterText(
+        find.byKey(const ValueKey('settle-rate-JPY')),
+        '0.2',
+      );
+      await tester.tap(find.byKey(const ValueKey('settle-rates-save')));
+      await tester.pumpAndSettle();
+
+      expect(banner, findsOneWidget);
+      expect(bannerRetry, findsNothing);
+    });
+
+    testWidgets('權限不足等伺服器拒絕的錯誤不給重試', (tester) async {
+      failSubmitOnce(
+        const ApiError(status: 403, code: 'PERM_DENIED', message: 'denied'),
+      );
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+      await pumpExpense(tester);
+      await tester.drag(find.text('一蘭拉麵'), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除支出').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('你沒有記帳的權限。'), findsOneWidget);
+      expect(bannerRetry, findsNothing);
+    });
+
+    testWidgets('刪除支出失敗：重試直接再刪一次', (tester) async {
+      failSubmitOnce(serverDown);
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+      await pumpExpense(tester);
+      await tester.drag(find.text('一蘭拉麵'), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除支出').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(bannerRetry);
+      await tester.pumpAndSettle();
+
+      expect(submitted.single.action, LedgerAction.delete);
+      expect(submitted.single.id, 'e-1');
+    });
+  });
 }

@@ -52,6 +52,10 @@ LedgerLoadFailure ledgerLoadFailure(Object error) {
   return LedgerLoadFailure.other;
 }
 
+/// 寫入失敗是否值得原樣重送：伺服器明確拒絕（4xx，429 除外）的不重試。
+bool ledgerWriteRetryable(Object error) =>
+    error is! ApiError || error.status >= 500 || error.status == 429;
+
 /// 寫入失敗時給使用者看的原因。
 String ledgerWriteErrorMessage(Object error) {
   if (error is! ApiError) return '目前無法儲存，請稍後再試。';

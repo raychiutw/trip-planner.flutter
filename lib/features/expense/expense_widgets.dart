@@ -171,7 +171,16 @@ Future<bool> confirmDeleteExpense(
     message: '刪除後，結算會重新計算。',
     confirmLabel: '刪除支出',
   );
-  if (!confirmed) return false;
+  if (!confirmed || !context.mounted) return false;
+  return _submitExpenseDelete(context, ref, tripId: tripId, expense: expense);
+}
+
+Future<bool> _submitExpenseDelete(
+  BuildContext context,
+  WidgetRef ref, {
+  required String tripId,
+  required LedgerExpense expense,
+}) async {
   try {
     await submitLedgerOp(
       ref,
@@ -180,7 +189,22 @@ Future<bool> confirmDeleteExpense(
     );
     return true;
   } on Exception catch (error) {
-    if (context.mounted) showAppError(context, ledgerWriteErrorMessage(error));
+    if (context.mounted) {
+      showAppError(
+        context,
+        ledgerWriteErrorMessage(error),
+        onRetry: ledgerWriteRetryable(error)
+            ? () => unawaited(
+                _submitExpenseDelete(
+                  context,
+                  ref,
+                  tripId: tripId,
+                  expense: expense,
+                ),
+              )
+            : null,
+      );
+    }
     return false;
   }
 }
