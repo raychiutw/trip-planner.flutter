@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.50.6] - 2026-12-20
+
+### 新增
+
+- Tripline Beta 的 App 圖示在左上角加上橘色 BETA 緞帶（iOS 與 Android），和正式版一眼分得出來。
+
 ## [0.50.5] - 2026-12-20
 
 ### 修正
