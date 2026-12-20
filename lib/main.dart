@@ -25,6 +25,7 @@ import 'app/web_theme.dart';
 import 'app/accessibility_scope.dart';
 import 'app/app_lock.dart';
 import 'app/app_lock_host.dart';
+import 'app/server_data_refresh.dart';
 import 'app/provider_retry.dart';
 import 'app/adaptive.dart';
 import 'app/router.dart';
@@ -193,12 +194,15 @@ class _TriplineAppState extends ConsumerState<TriplineApp> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: kSupportedLocales,
       routerConfig: ref.watch(appRouterProvider),
-      builder: (context, child) => AppLockHost(
-        child: TpAccountActionScope(
-          onOpen: (buttonContext) => unawaited(showAccountSheet(buttonContext)),
-          child: AppKeyboardDismissRegion(
-            child: SlidableAutoCloseBehavior(
-              child: child ?? const SizedBox.shrink(),
+      builder: (context, child) => RefreshServerDataOnResume(
+        child: AppLockHost(
+          child: TpAccountActionScope(
+            onOpen: (buttonContext) =>
+                unawaited(showAccountSheet(buttonContext)),
+            child: AppKeyboardDismissRegion(
+              child: SlidableAutoCloseBehavior(
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         ),

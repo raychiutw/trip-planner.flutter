@@ -11,6 +11,7 @@ import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/adaptive.dart' show AppKeyboardDismissRegion;
+import 'package:tripline/app/server_data_refresh.dart';
 import 'package:tripline/features/expense/expense_detail_screen.dart';
 import 'package:tripline/features/expense/expense_members_screen.dart';
 import 'package:tripline/features/expense/expense_screen.dart';
@@ -147,15 +148,13 @@ void main() {
     tester.view.physicalSize = const Size(390, 844) * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final tripsStream = StreamController<List<TripSummary>>();
-    addTearDown(tripsStream.close);
-    tripsStream.add(trips);
     container = ProviderContainer(
       retry: (retryCount, error) => null,
       overrides: [
         unstubbedApiClientOverride,
         cacheStoreProvider.overrideWithValue(InMemoryCacheStore()),
-        myTripsProvider.overrideWith((ref) => tripsStream.stream),
+        // 每次讀取都給新的 stream：回到前景時 invalidate 會重新訂閱。
+        myTripsProvider.overrideWith((ref) => Stream.value(trips)),
         expenseRepositoryProvider.overrideWithValue(repo),
       ],
     );
@@ -206,7 +205,9 @@ void main() {
         child: MaterialApp.router(
           theme: AppTheme.light(),
           routerConfig: router,
-          builder: (context, child) => AppKeyboardDismissRegion(child: child!),
+          builder: (context, child) => RefreshServerDataOnResume(
+            child: AppKeyboardDismissRegion(child: child!),
+          ),
         ),
       ),
     );
@@ -1265,6 +1266,29 @@ void main() {
 
       expect(submitted.single.action, LedgerAction.delete);
       expect(submitted.single.id, 'e-1');
+    });
+  });
+
+  group('別處（Bot、網頁、其他成員）改的資料', () {
+    testWidgets('App 回到前景時重新讀取帳本，不用重開 App', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+      await pumpExpense(tester);
+      expect(find.text('一蘭拉麵'), findsOneWidget);
+      expect(find.text('計程車'), findsNothing);
+
+      // Bot 透過 MCP 新增了一筆
+      ledgers['okinawa'] = () =>
+          Stream.value(ledgerOf(expenses: [_ramen, _taxi]));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('計程車'), findsOneWidget);
     });
   });
 }
