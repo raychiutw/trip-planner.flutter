@@ -517,6 +517,7 @@ jobs:
             'package="com.raychiu.tripline"' \
             "android:versionName=\"$version\"" \
             "android:versionCode=\"$build_number\"" \
+            'android:pathPrefix="/s/"' \
             'android:path="/mobile/oauth/callback"'; do
             if ! grep -qF -- "$expected" "$RUNNER_TEMP/AndroidManifest.xml"; then
               echo "::error::aab 的 Manifest 缺少 $expected(正式身分、版本、build 號必須對)"

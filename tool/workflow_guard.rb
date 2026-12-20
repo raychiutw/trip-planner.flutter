@@ -193,10 +193,17 @@ def check_ios(job, jid, flavor_label, bundle_id, bundle_value)
   need(text.include?('--no-codesign'), "jobs.#{jid}:archive 不簽章(--no-codesign)")
 end
 
-def check_android(job, jid, package_id)
+# share_links:正式 App 的 aab 必須宣告 /s/ 分享連結;Beta 必須核對沒有宣告(assetlinks.json 不分路徑，兩顆都宣告會跳選擇器)。
+def check_android(job, jid, package_id, share_links:)
   text = runs_of(job).join("\n")
   need(text.include?('bundletool'), "jobs.#{jid}:aab 要用 bundletool 核對 Manifest")
   need(text.include?(%(package="#{package_id}")), "jobs.#{jid}:Manifest 核對 package 是 #{package_id}")
+  forbid_share = text.include?(%(if grep -qF -- 'android:pathPrefix="/s/"' "$RUNNER_TEMP/AndroidManifest.xml"; then))
+  if share_links
+    need(text.include?(%('android:pathPrefix="/s/"' \\)) && !forbid_share, "jobs.#{jid}:Manifest 核對有 /s/ 分享連結(正式 App 才有)")
+  else
+    need(forbid_share, "jobs.#{jid}:Manifest 核對沒有 /s/ 分享連結(只屬於正式 App)")
+  end
   need(text.include?('check_android_release_permissions.sh'), "jobs.#{jid}:核對 release 權限")
   up = steps_of(job).find { |s| cmd(s).include?('fastlane supply') }
   run = up ? cmd(up) : ''
@@ -292,7 +299,7 @@ def check_beta(on, jobs, wf)
   end
   check_ios(jobs['ios'] || {}, 'ios', 'Beta', 'beta_bundle_id', 'com.raychiu.tripline.beta')
   check_reuse_and_retry(jobs['ios'] || {}, 'ios', 'TriplineBeta', 'archive')
-  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline.beta')
+  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline.beta', share_links: false)
   check_reuse_and_retry(jobs['android'] || {}, 'android', 'TriplineBeta', 'aab')
 end
 
@@ -335,7 +342,7 @@ def check_production(on, jobs, wf, file)
   end
   check_ios(jobs['ios'] || {}, 'ios', '正式', 'prod_bundle_id', 'com.raychiu.tripline')
   check_reuse_and_retry(jobs['ios'] || {}, 'ios', 'Tripline', 'archive')
-  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline')
+  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline', share_links: true)
   check_reuse_and_retry(jobs['android'] || {}, 'android', 'Tripline', 'aab')
 
   # 掃描一定在匯出與上傳之前,且不可被 if 略過

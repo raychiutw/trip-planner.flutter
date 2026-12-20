@@ -20,19 +20,34 @@ void main() {
     });
   }
 
-  test('Android MainActivity 有 /s/ 的 App Link intent-filter（autoVerify）', () {
-    final manifest = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
-    final activity = RegExp(
+  String mainActivity(String path) {
+    final manifest = File(path).readAsStringSync();
+    return RegExp(
       r'<activity\s+android:name="\.MainActivity".*?</activity>',
       dotAll: true,
     ).firstMatch(manifest)!.group(0)!;
+  }
+
+  test('正式版 flavor 的 MainActivity 有 /s/ 的 App Link intent-filter（autoVerify）', () {
+    final activity = mainActivity('android/app/src/production/AndroidManifest.xml');
 
     expect(activity, contains('android:autoVerify="true"'));
     expect(activity, contains('android:scheme="https"'));
     expect(activity, contains(r'android:host="${shareLinkHost}"'));
     expect(activity, contains('android:pathPrefix="/s/"'));
+  });
+
+  test('Tripline Beta 不認 /s/ 分享連結：共用的 main manifest 與 beta 原始碼集都沒有宣告', () {
+    // assetlinks.json 不分路徑，Beta 一旦宣告 /s/ 就會跟正式 App 一起通過驗證，
+    // 兩顆都裝時 Android 會跳選擇器（iOS 由 AASA 的 paths 擋掉，Android 只能靠 manifest）。
+    expect(
+      mainActivity('android/app/src/main/AndroidManifest.xml'),
+      isNot(contains('pathPrefix="/s/"')),
+    );
+    final beta = File('android/app/src/beta/AndroidManifest.xml');
+    if (beta.existsSync()) {
+      expect(beta.readAsStringSync(), isNot(contains('/s/')));
+    }
   });
 
   test('gradle 的 shareLinkHost 預設為主站網域', () {

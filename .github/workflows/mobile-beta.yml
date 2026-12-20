@@ -484,6 +484,11 @@ jobs:
               exit 1
             fi
           done
+          # 分享連結 /s/ 只屬於正式 App:assetlinks.json 不分路徑,Beta 也宣告的話兩顆都裝會跳選擇器。
+          if grep -qF -- 'android:pathPrefix="/s/"' "$RUNNER_TEMP/AndroidManifest.xml"; then
+            echo "::error::Beta 的 aab 不得宣告 /s/ 分享連結(只屬於正式 App)"
+            exit 1
+          fi
 
       - name: 保存 aab(重跑時可略過編譯)
         if: steps.build.outcome == 'success'

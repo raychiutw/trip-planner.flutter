@@ -170,6 +170,7 @@ mutate('beta', 'Beta bundle id 改成正式 id(第一處)', 'beta_bundle_id="com
 mutate('beta', '拿掉 bundle id 核對', 'check "bundle id" CFBundleIdentifier "$beta_bundle_id"', 'true')
 mutate('beta', 'Play package_name 改成正式', '--package_name com.raychiu.tripline.beta', '--package_name com.raychiu.tripline')
 mutate('beta', '拿掉 Manifest 核對', "'package=\"com.raychiu.tripline.beta\"'", "'x'")
+mutate('beta', '拿掉「沒有 /s/ 分享連結」核對', %(if grep -qF -- 'android:pathPrefix="/s/"'), 'if false')
 mutate('beta', 'PR 的 CI 用合併 commit 的 SHA 查', 'head_sha=$head&event=pull_request&status=success', 'head_sha=$SHA&event=pull_request&status=success')
 mutate('beta', '不看 PR head', '.parents[1].sha', '.sha')
 mutate('beta', 'ios 不等 test', "    needs: [check, test, build-number]\n    # test", "    needs: [check, build-number]\n    # test")
@@ -197,6 +198,7 @@ mutate(prod, 'android 掃描排到上傳之後') do |t|
   scan = t[/      # 掃描一定在上傳之前\(沿用的 aab 也掃\)。\n      - name: 掃描 aab.*?\n\n/m]
   t.sub(scan, '').sub(/(          status: completed\n)/, "\\1\n#{scan.sub(/\n\n\z/, "\n")}")
 end
+mutate(prod, 'Manifest 不核對 /s/ 分享連結', %(            'android:pathPrefix="/s/"' \\\n), '')
 mutate(prod, 'github-release 只看 ios', " && needs.android.result == 'success'", '')
 mutate(prod, 'github-release 任何 target 都建', "inputs.release_target == 'both' && needs.ios", 'needs.ios')
 mutate(prod, 'github-release 不用 CHANGELOG', 'sh tool/changelog-section.sh', 'echo')
