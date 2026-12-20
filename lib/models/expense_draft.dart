@@ -468,5 +468,19 @@ String writerName(ExpenseLedger ledger, String? userId, String? botName) {
       '旅伴';
 }
 
+/// 記支出的預設日期：今天在行程期間內（含頭尾）是今天，行前或行後是行程第一天；
+/// 不知道起日時是今天，不知道迄日時只看起日。
+String defaultExpenseDate(DateTime now, {String? startDate, String? endDate}) {
+  final today = todayIso(now);
+  final start = startDate == null ? null : DateTime.tryParse(startDate);
+  if (start == null) return today;
+  final first = todayIso(start);
+  final end = endDate == null ? null : DateTime.tryParse(endDate);
+  final last = end == null ? null : todayIso(end);
+  final before = today.compareTo(first) < 0;
+  final after = last != null && today.compareTo(last) > 0;
+  return before || after ? first : today;
+}
+
 String todayIso(DateTime now) =>
     '${now.year}-${'${now.month}'.padLeft(2, '0')}-${'${now.day}'.padLeft(2, '0')}';

@@ -64,6 +64,38 @@ ExpenseDraft _draft(
 }
 
 void main() {
+  group('記支出的預設日期', () {
+    final now = DateTime(2027, 3, 14, 23, 30);
+
+    test('今天在行程期間內（含頭尾）就是今天', () {
+      expect(
+        defaultExpenseDate(now, startDate: '2027-03-12', endDate: '2027-03-15'),
+        '2027-03-14',
+      );
+      expect(
+        defaultExpenseDate(now, startDate: '2027-03-14', endDate: '2027-03-14'),
+        '2027-03-14',
+      );
+    });
+
+    test('行前或行後是行程第一天', () {
+      expect(
+        defaultExpenseDate(now, startDate: '2027-04-01', endDate: '2027-04-05'),
+        '2027-04-01',
+      );
+      expect(
+        defaultExpenseDate(now, startDate: '2027-03-01', endDate: '2027-03-05'),
+        '2027-03-01',
+      );
+    });
+
+    test('不知道行程日期就是今天', () {
+      expect(defaultExpenseDate(now), '2027-03-14');
+      expect(defaultExpenseDate(now, startDate: '2027-04-01'), '2027-04-01');
+      expect(defaultExpenseDate(now, startDate: 'not-a-date'), '2027-03-14');
+    });
+  });
+
   group('新支出的預設值', () {
     test('付款人是我、幣別是第一個旅行幣別、依成員預設包含與份數', () {
       final draft = newExpenseDraft(_ledger(), id: 'e-1', today: '2027-03-12');

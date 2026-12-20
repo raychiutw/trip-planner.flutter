@@ -413,6 +413,40 @@ void main() {
       verify(() => repo.watchLedger('okinawa')).called(2);
     });
 
+    testWidgets('今天不在行程期間時，日期預設是行程第一天；複製一筆也一樣', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+      await pumpExpense(
+        tester,
+        trips: const [
+          TripSummary(
+            tripId: 'okinawa',
+            name: 'okinawa',
+            title: '沖繩旅行',
+            role: 'owner',
+            startDate: '2099-03-12',
+            endDate: '2099-03-15',
+          ),
+        ],
+      );
+      await openForm(tester);
+      final date = find.byKey(const ValueKey('expense-date-button'));
+      expect(
+        find.descendant(of: date, matching: find.text('2099年3月12日')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('expense-row-more-e-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('複製一筆'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: date, matching: find.text('2099年3月12日')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('沒填金額不能加入', (tester) async {
       await pumpExpense(tester);
       await openForm(tester);

@@ -19,6 +19,7 @@ import '../../ui/tp_segmented_control.dart';
 import '../../ui/tp_selection_circle.dart';
 import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
+import '../trips/trips_list_screen.dart' show myTripsProvider;
 import 'expense_providers.dart';
 import 'expense_widgets.dart';
 
@@ -105,7 +106,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
       _draft = newExpenseDraft(
         ledger,
         id: newClientId(),
-        today: todayIso(DateTime.now()),
+        today: _defaultDate(),
       );
     } else {
       final from = draftFromExpense(source, ledger, currencies);
@@ -119,7 +120,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
               splitMethod: from.splitMethod,
               rows: from.rows,
               title: from.title,
-              date: todayIso(DateTime.now()),
+              date: _defaultDate(),
               category: from.category,
               note: from.note,
             );
@@ -142,6 +143,19 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
       widget.formController.attach(_submit);
       _syncFormState();
     });
+  }
+
+  String _defaultDate() {
+    final trip = switch (ref.read(myTripsProvider)) {
+      AsyncData(:final value) =>
+        value.where((t) => t.tripId == ledger.tripId).firstOrNull,
+      _ => null,
+    };
+    return defaultExpenseDate(
+      DateTime.now(),
+      startDate: trip?.startDate,
+      endDate: trip?.endDate,
+    );
   }
 
   @override
