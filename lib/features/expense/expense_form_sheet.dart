@@ -271,7 +271,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currencyOptions = ref.watch(currencyOptionsProvider).value ?? [];
+    final currencyOptions = ref.watch(expenseCurrencyOptionsProvider);
     final currencies = ref.watch(expenseCurrenciesProvider);
     final evaluation = evaluateDraft(_draft, ledger, currencies);
     final members = visibleMembers(ledger);
@@ -332,6 +332,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
             ),
           ],
         ),
+        const ExpenseCurrencyOptionsStatus(),
         const SizedBox(height: TpSpacing.s3),
         TpGroupedSurface(
           children: [

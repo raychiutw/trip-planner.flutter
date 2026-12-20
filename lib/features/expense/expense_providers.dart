@@ -8,6 +8,7 @@ import '../../api/api_client.dart' show isOfflineError;
 import '../../api/api_error.dart';
 import '../../api/providers.dart';
 import '../../models/expense_ledger.dart';
+import '../../models/expense_settings.dart';
 import '../../models/split_core.dart';
 import '../trips/trip_currencies.dart';
 
@@ -16,12 +17,21 @@ final expenseLedgerProvider = StreamProvider.family<ExpenseLedger, String>(
   (ref, tripId) => ref.watch(expenseRepositoryProvider).watchLedger(tripId),
 );
 
+/// 幣別清單；載入中或讀不到時用空清單，畫面先顯示幣別代碼，
+/// 狀態由 `ExpenseCurrencyOptionsStatus` 呈現。
+final expenseCurrencyOptionsProvider = Provider<List<CurrencyOption>>(
+  (ref) => ref
+      .watch(currencyOptionsProvider)
+      .when(
+        data: (options) => options,
+        loading: () => const [],
+        error: (_, _) => const [],
+      ),
+);
+
 /// 格式化金額用的幣別清單；讀不到時用空清單，金額退回代碼加數字。
 final expenseCurrenciesProvider = Provider<List<Currency>>(
-  (ref) => [
-    for (final c in ref.watch(currencyOptionsProvider).value ?? const [])
-      c.core,
-  ],
+  (ref) => [for (final c in ref.watch(expenseCurrencyOptionsProvider)) c.core],
 );
 
 /// 送出一個帳本操作後重新讀取帳本；離線時操作排進佇列並已套到本機帳本。

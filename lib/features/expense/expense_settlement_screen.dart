@@ -73,7 +73,7 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
     final theme = Theme.of(context);
     final ledger = widget.ledger;
     final currencies = ref.watch(expenseCurrenciesProvider);
-    final options = ref.watch(currencyOptionsProvider).value ?? const [];
+    final options = ref.watch(expenseCurrencyOptionsProvider);
     final settlement = ledgerSettlement(ledger, currencies);
     final canWrite = canWriteLedger(ledger);
     final ValueChanged<CurrencyTransfer>? onRepay = canWrite
@@ -98,6 +98,10 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
       ),
     );
     final children = <Widget>[
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+        child: ExpenseCurrencyOptionsStatus(),
+      ),
       Padding(
         padding: const EdgeInsets.fromLTRB(
           TpSpacing.s4,

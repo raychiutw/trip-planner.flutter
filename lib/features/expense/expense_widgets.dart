@@ -10,14 +10,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
+import '../../app/app_loading_skeleton.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../../ui/tp_action_item.dart';
+import '../../ui/tp_inline_banner.dart';
 import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_settings_group.dart';
+import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 
 /// HIG 彈出式按鈕：目前值＋上下箭頭，打開的選單裡目前值打勾。
@@ -75,6 +78,36 @@ class ExpensePopUpButton<T> extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 幣別清單載入中顯示骨架、失敗顯示錯誤與重試；載入完成不佔位。
+class ExpenseCurrencyOptionsStatus extends ConsumerWidget {
+  const ExpenseCurrencyOptionsStatus({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(currencyOptionsProvider)
+        .when(
+          data: (_) => const SizedBox.shrink(),
+          loading: () => const SizedBox(
+            key: ValueKey('currency-options-loading'),
+            height: 72,
+            child: AppListLoadingSkeleton(itemCount: 1),
+          ),
+          error: (_, _) => Padding(
+            padding: const EdgeInsets.only(top: TpSpacing.s3),
+            child: TpInlineBanner(
+              key: const ValueKey('currency-options-error'),
+              message: '幣別清單載入失敗，暫時以幣別代碼顯示。',
+              action: TextButton(
+                onPressed: () => ref.invalidate(currencyOptionsProvider),
+                child: const Text('重試'),
+              ),
+            ),
+          ),
+        );
   }
 }
 

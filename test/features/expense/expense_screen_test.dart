@@ -840,4 +840,94 @@ void main() {
       expect(find.byKey(const ValueKey('settle-rates-save')), findsNothing);
     });
   });
+
+  group('幣別清單讀不到', () {
+    final loadError = find.byKey(const ValueKey('currency-options-error'));
+    final loading = find.byKey(const ValueKey('currency-options-loading'));
+
+    void failCurrenciesOnce() {
+      var calls = 0;
+      when(repo.fetchCurrencies).thenAnswer((_) async {
+        calls++;
+        if (calls == 1) throw Exception('offline');
+        return const [CurrencyOption(code: 'JPY', name: '日圓', decimals: 0)];
+      });
+    }
+
+    Future<void> retry(WidgetTester tester) async {
+      await tester.tap(
+        find.descendant(of: loadError, matching: find.text('重試')),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('記支出：載入中顯示骨架，幣別先以代碼顯示', (tester) async {
+      final pending = Completer<List<CurrencyOption>>();
+      addTearDown(() {
+        if (!pending.isCompleted) pending.complete(const []);
+      });
+      when(repo.fetchCurrencies).thenAnswer((_) => pending.future);
+      await pumpExpense(tester);
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+
+      expect(loading, findsOneWidget);
+      final currency = find.byKey(const ValueKey('expense-currency-button'));
+      expect(
+        find.descendant(of: currency, matching: find.text('JPY')),
+        findsOneWidget,
+      );
+
+      pending.complete(const [
+        CurrencyOption(code: 'JPY', name: '日圓', decimals: 0),
+      ]);
+      await tester.pumpAndSettle();
+      expect(loading, findsNothing);
+      expect(
+        find.descendant(of: currency, matching: find.text('日圓 JPY')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('記支出：載入失敗顯示錯誤，重試後重新讀取', (tester) async {
+      failCurrenciesOnce();
+      await pumpExpense(tester);
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+
+      expect(loadError, findsOneWidget);
+      await retry(tester);
+
+      expect(loadError, findsNothing);
+      verify(repo.fetchCurrencies).called(2);
+    });
+
+    testWidgets('記還款：載入失敗顯示錯誤，重試後重新讀取', (tester) async {
+      failCurrenciesOnce();
+      await pumpExpense(tester);
+      await tester.tap(find.byKey(const ValueKey('expense-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('記一筆還款'));
+      await tester.pumpAndSettle();
+
+      expect(loadError, findsOneWidget);
+      await retry(tester);
+
+      expect(loadError, findsNothing);
+      verify(repo.fetchCurrencies).called(2);
+    });
+
+    testWidgets('結算：載入失敗顯示錯誤，重試後重新讀取', (tester) async {
+      failCurrenciesOnce();
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(expenses: [_ramen]));
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/settlement');
+
+      expect(find.byKey(const ValueKey('settle-card-JPY')), findsOneWidget);
+      expect(loadError, findsOneWidget);
+      await retry(tester);
+
+      expect(loadError, findsNothing);
+      verify(repo.fetchCurrencies).called(2);
+    });
+  });
 }

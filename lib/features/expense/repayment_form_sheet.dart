@@ -195,7 +195,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currencyOptions = ref.watch(currencyOptionsProvider).value ?? [];
+    final currencyOptions = ref.watch(expenseCurrencyOptionsProvider);
     final currencies = ref.watch(expenseCurrenciesProvider);
     final evaluation = evaluateRepayment(_draft, ledger, currencies);
     final error = _errorText(evaluation.error, _draft, currencies);
@@ -320,6 +320,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
             ),
           ],
         ),
+        const ExpenseCurrencyOptionsStatus(),
         if (error.isNotEmpty) ...[
           const SizedBox(height: TpSpacing.s2),
           Text(
