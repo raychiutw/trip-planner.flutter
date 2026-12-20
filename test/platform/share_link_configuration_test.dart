@@ -28,14 +28,19 @@ void main() {
     ).firstMatch(manifest)!.group(0)!;
   }
 
-  test('正式版 flavor 的 MainActivity 有 /s/ 的 App Link intent-filter（autoVerify）', () {
-    final activity = mainActivity('android/app/src/production/AndroidManifest.xml');
+  test(
+    '正式版 flavor 的 MainActivity 有 /s/ 的 App Link intent-filter（autoVerify）',
+    () {
+      final activity = mainActivity(
+        'android/app/src/production/AndroidManifest.xml',
+      );
 
-    expect(activity, contains('android:autoVerify="true"'));
-    expect(activity, contains('android:scheme="https"'));
-    expect(activity, contains(r'android:host="${shareLinkHost}"'));
-    expect(activity, contains('android:pathPrefix="/s/"'));
-  });
+      expect(activity, contains('android:autoVerify="true"'));
+      expect(activity, contains('android:scheme="https"'));
+      expect(activity, contains(r'android:host="${shareLinkHost}"'));
+      expect(activity, contains('android:pathPrefix="/s/"'));
+    },
+  );
 
   test('Tripline Beta 不認 /s/ 分享連結：共用的 main manifest 與 beta 原始碼集都沒有宣告', () {
     // assetlinks.json 不分路徑，Beta 一旦宣告 /s/ 就會跟正式 App 一起通過驗證，
