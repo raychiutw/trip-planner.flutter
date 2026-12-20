@@ -1,8 +1,8 @@
 ---
-status: accepted, partially superseded by ADR-0021
+status: accepted, partially superseded by ADR-0022
 ---
 
-> 註（2026-12-20）：「root branch 固定四個」已由 [ADR-0021](0021-five-root-tabs-with-expense.md) 取代：root tab 加入分帳，變成五個。帳號走 sheet、不占 root tab 的決定照舊。
+> 註（2026-12-20）：「root branch 固定四個」已由 [ADR-0022](0022-five-root-tabs-with-expense.md) 取代：root tab 加入分帳，變成五個。帳號走 sheet、不占 root tab 的決定照舊。
 
 # 帳號走 sheet,不占第五個 root tab
 

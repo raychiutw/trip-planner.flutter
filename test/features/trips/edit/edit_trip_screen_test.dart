@@ -13,6 +13,8 @@ import 'package:tripline/api/cache_read_policy.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/adaptive.dart';
+import 'package:tripline/features/expense/expense_providers.dart'
+    show expenseLedgerProvider;
 import 'package:tripline/features/favorites/explore/explore_controller.dart'
     show poiRepositoryProvider;
 import 'package:tripline/features/offline/offline_sync.dart';
@@ -20,6 +22,7 @@ import 'package:tripline/features/trips/edit/edit_trip_controller.dart';
 import 'package:tripline/features/trips/edit/edit_trip_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/destination_input.dart';
+import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart'
@@ -131,7 +134,7 @@ void main() {
     ).thenAnswer((_) async {});
   });
 
-  Widget buildApp({String role = 'member'}) {
+  Widget buildApp({String role = 'member', bool? ledgerCanWrite}) {
     final router = GoRouter(
       initialLocation: '/edit-trip/okinawa',
       routes: [
@@ -147,6 +150,15 @@ void main() {
         tripRepositoryProvider.overrideWithValue(tripRepo),
         poiRepositoryProvider.overrideWithValue(poiRepo),
         expenseRepositoryProvider.overrideWithValue(expenseRepo),
+        expenseLedgerProvider.overrideWith(
+          (ref, tripId) => Stream.value(
+            ExpenseLedger.fromJson({
+              'tripId': tripId,
+              'settings': {'tripId': tripId, 'homeCurrency': 'TWD'},
+              'canWrite': ledgerCanWrite ?? role != 'viewer',
+            }),
+          ),
+        ),
         myTripsProvider.overrideWith(
           (ref) => Stream.value([
             TripSummary(tripId: 'okinawa', name: 'Okinawa', role: role),
@@ -1670,6 +1682,24 @@ void main() {
         find.byKey(const ValueKey('trip-currency-home')),
       );
       expect(home.onChanged, isNull);
+    });
+
+    testWidgets('寫入權限看帳本不看行程角色：owner 但帳本說不能寫就唯讀', (tester) async {
+      await tester.pumpWidget(buildApp(role: 'owner', ledgerCanWrite: false));
+      await showCurrencySection(tester);
+
+      expect(inCurrencySection(find.text('編輯')), findsNothing);
+      final home = tester.widget<TpPickerField<String>>(
+        find.byKey(const ValueKey('trip-currency-home')),
+      );
+      expect(home.onChanged, isNull);
+    });
+
+    testWidgets('寫入權限看帳本不看行程角色：viewer 但帳本說能寫就可以改', (tester) async {
+      await tester.pumpWidget(buildApp(role: 'viewer', ledgerCanWrite: true));
+      await showCurrencySection(tester);
+
+      expect(inCurrencySection(find.text('編輯')), findsOneWidget);
     });
 
     testWidgets('離線時停用並說明需要連線', (tester) async {

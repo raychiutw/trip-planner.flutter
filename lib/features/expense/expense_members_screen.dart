@@ -18,6 +18,7 @@ import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_state_view.dart';
 import 'expense_providers.dart';
+import 'expense_widgets.dart';
 
 class ExpenseMembersScreen extends ConsumerWidget {
   const ExpenseMembersScreen({super.key, required this.tripId});
@@ -27,7 +28,7 @@ class ExpenseMembersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(expenseLedgerProvider(tripId));
-    final ledger = state.hasError ? null : state.value;
+    final ledger = loadedLedger(state);
     final canWrite = canWriteLedger(ledger);
     return Scaffold(
       appBar: TpAppBar(
@@ -129,22 +130,36 @@ class _MembersBody extends StatelessWidget {
   }
 }
 
+/// [member] 有值是編輯；[correction] 是被拒絕的成員（id 與送出內容），套在 [member]
+/// （沒有就是新增）上修正，成功後呼叫 [onSubmitted]。
 Future<void> showMemberFormSheet(
   BuildContext context, {
   required ExpenseLedger ledger,
   LedgerMember? member,
+  ({String id, Map<String, dynamic> body})? correction,
+  Future<void> Function()? onSubmitted,
 }) async {
   final controller = AppSheetFormController();
   try {
     await showAppFormSheet(
       context,
-      title: member == null ? '新增分帳成員' : '編輯分帳成員',
-      submitLabel: member == null ? '加入' : '完成',
+      title: correction != null
+          ? '修正分帳成員'
+          : member == null
+          ? '新增分帳成員'
+          : '編輯分帳成員',
+      submitLabel: correction != null
+          ? '送出'
+          : member == null
+          ? '加入'
+          : '完成',
       submitKey: const ValueKey('expense-member-submit'),
       controller: controller,
       builder: (_) => _MemberForm(
         ledger: ledger,
         member: member,
+        correction: correction,
+        onSubmitted: onSubmitted,
         formController: controller,
       ),
     );
@@ -158,10 +173,14 @@ class _MemberForm extends ConsumerStatefulWidget {
     required this.ledger,
     required this.formController,
     this.member,
+    this.correction,
+    this.onSubmitted,
   });
 
   final ExpenseLedger ledger;
   final LedgerMember? member;
+  final ({String id, Map<String, dynamic> body})? correction;
+  final Future<void> Function()? onSubmitted;
   final AppSheetFormController formController;
 
   @override
@@ -172,15 +191,25 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   late final TextEditingController _name;
   late bool _included;
   late int _shares;
+  late String? _userId;
 
   LedgerMember? get member => widget.member;
 
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: member?.name ?? '');
-    _included = member?.defaultIncluded ?? true;
-    _shares = member?.defaultShares ?? 1;
+    final body = widget.correction?.body ?? const <String, dynamic>{};
+    _name = TextEditingController(
+      text: body['name'] as String? ?? member?.name ?? '',
+    );
+    _included = body.containsKey('defaultIncluded')
+        ? body['defaultIncluded'] == true || body['defaultIncluded'] == 1
+        : member?.defaultIncluded ?? true;
+    _shares =
+        (body['defaultShares'] as num?)?.toInt() ?? member?.defaultShares ?? 1;
+    _userId = body.containsKey('userId')
+        ? body['userId'] as String?
+        : member?.userId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.formController.attach(_submit);
@@ -203,17 +232,23 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   Map<String, Object?> get _changes {
     final m = member;
     if (m == null) return _body;
-    return changedFields({
-      'name': m.name,
-      'defaultIncluded': m.defaultIncluded,
-      'defaultShares': m.defaultShares,
-    }, _body);
+    return changedFields(
+      {
+        'name': m.name,
+        'userId': m.userId,
+        'defaultIncluded': m.defaultIncluded,
+        'defaultShares': m.defaultShares,
+      },
+      {..._body, 'userId': _userId},
+    );
   }
 
   void _sync() {
     final name = _name.text.trim();
     widget.formController.update(
-      dirty: _changes.isNotEmpty && (member != null || name.isNotEmpty),
+      dirty:
+          widget.correction != null ||
+          _changes.isNotEmpty && (member != null || name.isNotEmpty),
       canSubmit: name.isNotEmpty && name.length <= 50,
     );
   }
@@ -226,12 +261,20 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   Future<bool> _submit() async {
     final m = member;
     final changes = _changes;
-    if (m != null && changes.isEmpty) return true;
+    if (m != null && changes.isEmpty) {
+      await widget.onSubmitted?.call();
+      return true;
+    }
     final op = m == null
-        ? LedgerOp.put(LedgerCollection.members, newClientId(), _body)
+        ? LedgerOp.put(
+            LedgerCollection.members,
+            widget.correction?.id ?? newClientId(),
+            _body,
+          )
         : LedgerOp.patch(LedgerCollection.members, m.id, m.version, changes);
     try {
       await submitLedgerOp(ref, widget.ledger.tripId, op);
+      await widget.onSubmitted?.call();
       return true;
     } on Exception catch (error) {
       if (mounted) showAppError(context, ledgerWriteErrorMessage(error));
@@ -245,7 +288,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
       context,
       source: TpDestructiveConfirmSource.direct,
       title: '刪除「${m.name}」？',
-      message: '已出現在支出或還款裡的成員不能刪除。',
+      message: '已出現在支出或還款裡的成員不能刪除。$kMemberInUseAlternative',
       confirmLabel: '刪除',
     );
     if (!confirmed || !mounted) return;
@@ -265,13 +308,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final inUse =
-        member != null &&
-        widget.ledger.expenses.any(
-          (e) =>
-              e.payerId == member!.id ||
-              e.splits.any((s) => s.memberId == member!.id),
-        );
+    final inUse = member != null && memberInUse(widget.ledger, member!.id);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
@@ -296,8 +333,32 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
                 onChanged: (_) => _sync(),
               ),
             ),
+            if (member != null)
+              ExpensePopRow(
+                title: '對應帳號',
+                child: ExpensePopUpButton<String?>(
+                  key: const ValueKey('expense-member-account-button'),
+                  tooltip: '對應帳號',
+                  value: _userId,
+                  options: {
+                    null: '不對應',
+                    for (final a in linkableAccounts(widget.ledger, member))
+                      a.userId: a.name,
+                  },
+                  onChanged: (v) => _set(() => _userId = v),
+                ),
+              ),
           ],
         ),
+        if (member != null) ...[
+          const SizedBox(height: TpSpacing.s2),
+          Text(
+            '對應到旅伴的帳號後，這位成員記的帳會算在那位旅伴身上；行程自動帶入的同一人會合併成這一位。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
         const SizedBox(height: TpSpacing.s5),
         TpGroupedSurface(
           children: [
@@ -310,21 +371,9 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
             TpSettingsRow(
               title: '預設份數',
               subtitle: '用「份數」分攤時的起始值，例如一家三口設 3',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: '少一份',
-                    onPressed: _shares > 1 ? () => _set(() => _shares--) : null,
-                    icon: const Icon(CupertinoIcons.minus_circle),
-                  ),
-                  Text('$_shares', style: theme.textTheme.titleMedium),
-                  IconButton(
-                    tooltip: '多一份',
-                    onPressed: () => _set(() => _shares++),
-                    icon: const Icon(CupertinoIcons.plus_circle),
-                  ),
-                ],
+              trailing: ExpenseSharesStepper(
+                value: _shares,
+                onChanged: (n) => _set(() => _shares = n),
               ),
             ),
           ],
@@ -343,7 +392,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
           ),
           const SizedBox(height: TpSpacing.s2),
           Text(
-            '已出現在支出或還款裡的成員不能刪除。',
+            '已出現在支出或還款裡的成員不能刪除。$kMemberInUseAlternative',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,

@@ -10,14 +10,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
+import '../../app/app_loading_skeleton.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../../ui/tp_action_item.dart';
+import '../../ui/tp_inline_banner.dart';
 import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_settings_group.dart';
+import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 
 /// HIG 彈出式按鈕：目前值＋上下箭頭，打開的選單裡目前值打勾。
@@ -78,6 +81,36 @@ class ExpensePopUpButton<T> extends StatelessWidget {
   }
 }
 
+/// 幣別清單載入中顯示骨架、失敗顯示錯誤與重試；載入完成不佔位。
+class ExpenseCurrencyOptionsStatus extends ConsumerWidget {
+  const ExpenseCurrencyOptionsStatus({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(currencyOptionsProvider)
+        .when(
+          data: (_) => const SizedBox.shrink(),
+          loading: () => const SizedBox(
+            key: ValueKey('currency-options-loading'),
+            height: 72,
+            child: AppListLoadingSkeleton(itemCount: 1),
+          ),
+          error: (_, _) => Padding(
+            padding: const EdgeInsets.only(top: TpSpacing.s3),
+            child: TpInlineBanner(
+              key: const ValueKey('currency-options-error'),
+              message: '幣別清單載入失敗，暫時以幣別代碼顯示。',
+              action: TextButton(
+                onPressed: () => ref.invalidate(currencyOptionsProvider),
+                child: const Text('重試'),
+              ),
+            ),
+          ),
+        );
+  }
+}
+
 /// 標題＋右側控制的列；最大字級時改成上下排。
 class ExpensePopRow extends StatelessWidget {
   const ExpensePopRow({super.key, required this.title, required this.child});
@@ -108,19 +141,57 @@ class ExpensePopRow extends StatelessWidget {
   }
 }
 
-IconData expenseCategoryIcon(String? category) => switch (category) {
-  'food' => CupertinoIcons.cart_fill,
-  'transport' => CupertinoIcons.tram_fill,
-  'lodging' => CupertinoIcons.bed_double_fill,
-  'ticket' => CupertinoIcons.tickets_fill,
-  'shopping' => CupertinoIcons.bag_fill,
-  _ => CupertinoIcons.ellipsis_circle_fill,
+IconData expenseCategoryIcon(ExpenseCategory? category) => switch (category) {
+  ExpenseCategory.food => CupertinoIcons.cart_fill,
+  ExpenseCategory.transport => CupertinoIcons.tram_fill,
+  ExpenseCategory.lodging => CupertinoIcons.bed_double_fill,
+  ExpenseCategory.ticket => CupertinoIcons.tickets_fill,
+  ExpenseCategory.shopping => CupertinoIcons.bag_fill,
+  ExpenseCategory.other || null => CupertinoIcons.ellipsis_circle_fill,
 };
 
 String expenseTitle(LedgerExpense expense) {
   final title = expense.title;
   if (title != null && title.isNotEmpty) return title;
-  return kExpenseCategories[expense.category] ?? '支出';
+  return expense.category?.label ?? '支出';
+}
+
+/// 份數增減：減到 1 為止。
+class ExpenseSharesStepper extends StatelessWidget {
+  const ExpenseSharesStepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.minusKey,
+    this.plusKey,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final Key? minusKey;
+  final Key? plusKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          key: minusKey,
+          tooltip: '少一份',
+          onPressed: value > 1 ? () => onChanged(value - 1) : null,
+          icon: const Icon(CupertinoIcons.minus_circle),
+        ),
+        Text('$value', style: Theme.of(context).textTheme.bodyLarge),
+        IconButton(
+          key: plusKey,
+          tooltip: '多一份',
+          onPressed: () => onChanged(value + 1),
+          icon: const Icon(CupertinoIcons.plus_circle),
+        ),
+      ],
+    );
+  }
 }
 
 /// 先確認再送出刪除；成功回 true。
@@ -138,7 +209,16 @@ Future<bool> confirmDeleteExpense(
     message: '刪除後，結算會重新計算。',
     confirmLabel: '刪除支出',
   );
-  if (!confirmed) return false;
+  if (!confirmed || !context.mounted) return false;
+  return _submitExpenseDelete(context, ref, tripId: tripId, expense: expense);
+}
+
+Future<bool> _submitExpenseDelete(
+  BuildContext context,
+  WidgetRef ref, {
+  required String tripId,
+  required LedgerExpense expense,
+}) async {
   try {
     await submitLedgerOp(
       ref,
@@ -147,7 +227,22 @@ Future<bool> confirmDeleteExpense(
     );
     return true;
   } on Exception catch (error) {
-    if (context.mounted) showAppError(context, ledgerWriteErrorMessage(error));
+    if (context.mounted) {
+      showAppError(
+        context,
+        ledgerWriteErrorMessage(error),
+        onRetry: ledgerWriteRetryable(error)
+            ? () => unawaited(
+                _submitExpenseDelete(
+                  context,
+                  ref,
+                  tripId: tripId,
+                  expense: expense,
+                ),
+              )
+            : null,
+      );
+    }
     return false;
   }
 }

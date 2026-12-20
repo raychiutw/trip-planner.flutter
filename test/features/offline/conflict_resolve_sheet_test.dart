@@ -301,7 +301,7 @@ void main() {
         ConflictRecord(
           id: 'r1',
           kind: ConflictKind.rejected,
-          errorCode: 'EXPENSE_INVALID',
+          errorCode: 'DATA_VALIDATION',
           reason: 'CURRENCY_NOT_ALLOWED',
           method: 'PUT',
           type: 'expense.put',
@@ -352,6 +352,84 @@ void main() {
       expect(op.body['currency'], 'JPY');
       expect(op.body['amount'], 38000);
       expect(op.body['title'], '藥妝店');
+      expect(await cache.readConflicts(), isEmpty);
+    });
+
+    testWidgets('被拒絕的新增分帳成員：「修正…」打開成員表單，送出同一個 id 並移除衝突', (tester) async {
+      await open(
+        tester,
+        ConflictRecord(
+          id: 'rm1',
+          kind: ConflictKind.rejected,
+          errorCode: 'DATA_VALIDATION',
+          method: 'PUT',
+          type: 'expenseMember.put',
+          path: '/trips/t/expense-members/m-new',
+          body: const {
+            'name': '阿嬤',
+            'defaultIncluded': false,
+            'defaultShares': 2,
+          },
+          args: const {'id': 'm-new'},
+          cacheKey: ledgerKey,
+          ours: const {},
+          theirs: const {},
+          newVersion: null,
+          conflictFields: const [],
+          createdAt: 't',
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('conflict-fix-rm1')));
+      await tester.pumpAndSettle();
+      expect(find.text('修正分帳成員'), findsOneWidget);
+      expect(find.text('阿嬤'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('expense-member-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.action, LedgerAction.put);
+      expect(op.collection, LedgerCollection.members);
+      expect(op.id, 'm-new');
+      expect(op.body, {
+        'name': '阿嬤',
+        'defaultIncluded': false,
+        'defaultShares': 2,
+      });
+      expect(await cache.readConflicts(), isEmpty);
+    });
+
+    testWidgets('被拒絕的修改分帳成員：「修正…」套在目前那位上，只送出改到的欄位', (tester) async {
+      await open(
+        tester,
+        ConflictRecord(
+          id: 'rm2',
+          kind: ConflictKind.rejected,
+          errorCode: 'EXPENSE_MEMBER_USER_TAKEN',
+          method: 'PATCH',
+          type: 'expenseMember.patch',
+          path: '/trips/t/expense-members/m-b',
+          body: const {'name': '小美美', 'expectedVersion': 0},
+          args: const {'id': 'm-b'},
+          cacheKey: ledgerKey,
+          ours: const {},
+          theirs: const {},
+          newVersion: null,
+          conflictFields: const [],
+          createdAt: 't',
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('conflict-fix-rm2')));
+      await tester.pumpAndSettle();
+      expect(find.text('修正分帳成員'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('expense-member-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.action, LedgerAction.patch);
+      expect(op.id, 'm-b');
+      expect(op.body, {'name': '小美美'});
       expect(await cache.readConflicts(), isEmpty);
     });
 
@@ -424,7 +502,10 @@ void main() {
       );
 
       expect(inCard('d2', '被拒絕、請修正 · 分帳成員'), findsOneWidget);
-      expect(inCard('d2', '這位分帳成員已被支出或還款引用，不能刪除。'), findsOneWidget);
+      expect(
+        inCard('d2', '這位分帳成員已被支出或還款引用，不能刪除。不想再分到新支出，可以改用「取消新支出預設包含」。'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('conflict-fix-d2')), findsNothing);
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();

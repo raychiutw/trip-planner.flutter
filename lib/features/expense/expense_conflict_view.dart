@@ -5,6 +5,7 @@ import '../../api/cache/cache_store.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
+import 'expense_providers.dart' show kMemberInUseAlternative;
 
 enum LedgerConflictEntity { expense, member, repayment }
 
@@ -42,7 +43,7 @@ class LedgerConflictView {
   final String? summary;
   final String? message;
 
-  /// 被拒絕的新增或修改可以打開編輯修正（目前支援支出與還款）。
+  /// 被拒絕的新增或修改可以打開編輯修正。
   final bool fixable;
 }
 
@@ -124,7 +125,10 @@ LedgerConflictView? describeLedgerConflict(
     final method = f['splitMethod'];
     final splits = f['splits'];
     return method is String
-        ? splitSummaryOf(method, splits is List ? splits.length : 0)
+        ? splitSummaryOf(
+            parseSplitMethod(method),
+            splits is List ? splits.length : 0,
+          )
         : '';
   }
 
@@ -137,7 +141,9 @@ LedgerConflictView? describeLedgerConflict(
   ];
   String value(String field, Object? v) {
     if (v == null || v == '') return '（空白）';
-    if (field == 'category' && v is String) return kExpenseCategories[v] ?? v;
+    if (field == 'category' && v is String) {
+      return parseExpenseCategory(v)?.label ?? v;
+    }
     if (field == 'payerId' || field == 'fromId' || field == 'toId') {
       return member(v);
     }
@@ -193,7 +199,6 @@ LedgerConflictView? describeLedgerConflict(
         summary: summary.isEmpty ? null : summary,
         message: _rejectionMessage(c, mine),
         fixable:
-            entity != LedgerConflictEntity.member &&
             c.method != 'DELETE' &&
             !(c.errorCode == 'DATA_NOT_FOUND' && c.method != 'PUT'),
       );
@@ -275,7 +280,7 @@ String _rejectionMessage(ConflictRecord c, Map<String, dynamic> fields) {
           ? '這趟行程或這筆已不存在，這筆沒有存進去。'
           : '這筆已被別人刪除，這次的修改沒有存進去。';
     case 'EXPENSE_MEMBER_IN_USE':
-      return '這位分帳成員已被支出或還款引用，不能刪除。';
+      return '這位分帳成員已被支出或還款引用，不能刪除。$kMemberInUseAlternative';
     case 'EXPENSE_MEMBER_USER_TAKEN':
       return '這個帳號已對應到其他分帳成員，這次的修改沒有存進去。';
     case 'STALE_ENTRY':

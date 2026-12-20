@@ -280,7 +280,7 @@ void main() {
       expect(result.conflicts, hasLength(1));
       final conflict = (await cache.readConflicts()).single;
       expect(conflict.kind, ConflictKind.rejected);
-      expect(conflict.errorCode, 'EXPENSE_INVALID');
+      expect(conflict.errorCode, 'DATA_VALIDATION');
       expect(conflict.reason, 'CURRENCY_NOT_ALLOWED');
       expect(conflict.method, 'PUT');
       expect((conflict.body as Map)['currency'], 'KRW');

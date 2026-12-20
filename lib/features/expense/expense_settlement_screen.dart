@@ -73,7 +73,7 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
     final theme = Theme.of(context);
     final ledger = widget.ledger;
     final currencies = ref.watch(expenseCurrenciesProvider);
-    final options = ref.watch(currencyOptionsProvider).value ?? const [];
+    final options = ref.watch(expenseCurrencyOptionsProvider);
     final settlement = ledgerSettlement(ledger, currencies);
     final canWrite = canWriteLedger(ledger);
     final ValueChanged<CurrencyTransfer>? onRepay = canWrite
@@ -98,6 +98,10 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
       ),
     );
     final children = <Widget>[
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+        child: ExpenseCurrencyOptionsStatus(),
+      ),
       Padding(
         padding: const EdgeInsets.fromLTRB(
           TpSpacing.s4,
@@ -447,11 +451,11 @@ class _RatesFormState extends ConsumerState<_RatesForm> {
       ref.invalidate(expenseLedgerProvider(settings.tripId));
     } on Exception catch (error) {
       if (mounted) {
+        final stale = error is ApiError && error.code == 'STALE_ENTRY';
         showAppError(
           context,
-          error is ApiError && error.code == 'STALE_ENTRY'
-              ? '分帳設定已被其他人修改，請重新整理後再試。'
-              : '目前無法儲存匯率，請連線後再試。',
+          stale ? '分帳設定已被其他人修改，請重新整理後再試。' : '目前無法儲存匯率，請連線後再試。',
+          onRetry: stale ? null : () => unawaited(_save()),
         );
       }
     } finally {

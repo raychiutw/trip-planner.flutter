@@ -92,8 +92,8 @@ class FakeLedgerServer implements HttpClientAdapter {
     if (currency is String && !allowedCurrencies.contains(currency)) {
       return _json(400, {
         'error': {
-          'code': 'EXPENSE_INVALID',
-          'message': 'EXPENSE_INVALID',
+          'code': 'DATA_VALIDATION',
+          'message': 'DATA_VALIDATION',
           'reason': 'CURRENCY_NOT_ALLOWED',
         },
       });

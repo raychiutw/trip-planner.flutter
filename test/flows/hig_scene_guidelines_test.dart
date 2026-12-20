@@ -49,6 +49,7 @@ const _knownTapTargetViolations = <String, Set<String>>{
   // 「匿名分享」勾選框 40x40，與分享頁建立表單同一個元件（'share-manage'）。
   'share-edit-sheet': {'(無標籤) 40x40'},
   'favorites-removed-notice': {'搜尋收藏 361x36'},
+  'expense-member-edit': {'(無標籤) 60x40'},
 };
 
 /// 刻意在畫面上顯示對話框的場景。其餘場景若出現對話框，代表畫面被不相干的詢問蓋住

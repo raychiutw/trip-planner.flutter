@@ -109,7 +109,7 @@ class ExpenseHomeSummary extends StatelessWidget {
           TpSettingsGroup(
             title: '這趟總花費',
             children: [
-              _Card(
+              _AmountSummaryCard(
                 lines: [
                   for (final t in totalSpend(ledger))
                     _Line(
@@ -152,7 +152,7 @@ class ExpenseHomeSummary extends StatelessWidget {
         TpSettingsGroup(
           title: '我的收支',
           children: [
-            _Card(
+            _AmountSummaryCard(
               key: const ValueKey('expense-position'),
               lines: open.isEmpty
                   ? const [_Line('已結清', big: true)]
@@ -201,8 +201,8 @@ class _Line {
   final bool secondary;
 }
 
-class _Card extends StatelessWidget {
-  const _Card({super.key, required this.lines});
+class _AmountSummaryCard extends StatelessWidget {
+  const _AmountSummaryCard({super.key, required this.lines});
 
   final List<_Line> lines;
 
