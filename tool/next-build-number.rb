@@ -106,15 +106,18 @@ module NextBuildNumber
 
       builds.each do |b|
         n = parse_number(b.dig('attributes', 'version'), 'App Store Connect build 號')
-        # 超過 Android 上限的號碼不可能是兩邊共用的號碼:記下細節，查完再一起報(不猜、不略過)。
-        oversized << "#{n}(上傳 #{b.dig('attributes', 'uploadedDate')}、#{b.dig('attributes', 'processingState')})" if n > LIMIT
+        # 超過 Android 上限的號碼不可能是兩邊共用的號碼。查證(run 50606309943):是 2026-07-13～17
+        # 舊流程用 GitHub run id 當 iOS build 號的 build,留在舊版本 train;Apple 只在同一版本內比較 build 號，
+        # 所以不計入，照常 +1。列在 log 裡，之後若出現新的超大號也看得到。
+        if n > LIMIT
+          oversized << "#{n}(上傳 #{b.dig('attributes', 'uploadedDate')})"
+          next
+        end
         max = n if n > max
       end
       url = body.dig('links', 'next')
     end
-    unless oversized.empty?
-      raise Error, "App Store Connect(#{bundle_id},#{app_id})有超過上限 #{LIMIT} 的 build 號:#{oversized.uniq.join('；')}"
-    end
+    warn "next-build-number: 不計入 App Store Connect 超過上限的舊 build 號 #{oversized.uniq.length} 個:#{oversized.uniq.join('；')}" unless oversized.empty?
     max
   end
 
