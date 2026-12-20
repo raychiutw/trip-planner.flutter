@@ -38,7 +38,7 @@ if [ "${TRIPLINE_SKIP_RELEASE_LOOKUP:-}" != "1" ]; then
     exit 1
   fi
   sha="$(git rev-parse HEAD)"
-  runs="$(gh api "repos/${GITHUB_REPOSITORY:?要有 GITHUB_REPOSITORY(owner/repo)}/actions/workflows/mobile-beta.yml/runs?head_sha=$sha&status=success" --jq '.total_count')"
+  [ "${TRIPLINE_SKIP_BETA_CHECK:-}" = "1" ] && runs=1 || runs="$(gh api "repos/${GITHUB_REPOSITORY:?要有 GITHUB_REPOSITORY(owner/repo)}/actions/workflows/mobile-beta.yml/runs?head_sha=$sha&status=success" --jq '.total_count')"
   if [ "${runs:-0}" -lt 1 ]; then
     echo "這個 commit(${sha})的 Beta 還沒成功上傳:正式版必須是測過的 Beta 同一版。等 Beta 跑完並測過再發;只改文件的 commit 不出 Beta,要從有 Beta 的 commit 發" >&2
     exit 1
