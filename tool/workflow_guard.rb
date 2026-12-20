@@ -326,7 +326,8 @@ end
 def check_production(on, jobs, wf, file)
   need(on.is_a?(Hash) && on.keys == ['workflow_dispatch'], '正式版只能由 workflow_dispatch 手動觸發(不可 push、pull_request、schedule、workflow_run、workflow_call)')
   inputs = on.is_a?(Hash) ? on.dig('workflow_dispatch', 'inputs') : nil
-  need(inputs.is_a?(Hash) && inputs.keys == ['release_target'] && inputs.dig('release_target', 'options') == %w[both ios android], 'inputs 必須只有 release_target(both、ios、android)')
+  need(inputs.is_a?(Hash) && inputs.keys == %w[release_target skip_beta_check] && inputs.dig('release_target', 'options') == %w[both ios android], 'inputs 必須只有 release_target(both、ios、android)與 skip_beta_check')
+  need(inputs.is_a?(Hash) && inputs.dig('skip_beta_check', 'type') == 'boolean' && inputs.dig('skip_beta_check', 'default') == false, 'skip_beta_check 必須是 boolean、預設 false')
   need(wf.dig('concurrency', 'group') == 'mobile-production' && wf.dig('concurrency', 'cancel-in-progress') == false, '正式要有自己的 concurrency group mobile-production,且 cancel-in-progress: false')
   need(jobs.keys == %w[preflight check test build-number ios android github-release], '正式的 job 必須依序是 preflight、check、test、build-number、ios、android、github-release')
   check_build_number_job(jobs, 'mobile-release', 80_000, 'com.raychiu.tripline', 'Tripline-build-number')
@@ -336,6 +337,8 @@ def check_production(on, jobs, wf, file)
   first = steps_of(pre).first || {}
   need(cmd(first).include?('refs/heads/master') && cmd(first).include?('exit 1'), 'preflight 的第一個步驟必須在非 master 時明確失敗')
   need(runs_of(pre).join("\n").include?('sh tool/production-preflight.sh'), 'preflight 要跑 tool/production-preflight.sh')
+  pre_env = (pre['steps'] || []).map { |st| st['env'] || {} }.reduce({}, :merge)
+  need(pre_env['TRIPLINE_SKIP_BETA_CHECK'] == "${{ inputs.skip_beta_check && '1' || '' }}", 'preflight 只在勾選 skip_beta_check 時帶 TRIPLINE_SKIP_BETA_CHECK')
   (jobs.keys - ['preflight']).each do |jid|
     need(reaches?(jobs, jid, 'preflight'), "jobs.#{jid}:必須(直接或間接)需要 preflight")
   end

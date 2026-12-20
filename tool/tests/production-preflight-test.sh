@@ -54,6 +54,8 @@ chmod +x "$work/bin/gh"
 lookup() { PATH="$work/bin:$PATH" TRIPLINE_SKIP_RELEASE_LOOKUP= GITHUB_REPOSITORY=o/r FAKE_BETA_RUNS="$1" sh tool/production-preflight.sh; }
 expect_fail_msg "這個 commit 沒有成功的 Beta" "還沒成功上傳" lookup 0
 expect_ok "這個 commit 的 Beta 已成功上傳" lookup 1
+skip_beta() { PATH="$work/bin:$PATH" TRIPLINE_SKIP_RELEASE_LOOKUP= TRIPLINE_SKIP_BETA_CHECK=1 GITHUB_REPOSITORY=o/r FAKE_BETA_RUNS="$1" sh tool/production-preflight.sh; }
+expect_ok "手動選擇略過 Beta 檢查時，沒有成功的 Beta 也能發" skip_beta 0
 git tag -d v0.50.0 >/dev/null
 printf '%s\n' "$(cat CHANGELOG.md)" > CHANGELOG.md
 # 正式的 Dart 預設值被改成 stage 要紅
