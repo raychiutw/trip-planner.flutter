@@ -13,14 +13,15 @@ import '../../../app/adaptive.dart';
 import '../../../app/app_feedback.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../models/day.dart';
+import '../../../models/expense_ledger.dart';
 import '../../../models/expense_settings.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../widgets/destination_picker.dart';
+import '../../expense/expense_providers.dart';
 import '../../offline/offline_sync.dart';
 import '../trip_currencies.dart';
-import '../trips_list_screen.dart';
 import '../widgets/trip_country_section.dart';
 import '../widgets/trip_currency_section.dart';
 import 'edit_trip_controller.dart';
@@ -376,13 +377,9 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
             )
           : const Text('正在載入幣別…');
     }
-    final role = ref
-        .watch(myTripsProvider)
-        .value
-        ?.where((t) => t.tripId == widget.tripId)
-        .firstOrNull
-        ?.role;
-    final canEdit = role != null && role != 'viewer';
+    final canEdit = canWriteLedger(
+      loadedLedger(ref.watch(expenseLedgerProvider(widget.tripId))),
+    );
     final online = ref.watch(deviceOnlineProvider);
     final suggestion = suggestCurrencies(
       trip.countries,
