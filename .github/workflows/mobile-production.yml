@@ -549,6 +549,11 @@ jobs:
           umask 077
           printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-service-account.json"
 
+      - name: 安裝 Ruby(fastlane 2.243 需要 3.3 以上，runner 內建 3.2)
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '3.4'
+
       - name: 安裝 fastlane(上傳用)
         run: gem install fastlane --version 2.243.0 --no-document
 

@@ -174,8 +174,13 @@ def check_reuse_and_retry(job, jid, prefix, kind_name)
   names
 end
 
+# macOS runner 的 /bin/bash 是 3.2:沒有 mapfile／readarray(flutter#688 第一次 Beta run 因此 exit 127)。
+# 讀 beta-defines 一律用這行(bash 3.2 與 5 都能跑)。
+READ_BETA_DEFINES = 'while IFS= read -r define; do defines+=("$define"); done < <(sh tool/app_environment.sh beta-defines)'
+
 def check_ios(job, jid, flavor_label, bundle_id, bundle_value)
   text = runs_of(job).join("\n")
+  need(text !~ /\b(mapfile|readarray)\b/, "jobs.#{jid}:macOS 的 /bin/bash 是 3.2,不能用 mapfile／readarray")
   exports = logical_lines(text).select { |l| l.include?('xcodebuild -exportArchive') }
   need(exports.length == 2 && exports.all? { |l| l.include?('sh tool/upload-with-retry.sh') }, "jobs.#{jid}:xcodebuild -exportArchive 只能經 tool/upload-with-retry.sh(檢查匯出與上傳各一次),實際 #{exports.length} 次")
   need(text.include?('upload-with-retry.sh upload -- xcodebuild'), "jobs.#{jid}:上傳必須經逾時重試(upload-with-retry.sh upload)")
@@ -213,6 +218,13 @@ def check_android(job, jid, package_id, share_links:)
   need(run.include?('--track internal') && !run.include?('--track production'), "jobs.#{jid}:只上傳到 internal 軌道")
   need(run.include?('--json_key "$RUNNER_TEMP/play-service-account.json"'), "jobs.#{jid}:服務帳戶以檔案傳入(不經 secrets)")
   need(steps_of(job).any? { |s| cmd(s).include?('gem install fastlane --version') }, "jobs.#{jid}:fastlane 要釘版本")
+  # runner 內建 Ruby 是 3.2,fastlane 2.243 要 3.3 以上(flutter#688 第一次 Beta run 因此安裝失敗)。
+  steps = steps_of(job)
+  ruby_i = steps.index { |s| s['uses'].to_s.start_with?('ruby/setup-ruby@') }
+  gem_i = steps.index { |s| cmd(s).include?('gem install fastlane') }
+  ruby_v = ruby_i && steps[ruby_i].dig('with', 'ruby-version').to_s
+  need(ruby_i && gem_i && ruby_i < gem_i, "jobs.#{jid}:安裝 fastlane 前要先以 ruby/setup-ruby 指定 Ruby")
+  need(ruby_v.to_s.match?(/\A\d+(\.\d+)*\z/) && Gem::Version.new(ruby_v) >= Gem::Version.new('3.3'), "jobs.#{jid}:Ruby 要 3.3 以上(fastlane 2.243),實際 #{ruby_v.inspect}")
 end
 
 # build 號只在 build-number job 查詢商店算一次(tool/next-build-number.rb),iOS 與 Android 共用;任何一邊查不到就失敗,沒有退路。
@@ -289,7 +301,7 @@ def check_beta(on, jobs, wf)
     need(co && co.dig('with', 'fetch-depth') == 0 && co.dig('with', 'fetch-tags') == true, "jobs.#{jid}:checkout 要完整歷史與 tag(beta 版本號)")
     text = runs_of(job).join("\n")
     need(text.include?('beta_version="$(sh tool/beta-version.sh HEAD)"'), "jobs.#{jid}:beta 版本號由 tool/beta-version.sh 在建置時算出")
-    need(text.include?('mapfile -t defines < <(sh tool/app_environment.sh beta-defines)') && text.include?('"${defines[@]}"'), "jobs.#{jid}:以 beta-defines 覆寫環境與 api 網址")
+    need(text.include?(READ_BETA_DEFINES) && text.include?('"${defines[@]}"'), "jobs.#{jid}:以 beta-defines 覆寫環境與 api 網址(#{READ_BETA_DEFINES})")
     check_flutter_builds(job, jid, 'beta', 'beta_version')
     need(text.include?('com.raychiu.tripline.beta'), "jobs.#{jid}:要核對 Beta 身分")
     %w[gh\ release\ create scan-artifact-for-stage production-preflight --flavor\ production mobile-release].each do |bad|

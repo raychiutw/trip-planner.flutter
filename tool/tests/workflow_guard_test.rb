@@ -108,6 +108,9 @@ end
   mutate(k, '簽章檢查匯出不經重試腳本', 'sh tool/upload-with-retry.sh check -- xcodebuild', 'xcodebuild')
   mutate(k, 'Play 上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- fastlane supply', 'fastlane supply')
   mutate(k, 'fastlane 不釘版本', 'gem install fastlane --version 2.243.0', 'gem install fastlane')
+  mutate(k, 'macOS job 用 mapfile(bash 3.2 沒有)', "          xcodebuild -version\n", "          mapfile -t x < /dev/null\n          xcodebuild -version\n")
+  mutate(k, '安裝 fastlane 前沒有 setup-ruby') { |t| t.sub(/      - name: 安裝 Ruby[^\n]*\n        uses: ruby\/setup-ruby@[^\n]*\n        with:\n          ruby-version: '[^']*'\n/, '') }
+  mutate(k, 'Ruby 版本低於 3.3', "ruby-version: '3.4'", "ruby-version: '3.2'")
   validate = 'build_number="$(ruby tool/next-build-number.rb validate "$BUILD_NUMBER")"'
   start = k == 'beta' ? '--start 1' : '--start 80000'
   other_start = k == 'beta' ? '--start 80000' : '--start 1'
@@ -161,7 +164,7 @@ mutate('beta', 'paths-ignore 改 flow 寫法多一項', "    paths-ignore:\n    
 mutate('beta', 'environment 改成正式的', 'environment: mobile-beta', 'environment: mobile-release')
 mutate('beta', '加上 GitHub Release', "          xcodebuild -version\n", "          gh release create v1\n          xcodebuild -version\n")
 mutate('beta', '混進正式 build 的掃描', "          xcodebuild -version\n", "          sh tool/scan-artifact-for-stage.sh x\n          xcodebuild -version\n")
-mutate('beta', '拿掉 beta-defines', 'mapfile -t defines < <(sh tool/app_environment.sh beta-defines)', 'defines=()')
+mutate('beta', '拿掉 beta-defines', 'while IFS= read -r define; do defines+=("$define"); done < <(sh tool/app_environment.sh beta-defines)', 'true')
 mutate('beta', '拿掉 beta 版本號計算', 'beta_version="$(sh tool/beta-version.sh HEAD)"', 'beta_version="1.0.0"')
 mutate('beta', 'checkout 沒取完整歷史', "          fetch-depth: 0\n          fetch-tags: true\n", "          fetch-tags: true\n")
 mutate('beta', 'checkout 沒取 tag', "          fetch-tags: true\n", '')

@@ -67,7 +67,8 @@ jobs:
         # 一般 flutter test 驗預設值是 production;這裡驗 beta-defines 帶進去後環境、api、OAuth 都是 beta 的。
         run: |
           set -euo pipefail
-          mapfile -t defines < <(sh tool/app_environment.sh beta-defines)
+          defines=()
+          while IFS= read -r define; do defines+=("$define"); done < <(sh tool/app_environment.sh beta-defines)
           flutter test "${defines[@]}" test/app/environment_defines_test.dart test/app/app_environment_test.dart
 
   release-guards:
