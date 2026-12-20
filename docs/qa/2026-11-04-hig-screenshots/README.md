@@ -1,7 +1,7 @@
 # App HIG 截圖（#531：#534～#536 新補場景＋既有場景重拍）
 
 iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測試 `integration_test/hig_screenshots_test.dart` 產生，全程走 mock repository，不碰 prod。
-現有 161 個場景 × 淺／深 = 322 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 326 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 159 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
+現有 163 個場景 × 淺／深 = 326 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 330 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 161 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
 
 **#664 的八個 `bot-*` 場景是主機渲染**：本機沒有 iOS 26 模擬器 runtime（Xcode SDK 23C57 只接受 26.x），整合測試建不起來。改在 `flutter test`（flutter_tester）以同一批 `higScenes()` 場景、393×852 pt @3x 渲染根圖層存成 PNG，中文字與系統字一律用 `test/fixtures/fonts/noto-sans-tc` 的 Noto Sans TC，圖示載入 CupertinoIcons 與 MaterialIcons 字型，再縮到寬 603。字型、陰影與玻璃 shader 的細節與模擬器不同；有模擬器時應以整合測試重拍。
 
@@ -24,6 +24,10 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 結算、還款與分帳的衝突處理（trip-planner#1856）
 
 新增 `expense-summary`、`expense-settlement`、`expense-settlement-combined`、`expense-settlement-missing-rates`、`expense-settlement-settled`、`expense-repayment-add`、`sync-conflict-expense` 7 個場景，並重拍 `expense-ledger`（我的收支改成應收／應付）、`sync-conflict-sheet`、`sync-conflict-sheet-many`（右上改為「完成」）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；後兩張原本是模擬器拍的，這次改成主機渲染，有模擬器時應重拍。
+
+## 分帳審查修正（trip-planner#1827）
+
+新增 `expense-member-edit`（編輯分帳成員：對應帳號、不能刪除時的說明）、`expense-add-currency-load-failed`（記支出時幣別清單載入失敗）2 個場景，並重拍 `expense-detail`（多了誰記錄與最後誰修改）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；標題列與橫幅裡的文字按鈕在主機字型下仍是缺字方塊，有模擬器時應重拍。
 
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 

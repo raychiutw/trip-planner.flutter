@@ -1601,6 +1601,23 @@ List<HigScene> higScenes() => [
     location: '/expense/okinawa/members',
     proof: () => find.text('小美'),
   ),
+  HigScene(
+    'expense-member-edit',
+    '#1827',
+    location: '/expense/okinawa/members',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) async => _tapText(tester, '小美'),
+    proof: () => find.byKey(const ValueKey('expense-member-account-button')),
+  ),
+  HigScene(
+    'expense-add-currency-load-failed',
+    '#1827',
+    location: '/expense?tripId=okinawa',
+    stub: (f) =>
+        when(f.expense.fetchCurrencies).thenAnswer((_) async => throw _failure),
+    act: (tester, f) async => _tapKey(tester, 'expense-add'),
+    proof: () => find.byKey(const ValueKey('currency-options-error')),
+  ),
   // ── #1856：我的收支、結算、新增還款、分帳的衝突待處理 ──
   HigScene(
     'expense-summary',
@@ -2815,6 +2832,10 @@ void _stubLedgerWithExpenses(HigFakes f) =>
               'title': '一蘭拉麵',
               'date': '2027-03-12',
               'category': 'food',
+              'createdBy': 'u-2',
+              'updatedBy': 'u-1',
+              'createdAt': '2027-03-12 11:05:00',
+              'updatedAt': '2027-03-12 13:40:00',
               'version': 1,
             },
             {
