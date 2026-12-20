@@ -12,7 +12,7 @@
 ### 變更
 
 - Android 正式版上傳 Play 內部測試後，同一個 build 自動推到封閉測試，外部測試人員也會收到。
-- 決定 build 號時忽略 App Store Connect 上舊流程留下、超過 Android 上限的 build 號，照常加 1；log 會列出兩邊商店的最大號。
+- 決定 build 號時核對 App Store Connect 找到的 App 確實是這個 bundle id；遇到超過 Android 上限的 build 號時失敗並列出該 build 的上傳時間與處理狀態；log 列出兩邊商店的最大號。
 
 ## [0.50.0] - 2026-12-20
 

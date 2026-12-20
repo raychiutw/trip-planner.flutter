@@ -8,7 +8,6 @@
 #              Play 這個 package 所有軌道與已上傳 bundle 的最大 versionCode,
 #              起點 - 1) + 1
 #   起點:正式 80,000(承接舊算式在商店留下的最大號約 78,6xx)、Beta 1(新 App)。上限 2,100,000,000(Android versionCode)。
-#   App Store Connect 上超過上限的舊 build 號(舊流程的 run id)不計入。
 #
 # 任一邊查詢失敗、回應看不懂、號碼不是數字、超過上限,一律失敗(結束碼 1、stdout 不輸出任何號碼),
 # 沒有任何退路(不退回 run number、不猜值)。這樣號碼只在真的上傳時才增長,兩個商店永遠同號。
@@ -90,9 +89,12 @@ module NextBuildNumber
     app_id = app.first['id'].to_s
     raise Error, 'App Store Connect(找 App)沒有 id' if app_id.empty?
 
+    got = app.first.dig('attributes', 'bundleId').to_s
+    raise Error, "App Store Connect 找到的 App 是 #{got.inspect}(#{app_id}),不是 #{bundle_id}" unless got == bundle_id
+
     max = 0
-    ignored = []
-    url = "#{origin}/v1/builds?#{URI.encode_www_form('filter[app]' => app_id, 'fields[builds]' => 'version', 'limit' => '200')}"
+    oversized = []
+    url = "#{origin}/v1/builds?#{URI.encode_www_form('filter[app]' => app_id, 'fields[builds]' => 'version,uploadedDate,processingState', 'limit' => '200')}"
     pages = 0
     while url
       pages += 1
@@ -104,17 +106,15 @@ module NextBuildNumber
 
       builds.each do |b|
         n = parse_number(b.dig('attributes', 'version'), 'App Store Connect build 號')
-        # 舊流程用 GitHub run id 當 iOS build 號(例如 29588867493),超過 Android versionCode 上限，
-        # 不可能是兩邊共用的號碼;Apple 的 build 號只在同一版本內比較，忽略不影響新版本。
-        if n > LIMIT
-          ignored << n
-          next
-        end
+        # 超過 Android 上限的號碼不可能是兩邊共用的號碼:記下細節，查完再一起報(不猜、不略過)。
+        oversized << "#{n}(上傳 #{b.dig('attributes', 'uploadedDate')}、#{b.dig('attributes', 'processingState')})" if n > LIMIT
         max = n if n > max
       end
       url = body.dig('links', 'next')
     end
-    warn "next-build-number: 忽略 App Store Connect 超過上限的舊 build 號 #{ignored.uniq.sort.join('、')}" unless ignored.empty?
+    unless oversized.empty?
+      raise Error, "App Store Connect(#{bundle_id},#{app_id})有超過上限 #{LIMIT} 的 build 號:#{oversized.uniq.join('；')}"
+    end
     max
   end
 
