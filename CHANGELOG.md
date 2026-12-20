@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.50.6] - 2026-12-20
+
+### 修正
+
+- 稽核頁不再為已退場的請求紀錄顯示對照名稱，改顯示原始表名。
+
 ## [0.50.5] - 2026-12-20
 
 ### 修正
