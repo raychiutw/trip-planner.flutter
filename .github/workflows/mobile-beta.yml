@@ -261,7 +261,7 @@ jobs:
           check() { # 名稱 鍵 預期值
             actual="$(plutil -extract "$2" raw -o - "$plist")"
             if [ "$actual" != "$3" ]; then
-              echo "::error::archive 的 $1($2)是「$actual」,Beta 必須是 $3"
+              echo "::error::archive 的 $1($2)是「${actual}」,Beta 必須是 $3"
               exit 1
             fi
           }
@@ -324,7 +324,7 @@ jobs:
           signed_app="$(echo "$RUNNER_TEMP"/Check/ipa/Payload/*.app)"
           signed_id="$(plutil -extract CFBundleIdentifier raw -o - "$signed_app/Info.plist")"
           if [ "$signed_id" != "$beta_bundle_id" ]; then
-            echo "::error::匯出的 bundle id 是「$signed_id」,Beta 必須是 $beta_bundle_id"
+            echo "::error::匯出的 bundle id 是「${signed_id}」,Beta 必須是 $beta_bundle_id"
             exit 1
           fi
           codesign -d --entitlements - --xml "$signed_app" > "$RUNNER_TEMP/Check/entitlements.plist"

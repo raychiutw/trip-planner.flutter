@@ -42,6 +42,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read # 查這個 commit 的 Beta(mobile-beta.yml)是否已成功上傳
     outputs:
       version: ${{ steps.preflight.outputs.version }}
     steps:
@@ -61,7 +62,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: 發版前檢查(預設是 production、版本、CHANGELOG、tag 與 Release)
+      - name: 發版前檢查(預設是 production、版本＝這個 commit 的 Beta 版號、CHANGELOG、tag 與 Release、Beta 已上傳)
         id: preflight
         env:
           GH_TOKEN: ${{ github.token }}
@@ -296,7 +297,7 @@ jobs:
           check() { # 名稱 鍵 預期值
             actual="$(plutil -extract "$2" raw -o - "$plist")"
             if [ "$actual" != "$3" ]; then
-              echo "::error::archive 的 $1($2)是「$actual」,正式版必須是 $3"
+              echo "::error::archive 的 $1($2)是「${actual}」,正式版必須是 $3"
               exit 1
             fi
           }
@@ -364,7 +365,7 @@ jobs:
           signed_app="$(echo "$RUNNER_TEMP"/Check/ipa/Payload/*.app)"
           signed_id="$(plutil -extract CFBundleIdentifier raw -o - "$signed_app/Info.plist")"
           if [ "$signed_id" != "$prod_bundle_id" ]; then
-            echo "::error::匯出的 bundle id 是「$signed_id」,正式版必須是 $prod_bundle_id"
+            echo "::error::匯出的 bundle id 是「${signed_id}」,正式版必須是 $prod_bundle_id"
             exit 1
           fi
           codesign -d --entitlements - --xml "$signed_app" > "$RUNNER_TEMP/Check/entitlements.plist"
