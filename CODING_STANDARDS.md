@@ -377,7 +377,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 
 - **不要跑 `dart format .`** —— 會遞迴進 `build/` 的 Gradle 產物並崩潰。
 - 本機格式化指定目錄：`dart format lib test`（視改動加上 `tool`）。
-- CI 的格式閘門是 git 追蹤檔清單，不是目錄（`.github/workflows/mobile.yml:54-56`）：
+- CI 的格式閘門是 git 追蹤檔清單，不是目錄（`.github/workflows/mobile.yml` 的 `ci` job）：
   ```bash
   git ls-files -z '*.dart' \
     | xargs -0 dart format --output=none --set-exit-if-changed

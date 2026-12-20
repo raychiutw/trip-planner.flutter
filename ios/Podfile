@@ -3,10 +3,14 @@ platform :ios, '16.0'
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
+# flavor(production／beta)各自一組 build configuration;名稱要與 Runner.xcodeproj 與 scheme 一致。
 project 'Runner', {
-  'Debug' => :debug,
-  'Profile' => :release,
-  'Release' => :release,
+  'Debug-production' => :debug,
+  'Profile-production' => :release,
+  'Release-production' => :release,
+  'Debug-beta' => :debug,
+  'Profile-beta' => :release,
+  'Release-beta' => :release,
 }
 
 def flutter_root

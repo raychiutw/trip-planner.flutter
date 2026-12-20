@@ -86,6 +86,9 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
 
+  # 未帶 --flavor 時用正式版(iOS scheme／Android productFlavor 都叫 production);Beta 一律明確帶 --flavor beta。
+  default-flavor: production
+
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.

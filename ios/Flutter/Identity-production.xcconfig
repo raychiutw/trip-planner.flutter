@@ -1,0 +1,4 @@
+// production 的 App 身分(iOS):bundle id 與顯示名稱只在這裡定義,pbxproj 與 Info.plist 都不寫死。
+// Android 的對應定義在 android/app/build.gradle.kts 的 productFlavors;tool/app_environment.sh check-beta 逐項核對。
+PRODUCT_BUNDLE_IDENTIFIER = com.raychiu.tripline
+TRIPLINE_DISPLAY_NAME = Tripline

@@ -433,7 +433,7 @@ Android adaptive 的前景與 monochrome 圖層用 `tool/gen_android_adaptive_ic
 
 與 CI（`.github/workflows/mobile.yml`）一致，逐項對得上：
 
-- 格式：`git ls-files -z '*.dart' | xargs -0 dart format --output=none --set-exit-if-changed`（`:56`）。**不要簡寫成 `dart format .`** —— 會撞到 `build/` 的 Gradle 產物。
+- 格式：`git ls-files -z '*.dart' | xargs -0 dart format --output=none --set-exit-if-changed`。**不要簡寫成 `dart format .`** —— 會撞到 `build/` 的 Gradle 產物。
 - `flutter analyze --no-fatal-infos` 零 error／warning（`:59`）
 - `flutter test` 全綠 —— 跑**整個** `test/`，不挑檔（`:67`）
 - HIG 十態矩陣：`test/flows/hig_regression_matrix_test.dart` 的 Light／Dark ×（一般字級、2× 字級、Reduce Motion、Increased Contrast、Reduce Transparency），於 390×844 驗證幾何與行為。**新增 chrome 元件要進這支測試。**
