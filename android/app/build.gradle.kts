@@ -89,7 +89,7 @@ android {
             manifestPlaceholders["appLabel"] = "Tripline Beta"
             manifestPlaceholders["oauthCallbackPath"] =
                 (project.findProperty("oauthCallbackPath") as String?)
-                    ?: "/mobile/uat/oauth/callback"
+                    ?: "/mobile/beta/oauth/callback"
         }
     }
 

@@ -8,7 +8,7 @@ status: accepted
 
 ## 決定
 
-- **兩顆 App**：Beta（`com.raychiu.tripline.beta`，連 stage、OAuth client `tripline-mobile-uat`、永不送審）與正式。以 iOS／Android flavor 區分，Beta 身分集中在 flavor 設定與 `tool/app_environment.sh`。
+- **兩顆 App**：Beta（`com.raychiu.tripline.beta`，連 stage、OAuth client `tripline-mobile-beta`（2026-12-20 由 `tripline-mobile-uat` 改名，回跳 `/mobile/beta/oauth/callback`；trip-planner-api#153）、永不送審）與正式。以 iOS／Android flavor 區分，Beta 身分集中在 flavor 設定與 `tool/app_environment.sh`。
 - **合併 master 只出 Beta**（文件類變更除外）；**正式版只能手動、master、經 `mobile-release` 審核人**。刪除 `auto-release.yml`。
 - **build 號 = 商店現況取大再加一**，公式只在 `tool/next-build-number.rb`：新號 = max(App Store Connect 這顆 App 的最大 build 號, Play 這個 package 所有軌道與已上傳 bundle 的最大 versionCode, 起點 − 1) + 1；起點正式 80,000（舊算式 `RUN_NUMBER * 100 + RUN_ATTEMPT` 在商店留下約 78,6xx）、Beta 1。`build-number` job 以既有的 App Store Connect API key 與 Play 服務帳戶唯讀查詢、只算一次，iOS 與 Android job `needs` 它共用同一個號，所以號碼只在真的上傳時才增長、兩個商店同號；Re-run 沿用同一次 run 存下的號碼（artifact `*-build-number-<run id>`），不重查。任一邊查詢失敗或回應看不懂就失敗、不上傳，沒有退路；上限 2,100,000,000（Android versionCode）。workflow 不得自行計算（`tool/workflow_guard.rb` 守門）。concurrency 固定排隊，所以查詢到上傳之間不會被別的 run 插隊。不需要新 secret，也不必手動確認商店最大號。
 - **iOS 雲端簽章**（API key），不再保管 p12 與 provisioning profile。

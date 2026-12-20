@@ -16,7 +16,7 @@ abstract final class OAuthConfig {
 
   /// 授權回跳(Universal Link／App Link)的網域；須與後端登記的 redirect URI 一致，
   /// 且該網域要承載 apple-app-site-association 與 assetlinks.json。
-  /// 預設是 web 主站（與 issuer 的新 api 主機不同）；UAT 路徑是 /mobile/uat/oauth/callback，
+  /// 預設是 web 主站（與 issuer 的新 api 主機不同）；Beta 路徑是 /mobile/beta/oauth/callback，
   /// 以 --dart-define（Android 另加 -PoauthCallbackPath）切換。
   static const callbackHost = String.fromEnvironment(
     'TRIPLINE_OAUTH_CALLBACK_HOST',

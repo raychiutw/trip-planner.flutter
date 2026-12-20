@@ -11,8 +11,8 @@
 set -eu
 
 STAGE_API_ORIGIN="https://trip-planner-api.lean-lean.workers.dev"
-BETA_OAUTH_CLIENT_ID="tripline-mobile-uat"
-BETA_OAUTH_CALLBACK_PATH="/mobile/uat/oauth/callback"
+BETA_OAUTH_CLIENT_ID="tripline-mobile-beta"
+BETA_OAUTH_CALLBACK_PATH="/mobile/beta/oauth/callback"
 BETA_BUNDLE_ID="com.raychiu.tripline.beta"
 BETA_DISPLAY_NAME="Tripline Beta"
 PROD_BUNDLE_ID="com.raychiu.tripline"

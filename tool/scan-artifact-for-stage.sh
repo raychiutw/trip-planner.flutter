@@ -58,7 +58,7 @@ forbid() { # 說明 字串
 forbid "stage 網址" "$STAGE_HOST"
 forbid "Beta 的識別" "$PROD_ID.beta"
 forbid "Beta 的顯示名稱" "Tripline Beta"
-forbid "UAT OAuth client" "tripline-mobile-uat"
-forbid "UAT 回跳路徑" "/mobile/uat/"
+forbid "Beta OAuth client" "tripline-mobile-beta"
+forbid "Beta 回跳路徑" "/mobile/beta/"
 [ "$fail" -eq 0 ] || exit 1
 echo "OK:$target 是正式 build(識別是正式的,不含 stage 網址與 Beta 識別)"

@@ -17,8 +17,8 @@ eq "beta-defines 共 4 行" "$(printf '%s\n' "$defines" | grep -c .)" "4"
 for expected in \
   "--dart-define=TRIPLINE_ENVIRONMENT=beta" \
   "--dart-define=TRIPLINE_API_ORIGIN=$STAGE_API" \
-  "--dart-define=TRIPLINE_OAUTH_CLIENT_ID=tripline-mobile-uat" \
-  "--dart-define=TRIPLINE_OAUTH_CALLBACK_PATH=/mobile/uat/oauth/callback"; do
+  "--dart-define=TRIPLINE_OAUTH_CLIENT_ID=tripline-mobile-beta" \
+  "--dart-define=TRIPLINE_OAUTH_CALLBACK_PATH=/mobile/beta/oauth/callback"; do
   if printf '%s\n' "$defines" | grep -qxF -- "$expected"; then pass "beta-defines 含 $expected"; else bad "beta-defines 缺 $expected"; fi
 done
 for key in $(printf '%s\n' "$defines" | sed 's/^--dart-define=\([A-Z_]*\)=.*/\1/'); do
@@ -52,8 +52,8 @@ mut_beta() { name="$1"; file="$2"; expr="$3"; fresh; sedi "$expr" "$work/tree/$f
   expect_fail "check-beta mutation:$name" in_tree check-beta; }
 
 mut_release "API 預設改成 stage" lib/api/api_client.dart "s#trip-planner-api-production.lean-lean.workers.dev#trip-planner-api.lean-lean.workers.dev#"
-mut_release "OAuth client 預設改成 UAT" lib/api/oauth/oauth_config.dart "s#defaultValue: 'tripline-mobile'#defaultValue: 'tripline-mobile-uat'#"
-mut_release "回跳路徑預設改成 UAT" lib/api/oauth/oauth_config.dart "s#/mobile/oauth/callback#/mobile/uat/oauth/callback#"
+mut_release "OAuth client 預設改成 Beta" lib/api/oauth/oauth_config.dart "s#defaultValue: 'tripline-mobile'#defaultValue: 'tripline-mobile-beta'#"
+mut_release "回跳路徑預設改成 Beta" lib/api/oauth/oauth_config.dart "s#/mobile/oauth/callback#/mobile/beta/oauth/callback#"
 mut_release "環境預設改成 beta" lib/app/app_environment.dart "s#== 'beta'#!= 'beta'#"
 mut_release "原生檔案混進 stage 網址" android/app/build.gradle.kts '1i\
 // https://trip-planner-api.lean-lean.workers.dev
@@ -62,6 +62,6 @@ mut_release "正式 iOS 識別被改成 beta" ios/Flutter/Identity-production.xc
 mut_beta "Beta iOS bundle id 拿掉 .beta" ios/Flutter/Identity-beta.xcconfig "s#tripline.beta#tripline#"
 mut_beta "Beta 顯示名稱改成 Tripline" ios/Flutter/Identity-beta.xcconfig "s#Tripline Beta#Tripline#"
 mut_beta "Android Beta 沒有 .beta 後綴" android/app/build.gradle.kts 's#applicationIdSuffix = ".beta"#applicationIdSuffix = ".x"#'
-mut_beta "Android Beta 回跳路徑與 Dart 不一致" android/app/build.gradle.kts 's#/mobile/uat/oauth/callback#/mobile/oauth/callback#'
+mut_beta "Android Beta 回跳路徑與 Dart 不一致" android/app/build.gradle.kts 's#/mobile/beta/oauth/callback#/mobile/oauth/callback#'
 mut_beta "Android Beta 標籤改成 Tripline" android/app/build.gradle.kts 's#"Tripline Beta"#"Tripline"#'
 exit "$fail"

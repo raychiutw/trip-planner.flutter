@@ -478,7 +478,7 @@ jobs:
             "android:versionName=\"$beta_version\"" \
             "android:versionCode=\"$build_number\"" \
             'android:label="Tripline Beta"' \
-            'android:path="/mobile/uat/oauth/callback"'; do
+            'android:path="/mobile/beta/oauth/callback"'; do
             if ! grep -qF -- "$expected" "$RUNNER_TEMP/AndroidManifest.xml"; then
               echo "::error::aab 的 Manifest 缺少 $expected(Beta 身分、版本、build 號必須對)"
               exit 1
