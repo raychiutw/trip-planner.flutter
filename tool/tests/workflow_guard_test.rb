@@ -183,6 +183,11 @@ mutate('beta', 'ios 不等 test', "    needs: [check, test, build-number]\n    #
 mutate('beta', 'beta 加上專案檔改寫', "          xcodebuild -version\n", "          sed -i '' s/0.49.0/0.49.7/ pubspec.yaml\n          xcodebuild -version\n")
 mutate('beta', '描述檔下載成正式 App 的', '--bundle-id com.raychiu.tripline.beta ', '--bundle-id com.raychiu.tripline ')
 mutate('production', '描述檔下載成 Beta 的', '--bundle-id com.raychiu.tripline ', '--bundle-id com.raychiu.tripline.beta ')
+mutate('production', '沒有推到封閉測試') { |t| t.sub(/      - name: 推到封閉測試\n.*?\n\n/m, '') }
+mutate('production', '推到別的軌道', '--track_promote_to alpha', '--track_promote_to production')
+mutate('production', '推到封閉測試沒指定 build 號', '--version_code "$build_number"', '')
+mutate('production', '推到封閉測試只建草稿', '--track_promote_release_status completed', '--track_promote_release_status draft')
+mutate('beta', 'Beta 也推到封閉測試') { |t| t.rstrip + "\n\n      - name: 推到封閉測試\n        run: fastlane supply --track internal --track_promote_to alpha\n" }
 mutate('beta', 'ios 缺 Associated Domains 核對', "grep -q 'applinks:trip-planner-dby.pages.dev'", "grep -q 'applinks:x'")
 
 # --- 正式專屬 ---

@@ -210,7 +210,7 @@ def check_ios(job, jid, flavor_label, bundle_id, bundle_value)
 end
 
 # share_links:正式 App 的 aab 必須宣告 /s/ 分享連結;Beta 必須核對沒有宣告(assetlinks.json 不分路徑，兩顆都宣告會跳選擇器)。
-def check_android(job, jid, package_id, share_links:)
+def check_android(job, jid, package_id, share_links:, promote_closed:)
   text = runs_of(job).join("\n")
   need(text.include?('bundletool'), "jobs.#{jid}:aab 要用 bundletool 核對 Manifest")
   need(text.include?(%(package="#{package_id}")), "jobs.#{jid}:Manifest 核對 package 是 #{package_id}")
@@ -221,7 +221,22 @@ def check_android(job, jid, package_id, share_links:)
     need(forbid_share, "jobs.#{jid}:Manifest 核對沒有 /s/ 分享連結(只屬於正式 App)")
   end
   need(text.include?('check_android_release_permissions.sh'), "jobs.#{jid}:核對 release 權限")
-  up = steps_of(job).find { |s| cmd(s).include?('fastlane supply') }
+  # 正式版上傳到 internal 後，同一個 build 推到封閉測試(alpha,外部測試人員;owner 2026-12-20 決定)。
+  # Beta 只留在 internal。
+  promote = steps_of(job).find { |s| cmd(s).include?('--track_promote_to') }
+  if promote_closed
+    prun = promote ? cmd(promote) : ''
+    need(promote && prun.include?('sh tool/upload-with-retry.sh upload -- fastlane supply') && prun.include?('--track internal') &&
+         prun.include?('--track_promote_to alpha') && prun.include?('--track_promote_release_status completed') &&
+         prun.include?('--version_code "$build_number"') && prun.include?('--skip_upload_aab'),
+         "jobs.#{jid}:上傳後把同一個 build 從 internal 推到封閉測試(alpha)")
+    upload_i = steps_of(job).index { |s| cmd(s).include?('fastlane supply') && !cmd(s).include?('--track_promote_to') }
+    promote_i = steps_of(job).index(promote)
+    need(upload_i && promote_i && upload_i < promote_i, "jobs.#{jid}:先上傳到 internal 才推到封閉測試")
+  else
+    need(promote.nil?, "jobs.#{jid}:只留在 internal,不推到其他軌道")
+  end
+  up = steps_of(job).find { |s| cmd(s).include?('fastlane supply') && !cmd(s).include?('--track_promote_to') }
   run = up ? cmd(up) : ''
   need(up, "jobs.#{jid}:上傳到 Google Play(fastlane supply)")
   need(run.include?('sh tool/upload-with-retry.sh upload -- fastlane supply'), "jobs.#{jid}:Play 上傳必須經 tool/upload-with-retry.sh")
@@ -322,7 +337,7 @@ def check_beta(on, jobs, wf)
   end
   check_ios(jobs['ios'] || {}, 'ios', 'Beta', 'beta_bundle_id', 'com.raychiu.tripline.beta')
   check_reuse_and_retry(jobs['ios'] || {}, 'ios', 'TriplineBeta', 'archive')
-  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline.beta', share_links: false)
+  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline.beta', share_links: false, promote_closed: false)
   check_reuse_and_retry(jobs['android'] || {}, 'android', 'TriplineBeta', 'aab')
 end
 
@@ -368,7 +383,7 @@ def check_production(on, jobs, wf, file)
   end
   check_ios(jobs['ios'] || {}, 'ios', '正式', 'prod_bundle_id', 'com.raychiu.tripline')
   check_reuse_and_retry(jobs['ios'] || {}, 'ios', 'Tripline', 'archive')
-  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline', share_links: true)
+  check_android(jobs['android'] || {}, 'android', 'com.raychiu.tripline', share_links: true, promote_closed: true)
   check_reuse_and_retry(jobs['android'] || {}, 'android', 'Tripline', 'aab')
 
   # 掃描一定在匯出與上傳之前,且不可被 if 略過
