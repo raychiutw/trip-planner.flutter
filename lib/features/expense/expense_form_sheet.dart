@@ -429,7 +429,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
             ExpensePopRow(
               title: '日期',
               child: ExpenseCompactDateButton(
-                label: _draft.date.isEmpty ? '沒有日期' : _dateText(_draft.date),
+                label: _draft.date.isEmpty ? '請選日期' : _dateText(_draft.date),
                 onPressed: _pickDate,
               ),
             ),

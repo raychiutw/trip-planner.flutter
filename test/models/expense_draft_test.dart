@@ -170,6 +170,23 @@ void main() {
       }
     });
 
+    test('沒有日期：DATE_MISSING、不能送出，但分攤預覽照算', () {
+      for (final date in ['', '2027/03/12']) {
+        final result = evaluateDraft(
+          _draft(_ledger()).copyWith(date: date),
+          _ledger(),
+          _currencies,
+        );
+        expect(result.error, 'DATE_MISSING', reason: date);
+        expect(result.expense, isNull, reason: date);
+        expect(
+          result.preview.values.whereType<int>(),
+          isNotEmpty,
+          reason: date,
+        );
+      }
+    });
+
     test('指定金額加總不符：回報還差多少', () {
       final result = evaluateDraft(
         _draft(
