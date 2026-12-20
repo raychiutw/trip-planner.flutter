@@ -123,6 +123,23 @@ List<LedgerMember> visibleMembers(ExpenseLedger ledger) {
   ];
 }
 
+/// 分帳成員可以對應的帳號：自動帶入（還沒存過）且帳號沒被其他存著的成員對應走的成員；
+/// 已對應的成員自己的帳號排第一。
+List<({String userId, String name})> linkableAccounts(
+  ExpenseLedger ledger,
+  LedgerMember? member,
+) {
+  bool claimed(String userId) =>
+      ledger.members.any((o) => o.version > 0 && o.userId == userId);
+  return [
+    if (member?.userId case final own?) (userId: own, name: member!.name),
+    for (final m in ledger.members)
+      if (m.userId case final userId?)
+        if (m.id != member?.id && m.version == 0 && !claimed(userId))
+          (userId: userId, name: m.name),
+  ];
+}
+
 List<String> allowedCurrencies(ExpenseLedger ledger) => {
   ...ledger.settings.travelCurrencies,
   ledger.settings.homeCurrency,

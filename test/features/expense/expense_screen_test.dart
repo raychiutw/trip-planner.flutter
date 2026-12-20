@@ -80,6 +80,7 @@ ExpenseLedger ledgerOf({
   int settingsVersion = 1,
   String? settlementCurrency,
   Map<String, String> rates = const {},
+  List<Map<String, dynamic>> extraMembers = const [],
 }) => ExpenseLedger.fromJson({
   'tripId': tripId,
   'settings': {
@@ -93,6 +94,7 @@ ExpenseLedger ledgerOf({
   'members': [
     {'id': 'm-a', 'name': '阿明', 'userId': 'u-a', 'version': 0},
     {'id': 'm-b', 'name': '小美', 'userId': 'u-b', 'version': 0},
+    ...extraMembers,
   ],
   'expenses': expenses,
   'repayments': repayments,
@@ -657,6 +659,84 @@ void main() {
       expect(op.collection, LedgerCollection.members);
       expect(op.action, LedgerAction.put);
       expect(op.body['name'], '阿嬤');
+    });
+
+    testWidgets('只有名字的成員可以對應到自動帶入的帳號', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          extraMembers: const [
+            {'id': 'm-c', 'name': '阿嬤', 'version': 1},
+          ],
+        ),
+      );
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/members');
+      await tester.tap(find.text('阿嬤'));
+      await tester.pumpAndSettle();
+
+      final account = find.byKey(
+        const ValueKey('expense-member-account-button'),
+      );
+      expect(
+        find.descendant(of: account, matching: find.text('不對應')),
+        findsOneWidget,
+      );
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      expect(find.text('阿明'), findsWidgets);
+      await tester.tap(find.text('小美').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expense-member-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.action, LedgerAction.patch);
+      expect(op.id, 'm-c');
+      expect(op.expectedVersion, 1);
+      expect(op.body, {'userId': 'u-b'});
+    });
+
+    testWidgets('已對應的成員可以取消對應；已被存著的成員對應走的帳號不能再選', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(
+        ledgerOf(
+          extraMembers: const [
+            {'id': 'm-c', 'name': '阿姨', 'userId': 'u-c', 'version': 2},
+            {'id': 'm-d', 'name': '表哥', 'userId': 'u-d', 'version': 1},
+          ],
+        ),
+      );
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/members');
+      await tester.tap(find.text('阿姨'));
+      await tester.pumpAndSettle();
+
+      final account = find.byKey(
+        const ValueKey('expense-member-account-button'),
+      );
+      expect(
+        find.descendant(of: account, matching: find.text('阿姨')),
+        findsOneWidget,
+      );
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      expect(find.text('表哥'), findsOneWidget);
+      await tester.tap(find.text('不對應'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expense-member-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.id, 'm-c');
+      expect(op.body, {'userId': null});
+    });
+
+    testWidgets('新增成員時沒有對應帳號', (tester) async {
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/members');
+      await tester.tap(find.text('新增'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('expense-member-account-button')),
+        findsNothing,
+      );
     });
 
     testWidgets('不能寫的人看不到新增', (tester) async {

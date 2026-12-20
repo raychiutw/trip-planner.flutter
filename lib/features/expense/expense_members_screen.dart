@@ -173,6 +173,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   late final TextEditingController _name;
   late bool _included;
   late int _shares;
+  late String? _userId;
 
   LedgerMember? get member => widget.member;
 
@@ -182,6 +183,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
     _name = TextEditingController(text: member?.name ?? '');
     _included = member?.defaultIncluded ?? true;
     _shares = member?.defaultShares ?? 1;
+    _userId = member?.userId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.formController.attach(_submit);
@@ -204,11 +206,15 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
   Map<String, Object?> get _changes {
     final m = member;
     if (m == null) return _body;
-    return changedFields({
-      'name': m.name,
-      'defaultIncluded': m.defaultIncluded,
-      'defaultShares': m.defaultShares,
-    }, _body);
+    return changedFields(
+      {
+        'name': m.name,
+        'userId': m.userId,
+        'defaultIncluded': m.defaultIncluded,
+        'defaultShares': m.defaultShares,
+      },
+      {..._body, 'userId': _userId},
+    );
   }
 
   void _sync() {
@@ -297,8 +303,32 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
                 onChanged: (_) => _sync(),
               ),
             ),
+            if (member != null)
+              ExpensePopRow(
+                title: '對應帳號',
+                child: ExpensePopUpButton<String?>(
+                  key: const ValueKey('expense-member-account-button'),
+                  tooltip: '對應帳號',
+                  value: _userId,
+                  options: {
+                    null: '不對應',
+                    for (final a in linkableAccounts(widget.ledger, member))
+                      a.userId: a.name,
+                  },
+                  onChanged: (v) => _set(() => _userId = v),
+                ),
+              ),
           ],
         ),
+        if (member != null) ...[
+          const SizedBox(height: TpSpacing.s2),
+          Text(
+            '對應到旅伴的帳號後，這位成員記的帳會算在那位旅伴身上；行程自動帶入的同一人會合併成這一位。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
         const SizedBox(height: TpSpacing.s5),
         TpGroupedSurface(
           children: [
