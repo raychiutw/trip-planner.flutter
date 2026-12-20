@@ -62,6 +62,40 @@ void main() {
     expect(find.byKey(const ValueKey('account-avatar-button')), findsOneWidget);
   });
 
+  testWidgets('App 回到前景時重新讀取伺服器資料（別處改的不用重開 App）', (tester) async {
+    final mockTripRepository = _MockTripRepository();
+    when(mockTripRepository.watchMyTrips).thenAnswer((_) => Stream.value([]));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authStateProvider.overrideWith(_FakeAuthNotifier.new),
+          tripRepositoryProvider.overrideWithValue(mockTripRepository),
+          appNetworkAvailabilityProvider.overrideWithValue(
+            const Stream.empty(),
+          ),
+        ],
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final before = verify(mockTripRepository.watchMyTrips).callCount;
+    expect(before, greaterThan(0));
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+
+    verify(mockTripRepository.watchMyTrips).called(1);
+  });
+
   testWidgets('外觀模式切換會立即套用到 App 根節點與已登入內容', (tester) async {
     final mockTripRepository = _MockTripRepository();
     when(mockTripRepository.watchMyTrips).thenAnswer((_) => Stream.value([]));
