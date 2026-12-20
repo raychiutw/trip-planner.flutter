@@ -187,4 +187,118 @@ void main() {
       ),
     );
   });
+
+  group('國家（#1838）', () {
+    const jpTrip = Trip(
+      id: 'okinawa',
+      name: 'Okinawa',
+      title: '原標題',
+      description: '原描述',
+      lang: 'zh-TW',
+      published: true,
+      countries: 'JP',
+      destinations: [TripDestination(name: '那霸', lat: 26.2, lng: 127.6)],
+    );
+
+    void stubUpdate() {
+      when(
+        () => repo.updateTrip(
+          any(),
+          name: any(named: 'name'),
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+          countries: any(named: 'countries'),
+          published: any(named: 'published'),
+          dataSource: any(named: 'dataSource'),
+          lang: any(named: 'lang'),
+          destinations: any(named: 'destinations'),
+        ),
+      ).thenAnswer((_) async {});
+    }
+
+    String? sentCountries() =>
+        verify(
+              () => repo.updateTrip(
+                any(),
+                name: any(named: 'name'),
+                title: any(named: 'title'),
+                description: any(named: 'description'),
+                countries: captureAny(named: 'countries'),
+                published: any(named: 'published'),
+                dataSource: any(named: 'dataSource'),
+                lang: any(named: 'lang'),
+                destinations: any(named: 'destinations'),
+              ),
+            ).captured.single
+            as String?;
+
+    test('帶入既有國家；沒改國家就不送 countries', () async {
+      stubUpdate();
+      final c = makeC(jpTrip);
+      final ctrl = await loaded(c);
+      expect(c.read(editTripControllerProvider('okinawa')).countries, ['JP']);
+      ctrl.setTitle('新標題');
+      await ctrl.save();
+      expect(sentCountries(), isNull);
+    });
+
+    test('從常去國家加一個 → 送出合併後的國家', () async {
+      stubUpdate();
+      final c = makeC(jpTrip);
+      final ctrl = await loaded(c);
+      ctrl.addCountry('TH');
+      expect(ctrl.unsentFields, contains(EditField.countries));
+      await ctrl.save();
+      expect(sentCountries(), 'JP,TH');
+      expect(c.read(editTripControllerProvider('okinawa')).saved, isTrue);
+    });
+
+    test('新增目的地時重新建議國家，保留手動選的', () async {
+      stubUpdate();
+      final c = makeC(jpTrip);
+      final ctrl = await loaded(c);
+      ctrl.addCountry('TH');
+      ctrl.addDestination(const DestinationInput(name: '首爾', country: 'KR'));
+      expect(c.read(editTripControllerProvider('okinawa')).countries, [
+        'JP',
+        'KR',
+        'TH',
+      ]);
+    });
+
+    test('手動移除的國家，再加同國目的地也不會加回來', () async {
+      final c = makeC(jpTrip);
+      final ctrl = await loaded(c);
+      ctrl.removeCountry('JP');
+      ctrl.addDestination(const DestinationInput(name: '大阪', country: 'JP'));
+      expect(c.read(editTripControllerProvider('okinawa')).countries, isEmpty);
+    });
+
+    test('移除所有國家 → 送空字串清空', () async {
+      stubUpdate();
+      final c = makeC(jpTrip);
+      final ctrl = await loaded(c);
+      ctrl.removeCountry('JP');
+      await ctrl.save();
+      expect(sentCountries(), '');
+    });
+
+    test('既有國家不在清單內：不動它，除非使用者改國家', () async {
+      stubUpdate();
+      final c = makeC(
+        const Trip(
+          id: 'okinawa',
+          name: 'Okinawa',
+          title: '原標題',
+          countries: 'Japan',
+          destinations: [],
+        ),
+      );
+      final ctrl = await loaded(c);
+      expect(c.read(editTripControllerProvider('okinawa')).countries, isEmpty);
+      ctrl.setTitle('新標題');
+      await ctrl.save();
+      expect(sentCountries(), isNull);
+    });
+  });
 }

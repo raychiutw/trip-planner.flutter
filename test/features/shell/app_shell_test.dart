@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
+import 'package:tripline/app/root_tabs.dart';
 import 'package:tripline/features/shell/app_shell.dart';
 import 'package:tripline/features/trips/current_trip_provider.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
@@ -19,152 +20,74 @@ import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 
-GoRouter buildShellRouter() {
-  StatefulShellBranch probe(String path, String marker) => StatefulShellBranch(
-    routes: [GoRoute(path: path, builder: (_, _) => Text(marker))],
-  );
-  return GoRouter(
-    initialLocation: '/bot',
-    routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
-        branches: [
-          probe('/trips', 'PROBE-TRIPS'),
-          probe('/map', 'PROBE-MAP'),
-          probe('/favorites', 'PROBE-FAV'),
-          probe('/bot', 'PROBE-BOT'),
-        ],
-      ),
-    ],
-  );
-}
+import '../../helpers/root_tab_probe_router.dart';
 
-GoRouter buildScrollableShellRouter() {
-  StatefulShellBranch probe(String path, Widget child) => StatefulShellBranch(
-    routes: [GoRoute(path: path, builder: (_, _) => child)],
-  );
-  return GoRouter(
-    initialLocation: '/bot',
-    routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
-        branches: [
-          probe('/trips', const Text('PROBE-TRIPS')),
-          probe('/map', const Text('PROBE-MAP')),
-          probe('/favorites', const Text('PROBE-FAV')),
-          probe(
-            '/bot',
-            ListView.builder(
-              key: const ValueKey('root-vertical-list'),
-              itemCount: 60,
-              itemBuilder: (_, index) =>
-                  SizedBox(height: 56, child: Text('ROW-$index')),
+GoRouter buildShellRouter() => rootTabProbeRouter();
+
+GoRouter buildScrollableShellRouter() => rootTabProbeRouter(
+  children: {
+    RootTab.bot: ListView.builder(
+      key: const ValueKey('root-vertical-list'),
+      itemCount: 60,
+      itemBuilder: (_, index) =>
+          SizedBox(height: 56, child: Text('ROW-$index')),
+    ),
+  },
+);
+
+GoRouter buildReselectShellRouter() => rootTabProbeRouter(
+  children: {RootTab.bot: const _ReselectRootProbe()},
+  branches: {
+    RootTab.trips: StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: '/trips',
+          builder: (_, _) => const Text('TRIPS-ROOT'),
+          routes: [
+            GoRoute(
+              path: 'detail',
+              builder: (_, _) => const Text('TRIPS-DETAIL'),
             ),
-          ),
-        ],
-      ),
-    ],
-  );
-}
+          ],
+        ),
+      ],
+    ),
+  },
+);
 
-GoRouter buildReselectShellRouter() {
-  StatefulShellBranch probe(String path, Widget child) => StatefulShellBranch(
-    routes: [GoRoute(path: path, builder: (_, _) => child)],
-  );
-  return GoRouter(
-    initialLocation: '/bot',
-    routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/trips',
-                builder: (_, _) => const Text('TRIPS-ROOT'),
-                routes: [
-                  GoRoute(
-                    path: 'detail',
-                    builder: (_, _) => const Text('TRIPS-DETAIL'),
-                  ),
-                ],
+GoRouter buildStateShellRouter() => rootTabProbeRouter(
+  children: {
+    RootTab.trips: const Text('EMPTY-STATE'),
+    RootTab.map: const Text('OFFLINE-STATE'),
+    RootTab.favorites: const Text('ERROR-STATE'),
+    RootTab.bot: const CircularProgressIndicator.adaptive(
+      key: ValueKey('loading-state'),
+    ),
+  },
+);
+
+GoRouter buildSplitShellRouter() => rootTabProbeRouter(
+  initialLocation: '/trips/trip-1',
+  branches: {
+    RootTab.trips: StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: '/trips',
+          builder: (_, _) => const Text('TRIPS-ROOT'),
+          routes: [
+            GoRoute(
+              path: ':tripId',
+              builder: (_, state) => AdaptiveTripDetail(
+                selectedTripId: state.pathParameters['tripId']!,
+                child: const _AdaptiveDetailStateProbe(),
               ),
-            ],
-          ),
-          probe('/map', const Text('PROBE-MAP')),
-          probe('/favorites', const Text('PROBE-FAV')),
-          probe('/bot', const _ReselectRootProbe()),
-        ],
-      ),
-    ],
-  );
-}
-
-GoRouter buildStateShellRouter() {
-  StatefulShellBranch probe(String path, Widget child) => StatefulShellBranch(
-    routes: [GoRoute(path: path, builder: (_, _) => child)],
-  );
-  return GoRouter(
-    initialLocation: '/bot',
-    routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
-        branches: [
-          probe('/trips', const Text('EMPTY-STATE')),
-          probe('/map', const Text('OFFLINE-STATE')),
-          probe('/favorites', const Text('ERROR-STATE')),
-          probe(
-            '/bot',
-            const CircularProgressIndicator.adaptive(
-              key: ValueKey('loading-state'),
             ),
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
-GoRouter buildSplitShellRouter() {
-  StatefulShellBranch probe(String path, String marker) => StatefulShellBranch(
-    routes: [GoRoute(path: path, builder: (_, _) => Text(marker))],
-  );
-  return GoRouter(
-    initialLocation: '/trips/trip-1',
-    routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/trips',
-                builder: (_, _) => const Text('TRIPS-ROOT'),
-                routes: [
-                  GoRoute(
-                    path: ':tripId',
-                    builder: (_, state) => AdaptiveTripDetail(
-                      selectedTripId: state.pathParameters['tripId']!,
-                      child: const _AdaptiveDetailStateProbe(),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          probe('/map', 'PROBE-MAP'),
-          probe('/favorites', 'PROBE-FAV'),
-          probe('/bot', 'PROBE-BOT'),
-        ],
-      ),
-    ],
-  );
-}
+          ],
+        ),
+      ],
+    ),
+  },
+);
 
 /// 中性表面的公開設定；HIG 矩陣另驗實際繪製與操作。
 Color _selectedPillColor(WidgetTester tester, String label) => tester
@@ -285,7 +208,7 @@ void main() {
       });
     }
   }
-  group('AppShell 4-tab 導航', () {
+  group('AppShell 5-tab 導航', () {
     testWidgets('iOS／Android 尺寸矩陣依可用寬度選擇導覽', (tester) async {
       final cases = [
         (
@@ -428,7 +351,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
 
-      expect(find.text('PROBE-FAV'), findsOneWidget);
+      expect(find.text('PROBE-EXPENSE'), findsOneWidget);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -748,7 +671,7 @@ void main() {
       // 點「收藏」→ branch 3
       await tester.tap(find.bySemanticsLabel('收藏'));
       await tester.pumpAndSettle();
-      expect(find.text('PROBE-FAV'), findsOneWidget);
+      expect(find.text('PROBE-FAVORITES'), findsOneWidget);
       expect(find.bySemanticsLabel('帳號'), findsNothing);
     });
 
@@ -1005,7 +928,7 @@ void main() {
       expect(find.byKey(const ValueKey('apple-root-tab-bar')), findsNothing);
     });
 
-    testWidgets('載入、空白、離線與錯誤狀態都保留四個可用 tabs', (tester) async {
+    testWidgets('載入、空白、離線與錯誤狀態都保留五個可用 tabs', (tester) async {
       final router = buildStateShellRouter();
       addTearDown(router.dispose);
       await tester.pumpWidget(
@@ -1037,7 +960,7 @@ void main() {
       }
     });
 
-    testWidgets('四個 tab 都有 label、系統圖示且目前 tab 具 selected semantics', (
+    testWidgets('五個 tab 都有 label、系統圖示且目前 tab 具 selected semantics', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
@@ -1073,7 +996,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('320pt 與 200% 文字下四個單字 label 完整可讀', (tester) async {
+    testWidgets('320pt 與 200% 文字下五個單字 label 完整可讀', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);

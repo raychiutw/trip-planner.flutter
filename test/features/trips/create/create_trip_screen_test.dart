@@ -5,27 +5,51 @@ import 'package:flutter/cupertino.dart'
     show CupertinoIcons, CupertinoSearchTextField;
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/api_error.dart';
+import 'package:tripline/app/adaptive.dart' show AppKeyboardDismissRegion;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/auth_repository.dart';
+import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart'
     show poiRepositoryProvider;
+import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/features/trips/create/create_trip_screen.dart';
 import 'package:tripline/models/destination_input.dart';
+import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 
 class _MockTripRepo extends Mock implements TripRepository {}
 
 class _MockPoiRepo extends Mock implements PoiRepository {}
 
 class _MockAuthRepo extends Mock implements AuthRepository {}
+
+class _MockExpenseRepo extends Mock implements ExpenseRepository {}
+
+const _currencies = [
+  CurrencyOption(code: 'TWD', name: '新台幣', decimals: 0, countries: ['TW']),
+  CurrencyOption(code: 'JPY', name: '日圓', decimals: 0, countries: ['JP']),
+  CurrencyOption(code: 'KRW', name: '韓元', decimals: 0, countries: ['KR']),
+  CurrencyOption(code: 'USD', name: '美元', decimals: 2, countries: ['US']),
+];
+
+ExpenseSettings _settingsFrom(String tripId, Map<String, Object?> patch) =>
+    ExpenseSettings(
+      tripId: tripId,
+      homeCurrency: patch['homeCurrency'] as String? ?? 'TWD',
+      travelCurrencies: (patch['travelCurrencies'] as List<String>?) ?? [],
+      settlementCurrency: null,
+      rates: const {},
+      version: 1,
+    );
 
 const _tokyo = PoiSearchResult(
   placeId: 'p1',
@@ -36,16 +60,30 @@ const _tokyo = PoiSearchResult(
 );
 
 void main() {
-  setUpAll(() => registerFallbackValue(<DestinationInput>[]));
+  setUpAll(() {
+    registerFallbackValue(<DestinationInput>[]);
+    registerFallbackValue(<String, Object?>{});
+  });
 
   late _MockTripRepo tripRepo;
   late _MockPoiRepo poiRepo;
   late _MockAuthRepo authRepo;
+  late _MockExpenseRepo expenseRepo;
 
   setUp(() {
     tripRepo = _MockTripRepo();
     poiRepo = _MockPoiRepo();
     authRepo = _MockAuthRepo();
+    expenseRepo = _MockExpenseRepo();
+    when(
+      () => expenseRepo.fetchCurrencies(),
+    ).thenAnswer((_) async => _currencies);
+    when(() => expenseRepo.updateSettings(any(), any())).thenAnswer(
+      (i) async => _settingsFrom(
+        i.positionalArguments[0] as String,
+        i.positionalArguments[1] as Map<String, Object?>,
+      ),
+    );
     when(
       () => poiRepo.searchPois(
         q: any(named: 'q'),
@@ -77,8 +115,13 @@ void main() {
         tripRepositoryProvider.overrideWithValue(tripRepo),
         poiRepositoryProvider.overrideWithValue(poiRepo),
         authRepositoryProvider.overrideWithValue(authRepo),
+        expenseRepositoryProvider.overrideWithValue(expenseRepo),
       ],
-      child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
+      child: MaterialApp.router(
+        theme: AppTheme.light(),
+        routerConfig: router,
+        builder: (_, child) => AppKeyboardDismissRegion(child: child!),
+      ),
     );
   }
 
@@ -95,12 +138,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('poi-result-p1')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('大概時間'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('大概時間'));
     await tester.pumpAndSettle();
   }
 
   testWidgets('結束日期選擇器上限不超過開始日 + 29 天（30 天上限）', (tester) async {
     await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('固定日期'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('固定日期'));
     await tester.pumpAndSettle();
@@ -187,6 +242,12 @@ void main() {
 
   testWidgets('切到彈性模式 → 顯示天數 stepper', (tester) async {
     await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('大概時間'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('大概時間'));
     await tester.pumpAndSettle();
@@ -384,6 +445,12 @@ void main() {
     expect(find.byKey(const ValueKey('dest-0-京都')), findsOneWidget);
     await moveFirstAfterSecond('京都', '東京');
     expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('固定日期'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('固定日期'));
     await tester.pumpAndSettle();
     for (final key in ['create-date-start', 'create-date-end']) {
@@ -411,6 +478,12 @@ void main() {
         isNull,
       );
     }
+    await tester.scrollUntilVisible(
+      find.text('大概時間'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('大概時間'));
     await tester.pump();
     expect(find.byKey(const ValueKey('create-flex-count')), findsNothing);
@@ -477,7 +550,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
     expect(find.text('新增失敗，請稍後再試'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('dest-0-東京')),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('create-flex-count')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
       '5',
@@ -670,5 +753,287 @@ void main() {
       ),
     ).called(1);
     expect(find.text('TRIP tokyo-x'), findsOneWidget); // 已導去新行程
+  });
+
+  group('國家（#1838）', () {
+    const naoshima = PoiSearchResult(
+      placeId: 'p2',
+      name: '直島',
+      lat: 34.46,
+      lng: 133.99,
+    );
+
+    void stubCreate() {
+      when(
+        () => tripRepo.createTrip(
+          name: any(named: 'name'),
+          startDate: any(named: 'startDate'),
+          endDate: any(named: 'endDate'),
+          description: any(named: 'description'),
+          countries: any(named: 'countries'),
+          destinations: any(named: 'destinations'),
+        ),
+      ).thenAnswer(
+        (_) async => (tripId: 't-new', daysCreated: 5, destinationsCreated: 1),
+      );
+    }
+
+    String? sentCountries() =>
+        verify(
+              () => tripRepo.createTrip(
+                name: any(named: 'name'),
+                startDate: any(named: 'startDate'),
+                endDate: any(named: 'endDate'),
+                description: any(named: 'description'),
+                countries: captureAny(named: 'countries'),
+                destinations: any(named: 'destinations'),
+              ),
+            ).captured.single
+            as String?;
+
+    Future<void> submit(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('create-submit')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapInCountrySection(WidgetTester tester, Finder f) async {
+      final target = find.descendant(
+        of: find.byKey(const ValueKey('trip-country-section')),
+        matching: f,
+      );
+      await tester.ensureVisible(target.first);
+      await tester.pumpAndSettle();
+      await tester.tap(target.first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('國家從目的地帶入並送出', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('trip-country-section')),
+          matching: find.text('依目的地帶入'),
+        ),
+        findsOneWidget,
+      );
+      await submit(tester);
+      expect(sentCountries(), 'JP');
+    });
+
+    testWidgets('抓不到國家：提示從常去國家挑，不補 JP', (tester) async {
+      stubCreate();
+      when(
+        () => poiRepo.searchPois(
+          q: any(named: 'q'),
+          region: any(named: 'region'),
+        ),
+      ).thenAnswer((_) async => const [naoshima]);
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('dest-poi-search')),
+        '直島',
+      );
+      await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('poi-result-p2')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('大概時間'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('大概時間'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('大概時間'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
+      await submit(tester);
+      expect(sentCountries(), isNull);
+    });
+
+    testWidgets('抓不到國家時從常去國家挑一個', (tester) async {
+      stubCreate();
+      when(
+        () => poiRepo.searchPois(
+          q: any(named: 'q'),
+          region: any(named: 'region'),
+        ),
+      ).thenAnswer((_) async => const [naoshima]);
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('dest-poi-search')),
+        '直島',
+      );
+      await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('poi-result-p2')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('大概時間'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('大概時間'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('大概時間'));
+      await tester.pumpAndSettle();
+
+      await tapInCountrySection(tester, find.text('日本'));
+      await submit(tester);
+      expect(sentCountries(), 'JP');
+    });
+
+    testWidgets('移除帶入的國家、再從常去國家加別的', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+
+      await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
+      await tapInCountrySection(tester, find.text('泰國'));
+      await submit(tester);
+      expect(sentCountries(), 'TH');
+    });
+
+    testWidgets('熱門目的地帶有國家', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TpChip, '首爾'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('大概時間'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('大概時間'));
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(sentCountries(), 'KR');
+    });
+  });
+
+  group('幣別（#1854）', () {
+    void stubCreate() {
+      when(
+        () => tripRepo.createTrip(
+          name: any(named: 'name'),
+          startDate: any(named: 'startDate'),
+          endDate: any(named: 'endDate'),
+          description: any(named: 'description'),
+          countries: any(named: 'countries'),
+          destinations: any(named: 'destinations'),
+        ),
+      ).thenAnswer(
+        (_) async => (tripId: 't-new', daysCreated: 5, destinationsCreated: 1),
+      );
+    }
+
+    Finder inCurrencySection(Finder f) => find.descendant(
+      of: find.byKey(const ValueKey('trip-currency-section')),
+      matching: f,
+    );
+
+    Future<void> submit(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('create-submit')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('旅行幣別依國家建議，新增行程後寫入分帳設定', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+
+      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
+      expect(inCurrencySection(find.text('依國家建議')), findsOneWidget);
+      expect(inCurrencySection(find.text('新台幣 TWD')), findsOneWidget);
+
+      await submit(tester);
+      verify(
+        () => expenseRepo.updateSettings('t-new', {
+          'expectedVersion': 0,
+          'travelCurrencies': ['JPY'],
+        }),
+      ).called(1);
+      expect(find.text('TRIP t-new'), findsOneWidget);
+    });
+
+    testWidgets('自己加一個旅行幣別後送出', (tester) async {
+      stubCreate();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+
+      final add = inCurrencySection(find.text('新增幣別'));
+      await tester.scrollUntilVisible(
+        add,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('美元 USD'));
+      await tester.pumpAndSettle();
+
+      await submit(tester);
+      verify(
+        () => expenseRepo.updateSettings('t-new', {
+          'expectedVersion': 0,
+          'travelCurrencies': ['JPY', 'USD'],
+        }),
+      ).called(1);
+    });
+
+    testWidgets('幣別沒存到仍完成新增，並持續提示到編輯行程再設定', (tester) async {
+      stubCreate();
+      when(
+        () => expenseRepo.updateSettings(any(), any()),
+      ).thenThrow(Exception('offline'));
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await completeBasics(tester);
+
+      await submit(tester);
+      expect(find.text('TRIP t-new'), findsOneWidget);
+      expect(find.text('行程已建立，但幣別沒有存到。請到「編輯行程」再設定一次。'), findsOneWidget);
+    });
+
+    testWidgets('離線時幣別區塊停用並說明需要連線', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CreateTripScreen)),
+      );
+      container.read(deviceOnlineProvider.notifier).set(false);
+      await completeBasics(tester);
+
+      expect(
+        inCurrencySection(find.text('幣別設定需要連線，恢復連線後才能修改。')),
+        findsOneWidget,
+      );
+      final add = tester.widget<TpSettingsRow>(
+        find.byKey(const ValueKey('trip-currency-add')),
+      );
+      expect(add.onTap, isNull);
+    });
   });
 }

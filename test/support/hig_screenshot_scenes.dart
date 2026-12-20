@@ -14,6 +14,8 @@ import 'package:flutter/cupertino.dart'
         CupertinoDialogAction;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemChannels;
+import 'package:dio/dio.dart'
+    show DioException, DioExceptionType, RequestOptions;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -22,7 +24,7 @@ import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/auth_repository.dart' show AccountDeletionPreview;
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/cache/cache_store.dart'
-    show ConflictRecord, QueuedMutation;
+    show ConflictKind, ConflictRecord, QueuedMutation;
 import 'package:tripline/api/oauth/oauth_login_service.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
@@ -104,6 +106,7 @@ class HigFakes {
   MockAuthRepositoryAlias get auth => fixture.auth;
   MockTripRepository get trips => fixture.trips;
   MockMapRepository get map => fixture.map;
+  MockExpenseRepository get expense => fixture.expense;
   StreamController<List<PoiFavorite>> get favoritesStream =>
       fixture.favoritesStream;
 
@@ -315,6 +318,7 @@ class HigFakes {
           (ref) => f.pendingCountStream.stream,
         ),
         mapRepositoryProvider.overrideWithValue(f.map),
+        expenseRepositoryProvider.overrideWithValue(f.expense),
         settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
         tripMapCanvasBuilderProvider.overrideWithValue(f.mapCanvasBuilder),
         appNetworkAvailabilityProvider.overrideWithValue(network),
@@ -1099,6 +1103,11 @@ List<HigScene> higScenes() => [
       ),
     ),
     act: (tester, f) async {
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('edit-delete-day-1')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await _tapKey(tester, 'edit-delete-day-1');
     },
     // 標題「刪除行程日」只出現在確認框（列上的 tooltip 是「刪除 Day 1」）。
@@ -1504,6 +1513,174 @@ List<HigScene> higScenes() => [
     stub: (f) =>
         when(f.trips.watchMyTrips).thenAnswer((_) => Stream.error(_failure)),
     proof: () => find.text('載入失敗'),
+  ),
+  // ── #1853：分帳 tab 外殼 ──
+  HigScene(
+    'expense',
+    '#1853',
+    location: '/expense?tripId=okinawa',
+    proof: () => find.text('我的收支'),
+  ),
+  HigScene(
+    'expense-empty',
+    '#1853',
+    location: '/expense',
+    stub: (f) => when(
+      f.trips.watchMyTrips,
+    ).thenAnswer((_) => Stream.value(const <TripSummary>[])),
+    proof: () => find.text('尚無行程'),
+  ),
+  HigScene(
+    'expense-load-failed',
+    '#1853',
+    location: '/expense',
+    stub: (f) =>
+        when(f.trips.watchMyTrips).thenAnswer((_) => Stream.error(_failure)),
+    proof: () => find.text('載入失敗'),
+  ),
+  HigScene(
+    'expense-viewer',
+    '#1853',
+    location: '/expense?tripId=okinawa',
+    stub: (f) {
+      when(f.trips.watchMyTrips).thenAnswer(
+        (_) => Stream.value(const [
+          TripSummary(
+            tripId: 'okinawa',
+            name: 'okinawa',
+            title: '沖繩家族之旅',
+            role: 'viewer',
+          ),
+        ]),
+      );
+      when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+        (_) => Stream.value(fixtureLedger('okinawa', canWrite: false)),
+      );
+    },
+    proof: () => find.text('這趟總花費'),
+  ),
+  // ── #1855：本機帳本、記支出、支出明細、分帳成員 ──
+  HigScene(
+    'expense-ledger',
+    '#1855',
+    location: '/expense?tripId=okinawa',
+    stub: _stubLedgerWithExpenses,
+    proof: () => find.text('一蘭拉麵'),
+  ),
+  HigScene(
+    'expense-needs-online',
+    '#1855',
+    location: '/expense?tripId=okinawa',
+    stub: (f) => when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+      (_) => Stream.error(
+        DioException(
+          requestOptions: RequestOptions(path: '/trips/okinawa/ledger'),
+          type: DioExceptionType.connectionError,
+        ),
+      ),
+    ),
+    proof: () => find.text('需要先連線一次'),
+  ),
+  HigScene(
+    'expense-add',
+    '#1855',
+    location: '/expense?tripId=okinawa',
+    act: (tester, f) async => _tapKey(tester, 'expense-add'),
+    proof: () => find.text('新增支出'),
+  ),
+  HigScene(
+    'expense-detail',
+    '#1855',
+    location: '/expense/okinawa/expenses/e-ramen',
+    stub: _stubLedgerWithExpenses,
+    proof: () => find.text('刪除支出'),
+  ),
+  HigScene(
+    'expense-members',
+    '#1855',
+    location: '/expense/okinawa/members',
+    proof: () => find.text('小美'),
+  ),
+  HigScene(
+    'expense-member-edit',
+    '#1827',
+    location: '/expense/okinawa/members',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) async => _tapText(tester, '小美'),
+    proof: () => find.byKey(const ValueKey('expense-member-account-button')),
+  ),
+  HigScene(
+    'expense-add-currency-load-failed',
+    '#1827',
+    location: '/expense?tripId=okinawa',
+    stub: (f) =>
+        when(f.expense.fetchCurrencies).thenAnswer((_) async => throw _failure),
+    act: (tester, f) async => _tapKey(tester, 'expense-add'),
+    proof: () => find.byKey(const ValueKey('currency-options-error')),
+  ),
+  // ── #1856：我的收支、結算、新增還款、分帳的衝突待處理 ──
+  HigScene(
+    'expense-summary',
+    '#1856',
+    location: '/expense?tripId=okinawa',
+    stub: (f) => _stubSettlementLedger(
+      f,
+      settlementCurrency: 'TWD',
+      rates: const {'JPY': '0.21'},
+    ),
+    proof: () => find.text('跟你有關的轉帳'),
+  ),
+  HigScene(
+    'expense-settlement',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f),
+    proof: () => find.byKey(const ValueKey('settle-card-JPY')),
+  ),
+  HigScene(
+    'expense-settlement-combined',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(
+      f,
+      settlementCurrency: 'TWD',
+      rates: const {'JPY': '0.21'},
+    ),
+    proof: () => find.byKey(const ValueKey('settle-card-combined')),
+  ),
+  HigScene(
+    'expense-settlement-missing-rates',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f, settlementCurrency: 'TWD'),
+    proof: () => find.byKey(const ValueKey('settle-rates-save')),
+  ),
+  HigScene(
+    'expense-settlement-settled',
+    '#1856',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f, settled: true),
+    proof: () => find.byKey(const ValueKey('settle-all-settled')),
+  ),
+  HigScene(
+    'expense-repayment-add',
+    '#1856',
+    location: '/expense?tripId=okinawa',
+    stub: (f) => _stubSettlementLedger(f),
+    act: (tester, f) async =>
+        _tapKey(tester, 'expense-transfer-repay-JPY-m-ray-m-mei'),
+    proof: () => find.text('新增還款'),
+  ),
+  HigScene(
+    'sync-conflict-expense',
+    '#1856',
+    location: '/trips',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) async {
+      await _seedLedgerConflicts(tester);
+      await _tapText(tester, '檢視');
+    },
+    proof: () => find.text('被拒絕、請修正 · 支出'),
   ),
   HigScene(
     'add-to-trip-direct',
@@ -2070,8 +2247,8 @@ List<HigScene> higScenes() => [
       await _seedConflicts(tester, 1);
       await _tapText(tester, '檢視');
     },
-    // 「套用所選版本」只出現在 sheet 標題列，橫幅與頁面上沒有。
-    proof: () => find.text('套用所選版本'),
+    // 「完成」（conflict-apply）只出現在 sheet 標題列，橫幅與頁面上沒有。
+    proof: () => find.byKey(const ValueKey('conflict-apply')),
   ),
   HigScene(
     'sync-conflict-sheet-many',
@@ -2080,7 +2257,7 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       await _seedConflicts(tester, 5);
       await _tapText(tester, '檢視');
-      // 先選一筆，讓「套用所選版本」進入可按狀態。
+      // 先選一筆，讓卡片出現已選標示。
       await _tapKey(tester, 'conflict-keep-ours-c0');
     },
     // 第二筆衝突的按鈕只在多筆時才存在（單筆版只有 c0）。
@@ -2467,3 +2644,216 @@ void _stubExpiringToken(HigFakes f) {
     ],
   );
 }
+
+const _ramenJson = {
+  'id': 'e-ramen',
+  'currency': 'JPY',
+  'amount': 4800,
+  'payerId': 'm-mei',
+  'splitMethod': 'equal',
+  'splits': [
+    {'memberId': 'm-ray'},
+    {'memberId': 'm-mei'},
+  ],
+  'title': '一蘭拉麵',
+  'date': '2027-03-12',
+  'category': 'food',
+  'version': 1,
+};
+
+void _stubSettlementLedger(
+  HigFakes f, {
+  String? settlementCurrency,
+  Map<String, String> rates = const {},
+  bool settled = false,
+}) => when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+  (_) => Stream.value(
+    fixtureLedger(
+      'okinawa',
+      settlementCurrency: settlementCurrency,
+      rates: rates,
+      expenses: [
+        _ramenJson,
+        if (!settled)
+          const {
+            'id': 'e-hotel',
+            'currency': 'TWD',
+            'amount': 6000,
+            'payerId': 'm-ray',
+            'splitMethod': 'equal',
+            'splits': [
+              {'memberId': 'm-ray'},
+              {'memberId': 'm-mei'},
+            ],
+            'title': '民宿訂金',
+            'date': '2027-03-11',
+            'category': 'lodging',
+            'version': 1,
+          },
+      ],
+      repayments: [
+        if (settled)
+          const {
+            'id': 'r-1',
+            'currency': 'JPY',
+            'amount': 2400,
+            'fromId': 'm-ray',
+            'toId': 'm-mei',
+            'date': '2027-03-13',
+            'note': '拉麵錢',
+            'version': 1,
+          },
+      ],
+    ),
+  ),
+);
+
+Future<void> _seedLedgerConflicts(WidgetTester tester) async {
+  final store = ProviderScope.containerOf(
+    tester.element(find.byType(TriplineApp)),
+  ).read(cacheStoreProvider);
+  const ledgerKey = 'GET /trips/okinawa/ledger';
+  const ramenBase = {
+    'currency': 'JPY',
+    'amount': 4800,
+    'payerId': 'm-mei',
+    'splitMethod': 'equal',
+    'splits': [
+      {'memberId': 'm-ray'},
+      {'memberId': 'm-mei'},
+    ],
+    'title': '一蘭拉麵',
+  };
+  await store.appendConflict(
+    const ConflictRecord(
+      id: 'x-stale',
+      type: 'expense.patch',
+      path: '/trips/okinawa/expenses/e-ramen',
+      body: {'amount': 5200, 'title': '一蘭拉麵（加點）', 'expectedVersion': 1},
+      args: {'id': 'e-ramen'},
+      cacheKey: ledgerKey,
+      ours: {'amount': 5200, 'title': '一蘭拉麵（加點）'},
+      theirs: {
+        'currency': 'JPY',
+        'amount': 4800,
+        'payerId': 'm-mei',
+        'title': '一蘭拉麵',
+        'splitMethod': 'exact',
+        'splits': [
+          {'memberId': 'm-ray', 'value': 3000},
+          {'memberId': 'm-mei', 'value': 1800},
+        ],
+      },
+      base: ramenBase,
+      newVersion: 2,
+      conflictFields: ['amount', 'currency', 'splitMethod', 'splits'],
+      createdAt: '2027-03-12T12:00:00Z',
+    ),
+  );
+  await store.appendConflict(
+    const ConflictRecord(
+      id: 'x-rejected',
+      kind: ConflictKind.rejected,
+      errorCode: 'DATA_VALIDATION',
+      reason: 'CURRENCY_NOT_ALLOWED',
+      method: 'PUT',
+      type: 'expense.put',
+      path: '/trips/okinawa/expenses/e-drug',
+      body: {
+        'currency': 'KRW',
+        'amount': 38000,
+        'payerId': 'm-mei',
+        'splitMethod': 'equal',
+        'splits': [
+          {'memberId': 'm-ray'},
+          {'memberId': 'm-mei'},
+        ],
+        'title': '藥妝店',
+        'date': '2027-03-13',
+      },
+      args: {'id': 'e-drug'},
+      cacheKey: ledgerKey,
+      ours: {},
+      theirs: {},
+      newVersion: null,
+      conflictFields: [],
+      createdAt: '2027-03-13T12:00:00Z',
+    ),
+  );
+  await store.appendConflict(
+    const ConflictRecord(
+      id: 'x-delete',
+      kind: ConflictKind.deleteStale,
+      errorCode: 'STALE_ENTRY',
+      method: 'DELETE',
+      type: 'expense.delete',
+      path: '/trips/okinawa/expenses/e-taxi',
+      body: null,
+      args: {'id': 'e-taxi', 'expectedVersion': 1},
+      cacheKey: ledgerKey,
+      ours: {},
+      theirs: {
+        'id': 'e-taxi',
+        'currency': 'JPY',
+        'amount': 3600,
+        'payerId': 'm-ray',
+        'splitMethod': 'shares',
+        'splits': [
+          {'memberId': 'm-ray', 'value': 1},
+          {'memberId': 'm-mei', 'value': 3},
+        ],
+        'title': '計程車',
+        'version': 3,
+      },
+      newVersion: 3,
+      conflictFields: [],
+      createdAt: '2027-03-13T13:00:00Z',
+    ),
+  );
+  await higSettle(tester);
+}
+
+void _stubLedgerWithExpenses(HigFakes f) =>
+    when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+      (_) => Stream.value(
+        fixtureLedger(
+          'okinawa',
+          expenses: const [
+            {
+              'id': 'e-ramen',
+              'currency': 'JPY',
+              'amount': 4800,
+              'payerId': 'm-mei',
+              'splitMethod': 'equal',
+              'splits': [
+                {'memberId': 'm-ray'},
+                {'memberId': 'm-mei'},
+              ],
+              'title': '一蘭拉麵',
+              'date': '2027-03-12',
+              'category': 'food',
+              'createdBy': 'u-2',
+              'updatedBy': 'u-1',
+              'createdAt': '2027-03-12 11:05:00',
+              'updatedAt': '2027-03-12 13:40:00',
+              'version': 1,
+            },
+            {
+              'id': 'e-taxi',
+              'currency': 'JPY',
+              'amount': 3200,
+              'payerId': 'm-ray',
+              'splitMethod': 'shares',
+              'splits': [
+                {'memberId': 'm-ray', 'value': 1},
+                {'memberId': 'm-mei', 'value': 3},
+              ],
+              'title': '計程車',
+              'date': '2027-03-13',
+              'category': 'transport',
+              'version': 2,
+            },
+          ],
+        ),
+      ),
+    );

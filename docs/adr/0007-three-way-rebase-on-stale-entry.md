@@ -76,3 +76,39 @@ StreamProvider(`lib/features/offline/offline_sync.dart:25`),舊的記憶體版�
   重抓在同一輪 flush 內以 cacheKey 去重,同一個行程的多筆衝突只打一次。
 - server 回來的 row 沒有 `version` 時不重送,改當衝突上報(`lib/api/cache/offline_sync_engine.dart`)——
   帶著舊 `expectedVersion` 重送會永遠 409,變成 flush 每次都做一樣的事的 livelock。
+
+## 修訂(2026-12-20):衝突區新增「被拒絕」類型,只用於宣告的操作類型
+
+原本只有 `STALE_ENTRY` 會進衝突區;400、非 STALE 的 409,以及 rebase 重抓後發現該筆已被刪除,
+都是上報後直接從佇列丟棄。分帳(trip-planner#1827)的離線記帳不能接受這種丟法:一筆支出被
+伺服器拒收(金額或分攤值不合法、帳本狀態不允許),或離線修改時別人已刪掉那筆,使用者要能看到
+原本記了什麼、為什麼被拒,再決定修正後重送或放棄。
+
+決定:`ConflictRecord` 多帶 `kind`(`stale`/`rejected`)、`errorCode` 與原本的 `method`
+(`lib/api/cache/cache_store.dart`)。操作類型以 `OfflineOpSpec.keepWhenRejected` 宣告「被拒絕時
+入庫」(`lib/api/cache/offline_op.dart`);宣告的類型在上述情況下存成 `rejected` 衝突,錯誤碼取
+伺服器回的 `code`,重抓後找不到該筆時記為 `DATA_NOT_FOUND`
+(`lib/api/cache/offline_sync_engine.dart` 的 `_keepRejected`)。未宣告的類型行為不變,所以停留點與
+筆記仍照舊丟棄。
+
+「保留我的版本」改依記錄裡的 `method` 重送,不再寫死 `PATCH`:被拒絕的可能是新增(POST)或刪除
+(DELETE)。被拒絕的記錄沒有新 `version` 也沒有三方比對結果,重送時原 body 照送;重送若撞
+`STALE_ENTRY` 會走原本的 rebase。
+
+只套用在分帳、不套用在停留點與筆記的理由:停留點與筆記的被拒絕情境(例如對方已刪掉那個停留點)
+目前沒有可修正的 UI,存進衝突區只會留下一筆使用者無法處理的待辦;把既有行為一併改掉也超出這次
+範圍。日後要擴大,只要在該類型的規格加上 `keepWhenRejected`,並讓衝突待處理畫面能呈現它。
+
+舊版存下的衝突記錄沒有 `kind` 與 `method`,讀回來視為 `stale`、`PATCH`,與升級前的行為相同,
+不需要資料遷移。
+
+## 修訂(2026-12-20):分帳開啟「被拒絕時入庫」,刪除撞 STALE 另存「刪除與修改衝突」
+
+分帳的九個操作類型(支出、分帳成員、還款各三種)都宣告 `keepWhenRejected`(trip-planner#1856)。
+離線刪除送出時若那筆已被別人改過(`409 STALE_ENTRY`),不再只是一筆無法重送的「被拒絕」:回應附上的
+`error.current` 存成 `theirs`、其 `version` 存成 `newVersion`,`kind` 記為 `deleteStale`。使用者
+選「仍要刪除」時帶 `newVersion` 重送刪除(又被改過就換成最新的衝突、那筆已不存在就視為已刪除);
+選保留對方的就只移除衝突。回應沒有 `error.current` 時退回 `rejected`。
+
+`ConflictRecord` 另帶伺服器回的 `error.reason`(例如 `CURRENCY_NOT_ALLOWED`),讓衝突待處理畫面
+說明為什麼被拒。舊記錄沒有這兩個欄位,讀回來是 `null`,行為不變。

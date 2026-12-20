@@ -1,0 +1,455 @@
+/// 分帳畫面共用的小元件：彈出式按鈕、標題＋控制列、帳本列與刪除支出的確認。
+library;
+
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/adaptive.dart';
+import '../../app/app_feedback.dart';
+import '../../app/app_loading_skeleton.dart';
+import '../../models/expense_draft.dart';
+import '../../models/expense_ledger.dart';
+import '../../theme/tokens.dart';
+import '../../ui/dynamic_type.dart';
+import '../../ui/swipe_to_delete.dart';
+import '../../ui/tp_action_item.dart';
+import '../../ui/tp_inline_banner.dart';
+import '../../ui/tp_more_menu.dart';
+import '../../ui/tp_settings_group.dart';
+import '../trips/trip_currencies.dart';
+import 'expense_providers.dart';
+
+/// HIG 彈出式按鈕：目前值＋上下箭頭，打開的選單裡目前值打勾。
+class ExpensePopUpButton<T> extends StatelessWidget {
+  const ExpensePopUpButton({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    required this.tooltip,
+  });
+
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return TpMoreMenuButton<T>(
+      tooltip: tooltip,
+      onSelected: onChanged,
+      items: [
+        for (final MapEntry(:key, value: label) in options.entries)
+          TpActionItem(value: key, label: label, selected: key == value),
+      ],
+      triggerBuilder: (context, onPressed) => InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(TpRadius.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    options[value] ?? '',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: TpSpacing.s1),
+                Icon(
+                  CupertinoIcons.chevron_up_chevron_down,
+                  size: 14,
+                  color: theme.colorScheme.primary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 幣別清單載入中顯示骨架、失敗顯示錯誤與重試；載入完成不佔位。
+class ExpenseCurrencyOptionsStatus extends ConsumerWidget {
+  const ExpenseCurrencyOptionsStatus({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(currencyOptionsProvider)
+        .when(
+          data: (_) => const SizedBox.shrink(),
+          loading: () => const SizedBox(
+            key: ValueKey('currency-options-loading'),
+            height: 72,
+            child: AppListLoadingSkeleton(itemCount: 1),
+          ),
+          error: (_, _) => Padding(
+            padding: const EdgeInsets.only(top: TpSpacing.s3),
+            child: TpInlineBanner(
+              key: const ValueKey('currency-options-error'),
+              message: '幣別清單載入失敗，暫時以幣別代碼顯示。',
+              action: TextButton(
+                onPressed: () => ref.invalidate(currencyOptionsProvider),
+                child: const Text('重試'),
+              ),
+            ),
+          ),
+        );
+  }
+}
+
+/// 標題＋右側控制的列；最大字級時改成上下排。
+class ExpensePopRow extends StatelessWidget {
+  const ExpensePopRow({super.key, required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isLargeTextScale(context)) {
+      return TpSettingsRow(title: title, trailing: child);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        TpSpacing.s2,
+        TpSpacing.s2,
+        TpSpacing.s1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.bodyLarge),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+IconData expenseCategoryIcon(ExpenseCategory? category) => switch (category) {
+  ExpenseCategory.food => CupertinoIcons.cart_fill,
+  ExpenseCategory.transport => CupertinoIcons.tram_fill,
+  ExpenseCategory.lodging => CupertinoIcons.bed_double_fill,
+  ExpenseCategory.ticket => CupertinoIcons.tickets_fill,
+  ExpenseCategory.shopping => CupertinoIcons.bag_fill,
+  ExpenseCategory.other || null => CupertinoIcons.ellipsis_circle_fill,
+};
+
+String expenseTitle(LedgerExpense expense) {
+  final title = expense.title;
+  if (title != null && title.isNotEmpty) return title;
+  return expense.category?.label ?? '支出';
+}
+
+/// 份數增減：減到 1 為止。
+class ExpenseSharesStepper extends StatelessWidget {
+  const ExpenseSharesStepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.minusKey,
+    this.plusKey,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final Key? minusKey;
+  final Key? plusKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          key: minusKey,
+          tooltip: '少一份',
+          onPressed: value > 1 ? () => onChanged(value - 1) : null,
+          icon: const Icon(CupertinoIcons.minus_circle),
+        ),
+        Text('$value', style: Theme.of(context).textTheme.bodyLarge),
+        IconButton(
+          key: plusKey,
+          tooltip: '多一份',
+          onPressed: () => onChanged(value + 1),
+          icon: const Icon(CupertinoIcons.plus_circle),
+        ),
+      ],
+    );
+  }
+}
+
+/// 先確認再送出刪除；成功回 true。
+Future<bool> confirmDeleteExpense(
+  BuildContext context,
+  WidgetRef ref, {
+  required String tripId,
+  required LedgerExpense expense,
+  required TpDestructiveConfirmSource source,
+}) async {
+  final confirmed = await showAppDestructiveConfirm(
+    context,
+    source: source,
+    title: '刪除「${expenseTitle(expense)}」？',
+    message: '刪除後，結算會重新計算。',
+    confirmLabel: '刪除支出',
+  );
+  if (!confirmed || !context.mounted) return false;
+  return _submitExpenseDelete(context, ref, tripId: tripId, expense: expense);
+}
+
+Future<bool> _submitExpenseDelete(
+  BuildContext context,
+  WidgetRef ref, {
+  required String tripId,
+  required LedgerExpense expense,
+}) async {
+  try {
+    await submitLedgerOp(
+      ref,
+      tripId,
+      LedgerOp.delete(LedgerCollection.expenses, expense.id, expense.version),
+    );
+    return true;
+  } on Exception catch (error) {
+    if (context.mounted) {
+      showAppError(
+        context,
+        ledgerWriteErrorMessage(error),
+        onRetry: ledgerWriteRetryable(error)
+            ? () => unawaited(
+                _submitExpenseDelete(
+                  context,
+                  ref,
+                  tripId: tripId,
+                  expense: expense,
+                ),
+              )
+            : null,
+      );
+    }
+    return false;
+  }
+}
+
+String expenseSettlementLocation(String tripId) =>
+    '/expense/${Uri.encodeComponent(tripId)}/settlement';
+
+String expenseDetailLocation(String tripId, String expenseId) =>
+    '/expense/${Uri.encodeComponent(tripId)}/expenses/${Uri.encodeComponent(expenseId)}';
+
+enum _RowAction { edit, copy, delete }
+
+/// 帳本一列：分類、名稱、付款人與分攤、金額與你的份；可寫時左滑刪除、長按或「⋯」出選單。
+class ExpenseLedgerRow extends ConsumerStatefulWidget {
+  const ExpenseLedgerRow({
+    super.key,
+    required this.ledger,
+    required this.expense,
+    required this.onEdit,
+    required this.onCopy,
+  });
+
+  final ExpenseLedger ledger;
+  final LedgerExpense expense;
+  final VoidCallback onEdit;
+  final VoidCallback onCopy;
+
+  @override
+  ConsumerState<ExpenseLedgerRow> createState() => _ExpenseLedgerRowState();
+}
+
+class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
+  final _menuController = TpMoreMenuController();
+
+  LedgerExpense get expense => widget.expense;
+
+  Future<void> _delete(TpDestructiveConfirmSource source) async {
+    await confirmDeleteExpense(
+      context,
+      ref,
+      tripId: widget.ledger.tripId,
+      expense: expense,
+      source: source,
+    );
+  }
+
+  void _onMenu(_RowAction action) {
+    switch (action) {
+      case _RowAction.edit:
+        widget.onEdit();
+      case _RowAction.copy:
+        widget.onCopy();
+      case _RowAction.delete:
+        unawaited(_delete(TpDestructiveConfirmSource.menu));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final currencies = ref.watch(expenseCurrenciesProvider);
+    final canWrite = canWriteLedger(widget.ledger);
+    final part = myPart(expense, widget.ledger.myMemberId);
+    final secondary = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final row = InkWell(
+      onTap: () =>
+          context.push(expenseDetailLocation(widget.ledger.tripId, expense.id)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          TpSpacing.s4,
+          TpSpacing.s3,
+          TpSpacing.s2,
+          TpSpacing.s3,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(TpRadius.md),
+              ),
+              child: Icon(
+                expenseCategoryIcon(expense.category),
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: TpSpacing.s3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(expenseTitle(expense), style: theme.textTheme.bodyLarge),
+                  Text(
+                    '${memberName(widget.ledger, expense.payerId)}付 · '
+                    '${splitSummary(expense)}',
+                    style: secondary,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: TpSpacing.s2),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatMoney(expense.amount, expense.currency, currencies),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (part != null)
+                  Text(
+                    '${part.lent ? '你借出' : '你的份'} '
+                    '${formatMoney(part.amount, expense.currency, currencies)}',
+                    style: secondary,
+                  ),
+              ],
+            ),
+            if (canWrite)
+              TpMoreMenuButton<_RowAction>(
+                key: ValueKey('expense-row-more-${expense.id}'),
+                controller: _menuController,
+                tooltip: '支出選項',
+                plain: true,
+                onSelected: _onMenu,
+                items: const [
+                  TpActionItem(
+                    value: _RowAction.edit,
+                    label: '編輯',
+                    icon: CupertinoIcons.pencil,
+                  ),
+                  TpActionItem(
+                    value: _RowAction.copy,
+                    label: '複製一筆',
+                    icon: CupertinoIcons.doc_on_doc,
+                  ),
+                  TpActionItem(
+                    value: _RowAction.delete,
+                    label: '刪除',
+                    icon: CupertinoIcons.delete,
+                    role: TpActionRole.destructive,
+                    dividerBefore: true,
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!canWrite) return row;
+    return GestureDetector(
+      onLongPress: _menuController.open,
+      child: SwipeToDelete(
+        dismissKey: ValueKey('expense-dismiss-${expense.id}'),
+        onDelete: () => _delete(TpDestructiveConfirmSource.direct),
+        child: row,
+      ),
+    );
+  }
+}
+
+/// 精簡日期按鈕：顯示目前日期，按下打開日期選擇器。
+class ExpenseCompactDateButton extends StatelessWidget {
+  const ExpenseCompactDateButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.buttonKey = const ValueKey('expense-date-button'),
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final Key buttonKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: '日期',
+      child: InkWell(
+        key: buttonKey,
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(TpRadius.sm),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: TpSpacing.s3,
+                vertical: TpSpacing.s1,
+              ),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(TpRadius.sm),
+              ),
+              child: Text(label, style: theme.textTheme.bodyLarge),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

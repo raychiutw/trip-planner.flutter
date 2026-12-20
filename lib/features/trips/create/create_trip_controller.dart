@@ -1,5 +1,5 @@
 /// 建立行程狀態機:目的地清單 + 日期模式(固定/彈性)+ 每地天數 + 送出。
-/// 送出時衍生 name/id/countries(見 trip_form_logic)。
+/// 送出時衍生 name(見 trip_form_logic)與國家(見 models/trip_countries)。
 library;
 
 import 'package:flutter/foundation.dart';
@@ -10,9 +10,15 @@ import '../../../api/providers.dart';
 import '../../../app/draft_session.dart';
 import '../../../app/error_message.dart';
 import '../../../models/destination_input.dart';
+import '../../../models/expense_settings.dart';
+import '../../../models/trip_countries.dart';
+import '../trip_currencies.dart';
 import '../trip_form_logic.dart';
 
 enum TripDateMode { fixed, flexible }
+
+/// 新增成功的行程；分帳設定另外寫入，失敗不擋新增。
+typedef CreatedTrip = ({String tripId, bool currenciesSaved});
 
 class CreateTripState {
   CreateTripState({
@@ -24,6 +30,8 @@ class CreateTripState {
     required this.flexMonth,
     this.flexDayCount = 5,
     this.description = '',
+    this.countryChoices = const CountryChoices(),
+    this.currencyChoice,
   }) : destinations = List.unmodifiable(destinations);
 
   final List<DestinationInput> destinations;
@@ -34,6 +42,26 @@ class CreateTripState {
   final int flexMonth;
   final int flexDayCount;
   final String description;
+  final CountryChoices countryChoices;
+
+  /// 使用者手動調整過的幣別；null 時依國家建議。
+  final CurrencyDraft? currencyChoice;
+
+  List<String> suggestedCurrencies(List<CurrencyOption> currencies) =>
+      suggestCurrencies(countries, currencies, kDefaultHomeCurrency);
+
+  CurrencyDraft currencyDraft(List<CurrencyOption> currencies) =>
+      currencyChoice ??
+      CurrencyDraft(
+        homeCurrency: kDefaultHomeCurrency,
+        travelCurrencies: suggestedCurrencies(currencies),
+      );
+
+  List<String> get suggestedCountries =>
+      suggestedTripCountries(destinations.map((d) => d.country));
+
+  List<String> get countries =>
+      resolveTripCountries(const [], suggestedCountries, countryChoices);
 
   String? get startDate => dateMode == TripDateMode.fixed
       ? fixedStart
@@ -74,6 +102,8 @@ class CreateTripState {
     int? flexMonth,
     int? flexDayCount,
     String? description,
+    CountryChoices? countryChoices,
+    CurrencyDraft? currencyChoice,
   }) {
     return CreateTripState(
       destinations: destinations ?? this.destinations,
@@ -84,6 +114,8 @@ class CreateTripState {
       flexMonth: flexMonth ?? this.flexMonth,
       flexDayCount: flexDayCount ?? this.flexDayCount,
       description: description ?? this.description,
+      countryChoices: countryChoices ?? this.countryChoices,
+      currencyChoice: currencyChoice ?? this.currencyChoice,
     );
   }
 
@@ -96,16 +128,18 @@ class CreateTripState {
       flexYear == other.flexYear &&
       flexMonth == other.flexMonth &&
       flexDayCount == other.flexDayCount &&
-      description == other.description;
+      description == other.description &&
+      countryChoices == other.countryChoices &&
+      currencyChoice == other.currencyChoice;
 }
 
 class CreateTripController extends Notifier<CreateTripState> {
-  late DraftSession<CreateTripState, String> _session;
+  late DraftSession<CreateTripState, CreatedTrip> _session;
 
   @override
   CreateTripState build() {
     final now = DateTime.now();
-    _session = DraftSession<CreateTripState, String>(
+    _session = DraftSession<CreateTripState, CreatedTrip>(
       initial: CreateTripState(flexYear: now.year, flexMonth: now.month),
       equivalent: (a, b) => a.equivalent(b),
       write: (snapshot) async {
@@ -117,10 +151,29 @@ class CreateTripController extends Notifier<CreateTripState> {
               startDate: draft.startDate!,
               endDate: draft.endDate!,
               description: draft.description.isEmpty ? null : draft.description,
-              countries: deriveCountries(draft.destinations),
+              countries: draft.countries.isEmpty
+                  ? null
+                  : draft.countries.join(','),
               destinations: draft.destinations,
             );
-        return DraftAccepted(draft: draft, result: result.tripId);
+        final currencies = ref.read(currencyOptionsProvider).value;
+        var currenciesSaved = true;
+        if (currencies != null) {
+          try {
+            await ref
+                .read(expenseRepositoryProvider)
+                .updateSettings(
+                  result.tripId,
+                  initialSettingsPatch(draft.currencyDraft(currencies)),
+                );
+          } on Exception {
+            currenciesSaved = false;
+          }
+        }
+        return DraftAccepted(
+          draft: draft,
+          result: (tripId: result.tripId, currenciesSaved: currenciesSaved),
+        );
       },
       describeError: (error) => error is ApiError && error.status == 409
           ? '行程新增衝突，請再試一次'
@@ -180,6 +233,14 @@ class CreateTripController extends Notifier<CreateTripState> {
       _edit(state.copyWith(flexDayCount: n.clamp(1, 30)));
   void setDescription(String s) => _edit(state.copyWith(description: s));
 
+  void addCountry(String code) =>
+      _edit(state.copyWith(countryChoices: state.countryChoices.add(code)));
+  void removeCountry(String code) =>
+      _edit(state.copyWith(countryChoices: state.countryChoices.remove(code)));
+
+  void setCurrencies(CurrencyDraft draft) =>
+      _edit(state.copyWith(currencyChoice: draft));
+
   void setQuota(int index, int n) {
     final list = [...state.destinations];
     list[index] = list[index].copyWith(dayQuota: n);
@@ -187,13 +248,13 @@ class CreateTripController extends Notifier<CreateTripState> {
   }
 
   /// 送出當下草稿；只有仍有效的 session 憑證能完成導頁。
-  Future<DraftSaved<String>?> submit() async {
+  Future<DraftSaved<CreatedTrip>?> submit() async {
     if (!canSubmit) return null;
     return _session.submit();
   }
 
   /// 憑證必須仍屬於目前 session 的已接受草稿，才能導航。
-  bool canFinish(DraftSaved<String> saved) => _session.canFinish(saved);
+  bool canFinish(DraftSaved<CreatedTrip> saved) => _session.canFinish(saved);
 }
 
 final createTripControllerProvider =

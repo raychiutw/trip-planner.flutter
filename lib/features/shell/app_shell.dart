@@ -1,4 +1,4 @@
-/// App shell：4-tab root navigation（StatefulShellRoute 的外殼）。
+/// App shell：5-tab root navigation（StatefulShellRoute 的外殼）。
 library;
 
 import 'dart:async';
@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_feedback.dart';
+import '../../app/root_tabs.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_glass_surface.dart';
@@ -21,7 +22,7 @@ import '../trips/current_trip_provider.dart';
 import '../trips/trips_list_screen.dart';
 import 'apple_root_tab_bar.dart';
 
-/// 4-tab 自適應導覽外殼：行程／地圖／收藏／Bot。
+/// 5-tab 自適應導覽外殼：行程／地圖／分帳／收藏／Bot。
 ///
 /// Compact 寬度將內容延伸到浮動玻璃 tab bar 底下；regular 寬度改在頂部顯示
 /// 同一組 tabs。底部錨定內容一律用 `rootTabBottomInset` 避開 compact tab bar。
@@ -48,7 +49,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final _rootReselects = ValueNotifier<int>(0);
   final _rootTabFocusNodes = List.generate(
-    4,
+    RootTab.values.length,
     (index) => FocusNode(debugLabel: 'root-tab-$index'),
   );
 
@@ -71,7 +72,7 @@ class _AppShellState extends State<AppShell> {
   bool get _onMediaBranch {
     final shell = widget.navigationShell;
     return shell.route.branches[shell.currentIndex].defaultRoute?.path ==
-        '/map';
+        RootTab.map.path;
   }
 
   @override

@@ -10,12 +10,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/adaptive.dart';
 import '../../../app/adaptive_content.dart';
+import '../../../app/app_feedback.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_chip.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_segmented_control.dart';
+import '../../offline/offline_sync.dart';
+import '../trip_currencies.dart';
 import '../trips_list_screen.dart';
 import '../widgets/destination_picker.dart';
+import '../widgets/trip_country_section.dart';
+import '../widgets/trip_currency_section.dart';
 import 'create_trip_controller.dart';
 
 class CreateTripScreen extends ConsumerStatefulWidget {
@@ -45,13 +50,17 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen> {
     if (saved != null && mounted && controller.canFinish(saved)) {
       HapticFeedback.lightImpact();
       ref.invalidate(myTripsProvider);
-      context.go('/trips/${Uri.encodeComponent(saved.result)}');
+      context.go('/trips/${Uri.encodeComponent(saved.result.tripId)}');
+      if (!saved.result.currenciesSaved) {
+        showAppError(context, '行程已建立，但幣別沒有存到。請到「編輯行程」再設定一次。');
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(createTripControllerProvider);
+    ref.watch(currencyOptionsProvider);
     final basicsReady = state.destinations.isNotEmpty && state.totalDays > 0;
 
     return AppUnsavedChangesGuard(
@@ -104,6 +113,34 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen> {
                       onRemove: _ctrl.removeDestination,
                       onReorder: _ctrl.reorderDestination,
                     ),
+                    const SizedBox(height: TpSpacing.s5),
+                    _sectionTitle(context, '國家'),
+                    TripCountrySection(
+                      enabled: _ctrl.editingEnabled,
+                      selected: state.countries,
+                      suggested: state.suggestedCountries,
+                      hasDestinations: state.destinations.isNotEmpty,
+                      onAdd: _ctrl.addCountry,
+                      onRemove: _ctrl.removeCountry,
+                    ),
+                    if (state.destinations.isNotEmpty ||
+                        state.countries.isNotEmpty) ...[
+                      const SizedBox(height: TpSpacing.s5),
+                      _sectionTitle(context, '幣別'),
+                      CurrencyOptionsBuilder(
+                        builder: (context, currencies) {
+                          final online = ref.watch(deviceOnlineProvider);
+                          return TripCurrencySection(
+                            currencies: currencies,
+                            value: state.currencyDraft(currencies),
+                            suggested: state.suggestedCurrencies(currencies),
+                            enabled: _ctrl.editingEnabled && online,
+                            notice: online ? null : kCurrencyOfflineNotice,
+                            onChanged: _ctrl.setCurrencies,
+                          );
+                        },
+                      ),
+                    ],
                     const SizedBox(height: TpSpacing.s5),
                     _sectionTitle(context, '日期'),
                     _DateModeSection(state: state, ctrl: _ctrl),

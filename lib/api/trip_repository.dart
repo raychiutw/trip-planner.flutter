@@ -21,6 +21,7 @@ import '../models/trip_poi_health.dart';
 import 'api_client.dart';
 import 'cache_read_policy.dart';
 import 'cache/offline_op.dart';
+import 'cache/trip_offline_ops.dart';
 
 /// 行程 JSON 匯出結果，`content` 可直接寫入 `fileName`。
 class TripJsonExport {
@@ -109,7 +110,7 @@ class TripRepository {
     required String endDate,
     String? title,
     String? description,
-    String countries = 'JP',
+    String? countries,
     int published = 0,
     String dataSource = 'manual',
     String lang = 'zh-TW',
@@ -123,7 +124,7 @@ class TripRepository {
         'endDate': endDate,
         'title': ?title,
         'description': ?description,
-        'countries': countries,
+        'countries': ?countries,
         'published': published,
         'data_source': dataSource,
         'lang': lang,
@@ -358,7 +359,7 @@ class TripRepository {
       'POST',
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}',
       body: fields,
-      optimistic: OfflineOp('note.create', OfflineResource.tripNotes, tripId, {
+      optimistic: OfflineOp(TripOfflineOps.noteCreate, tripId, {
         'sectionKey': _notesSectionKey(section),
         'fields': fields,
       }),
@@ -377,7 +378,7 @@ class TripRepository {
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}/$rowId',
       body: {...fields, 'expectedVersion': ?expectedVersion},
-      optimistic: OfflineOp('note.update', OfflineResource.tripNotes, tripId, {
+      optimistic: OfflineOp(TripOfflineOps.noteUpdate, tripId, {
         'sectionKey': _notesSectionKey(section),
         'rowId': rowId,
         'fields': fields,
@@ -394,7 +395,7 @@ class TripRepository {
     return _client.sendMutation(
       'DELETE',
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}/$rowId',
-      optimistic: OfflineOp('note.delete', OfflineResource.tripNotes, tripId, {
+      optimistic: OfflineOp(TripOfflineOps.noteDelete, tripId, {
         'sectionKey': _notesSectionKey(section),
         'rowId': rowId,
       }),
@@ -532,7 +533,7 @@ class TripRepository {
         'end_time': endTime,
         'source': source,
       },
-      optimistic: OfflineOp('entry.add', OfflineResource.tripDays, tripId, {
+      optimistic: OfflineOp(TripOfflineOps.entryAdd, tripId, {
         'dayNum': dayNum,
         'title': title,
         'description': description,
@@ -565,7 +566,7 @@ class TripRepository {
         'end_time': endTime,
         'expectedVersion': expectedVersion,
       },
-      optimistic: OfflineOp('entry.update', OfflineResource.tripDays, tripId, {
+      optimistic: OfflineOp(TripOfflineOps.entryUpdate, tripId, {
         'entryId': entryId,
         'description': description,
         'startTime': startTime,

@@ -31,23 +31,27 @@ HIG 是設計指引，不是逐像素的認證規格。本文件使用「HIG 必
 
 ### 3.1 Root tabs
 
-iPhone 固定四個 root tabs：
+iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-expense.md)）：
 
 | 順序 | 標籤 | SF Symbol | Selected |
 |---:|---|---|---|
 | 1 | 行程 | `suitcase` | `suitcase.fill` |
 | 2 | 地圖 | `map` | `map.fill` |
-| 3 | 收藏 | `heart` | `heart.fill` |
-| 4 | Bot | 機器人（Material `smart_toy`） | 機器人（Material `smart_toy`） |
+| 3 | 分帳 | `arrow.right.arrow.left.circle.fill` | `arrow.right.arrow.left.circle.fill` |
+| 4 | 收藏 | `heart` | `heart.fill` |
+| 5 | Bot | 機器人（Material `smart_toy`） | 機器人（Material `smart_toy`） |
 
 - **HIG 必須**：tab bar 只負責頂層導覽，不放搜尋、輸入、POI、建立或其他動作。
-- **HIG 必須**：四個 tab 永遠存在，不因載入、空狀態、權限或目前頁面隱藏、停用或換位置。
+- **HIG 必須**：五個 tab 永遠存在，不因載入、空狀態、權限或目前頁面隱藏、停用或換位置。
+- **Tripline 決策**：分帳 tab 與地圖一樣依目前行程顯示；在分帳換行程後，行程與地圖 tab 停在同一趟。沒有行程時顯示建立行程的引導。
+- **Tripline 決策**：分帳首頁上方是「我的收支」（各幣別分開的應收／應付，有結算幣別且匯率齊全時附合併約略值），接著「跟你有關的轉帳」（每筆「記還款」），最後是帳本；不能寫的人看「這趟總花費」與全部建議轉帳、沒有「記還款」。標題列只有「＋」，記一筆還款、結算、分帳成員、幣別與匯率放「⋯」。結算是詳情頁，分段控制「分開／合併」，每個幣別或合併結果一張卡片，缺匯率時說明缺哪些、可寫的人就地填匯率；全部還清時顯示已結清。結算一律在本機算，包含尚未送出的支出與還款（trip-planner#1856）。
 - **HIG 必須**：使用單字 label 與 SF Symbols；selected 使用可用的 filled variant。
 - **HIG 必須**：切換 tab 時保留各 branch 的 Navigation Stack、Day、篩選與捲動位置。
 - **Tripline 決策**：再次點擊目前 tab 時，詳情頁回到該 branch 根畫面；已在根畫面時捲回頂端。不得清除搜尋條件或重新載入資料。
 - **HIG 建議**：成功切換時使用輕量 selection haptic。
 - **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選取表面保持中性，品牌 tint 只用於前景。
 - **HIG 必須**：放大文字仍完整可讀且每個 tab 至少 44×44pt；必要時以公開 barHeight 增加高度，並同步 regular 頂部佔位與 compact 底部內容／accessory 留白。
+- **Tripline 決策**：標籤字級封頂 1.35 倍（T3）；字級被封頂時，長按 tab 出現放大提示（Large Content Viewer），放開時切到該 tab。
 - **Tripline 決策**：套件尚未接通的鍵盤與讀屏啟用由薄轉接保留，每次動作只切換一次；轉接區不攔截指標，不取代套件點選或拖曳。
 
 ### 3.2 iPad 與 regular width
@@ -311,6 +315,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **HIG 必須**：離線時保留可用快取並顯示持續性離線狀態。無法離線執行的動作仍可被理解，點擊後說明原因。
 - **HIG 必須**：Root tabs 不因離線、空狀態或錯誤消失。
 - **HIG 必須**：載入、錯誤與完成狀態需透過 live region 或等效 semantics 對 assistive technology 宣告。
+- **Tripline 決策**：同步衝突 sheet 逐筆卡片、右上「完成」（沒選任何一筆時直接關閉，不預選）。分帳的卡片標示類型（雙方都改到／被拒絕、請修正／刪除與修改衝突）、金額依幣別最小單位格式化、金額與分攤一起選；被拒絕的支出與還款以「修正…」直接打開編輯，送出後移除那筆（trip-planner#1856）。
 
 ## 15. 系統權限
 

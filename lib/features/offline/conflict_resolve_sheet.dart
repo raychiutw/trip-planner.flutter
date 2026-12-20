@@ -1,6 +1,8 @@
 /// 衝突解決表單：先逐筆選擇保留版本，再一次套用。
 library;
 
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,11 @@ import '../../app/adaptive.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_filled_button.dart';
 import '../../ui/tp_settings_group.dart';
+import '../expense/expense_conflict_view.dart';
+import '../expense/expense_form_sheet.dart';
+import '../expense/expense_members_screen.dart' show showMemberFormSheet;
+import '../expense/expense_providers.dart';
+import '../expense/repayment_form_sheet.dart';
 import '../trip_detail/entry_mutations.dart';
 import 'offline_sync.dart';
 
@@ -25,7 +32,7 @@ Future<void> showConflictResolveSheet(
     await showAppFormSheet(
       context,
       title: '同步衝突',
-      submitLabel: '套用所選版本',
+      submitLabel: '完成',
       submitKey: const ValueKey('conflict-apply'),
       controller: controller,
       builder: (_) => _ConflictResolveForm(controller: controller),
@@ -88,10 +95,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
   }
 
   void _syncFormState() {
-    widget.controller.update(
-      dirty: _choices.isNotEmpty,
-      canSubmit: _choices.isNotEmpty,
-    );
+    widget.controller.update(dirty: _choices.isNotEmpty, canSubmit: true);
   }
 
   void _select(String id, _ConflictChoice choice) {
@@ -100,6 +104,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
   }
 
   Future<bool> _apply() async {
+    if (_choices.isEmpty) return true;
     final conflicts = ref.read(syncConflictRecordsProvider).value ?? const [];
     try {
       for (final conflict in conflicts) {
@@ -115,6 +120,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
         }
       }
       invalidateTripFamilies(ref);
+      ref.invalidate(expenseLedgerProvider);
       return true;
     } on Exception {
       if (mounted) showAppNotice(context, '仍離線，稍後重試');
@@ -122,10 +128,65 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
     }
   }
 
+  Future<void> _fix(ConflictRecord conflict, LedgerConflictView view) async {
+    final ledger = ref.read(expenseLedgerProvider(view.tripId)).value;
+    if (ledger == null) return;
+    final body = <String, dynamic>{
+      for (final e in (conflict.body as Map? ?? const {}).entries)
+        if (e.key != 'expectedVersion') e.key as String: e.value,
+    };
+    final correction = (id: view.entityId, body: body);
+    Future<void> resolved() async {
+      await ref.read(apiClientProvider).resolveConflictKeepTheirs(conflict);
+      setState(() => _choices.remove(conflict.id));
+      _syncFormState();
+    }
+
+    switch (view.entity) {
+      case LedgerConflictEntity.expense:
+        await showExpenseFormSheet(
+          context,
+          ledger: ledger,
+          expense: ledger.expenses
+              .where((e) => e.id == view.entityId)
+              .firstOrNull,
+          correction: correction,
+          onSubmitted: resolved,
+        );
+      case LedgerConflictEntity.repayment:
+        await showRepaymentFormSheet(
+          context,
+          ledger: ledger,
+          correction: correction,
+          onSubmitted: resolved,
+        );
+      case LedgerConflictEntity.member:
+        final member = ledger.members
+            .where((m) => m.id == view.entityId)
+            .firstOrNull;
+        if (member == null && conflict.method != 'PUT') return;
+        await showMemberFormSheet(
+          context,
+          ledger: ledger,
+          member: member,
+          correction: correction,
+          onSubmitted: resolved,
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final conflicts = ref.watch(syncConflictRecordsProvider).value ?? const [];
+    final currencies = ref.watch(expenseCurrenciesProvider);
+    LedgerConflictView? viewOf(ConflictRecord c) {
+      final tripId = ledgerConflictTripId(c);
+      if (tripId == null) return null;
+      final ledger = ref.watch(expenseLedgerProvider(tripId)).value;
+      return describeLedgerConflict(c, ledger, currencies);
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
@@ -152,8 +213,10 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
             if (index > 0) const SizedBox(height: TpSpacing.s3),
             _ConflictCard(
               conflict: conflicts[index],
+              view: viewOf(conflicts[index]),
               choice: _choices[conflicts[index].id],
               onSelected: (choice) => _select(conflicts[index].id, choice),
+              onFix: (view) => unawaited(_fix(conflicts[index], view)),
             ),
           ],
       ],
@@ -164,19 +227,58 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
 class _ConflictCard extends StatelessWidget {
   const _ConflictCard({
     required this.conflict,
+    required this.view,
     required this.choice,
     required this.onSelected,
+    required this.onFix,
   });
 
   final ConflictRecord conflict;
+  final LedgerConflictView? view;
   final _ConflictChoice? choice;
   final ValueChanged<_ConflictChoice> onSelected;
+  final ValueChanged<LedgerConflictView> onFix;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final conflict = this.conflict;
-    final chosenLabel = choice == _ConflictChoice.ours ? '已選：你的' : '已選：對方的';
+    final view = this.view;
+    final rejected = conflict.kind == ConflictKind.rejected;
+    final chosenLabel = rejected
+        ? '已選：捨棄'
+        : choice == _ConflictChoice.ours
+        ? (conflict.kind == ConflictKind.deleteStale ? '已選：仍要刪除' : '已選：你的')
+        : '已選：對方的';
+    final sub = theme.textTheme.labelMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final groups = view != null
+        ? view.groups
+        : [
+            for (final field in conflict.conflictFields)
+              LedgerConflictGroup(
+                _fieldLabel(field),
+                [_displayValue(conflict.ours[field])],
+                [_displayValue(conflict.theirs[field])],
+              ),
+          ];
+    Widget choiceButton(_ConflictChoice value, String label) => MergeSemantics(
+      child: Semantics(
+        selected: choice == value,
+        child: TpFilledButton(
+          key: ValueKey(
+            value == _ConflictChoice.ours
+                ? 'conflict-keep-ours-${conflict.id}'
+                : 'conflict-keep-theirs-${conflict.id}',
+          ),
+          tonal: choice != value,
+          onPressed: () => onSelected(value),
+          label: label,
+        ),
+      ),
+    );
     return TpGroupedSurface(
       key: ValueKey('conflict-card-${conflict.id}'),
       children: [
@@ -185,36 +287,59 @@ class _ConflictCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _conflictTitle(conflict),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: TpSpacing.s3),
-              for (final field in conflict.conflictFields) ...[
+              if (view != null) ...[
                 Text(
-                  _fieldLabel(field),
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  view.kindLabel,
+                  style: view.danger
+                      ? sub?.copyWith(color: colorScheme.error)
+                      : sub,
                 ),
                 const SizedBox(height: TpSpacing.s1),
+              ],
+              Text(
+                view?.title ?? _conflictTitle(conflict),
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: TpSpacing.s3),
+              if (view?.summary != null) ...[
+                _SideValue(label: '你離線時記的', value: view!.summary!),
+                const SizedBox(height: TpSpacing.s2),
+              ],
+              if (view?.message != null) ...[
+                Text(view!.message!, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: TpSpacing.s3),
+              ],
+              for (final group in groups) ...[
+                if (group.label.isNotEmpty) ...[
+                  Text(group.label, style: sub),
+                  const SizedBox(height: TpSpacing.s1),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: _SideValue(
                         label: '你的',
-                        value: _displayValue(conflict.ours[field]),
+                        value: group.mine.join('\n'),
                       ),
                     ),
                     const SizedBox(width: TpSpacing.s2),
                     Expanded(
                       child: _SideValue(
                         label: '對方',
-                        value: _displayValue(conflict.theirs[field]),
+                        value: group.theirs.join('\n'),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: TpSpacing.s3),
+              ],
+              if (view?.autoMerged != null) ...[
+                Text(
+                  view!.autoMerged!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: TpSpacing.s3),
               ],
@@ -236,8 +361,9 @@ class _ConflictCard extends StatelessWidget {
                         const SizedBox(width: TpSpacing.s1),
                         Text(
                           chosenLabel,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: colorScheme.primary),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colorScheme.primary,
+                          ),
                         ),
                       ],
                     ),
@@ -245,33 +371,33 @@ class _ConflictCard extends StatelessWidget {
                 ),
                 const SizedBox(height: TpSpacing.s2),
               ],
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  MergeSemantics(
-                    child: Semantics(
-                      selected: choice == _ConflictChoice.theirs,
-                      child: TpFilledButton(
-                        key: ValueKey('conflict-keep-theirs-${conflict.id}'),
-                        tonal: choice != _ConflictChoice.theirs,
-                        onPressed: () => onSelected(_ConflictChoice.theirs),
-                        label: '用對方的',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: TpSpacing.s2),
-                  MergeSemantics(
-                    child: Semantics(
-                      selected: choice == _ConflictChoice.ours,
-                      child: TpFilledButton(
-                        key: ValueKey('conflict-keep-ours-${conflict.id}'),
-                        tonal: choice != _ConflictChoice.ours,
-                        onPressed: () => onSelected(_ConflictChoice.ours),
-                        label: '保留你的',
-                      ),
-                    ),
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: TpSpacing.s2,
+                  runSpacing: TpSpacing.s2,
+                  children: rejected
+                      ? [
+                          choiceButton(_ConflictChoice.theirs, '捨棄'),
+                          if (view != null && view.fixable)
+                            TpFilledButton(
+                              key: ValueKey('conflict-fix-${conflict.id}'),
+                              tonal: true,
+                              onPressed: () => onFix(view),
+                              label: '修正…',
+                            ),
+                        ]
+                      : conflict.kind == ConflictKind.deleteStale
+                      ? [
+                          choiceButton(_ConflictChoice.theirs, '保留對方的'),
+                          choiceButton(_ConflictChoice.ours, '仍要刪除'),
+                        ]
+                      : [
+                          choiceButton(_ConflictChoice.theirs, '用對方的'),
+                          choiceButton(_ConflictChoice.ours, '保留你的'),
+                        ],
+                ),
               ),
             ],
           ),

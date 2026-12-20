@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/adaptive.dart';
+import 'package:tripline/app/root_tabs.dart';
 import 'package:tripline/features/shell/apple_root_tab_bar.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_action_item.dart';
@@ -522,7 +523,10 @@ void main() {
       final boundaryKey = GlobalKey();
       var selected = 0;
       var selections = 0;
-      final focusNodes = List.generate(4, (_) => FocusNode());
+      final focusNodes = List.generate(
+        RootTab.values.length,
+        (_) => FocusNode(),
+      );
       addTearDown(() {
         for (final node in focusNodes) {
           node.dispose();
@@ -623,17 +627,17 @@ void main() {
       expect(await pixel('地圖'), firstSelection);
       expect(await pixel('行程'), unselected);
       expect(selections, 1);
-      final mapNode = tester.getSemantics(find.bySemanticsLabel('收藏'));
+      final mapNode = tester.getSemantics(find.bySemanticsLabel('分帳'));
       mapNode.owner!.performAction(mapNode.id, ui.SemanticsAction.tap);
       await tester.pumpAndSettle();
       expect(selections, 2);
       expect(selected, 2);
-      focusNodes[3].requestFocus();
+      focusNodes[RootTab.bot.index].requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(selections, 3);
-      expect(selected, 3);
+      expect(selected, RootTab.bot.index);
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle();
       expect(selections, 4, reason: '再次啟用目前tab也只呼叫一次');
@@ -889,13 +893,13 @@ void main() {
           )
           .map((icon) => icon.icon)
           .toSet();
-      expect(icons, {
-        CupertinoIcons.briefcase_fill,
-        CupertinoIcons.map_fill,
-        CupertinoIcons.heart_fill,
-        Icons.smart_toy_outlined,
-        Icons.smart_toy,
-      });
+      expect(icons, containsAll([for (final tab in RootTab.values) tab.icon]));
+      expect(
+        icons.difference({
+          for (final tab in RootTab.values) ...{tab.icon, tab.activeIcon},
+        }),
+        isEmpty,
+      );
 
       // 品牌色改走前景：選取態的標籤是 tint，未選取維持中性次要前景。
       expect(

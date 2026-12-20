@@ -77,6 +77,26 @@ void main() {
         );
       }
     });
+    test('分帳設定修改 → 只失效分帳設定與帳本，不動行程其他快取', () {
+      expect(
+        evictionPrefixesFor('PATCH', '/trips/t/expense-settings'),
+        unorderedEquals(<String>[
+          'GET /trips/t/expense-settings',
+          'GET /trips/t/ledger',
+        ]),
+      );
+    });
+    test('分帳成員、支出、還款的寫入 → 只失效帳本', () {
+      for (final (method, path) in [
+        ('PUT', '/trips/t/expenses/e-1'),
+        ('PATCH', '/trips/t/expenses/e-1'),
+        ('DELETE', '/trips/t/expenses/e-1'),
+        ('PUT', '/trips/t/expense-members/m-1'),
+        ('DELETE', '/trips/t/repayments/r-1'),
+      ]) {
+        expect(evictionPrefixesFor(method, path), ['GET /trips/t/ledger']);
+      }
+    });
     test('trip 編輯/刪除 → trip + 清單', () {
       final p = evictionPrefixesFor('PUT', '/trips/t');
       expect(

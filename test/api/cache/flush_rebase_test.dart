@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/offline_op.dart';
+import 'package:tripline/api/cache/trip_offline_ops.dart';
 import 'package:tripline/api/cache/offline_sync_engine.dart';
 
 import 'scripted_send.dart';
@@ -16,6 +17,7 @@ void main() {
     cache = InMemoryCacheStore();
     // 引擎只認一個 send 函式與一個 store:不需要 dio,也不需要把整個 ApiClient 建起來。
     engine = OfflineSyncEngine(
+      registry: TripOfflineOps.registry,
       send: (method, path, {body, query}) =>
           adapter.send(method, path, body: body, query: query),
       store: cache,
@@ -776,12 +778,10 @@ void main() {
       'PATCH',
       '/trips/t/entries/5',
       body: {'title': '新', 'expectedVersion': 1},
-      optimistic: OfflineOp(
-        'entry.update',
-        OfflineResource.tripDays,
-        't',
-        const {'entryId': 5, 'title': '新'},
-      ),
+      optimistic: OfflineOp(TripOfflineOps.entryUpdate, 't', const {
+        'entryId': 5,
+        'title': '新',
+      }),
     );
     expect(result, isNull, reason: '離線 → 樂觀成功回 null');
     expect(await cache.readQueue(), hasLength(1));

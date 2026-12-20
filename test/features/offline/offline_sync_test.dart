@@ -4,11 +4,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/offline_op.dart';
+import 'package:tripline/api/cache/trip_offline_ops.dart';
+import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/providers.dart';
+import 'package:tripline/features/expense/expense_providers.dart';
+import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
 
 class _ControlledApiClient extends ApiClient {
@@ -24,6 +29,8 @@ class _ControlledApiClient extends ApiClient {
     return response.future;
   }
 }
+
+class _MockExpenseRepo extends Mock implements ExpenseRepository {}
 
 void main() {
   late Dio dio;
@@ -90,6 +97,41 @@ void main() {
     return container.read(syncConflictRecordsProvider).value ?? const [];
   }
 
+  test('同步有送出時重新讀取帳本', () async {
+    final repo = _MockExpenseRepo();
+    var reads = 0;
+    when(() => repo.watchLedger('t')).thenAnswer((_) {
+      reads++;
+      return Stream.value(
+        ExpenseLedger.fromJson(const {'tripId': 't', 'canWrite': true}),
+      );
+    });
+    final scoped = ProviderContainer(
+      overrides: [
+        cacheStoreProvider.overrideWithValue(cache),
+        apiClientProvider.overrideWithValue(
+          ApiClient(dio: dio, cacheStore: cache),
+        ),
+        expenseRepositoryProvider.overrideWithValue(repo),
+      ],
+    );
+    addTearDown(scoped.dispose);
+    scoped.listen(expenseLedgerProvider('t'), (_, _) {});
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, 1);
+
+    await cache.appendMutation(mut('ledger'));
+    adapter.onPost(
+      '/trips/t/days/1/entries',
+      (s) => s.reply(200, {'ok': true}),
+      data: Matchers.any,
+    );
+    await scoped.read(offlineSyncControllerProvider.notifier).sync();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(reads, 2);
+  });
+
   test('sync 成功 → 佇列清空、count 歸零', () async {
     await cache.appendMutation(mut('1'));
     adapter.onPost(
@@ -145,12 +187,10 @@ void main() {
           'POST',
           '/trips/t/days/1/entries',
           body: const {'title': 'later'},
-          optimistic: OfflineOp(
-            'entry.add',
-            OfflineResource.tripDays,
-            't',
-            const {'dayNum': 1, 'title': 'later'},
-          ),
+          optimistic: OfflineOp(TripOfflineOps.entryAdd, 't', const {
+            'dayNum': 1,
+            'title': 'later',
+          }),
         );
     for (var attempt = 0; attempt < 20; attempt++) {
       if (container.read(offlineSyncControllerProvider).hasError) break;

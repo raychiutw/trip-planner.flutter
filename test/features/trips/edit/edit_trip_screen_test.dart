@@ -6,23 +6,56 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
+import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/cache_read_policy.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/adaptive.dart';
+import 'package:tripline/features/expense/expense_providers.dart'
+    show expenseLedgerProvider;
 import 'package:tripline/features/favorites/explore/explore_controller.dart'
     show poiRepositoryProvider;
+import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/features/trips/edit/edit_trip_controller.dart';
 import 'package:tripline/features/trips/edit/edit_trip_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/destination_input.dart';
+import 'package:tripline/models/expense_ledger.dart';
+import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
+import 'package:tripline/features/trips/trips_list_screen.dart'
+    show myTripsProvider;
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_picker_field.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 
 class _MockTripRepo extends Mock implements TripRepository {}
 
 class _MockPoiRepo extends Mock implements PoiRepository {}
+
+class _MockExpenseRepo extends Mock implements ExpenseRepository {}
+
+const _currencies = [
+  CurrencyOption(code: 'TWD', name: '新台幣', decimals: 0, countries: ['TW']),
+  CurrencyOption(code: 'JPY', name: '日圓', decimals: 0, countries: ['JP']),
+  CurrencyOption(code: 'EUR', name: '歐元', decimals: 2, countries: ['FR']),
+  CurrencyOption(code: 'USD', name: '美元', decimals: 2, countries: ['US']),
+];
+
+ExpenseSettings _settings({
+  List<String> travel = const ['JPY', 'EUR'],
+  String? settlement,
+  int version = 3,
+}) => ExpenseSettings(
+  tripId: 'okinawa',
+  homeCurrency: 'TWD',
+  travelCurrencies: travel,
+  settlementCurrency: settlement,
+  rates: const {},
+  version: version,
+);
 
 const _trip = Trip(
   id: 'okinawa',
@@ -57,14 +90,25 @@ const _days = [
 ];
 
 void main() {
-  setUpAll(() => registerFallbackValue(<DestinationInput>[]));
+  setUpAll(() {
+    registerFallbackValue(<DestinationInput>[]);
+    registerFallbackValue(<String, Object?>{});
+  });
 
   late _MockTripRepo tripRepo;
   late _MockPoiRepo poiRepo;
+  late _MockExpenseRepo expenseRepo;
 
   setUp(() {
     tripRepo = _MockTripRepo();
     poiRepo = _MockPoiRepo();
+    expenseRepo = _MockExpenseRepo();
+    when(
+      () => expenseRepo.fetchCurrencies(),
+    ).thenAnswer((_) async => _currencies);
+    when(
+      () => expenseRepo.fetchSettings(any()),
+    ).thenAnswer((_) async => _settings());
     when(() => tripRepo.fetchTrip(any())).thenAnswer((_) async => _trip);
     when(
       () => tripRepo.fetchDaySummaries(any()),
@@ -90,7 +134,7 @@ void main() {
     ).thenAnswer((_) async {});
   });
 
-  Widget buildApp() {
+  Widget buildApp({String role = 'member', bool? ledgerCanWrite}) {
     final router = GoRouter(
       initialLocation: '/edit-trip/okinawa',
       routes: [
@@ -105,8 +149,27 @@ void main() {
       overrides: [
         tripRepositoryProvider.overrideWithValue(tripRepo),
         poiRepositoryProvider.overrideWithValue(poiRepo),
+        expenseRepositoryProvider.overrideWithValue(expenseRepo),
+        expenseLedgerProvider.overrideWith(
+          (ref, tripId) => Stream.value(
+            ExpenseLedger.fromJson({
+              'tripId': tripId,
+              'settings': {'tripId': tripId, 'homeCurrency': 'TWD'},
+              'canWrite': ledgerCanWrite ?? role != 'viewer',
+            }),
+          ),
+        ),
+        myTripsProvider.overrideWith(
+          (ref) => Stream.value([
+            TripSummary(tripId: 'okinawa', name: 'Okinawa', role: role),
+          ]),
+        ),
       ],
-      child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),
+      child: MaterialApp.router(
+        theme: AppTheme.light(),
+        routerConfig: router,
+        builder: (_, child) => AppKeyboardDismissRegion(child: child!),
+      ),
     );
   }
 
@@ -114,6 +177,7 @@ void main() {
     overrides: [
       tripRepositoryProvider.overrideWithValue(tripRepo),
       poiRepositoryProvider.overrideWithValue(poiRepo),
+      expenseRepositoryProvider.overrideWithValue(expenseRepo),
     ],
     child: MaterialApp(
       theme: AppTheme.light(),
@@ -630,6 +694,12 @@ void main() {
       ),
     );
     await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('edit-shift-days')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     final localizations = MaterialLocalizations.of(
@@ -1365,5 +1435,293 @@ void main() {
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
     expect(fetchCount, 3);
     expect(find.text('2026-04-25（六）'), findsNothing);
+  });
+
+  group('國家（#1838）', () {
+    Future<void> tapInCountrySection(WidgetTester tester, Finder f) async {
+      final target = find.descendant(
+        of: find.byKey(const ValueKey('trip-country-section')),
+        matching: f,
+      );
+      await tester.scrollUntilVisible(
+        target.first,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(target.first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('沒有國家的既有行程：提示從常去國家挑，挑了立即儲存', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('trip-country-hint')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
+      await tapInCountrySection(tester, find.text('日本'));
+
+      verify(() => tripRepo.updateTrip('okinawa', countries: 'JP')).called(1);
+    });
+
+    testWidgets('移除既有國家 → 立即儲存清空', (tester) async {
+      when(() => tripRepo.fetchTrip(any())).thenAnswer(
+        (_) async => const Trip(
+          id: 'okinawa',
+          name: 'Okinawa',
+          title: '原標題',
+          countries: 'JP',
+          destinations: [TripDestination(name: '那霸')],
+        ),
+      );
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
+
+      verify(() => tripRepo.updateTrip('okinawa', countries: '')).called(1);
+    });
+  });
+
+  group('幣別（#1854）', () {
+    Finder inCurrencySection(Finder f) => find.descendant(
+      of: find.byKey(const ValueKey('trip-currency-section')),
+      matching: f,
+    );
+
+    Future<void> showCurrencySection(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('trip-currency-home')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapInSection(WidgetTester tester, Finder f) async {
+      await tester.ensureVisible(inCurrencySection(f));
+      await tester.pumpAndSettle();
+      await tester.tap(inCurrencySection(f));
+      await tester.pumpAndSettle();
+    }
+
+    void stubCountries(String countries) {
+      when(() => tripRepo.fetchTrip(any())).thenAnswer(
+        (_) async => Trip(
+          id: 'okinawa',
+          name: 'Okinawa',
+          title: '原標題',
+          countries: countries,
+          destinations: const [TripDestination(name: '那霸')],
+        ),
+      );
+    }
+
+    testWidgets('沒設定過幣別的舊行程：依國家建議，確認後才寫入', (tester) async {
+      stubCountries('JP');
+      when(
+        () => expenseRepo.fetchSettings(any()),
+      ).thenAnswer((_) async => _settings(travel: const [], version: 0));
+      when(
+        () => expenseRepo.updateSettings(any(), any()),
+      ).thenAnswer((_) async => _settings(travel: const ['JPY'], version: 1));
+      await tester.pumpWidget(buildApp());
+      await showCurrencySection(tester);
+
+      expect(
+        inCurrencySection(find.text('這趟行程還沒設定旅行幣別。以下依國家建議，確認後就能開始記帳。')),
+        findsOneWidget,
+      );
+      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
+      expect(inCurrencySection(find.text('依國家建議')), findsOneWidget);
+      verifyNever(() => expenseRepo.updateSettings(any(), any()));
+
+      await tapInSection(tester, find.text('確認幣別'));
+
+      verify(
+        () => expenseRepo.updateSettings('okinawa', {
+          'expectedVersion': 0,
+          'travelCurrencies': ['JPY'],
+        }),
+      ).called(1);
+      expect(inCurrencySection(find.text('確認幣別')), findsNothing);
+      expect(inCurrencySection(find.text('依國家建議')), findsNothing);
+    });
+
+    testWidgets('按「編輯」才能移除，移除後立即帶 version 寫入', (tester) async {
+      when(
+        () => expenseRepo.updateSettings(any(), any()),
+      ).thenAnswer((_) async => _settings(travel: const ['JPY'], version: 4));
+      await tester.pumpWidget(buildApp());
+      await showCurrencySection(tester);
+
+      expect(find.byTooltip('移除幣別：歐元 EUR'), findsNothing);
+      await tapInSection(tester, find.text('編輯'));
+      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+
+      verify(
+        () => expenseRepo.updateSettings('okinawa', {
+          'expectedVersion': 3,
+          'travelCurrencies': ['JPY'],
+        }),
+      ).called(1);
+      expect(inCurrencySection(find.text('歐元 EUR')), findsNothing);
+    });
+
+    testWidgets('編輯時可以調整順序', (tester) async {
+      when(() => expenseRepo.updateSettings(any(), any())).thenAnswer(
+        (_) async => _settings(travel: const ['EUR', 'JPY'], version: 4),
+      );
+      await tester.pumpWidget(buildApp());
+      await showCurrencySection(tester);
+
+      await tapInSection(tester, find.text('編輯'));
+      await tapInSection(tester, find.byTooltip('上移：歐元 EUR'));
+
+      verify(
+        () => expenseRepo.updateSettings('okinawa', {
+          'expectedVersion': 3,
+          'travelCurrencies': ['EUR', 'JPY'],
+        }),
+      ).called(1);
+    });
+
+    testWidgets('移除使用中的幣別被拒：顯示是哪個幣別並回復', (tester) async {
+      when(() => expenseRepo.updateSettings(any(), any())).thenThrow(
+        const ApiError(
+          status: 409,
+          code: 'EXPENSE_CURRENCY_IN_USE',
+          message: 'EUR',
+          payload: {
+            'error': {
+              'code': 'EXPENSE_CURRENCY_IN_USE',
+              'message': 'EUR',
+              'currencies': ['EUR'],
+            },
+          },
+        ),
+      );
+      await tester.pumpWidget(buildApp());
+      await showCurrencySection(tester);
+
+      await tapInSection(tester, find.text('編輯'));
+      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+
+      expect(
+        inCurrencySection(find.text('歐元 EUR 已有支出或還款使用，不能移除。')),
+        findsOneWidget,
+      );
+      expect(inCurrencySection(find.text('歐元 EUR')), findsOneWidget);
+    });
+
+    testWidgets('版本衝突：說明原因並改成顯示最新的設定', (tester) async {
+      var reads = 0;
+      when(() => expenseRepo.fetchSettings(any())).thenAnswer(
+        (_) async => ++reads == 1
+            ? _settings()
+            : _settings(travel: const ['JPY', 'USD'], version: 5),
+      );
+      when(() => expenseRepo.updateSettings(any(), any())).thenThrow(
+        const ApiError(status: 409, code: 'STALE_ENTRY', message: 'stale'),
+      );
+      await tester.pumpWidget(buildApp());
+      await showCurrencySection(tester);
+
+      await tapInSection(tester, find.text('編輯'));
+      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+
+      expect(
+        inCurrencySection(find.text('幣別設定已被其他人更新，已改成顯示最新的設定，請再改一次。')),
+        findsOneWidget,
+      );
+      expect(inCurrencySection(find.text('美元 USD')), findsOneWidget);
+      expect(inCurrencySection(find.text('歐元 EUR')), findsNothing);
+    });
+
+    testWidgets('移除結算幣別：不送出，請使用者先改結算幣別', (tester) async {
+      when(
+        () => expenseRepo.fetchSettings(any()),
+      ).thenAnswer((_) async => _settings(settlement: 'EUR'));
+      await tester.pumpWidget(buildApp());
+      await showCurrencySection(tester);
+
+      await tapInSection(tester, find.text('編輯'));
+      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+
+      verifyNever(() => expenseRepo.updateSettings(any(), any()));
+      expect(
+        inCurrencySection(
+          find.text('歐元 EUR 是合併結算用的結算幣別，請先到「分帳 › 幣別與匯率」改結算幣別再移除。'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('viewer 唯讀：沒有編輯、新增與確認', (tester) async {
+      stubCountries('JP');
+      when(
+        () => expenseRepo.fetchSettings(any()),
+      ).thenAnswer((_) async => _settings(travel: const [], version: 0));
+      await tester.pumpWidget(buildApp(role: 'viewer'));
+      await showCurrencySection(tester);
+
+      expect(
+        inCurrencySection(find.text('這趟行程還沒設定旅行幣別，以下是依國家的建議。')),
+        findsOneWidget,
+      );
+      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
+      expect(inCurrencySection(find.text('編輯')), findsNothing);
+      expect(inCurrencySection(find.text('新增幣別')), findsNothing);
+      expect(inCurrencySection(find.text('確認幣別')), findsNothing);
+      final home = tester.widget<TpPickerField<String>>(
+        find.byKey(const ValueKey('trip-currency-home')),
+      );
+      expect(home.onChanged, isNull);
+    });
+
+    testWidgets('寫入權限看帳本不看行程角色：owner 但帳本說不能寫就唯讀', (tester) async {
+      await tester.pumpWidget(buildApp(role: 'owner', ledgerCanWrite: false));
+      await showCurrencySection(tester);
+
+      expect(inCurrencySection(find.text('編輯')), findsNothing);
+      final home = tester.widget<TpPickerField<String>>(
+        find.byKey(const ValueKey('trip-currency-home')),
+      );
+      expect(home.onChanged, isNull);
+    });
+
+    testWidgets('寫入權限看帳本不看行程角色：viewer 但帳本說能寫就可以改', (tester) async {
+      await tester.pumpWidget(buildApp(role: 'viewer', ledgerCanWrite: true));
+      await showCurrencySection(tester);
+
+      expect(inCurrencySection(find.text('編輯')), findsOneWidget);
+    });
+
+    testWidgets('離線時停用並說明需要連線', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      ProviderScope.containerOf(
+        tester.element(find.byType(EditTripScreen)),
+      ).read(deviceOnlineProvider.notifier).set(false);
+      await showCurrencySection(tester);
+
+      expect(
+        inCurrencySection(find.text('幣別設定需要連線，恢復連線後才能修改。')),
+        findsOneWidget,
+      );
+      final add = tester.widget<TpSettingsRow>(
+        find.byKey(const ValueKey('trip-currency-add')),
+      );
+      expect(add.onTap, isNull);
+      final home = tester.widget<TpPickerField<String>>(
+        find.byKey(const ValueKey('trip-currency-home')),
+      );
+      expect(home.onChanged, isNull);
+    });
   });
 }

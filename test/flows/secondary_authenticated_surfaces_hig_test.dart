@@ -54,6 +54,18 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   'lib/features/bot/my_bot_detail_screen.dart': {
     'MyBotDetailScreen': _HeaderContract.authenticatedDetail,
   },
+  'lib/features/expense/expense_detail_screen.dart': {
+    'ExpenseDetailScreen': _HeaderContract.authenticatedDetail,
+  },
+  'lib/features/expense/expense_members_screen.dart': {
+    'ExpenseMembersScreen': _HeaderContract.authenticatedDetail,
+  },
+  'lib/features/expense/expense_screen.dart': {
+    'ExpenseScreen': _HeaderContract.root,
+  },
+  'lib/features/expense/expense_settlement_screen.dart': {
+    'ExpenseSettlementScreen': _HeaderContract.authenticatedDetail,
+  },
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
     'AddToTripRouteScreen': _HeaderContract.modalForm,
     'AddToTripScreen': _HeaderContract.modalForm,
@@ -131,6 +143,10 @@ const _secondaryAuthenticatedSurfaces = {
   'lib/features/trips/health/trip_health_screen.dart': 'trip-health-content',
   'lib/features/trips/audit/trip_audit_screen.dart': 'trip-audit-content',
   'lib/features/trip_detail/trip_print_screen.dart': 'trip-print-content',
+  'lib/features/expense/expense_detail_screen.dart': 'expense-detail-content',
+  'lib/features/expense/expense_members_screen.dart': 'expense-members-content',
+  'lib/features/expense/expense_settlement_screen.dart':
+      'expense-settlement-content',
 };
 
 Set<String> _discoveredScreenFiles() => {
@@ -210,7 +226,11 @@ void main() {
       final source = File(entry.key).readAsStringSync();
       final contracts = entry.value.values.toSet();
       if (contracts.contains(_HeaderContract.root) &&
-          !source.contains('TpRootScaffold(')) {
+          !source.contains('TpRootScaffold(') &&
+          !(source.contains('CurrentTripShell(') &&
+              File(
+                'lib/features/trips/current_trip_shell.dart',
+              ).readAsStringSync().contains('TpRootScaffold('))) {
         violations.add('${entry.key}: root screen 必須使用 TpRootScaffold');
       }
       if (contracts.contains(_HeaderContract.authenticatedDetail) &&

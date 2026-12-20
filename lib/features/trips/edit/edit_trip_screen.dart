@@ -13,11 +13,19 @@ import '../../../app/adaptive.dart';
 import '../../../app/app_feedback.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../models/day.dart';
+import '../../../models/expense_ledger.dart';
+import '../../../models/expense_settings.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../widgets/destination_picker.dart';
+import '../../expense/expense_providers.dart';
+import '../../offline/offline_sync.dart';
+import '../trip_currencies.dart';
+import '../widgets/trip_country_section.dart';
+import '../widgets/trip_currency_section.dart';
 import 'edit_trip_controller.dart';
+import 'trip_expense_settings_controller.dart';
 import '../../../models/display_format.dart';
 
 const _langs = {'zh-TW': '繁體中文', 'en': 'English', 'ja': '日本語'};
@@ -238,6 +246,23 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
                   ),
                   _fieldError(state, EditField.destinations),
                   const SizedBox(height: TpSpacing.s5),
+                  _title(context, '國家'),
+                  TripCountrySection(
+                    selected: state.countries,
+                    suggested: state.suggestedCountries,
+                    hasDestinations: state.destinations.isNotEmpty,
+                    onAdd: (code) => _commitNow(() => ctrl.addCountry(code)),
+                    onRemove: (code) =>
+                        _commitNow(() => ctrl.removeCountry(code)),
+                  ),
+                  _fieldError(state, EditField.countries),
+                  const SizedBox(height: TpSpacing.s5),
+                  _title(context, '幣別'),
+                  CurrencyOptionsBuilder(
+                    builder: (context, currencies) =>
+                        _currencySection(state, currencies),
+                  ),
+                  const SizedBox(height: TpSpacing.s5),
                   const Text('日期平移與天數新增、刪除會立即生效；刪除天數無法復原。'),
                   const SizedBox(height: TpSpacing.s3),
                   _title(context, '出發日期'),
@@ -333,6 +358,53 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
                 ],
               ),
       ),
+    );
+  }
+
+  Widget _currencySection(EditTripState trip, List<CurrencyOption> currencies) {
+    final provider = tripExpenseSettingsControllerProvider(widget.tripId);
+    final state = ref.watch(provider);
+    final ctrl = ref.read(provider.notifier);
+    final settings = state.settings;
+    if (settings == null) {
+      return state.loadFailed
+          ? Row(
+              key: const ValueKey('trip-currency-settings-error'),
+              children: [
+                const Expanded(child: Text('幣別設定讀不到。')),
+                TextButton(onPressed: ctrl.retryLoad, child: const Text('重試')),
+              ],
+            )
+          : const Text('正在載入幣別…');
+    }
+    final canEdit = canWriteLedger(
+      loadedLedger(ref.watch(expenseLedgerProvider(widget.tripId))),
+    );
+    final online = ref.watch(deviceOnlineProvider);
+    final suggestion = suggestCurrencies(
+      trip.countries,
+      currencies,
+      settings.homeCurrency,
+    );
+    return TripCurrencySection(
+      currencies: currencies,
+      value: state.draft(suggestion)!,
+      suggested: state.unconfirmed ? suggestion : const [],
+      enabled: online && !state.saving,
+      notice: !online
+          ? kCurrencyOfflineNotice
+          : state.unconfirmed
+          ? (canEdit
+                ? '這趟行程還沒設定旅行幣別。以下依國家建議，確認後就能開始記帳。'
+                : '這趟行程還沒設定旅行幣別，以下是依國家的建議。')
+          : null,
+      error: state.error,
+      onChanged: canEdit
+          ? (next) => unawaited(ctrl.save(next, currencies))
+          : null,
+      onConfirm: canEdit && state.unconfirmed
+          ? () => unawaited(ctrl.confirm(suggestion, currencies))
+          : null,
     );
   }
 

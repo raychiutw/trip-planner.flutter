@@ -175,6 +175,49 @@ void main() {
     });
   });
 
+  group('TripCard 國家為空（#1838 之後國家可以全部移除）', () {
+    for (final countries in ['', '   ']) {
+      testWidgets('countries 是「$countries」→ eyebrow 只顯示天數，卡片配色照常', (
+        tester,
+      ) async {
+        await pumpCard(
+          tester,
+          TripSummary(
+            tripId: 'okinawa',
+            name: 'okinawa',
+            title: '沖繩家族之旅',
+            totalDays: 5,
+            countries: countries,
+          ),
+        );
+        expect(find.text('5 天'), findsOneWidget);
+        expect(find.textContaining('·'), findsNothing);
+        final context = tester.element(find.byType(TripCard));
+        final cover = tester.widget<Container>(
+          find.byKey(const ValueKey('trip-card-cover-okinawa')),
+        );
+        expect(
+          (cover.decoration! as BoxDecoration).color,
+          Theme.of(context).colorScheme.surfaceContainerHigh,
+        );
+      });
+    }
+
+    testWidgets('countries 是空字串且沒有天數 → 不顯示 eyebrow，標題照常', (tester) async {
+      await pumpCard(
+        tester,
+        const TripSummary(
+          tripId: 'okinawa',
+          name: 'okinawa',
+          title: '沖繩家族之旅',
+          countries: '',
+        ),
+      );
+      expect(find.text('沖繩家族之旅'), findsOneWidget);
+      expect(find.text(''), findsNothing);
+    });
+  });
+
   group('TripCard 建立者標示', () {
     testWidgets('ownerUserId == currentUserId → 顯示「由你建立」', (tester) async {
       await pumpCard(

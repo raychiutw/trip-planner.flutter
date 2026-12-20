@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
 import 'package:tripline/api/account_repository.dart';
@@ -26,6 +27,8 @@ import 'package:tripline/models/oauth_tokens.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/app/root_tabs.dart';
+import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/app/router.dart';
 import 'package:tripline/features/auth/account_flow_screens.dart';
 import 'package:tripline/features/auth/welcome_screen.dart';
@@ -336,6 +339,29 @@ bool welcomeExposed(WidgetTester tester) =>
     find.byKey(const ValueKey('welcome-login-progress')).evaluate().isEmpty;
 
 void main() {
+  testWidgets('shell 分支與 root tab 表格逐一對應', (tester) async {
+    final container = _buildContainer(currentUser: _loggedInUser);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final shell = container
+        .read(appRouterProvider)
+        .configuration
+        .routes
+        .whereType<StatefulShellRoute>()
+        .single;
+    expect(
+      [for (final branch in shell.branches) branch.defaultRoute?.path],
+      [for (final tab in RootTab.values) tab.path],
+    );
+  });
+
   testWidgets('舊路徑經 GoRouter 到達行程與停留點畫面', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
@@ -2025,7 +2051,7 @@ void main() {
     expect(find.byType(TripPrintScreen), findsOneWidget);
   });
 
-  testWidgets('分頁順序為行程、地圖、收藏、Bot，冷啟動停在行程', (tester) async {
+  testWidgets('分頁順序為行程、地圖、分帳、收藏、Bot，冷啟動停在行程', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2042,13 +2068,13 @@ void main() {
     final tabBar = tester.widget<AppleRootTabBar>(find.byType(AppleRootTabBar));
     expect(tabBar.selectedIndex, 0);
     final labels = [
-      for (final label in ['行程', '地圖', '收藏', 'Bot'])
+      for (final label in ['行程', '地圖', '分帳', '收藏', 'Bot'])
         tester.getCenter(find.byKey(ValueKey('regular-root-tab-$label'))).dx,
     ];
     expect(labels, orderedEquals([...labels]..sort()));
     expect(find.byKey(const ValueKey('regular-root-tab-聊天')), findsNothing);
 
-    tabBar.onSelected(3);
+    tabBar.onSelected(RootTab.bot.index);
     await tester.pumpAndSettle();
     expect(router.routerDelegate.currentConfiguration.uri.toString(), '/bot');
     expect(find.byType(BotScreen), findsOneWidget);
@@ -2573,7 +2599,7 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/favorites');
   });
 
-  testWidgets('帳號 deep link 在四個 root tabs 上開啟並返回原 branch', (tester) async {
+  testWidgets('帳號 deep link 在每個 root tab 上開啟並返回原 branch', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2586,7 +2612,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final router = container.read(appRouterProvider);
-    for (final origin in ['/trips', '/map', '/favorites', '/bot']) {
+    final origins = [for (final tab in RootTab.values) tab.path];
+    expect(origins, contains('/expense'));
+    for (final origin in origins) {
       router.go(origin);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -2839,6 +2867,60 @@ void main() {
     expect(
       router.routerDelegate.currentConfiguration.uri.toString(),
       '/trips/trip-1?day=1',
+    );
+  });
+
+  testWidgets('在分帳 tab 換行程後，地圖與行程 tab 都停在同一趟', (tester) async {
+    final container = _buildContainer(
+      currentUser: _loggedInUser,
+      trips: const [
+        TripSummary(tripId: 'trip-1', name: '沖繩'),
+        TripSummary(tripId: 'trip-2', name: '東京'),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final router = container.read(appRouterProvider);
+    router.go('/trips/trip-1');
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('分帳')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpenseScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<AppleRootTabBar>(find.byType(AppleRootTabBar))
+          .selectedIndex,
+      RootTab.expense.index,
+    );
+    expect(find.byKey(const ValueKey('expense-trip-trip-1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('trip-title-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-picker-item-trip-2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('expense-trip-trip-2')), findsOneWidget);
+
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('地圖')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('global-trip-map-trip-2')),
+      findsOneWidget,
+    );
+
+    await tester.tapAt(tester.getCenter(find.bySemanticsLabel('行程')));
+    await tester.pumpAndSettle();
+    expect(
+      router.routerDelegate.currentConfiguration.uri.path,
+      '/trips/trip-2',
     );
   });
 
