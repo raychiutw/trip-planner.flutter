@@ -80,9 +80,8 @@ Future<DateTime?> showAppDatePicker(
                       onPressed: () => Navigator.of(sheetContext).pop(),
                       child: const Text('取消'),
                     ),
-                    TextButton(
+                    TpToolbarDoneButton(
                       onPressed: () => Navigator.of(sheetContext).pop(selected),
-                      child: const Text('完成'),
                     ),
                   ],
                 ),
@@ -147,9 +146,8 @@ Future<TimeOfDay?> showAppTimePicker(
                       onPressed: () => Navigator.of(sheetContext).pop(),
                       child: const Text('取消'),
                     ),
-                    TextButton(
+                    TpToolbarDoneButton(
                       onPressed: () => Navigator.of(sheetContext).pop(selected),
-                      child: const Text('完成'),
                     ),
                   ],
                 ),
@@ -1071,7 +1069,7 @@ Future<bool?> showAppFormSheet(
                               controller._onBlockedSubmit == null
                           ? null
                           : (_) => controller._onBlockedSubmit?.call(),
-                      child: TpToolbarTextButton(
+                      child: tpToolbarPrimaryButton(
                         key: submitKey,
                         label: submitLabel,
                         onPressed: controller.canSubmit

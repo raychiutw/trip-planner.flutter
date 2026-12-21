@@ -204,7 +204,8 @@ void main() {
     expect(find.text('儲存'), findsNothing);
     expect(find.byKey(const ValueKey('tp-app-bar-cancel')), findsNothing);
     expect(find.byKey(const ValueKey('edit-done')), findsOneWidget);
-    expect(find.text('完成'), findsOneWidget);
+    expect(find.bySemanticsLabel('完成'), findsOneWidget);
+    expect(find.text('完成'), findsNothing);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
     expect(find.textContaining('需按「儲存」'), findsNothing);
     expect(find.textContaining('取消不會還原'), findsNothing);
@@ -721,7 +722,7 @@ void main() {
     picker.onDateChanged(DateTime(2026, 5));
     await tester.pump();
     // 日期選擇器自己也有「完成」,取最上層那個。
-    await tester.tap(find.text('完成').last);
+    await tester.tap(find.bySemanticsLabel('完成').last);
     await tester.pumpAndSettle();
 
     verify(

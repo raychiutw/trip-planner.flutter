@@ -92,7 +92,8 @@ void main() {
     tester
         .widget<CalendarDatePicker>(find.byType(CalendarDatePicker))
         .onDateChanged(DateTime(2026, 4, 25));
-    await tester.tap(find.text('完成'));
+    expect(find.text('完成'), findsNothing, reason: '日期選擇器頂列確認改打勾圖示（#1877）');
+    await tester.tap(find.bySemanticsLabel('完成'));
     await tester.pumpAndSettle();
     expect(await result, DateTime(2026, 4, 25));
   });
@@ -211,7 +212,7 @@ void main() {
     );
     // 輪盤位置仍要 round（minuteInterval 的 assert 要求），但沒滾動不得回寫。
     expect(picker.initialDateTime, DateTime(2000, 1, 1, 10, 5));
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.bySemanticsLabel('完成'));
     await tester.pumpAndSettle();
     expect(await result, const TimeOfDay(hour: 10, minute: 7));
 
@@ -241,7 +242,7 @@ void main() {
     expect(picker.minuteInterval, 5);
     expect(picker.initialDateTime, DateTime(2000, 1, 1, 10, 5));
     picker.onDateTimeChanged(DateTime(2000, 1, 1, 10, 10));
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.bySemanticsLabel('完成'));
     await tester.pumpAndSettle();
 
     expect(await result, const TimeOfDay(hour: 10, minute: 10));

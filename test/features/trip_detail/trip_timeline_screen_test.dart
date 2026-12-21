@@ -1001,7 +1001,8 @@ void main() {
       find.byKey(const ValueKey('tp-root-header-primary-action')),
       findsOneWidget,
     );
-    expect(find.text('完成'), findsOneWidget);
+    expect(find.bySemanticsLabel('完成'), findsOneWidget);
+    expect(find.text('完成'), findsNothing, reason: '頂列「完成」改打勾圖示（#1877）');
     expect(find.text('調整順序'), findsOneWidget);
     expect(find.byKey(const ValueKey('entry-drag-11')), findsOneWidget);
 
@@ -1014,17 +1015,22 @@ void main() {
     expect(find.byKey(const ValueKey('trip-actions-menu')), findsOneWidget);
   });
 
-  testWidgets('Done keeps its full label at 200 percent text', (tester) async {
+  testWidgets('Done stays a 44pt check button at 200 percent text', (
+    tester,
+  ) async {
     await _pumpTimeline(tester, textScaler: const TextScaler.linear(2));
     await _enableTimelineEditing(tester);
 
     final done = find.byKey(const ValueKey('tp-root-header-primary-action'));
     expect(
-      find.descendant(of: done, matching: find.text('完成')),
+      find.descendant(
+        of: done,
+        matching: find.byIcon(CupertinoIcons.checkmark_alt),
+      ),
       findsOneWidget,
     );
     expect(tester.getSize(done).height, greaterThanOrEqualTo(44));
-    expect(tester.getSize(done).width, greaterThan(44));
+    expect(tester.getSize(done).width, greaterThanOrEqualTo(44));
     expect(tester.takeException(), isNull);
   });
 

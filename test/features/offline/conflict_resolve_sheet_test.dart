@@ -507,7 +507,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('conflict-fix-d2')), findsNothing);
-      await tester.tap(find.text('完成'));
+      await tester.tap(find.bySemanticsLabel('完成'));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('conflict-card-d2')), findsNothing);

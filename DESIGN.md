@@ -78,7 +78,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作；其他動作進入 system `…` menu。
-- **Tripline 決策**：`完成`、`取消`、`儲存`等動作用文字按鈕；只有語意明確的動作使用 SF Symbol。（[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)，2025-12-16："Prefer simple, recognizable symbols for items instead of text, except for actions like edit that aren't well-represented by symbols."；[Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)，2026-03-24，只規定 Cancel 在 leading、Done 在 trailing，沒有規定一定用文字；原標「HIG 必須」查無原文，已改標。）
+- **Tripline 決策（2026-12-21 #1877，推翻 #1559 的「完成顯示文字」）**：表單／sheet 頂列語意是「完成」的確認動作畫成主色打勾圖示（`TpToolbarDoneButton`，44pt、讀作「完成」、停用時語意停用）；`取消`、`儲存`、`加入`、`建立`等沒有通用符號的動作維持文字。鍵盤上方工具列的「完成」是收鍵盤，維持文字。日標籤一律 `Day N`（首字大寫，不轉全大寫、不加寬字距、不補零）。（[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)，2025-12-16："Prefer simple, recognizable symbols for items instead of text, except for actions like edit that aren't well-represented by symbols."）
 - **HIG 必須**：disabled action 保留位置並降低強調，不造成 toolbar 跳動。
 - **Tripline 決策**：固定 bar 由 `GlassAppBar` 量測 leading／actions 與標題避讓；相關動作採 `GlassButtonGroup(showDividers: false)`，群組內按鈕用透明樣式，不再自算 slot、文字寬度或左右補償。
 - **Tripline 決策**：浮動 header 保留返回與任意標題 widget 共用膠囊、帳號另組及 safe area 的薄組裝；各動作採自然寬度，bar button 的手勢、鍵盤與動畫交給公開 `GlassButton`。
@@ -259,7 +259,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：regular Account 保留置中、最多 560×720 的 form sheet 與同一個 Navigator，表面改用公開 `GlassContainer` 預設材質與圓角。這是 App 的版面契約，不套用手機的底部 detent，也不反推套件內部留白。
 - **HIG 必須**：材質與拖曳交給套件，關閉權限留在 App。外點、拖曳與系統返回都不得繞過送出中鎖定或子頁的未儲存保護；拒絕後 sheet 復位。降低動態效果時取消 route 進出位移、放手後的吸附彈性、裝飾縮放與伸縮；旋轉後依新尺寸定位，保留草稿與關閉保護。提高對比與降低透明度各自保留不透明降級。
 - **HIG 建議**：短而單一任務的新增／編輯使用 system sheet；較長、多步驟或需要完整上下文的流程使用 push navigation。
-- **HIG 必須**：sheet 左側使用「取消」，右側使用「完成／儲存」，並使用文字按鈕。
+- **HIG 必須**：sheet 左側使用「取消」，右側使用確認動作；「完成」為打勾圖示，「儲存／加入」等維持文字按鈕（#1877）。
 - **HIG 必須**：沒有變更時可直接關閉；有未儲存內容時，返回、取消或拖曳關閉都先詢問是否捨棄。
 - **HIG 必須**：儲存期間阻止重複提交並顯示 progress；成功後才關閉。
 - **HIG 必須**：儲存失敗時保留全部輸入，錯誤顯示在相關欄位或持續性頁面狀態。

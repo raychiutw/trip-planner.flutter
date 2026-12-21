@@ -659,7 +659,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('share-custom-expiry-date')));
     await tester.pumpAndSettle();
     expect(find.byType(CalendarDatePicker), findsOneWidget);
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.bySemanticsLabel('完成'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();

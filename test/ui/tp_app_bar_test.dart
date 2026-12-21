@@ -2148,7 +2148,7 @@ void main() {
     expect(find.text('取消'), findsNothing);
     expect(find.byKey(const ValueKey('tp-app-bar-leading')), findsNothing);
     expect(find.byKey(const ValueKey('tp-app-bar-close')), findsNothing);
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.bySemanticsLabel('完成'));
     expect(done, isTrue);
   });
 
