@@ -413,6 +413,19 @@ class AppSheetFormController extends ChangeNotifier {
   bool _dirty = false;
   bool _canSubmit = false;
   bool _submitting = false;
+  Widget? _headerOverride;
+  VoidCallback? _onBlockedSubmit;
+
+  /// 表單內推進子頁時，用子頁自己的標題列取代 sheet 標題列（null 即還原）。
+  Widget? get headerOverride => _headerOverride;
+  set headerOverride(Widget? value) {
+    _headerOverride = value;
+    notifyListeners();
+  }
+
+  /// 「加入」停用時仍被按下要做什麼（例如標出缺漏欄位）；null 就單純按不下。
+  /// 外觀與語意維持停用，只是不吞掉這次點擊。
+  set onBlockedSubmit(VoidCallback? value) => _onBlockedSubmit = value;
 
   bool get isDirty => _dirty;
   bool get canSubmit => _canSubmit && !_submitting && _submit != null;
@@ -1038,24 +1051,35 @@ Future<bool?> showAppFormSheet(
           animation: controller,
           builder: (_, child) => Column(
             children: [
-              TpSheetHeader(
-                title: title,
-                titleKey: titleKey,
-                leading: TpToolbarTextButton(
-                  key: cancelKey,
-                  label: '取消',
-                  onPressed: controller.isSubmitting
-                      ? null
-                      : () => unawaited(close()),
-                ),
-                trailing: TpToolbarTextButton(
-                  key: submitKey,
-                  label: submitLabel,
-                  onPressed: controller.canSubmit
-                      ? controller.requestSubmit
-                      : null,
-                ),
-              ),
+              controller.headerOverride ??
+                  TpSheetHeader(
+                    title: title,
+                    titleKey: titleKey,
+                    leading: TpToolbarTextButton(
+                      key: cancelKey,
+                      label: '取消',
+                      onPressed: controller.isSubmitting
+                          ? null
+                          : () => unawaited(close()),
+                    ),
+                    trailing: Listener(
+                      // 停用的「加入」仍收得到點擊，讓表單能指出缺什麼；
+                      // 按鈕本身維持停用（語意與外觀都是）。
+                      onPointerUp:
+                          controller.canSubmit ||
+                              controller.isSubmitting ||
+                              controller._onBlockedSubmit == null
+                          ? null
+                          : (_) => controller._onBlockedSubmit?.call(),
+                      child: TpToolbarTextButton(
+                        key: submitKey,
+                        label: submitLabel,
+                        onPressed: controller.canSubmit
+                            ? controller.requestSubmit
+                            : null,
+                      ),
+                    ),
+                  ),
               Expanded(child: child!),
             ],
           ),

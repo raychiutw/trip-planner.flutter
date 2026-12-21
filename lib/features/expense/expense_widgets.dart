@@ -31,6 +31,8 @@ class ExpensePopUpButton<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     required this.tooltip,
+    this.muted = false,
+    this.dividerBefore = const {},
   });
 
   final T value;
@@ -38,15 +40,29 @@ class ExpensePopUpButton<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final String tooltip;
 
+  /// 設定列的右側值用次要色（iOS 清單列的 pull-down 值是灰字）；預設是 tint 色。
+  final bool muted;
+
+  /// 這些選項前面畫分隔線（例如「未分類」與其他分類之間）。
+  final Set<T> dividerBefore;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final color = muted
+        ? theme.colorScheme.onSurfaceVariant
+        : theme.colorScheme.primary;
     return TpMoreMenuButton<T>(
       tooltip: tooltip,
       onSelected: onChanged,
       items: [
         for (final MapEntry(:key, value: label) in options.entries)
-          TpActionItem(value: key, label: label, selected: key == value),
+          TpActionItem(
+            value: key,
+            label: label,
+            selected: key == value,
+            dividerBefore: dividerBefore.contains(key),
+          ),
       ],
       triggerBuilder: (context, onPressed) => InkWell(
         onTap: onPressed,
@@ -61,16 +77,14 @@ class ExpensePopUpButton<T> extends StatelessWidget {
                 Flexible(
                   child: Text(
                     options[value] ?? '',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
+                    style: theme.textTheme.bodyLarge?.copyWith(color: color),
                   ),
                 ),
                 const SizedBox(width: TpSpacing.s1),
                 Icon(
                   CupertinoIcons.chevron_up_chevron_down,
                   size: 14,
-                  color: theme.colorScheme.primary,
+                  color: color,
                 ),
               ],
             ),
