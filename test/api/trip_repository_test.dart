@@ -165,7 +165,6 @@ void main() {
     final report = await tripRepository.fetchHealthReport('okinawa');
 
     expect(report?.status, TripHealthStatus.completed);
-    expect(report?.requestId, 42);
     expect(report?.findings.single.dimension, TripHealthDimension.meals);
     expect(report?.findings.single.actionTarget?.day, 3);
   });
@@ -683,7 +682,7 @@ void main() {
     );
   });
 
-  test('fetchAuditLog：GET /trips/:id/audit 帶 limit/request_id', () async {
+  test('fetchAuditLog：GET /trips/:id/audit 只帶 limit，不帶 request_id', () async {
     dioAdapter.onGet(
       '/trips/okinawa/audit',
       (server) => server.reply(200, [
@@ -694,20 +693,30 @@ void main() {
           'record_id': 11,
           'action': 'update',
           'changed_by': 'ray@example.com',
-          'request_id': 42,
+          'request_id': 42, // 已退場欄位：server 殘留時 App 必須忽略
           'diff_json': '{"title":{"old":"A","new":"B"}}',
           'snapshot': null,
           'created_at': '2026-07-09T10:00:00Z',
         },
       ]),
-      queryParameters: {'limit': '10', 'request_id': '42'},
+      queryParameters: {'limit': '10'},
     );
 
-    final rows = await tripRepository.fetchAuditLog(
-      'okinawa',
-      limit: 10,
-      requestId: 42,
+    final sentQueries = <Map<String, dynamic>>[];
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          sentQueries.add(Map.of(options.queryParameters));
+          handler.next(options);
+        },
+      ),
     );
+
+    final rows = await tripRepository.fetchAuditLog('okinawa', limit: 10);
+
+    // mock adapter 對多出來的 query 參數不報錯，所以直接檢查實際送出的 query。
+    expect(sentQueries.single, {'limit': '10'});
+    expect(sentQueries.single.containsKey('request_id'), isFalse);
 
     expect(rows, hasLength(1));
     expect(rows.single.id, 99);

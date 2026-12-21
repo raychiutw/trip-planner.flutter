@@ -33,7 +33,6 @@ class TripAuditRow {
     required this.createdAt,
     this.recordId,
     this.changedBy,
-    this.requestId,
     this.diffJson,
     this.snapshot,
     this.companionFailureReason,
@@ -45,7 +44,6 @@ class TripAuditRow {
   final int? recordId;
   final TripAuditAction action;
   final String? changedBy;
-  final int? requestId;
   final String? diffJson;
   final String? snapshot;
   final String? companionFailureReason;
@@ -58,7 +56,6 @@ class TripAuditRow {
     recordId: _intOrNull(json['recordId'] ?? json['record_id']),
     action: parseTripAuditAction(json['action']?.toString()),
     changedBy: _nullableString(json['changedBy'] ?? json['changed_by']),
-    requestId: _intOrNull(json['requestId'] ?? json['request_id']),
     diffJson: _nullableString(json['diffJson'] ?? json['diff_json']),
     snapshot: _nullableString(json['snapshot']),
     companionFailureReason: _nullableString(

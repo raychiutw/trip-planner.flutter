@@ -24,7 +24,6 @@ void main() {
       expect(row.recordId, 34);
       expect(row.action, TripAuditAction.update);
       expect(row.changedBy, 'ray@example.com');
-      expect(row.requestId, 56);
       expect(row.diff?['title'], {'old': 'A', 'new': 'B'});
       expect(row.snapshotRow?['id'], 34);
       expect(row.createdAt, '2026-07-09T10:00:00Z');
@@ -47,9 +46,29 @@ void main() {
       expect(row.action, TripAuditAction.unknown);
       expect(row.action.apiValue, 'unknown');
       expect(row.changedBy, isNull);
-      expect(row.requestId, 57);
       expect(row.diff, isNull);
     });
+  });
+
+  // 相容性測試：server 過渡期仍可能回 requestId，解析不能壞。
+  // 「欄位已移除」由編譯期守住（TripAuditRow 不再有 requestId）。
+  test('server 殘留 requestId／request_id 時解析不受影響', () {
+    for (final extra in [
+      {'request_id': 56},
+      {'requestId': '57'},
+      {'requestId': 'not-a-number'},
+    ]) {
+      final row = TripAuditRow.fromJson({
+        'id': 1,
+        'trip_id': 'okinawa',
+        'table_name': 'trip_days',
+        'action': 'update',
+        'created_at': '2026-07-09T10:00:00Z',
+        ...extra,
+      });
+      expect(row.id, 1);
+      expect(row.tripId, 'okinawa');
+    }
   });
 
   group('parseTripAuditAction', () {
