@@ -33,10 +33,11 @@ SERVICE_ACCOUNT = JSON.generate(client_email: 'ci@example.iam.gserviceaccount.co
 class FakeStores
   attr_reader :calls
 
-  def initialize(asc_pages: [%w[10 20]], app_found: true, app_bundle: 'com.raychiu.tripline', asc_status: 200, asc_raw: nil,
+  def initialize(asc_pages: [%w[10 20]], app_found: true, app_bundle: 'com.raychiu.tripline', apps: nil, asc_status: 200, asc_raw: nil,
                  token_status: 200, edit_status: 200, tracks: [%w[5 7]], bundles: [6], tracks_raw: nil, tracks_status: 200)
     @asc_pages = asc_pages
     @app_bundle = app_bundle
+    @apps = apps
     @app_found = app_found
     @asc_status = asc_status
     @asc_raw = asc_raw
@@ -54,6 +55,8 @@ class FakeStores
     case [method, url]
     in ['GET', %r{/v1/apps\?}]
       return [@asc_status, @asc_raw] if @asc_raw && @asc_status != 200
+
+      return [@asc_status, JSON.generate(data: @apps.map { |id, b| { 'id' => id, 'attributes' => { 'bundleId' => b } } })] if @apps
 
       [@asc_status, JSON.generate(data: @app_found ? [{ 'id' => 'APP1', 'attributes' => { 'bundleId' => @app_bundle } }] : [])]
     in ['GET', %r{/v1/builds\?}]
@@ -143,6 +146,8 @@ check '超過上限的錯誤訊息分別列出 ASC 與 Play 的最大值(才查�
   over.message.include?('App Store Connect 最大 2100000000') && over.message.include?('Play 最大 80001')
 wrong_app = run(FakeStores.new(app_bundle: 'com.raychiu.tripline.beta'))
 check '找到的 App 不是這個 bundle id:失敗並列出實際拿到的', failed?(wrong_app) && wrong_app.message.include?('com.raychiu.tripline.beta')
+both = FakeStores.new(apps: [%w[BETA com.raychiu.tripline.beta], %w[STABLE com.raychiu.tripline]])
+check 'ASC 的 bundle id 篩選連 .beta 也回(Beta 排前面):挑完全相符的正式版', !failed?(run(both)) && both.calls.any? { |c| c.include?('filter%5Bapp%5D=STABLE') }
 # --- 查詢的對象 ---
 s = FakeStores.new
 run(s)

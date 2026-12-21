@@ -81,16 +81,21 @@ module NextBuildNumber
     token = asc_jwt(key_pem: key_pem, key_id: key_id, issuer_id: issuer_id)
     headers = { 'Authorization' => "Bearer #{token}", 'Accept' => 'application/json' }
     origin = 'https://api.appstoreconnect.apple.com'
-    apps = json(*transport.call('GET', "#{origin}/v1/apps?#{URI.encode_www_form('filter[bundleId]' => bundle_id, 'limit' => '1')}", headers, nil), 'App Store Connect(找 App)')
+    # filter[bundleId] 不是完全比對:查 com.raychiu.tripline 也會回 com.raychiu.tripline.beta,而且順序不固定。
+    # 全部拿回來,只認 bundle id 完全相符的那一顆。
+    apps = json(*transport.call('GET', "#{origin}/v1/apps?#{URI.encode_www_form('filter[bundleId]' => bundle_id, 'limit' => '200')}", headers, nil), 'App Store Connect(找 App)')
     app = apps['data']
     raise Error, 'App Store Connect(找 App)回應缺 data' unless app.is_a?(Array)
     raise Error, "App Store Connect 找不到 #{bundle_id}" if app.empty?
 
-    app_id = app.first['id'].to_s
-    raise Error, 'App Store Connect(找 App)沒有 id' if app_id.empty?
+    exact = app.find { |a| a.dig('attributes', 'bundleId').to_s == bundle_id }
+    unless exact
+      got = app.map { |a| "#{a.dig('attributes', 'bundleId').to_s.inspect}(#{a['id']})" }.join('、')
+      raise Error, "App Store Connect 找到的 App 是 #{got},不是 #{bundle_id}"
+    end
 
-    got = app.first.dig('attributes', 'bundleId').to_s
-    raise Error, "App Store Connect 找到的 App 是 #{got.inspect}(#{app_id}),不是 #{bundle_id}" unless got == bundle_id
+    app_id = exact['id'].to_s
+    raise Error, 'App Store Connect(找 App)沒有 id' if app_id.empty?
 
     max = 0
     oversized = []
