@@ -21,7 +21,9 @@ import '../../ui/tp_segmented_control.dart';
 import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
 import '../trips/trips_list_screen.dart' show myTripsProvider;
+import 'expense_date_calendar.dart';
 import 'expense_providers.dart';
+import 'thousands_formatter.dart';
 import 'expense_widgets.dart';
 
 /// [expense] 有值是編輯；[copyFrom] 有值是以那筆為底新增一筆；[correction] 是被拒絕的
@@ -143,7 +145,9 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
         currencies,
       );
     }
-    _amount = TextEditingController(text: _draft.amount);
+    _amount = TextEditingController(
+      text: ThousandsSeparatorFormatter.format(_draft.amount),
+    );
     _title = TextEditingController(text: _draft.title);
     _note = TextEditingController(text: _draft.note);
     _syncValueControllers();
@@ -319,12 +323,11 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CalendarDatePicker(
-                  initialDate: current,
-                  firstDate: DateTime(2000),
-                  lastDate: DateTime(2100),
-                  onDateChanged: (value) =>
-                      Navigator.of(dialogContext).pop(value),
+                ExpenseDateCalendar(
+                  selected: current,
+                  tripStart: start,
+                  tripEnd: end,
+                  onPicked: (value) => Navigator.of(dialogContext).pop(value),
                 ),
                 if (start != null && end != null)
                   Padding(
@@ -423,30 +426,75 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Center(
-              child: TextField(
-                key: const ValueKey('expense-amount-field'),
-                controller: _amount,
-                focusNode: _amountFocus,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                style: theme.textTheme.displayMedium?.copyWith(
-                  fontSize: 52,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-                cursorColor: scheme.primary,
-                decoration: _plainDecoration(
-                  '輸入金額',
-                  hintStyle: theme.textTheme.headlineMedium?.copyWith(
-                    fontSize: 34,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 空白時的「輸入金額」放在欄位左邊，游標在它後面，不會畫進字中間。
+                  if (_amount.text.isEmpty)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _amountFocus.requestFocus,
+                      child: ExcludeSemantics(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: TpSpacing.tapMin,
+                          ),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text(
+                              '輸入金額',
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontSize: 34,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant.withValues(
+                                  alpha: 0.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: TpSpacing.tapMin,
+                      ),
+                      child: IntrinsicWidth(
+                        child: Semantics(
+                          hint: '輸入金額',
+                          child: TextField(
+                            key: const ValueKey('expense-amount-field'),
+                            controller: _amount,
+                            focusNode: _amountFocus,
+                            textAlign: TextAlign.start,
+                            maxLines: 1,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: const [
+                              ThousandsSeparatorFormatter(),
+                            ],
+                            style: theme.textTheme.displayMedium?.copyWith(
+                              fontSize: 52,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                            cursorColor: scheme.primary,
+                            decoration: _plainDecoration(''),
+                            onChanged: (v) => _update(
+                              _draft.copyWith(
+                                amount: ThousandsSeparatorFormatter.stripped(v),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                onChanged: (v) => _update(_draft.copyWith(amount: v)),
+                ],
               ),
             ),
           ),
@@ -483,10 +531,13 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
               TpSpacing.s4,
               0,
             ),
-            child: Text(
-              '請輸入名稱',
-              key: const ValueKey('expense-title-error'),
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                '請輸入名稱',
+                key: const ValueKey('expense-title-error'),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
             ),
           ),
         const SizedBox(height: TpSpacing.s5),

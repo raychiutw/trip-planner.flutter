@@ -2,6 +2,13 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.50.9] - 2026-12-21
+
+### 變更
+
+- 新增支出的畫面依 iOS 慣例重做（#1874）：金額大字置中、幣別在正下方，名稱、付款人、分攤、日期、分類、備註是標準列；金額輸入時即時加千分位；日期改成自繪月曆，行程期間的日子以粗體標出。
+- Tripline Beta 的 App 圖示緞帶對齊 purrdr 的尺寸，圖釘縮小避開緞帶（#1875）。
+
 ## [0.50.8] - 2026-12-21
 
 ### 變更

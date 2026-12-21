@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -577,6 +579,184 @@ void main() {
       expect(_submitButton(tester).onPressed, isNotNull);
     });
 
+    testWidgets('金額欄空白時，游標在「輸入金額」placeholder 之後，不畫在它中間', (tester) async {
+      await pumpExpense(tester);
+      await openForm(tester);
+      final editable = tester.state<EditableTextState>(
+        find.descendant(
+          of: find.byKey(const ValueKey('expense-amount-field')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(editable.widget.focusNode.hasFocus, isTrue);
+      final render = editable.renderEditable;
+      final caret = render.localToGlobal(
+        render
+            .getLocalRectForCaret(editable.textEditingValue.selection.base)
+            .topLeft,
+      );
+      final hint = tester.getRect(find.text('輸入金額'));
+      expect(
+        caret.dx >= hint.right - 0.5 || caret.dx <= hint.left + 0.5,
+        isTrue,
+        reason: '游標 x=${caret.dx} 落在 placeholder ${hint.left}–${hint.right} 之內',
+      );
+    });
+
+    testWidgets('金額即時加千分位，游標位置正確，送出的值不含逗號', (tester) async {
+      await pumpExpense(tester);
+      await openForm(tester);
+      final field = find.byKey(const ValueKey('expense-amount-field'));
+      EditableTextState state() => tester.state<EditableTextState>(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+      );
+
+      await tester.enterText(field, '2400');
+      await tester.pump();
+      expect(state().textEditingValue.text, '2,400');
+
+      await tester.enterText(field, '1234567.5');
+      await tester.pump();
+      expect(state().textEditingValue.text, '1,234,567.5');
+
+      // 在「2,400」的「2,」後面插入 1：游標要停在新插入的 1 後面。
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '2,1400',
+          selection: TextSelection.collapsed(offset: 3),
+        ),
+      );
+      await tester.pump();
+      expect(state().textEditingValue.text, '21,400');
+      expect(state().textEditingValue.selection.baseOffset, 2);
+
+      // 補到進位：1,2345 游標在尾端 → 12,345，游標仍在尾端。
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '1,2345',
+          selection: TextSelection.collapsed(offset: 6),
+        ),
+      );
+      await tester.pump();
+      expect(state().textEditingValue.text, '12,345');
+      expect(state().textEditingValue.selection.baseOffset, 6);
+
+      // 剛打小數點：保留小數點。
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '12,345.',
+          selection: TextSelection.collapsed(offset: 7),
+        ),
+      );
+      await tester.pump();
+      expect(state().textEditingValue.text, '12,345.');
+
+      await tester.enterText(field, '2400');
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-title-field')),
+        '拉麵',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+      expect(submitted.single.body['amount'], 2400);
+    });
+
+    testWidgets('名稱空白時語意帶「必填」，紅字出現時用 liveRegion 播報，加入停用語意保持', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpExpense(tester);
+      await openForm(tester);
+      final title = find.byKey(const ValueKey('expense-title-field'));
+      bool mentionsRequired(SemanticsNode n) =>
+          n.label.contains('必填') || n.hint.contains('必填');
+      expect(mentionsRequired(tester.getSemantics(title)), isTrue);
+
+      await tester.enterText(title, '');
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-amount-field')),
+        '1200',
+      );
+      await tester.pump();
+      final submit = find.byKey(const ValueKey('expense-form-submit'));
+      expect(
+        tester
+            .getSemantics(
+              find.descendant(of: submit, matching: find.byType(TextButton)),
+            )
+            .flagsCollection
+            .isEnabled,
+        Tristate.isFalse,
+      );
+
+      await tester.tap(submit);
+      await tester.pump();
+      final error = tester.getSemantics(
+        find.byKey(const ValueKey('expense-title-error')),
+      );
+      expect(error.flagsCollection.isLiveRegion, isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('日期月曆在月曆內把行程期間的日子標粗體，選了就關閉並回傳日期', (tester) async {
+      await pumpExpense(
+        tester,
+        trips: const [
+          TripSummary(
+            tripId: 'okinawa',
+            name: 'okinawa',
+            title: '沖繩旅行',
+            role: 'owner',
+            startDate: '2099-03-12',
+            endDate: '2099-03-15',
+          ),
+        ],
+      );
+      await openForm(tester);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expense-date-button')));
+      await tester.pumpAndSettle();
+
+      FontWeight? weightOf(String iso) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey('expense-cal-day-$iso')),
+              matching: find.byType(Text),
+            ),
+          )
+          .style
+          ?.fontWeight;
+      expect(find.text('2099年3月'), findsOneWidget);
+      expect(weightOf('2099-03-13'), FontWeight.w700);
+      expect(weightOf('2099-03-12'), FontWeight.w700);
+      expect(weightOf('2099-03-15'), FontWeight.w700);
+      expect(weightOf('2099-03-16'), isNot(FontWeight.w700));
+      expect(weightOf('2099-03-11'), isNot(FontWeight.w700));
+
+      // 切月份、再切回來。
+      await tester.tap(find.byKey(const ValueKey('expense-cal-next')));
+      await tester.pumpAndSettle();
+      expect(find.text('2099年4月'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('expense-cal-prev')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('expense-cal-day-2099-03-14')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('expense-cal-day-2099-03-14')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('expense-date-button')),
+          matching: find.text('2099年3月14日'),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('幣別、付款人、分類用 pull-down 選單，選完列上的值更新', (tester) async {
       await pumpExpense(tester);
       await openForm(tester);
@@ -648,7 +828,7 @@ void main() {
             )
             .controller!
             .text,
-        '1000',
+        '1,000',
       );
     });
 
