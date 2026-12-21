@@ -172,7 +172,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - Widget 取色只走 `Theme.of(context).colorScheme`。
 - **不得直接引用 `TpSystemColorsLight` / `TpSystemColorsDark`**（`lib/theme/tokens.dart:4`、`:37`）。這兩組常數只供 `AppTheme` 工廠建立 Light／Dark／High Contrast 三套主題（`lib/theme/app_theme.dart:14-16`）。
 - 柔褐 tint 是唯一品牌強調色，且**只上前景** —— 文字、字符、選取指示。不得把 tint 畫成框線或選取膠囊的底色；膠囊本身走中性語意層，tint 上在字符與標籤。
-  - **登記例外（僅此兩項，不得擴大）**：① `TpChip`（`lib/ui/tp_chip.dart`）選中態用 `primaryContainer` 填色加 `primary` 邊框，這是使用者決定保留的設計，未選用中性 `surfaceContainerHigh` 加 `outlineVariant`；其他元件的選取膠囊仍須走中性層。② `TpTapTarget`（`lib/ui/tp_tap_target.dart`）的鍵盤焦點框用 `primary` 2pt 外框，只在鍵盤操作時出現，屬焦點指示而非選取表達。
+  - **登記例外（僅此三項，不得擴大）**：① `TpChip`（`lib/ui/tp_chip.dart`）選中態用 `primaryContainer` 填色加 `primary` 邊框，這是使用者決定保留的設計，未選用中性 `surfaceContainerHigh` 加 `outlineVariant`；其他元件的選取膠囊仍須走中性層。② `TpTapTarget`（`lib/ui/tp_tap_target.dart`）的鍵盤焦點框用 `primary` 2pt 外框，只在鍵盤操作時出現，屬焦點指示而非選取表達。③ `TpBrandHero`（`lib/ui/tp_brand_hero.dart`）是內容層的品牌區塊（#1879，依 HIG Branding 2026-09：品牌色放在會捲動的內容層，不放控制項），底色用 `primaryContainer` → `tintSubtle` 漸層、狀態格用 `tintFill` 實心；#1879 的其他內容層品牌區塊（每日色卡、行程色帶卡）在此項下逐一補登；標題列、tab bar、列表列不得比照。
 - sheet 子樹的 `colorScheme` 由 `lib/app/adaptive.dart` 的兩個共用 host（compact `GlassModalSheetScaffold`、regular `GlassContainer`）各換成一次 `AppTheme.elevated(...)`（深色 palette 三階上移一階、淺色不變，`lib/theme/app_theme.dart`）。sheet 內的畫面照常取 `colorScheme.surface`／`surfaceContainerLow`，**不得**自己再算 elevated 色、再包一層 `AppTheme.elevated` 或寫死 `#1C1C1E`；sheet 以外的畫面不得引用 `AppTheme.elevated`。
 - 唯一的 rainbow 例外是地圖逐日 pin／route 的 `kDayPinPalette`（`lib/features/map/map_style.dart:16`），取色一律經 `dayPinColor(dayNum)`（同檔 `:34`），不得自行 index。這是資料視覺化，不是 UI 分類色 —— 停留點卡片、收藏、設定列都不得靠彩色分類。
 - 顏色不得是唯一資訊來源。階層用字重、留白與 separator 建立。

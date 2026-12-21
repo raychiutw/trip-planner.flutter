@@ -128,3 +128,5 @@ final tripSegmentsProvider = StreamProvider.family<List<TripSegment>, String>((
 ) {
   return ref.watch(tripRepositoryProvider).watchSegments(tripId: tripId);
 });
+
+final tripClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);

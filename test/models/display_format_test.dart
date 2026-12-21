@@ -85,4 +85,20 @@ void main() {
       expect(formatUtcTimestamp('', localOffset: taipei), '');
     });
   });
+
+  group('formatTripDateRange', () {
+    test('起迄都有：月/日（週）– 月/日（週）', () {
+      expect(formatTripDateRange('2026-07-01', '2026-07-05'), '7/1（三）– 7/5（日）');
+    });
+
+    test('同一天或沒有迄日只顯示一天', () {
+      expect(formatTripDateRange('2026-07-01', '2026-07-01'), '7/1（三）');
+      expect(formatTripDateRange('2026-07-01', null), '7/1（三）');
+    });
+
+    test('沒有起日或格式錯誤回 null', () {
+      expect(formatTripDateRange(null, '2026-07-05'), isNull);
+      expect(formatTripDateRange('7/1', '2026-07-05'), isNull);
+    });
+  });
 }
