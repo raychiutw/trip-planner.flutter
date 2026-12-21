@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -912,6 +913,50 @@ void main() {
       expect(op.id, 'e-1');
       expect(op.expectedVersion, 1);
       expect(find.text('支出明細'), findsNothing);
+    });
+
+    testWidgets('編輯支出 sheet 頂列確認是打勾圖示：讀作「完成」、無「完成」字樣、停用時語意停用（#1877）', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpExpense(tester);
+      await tester.tap(find.text('一蘭拉麵'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('編輯'));
+      await tester.pumpAndSettle();
+
+      final submit = find.byKey(const ValueKey('expense-form-submit'));
+      expect(find.bySemanticsLabel('完成'), findsOneWidget);
+      expect(find.text('完成'), findsNothing, reason: '頂列確認不再顯示文字');
+      expect(find.byIcon(CupertinoIcons.checkmark_alt), findsOneWidget);
+      expect(tester.getSize(submit).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(submit).height, greaterThanOrEqualTo(44));
+      // 清空品名：不可送出，語意要是停用。
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-title-field')),
+        '',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('完成'))
+            .flagsCollection
+            .isEnabled,
+        Tristate.isFalse,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-title-field')),
+        '一蘭拉麵（宵夜）',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('完成'))
+            .flagsCollection
+            .isEnabled,
+        Tristate.isTrue,
+      );
+      handle.dispose();
     });
 
     testWidgets('編輯只送出改到的欄位與目前版本', (tester) async {

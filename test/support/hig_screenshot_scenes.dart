@@ -55,6 +55,7 @@ import 'package:tripline/models/trip_member.dart';
 import 'package:tripline/models/trip_share.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_app_bar.dart' show TpToolbarDoneButton;
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
@@ -1779,7 +1780,7 @@ List<HigScene> higScenes() => [
       await _tapKey(tester, 'note-add-flights');
       await _tapKey(tester, 'note-datetime-depart_at');
       // 日期選擇器按「完成」後，接著開時間選擇器。
-      await tester.tap(find.widgetWithText(TextButton, '完成').last);
+      await tester.tap(find.byType(TpToolbarDoneButton).last);
       await higSettle(tester);
     },
     proof: () => find.byWidgetPredicate(

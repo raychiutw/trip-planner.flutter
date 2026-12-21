@@ -162,7 +162,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('create-date-start')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('完成'));
+    await tester.tap(find.bySemanticsLabel('完成'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('create-date-end')));
@@ -456,7 +456,7 @@ void main() {
     for (final key in ['create-date-start', 'create-date-end']) {
       await tester.tap(find.byKey(ValueKey(key)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('完成'));
+      await tester.tap(find.bySemanticsLabel('完成'));
       await tester.pumpAndSettle();
     }
     final search = Completer<List<PoiSearchResult>>();

@@ -80,6 +80,61 @@ class TpToolbarTextButton extends StatelessWidget {
   }
 }
 
+/// 「完成」確認動作的標準文字；頂列看到這個標籤時改畫成打勾圖示（#1877）。
+const kToolbarDoneLabel = '完成';
+
+/// 頂列「完成」：主色打勾圖示按鈕，輔助技術仍讀出「完成」，停用時語意也是停用。
+///
+/// iOS 26 起系統 App 的確認動作用打勾；沒有通用符號的動作（加入、儲存、建立）
+/// 仍維持文字，見 [TpToolbarPrimaryButton]。鍵盤上方工具列的「完成」是收鍵盤，不走這裡。
+class TpToolbarDoneButton extends StatelessWidget {
+  const TpToolbarDoneButton({super.key, required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      label: kToolbarDoneLabel,
+      button: true,
+      enabled: onPressed != null,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: SizedBox(
+        width: TpSpacing.tapMin,
+        height: TpSpacing.tapMin,
+        child: IconButton(
+          style: IconButton.styleFrom(
+            minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
+            backgroundColor: scheme.tintFill,
+            foregroundColor: scheme.onPrimary,
+            disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
+            shape: const CircleBorder(),
+          ),
+          onPressed: onPressed,
+          icon: const Icon(CupertinoIcons.checkmark_alt, size: 20),
+        ),
+      ),
+    );
+  }
+}
+
+/// 頂列主要動作：「完成」畫成打勾圖示，其餘維持文字。
+Widget tpToolbarPrimaryButton({
+  Key? key,
+  required String label,
+  required VoidCallback? onPressed,
+}) => label == kToolbarDoneLabel
+    ? TpToolbarDoneButton(key: key, onPressed: onPressed)
+    : TpToolbarTextButton(
+        key: key,
+        label: label,
+        onPressed: onPressed,
+        prominent: true,
+      );
+
 /// 群組容器把更多選單包起來後，`action is TpMoreMenuButton` 的直接型別判斷
 /// 就不成立了，改用這個會遞迴進群組的判斷。
 bool tpActionsIncludeMoreMenu(Iterable<Widget> actions) => actions.any(
@@ -265,11 +320,10 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
     final pageActions = <Widget>[
       ...actions,
       if (primaryActionLabel != null)
-        TpToolbarTextButton(
+        tpToolbarPrimaryButton(
           key: primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
           label: primaryActionLabel!,
           onPressed: primaryActionEnabled ? onPrimaryAction : null,
-          prominent: true,
         ),
     ];
     assert(
