@@ -113,6 +113,8 @@ void main() {
       find.byKey(const ValueKey('expense-title-field')),
       title,
     );
+    // 名稱也是必填：讓「加入」的啟用狀態先重繪。
+    await tester.pump();
     if (currencyLabel != null) {
       await tester.tap(find.byKey(const ValueKey('expense-currency-button')));
       await settle(tester);

@@ -1,5 +1,5 @@
-/// 記支出的單頁 sheet：新增是「取消／新增支出／加入」，編輯是「完成」；
-/// 金額＋幣別、付款人、分攤方式與每人即時預覽、日期、分類、備註。
+/// 記支出的 sheet（iOS 分組清單樣式，原型 A）：新增是「取消／新增支出／加入」，編輯是「完成」。
+/// 金額大字置中、幣別在正下方；名稱、付款人、分攤（推進下一頁）、日期、分類、備註是標準列。
 library;
 
 import 'dart:async';
@@ -15,12 +15,15 @@ import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
+import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_action_item.dart';
 import '../../ui/tp_segmented_control.dart';
-import '../../ui/tp_selection_circle.dart';
 import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
 import '../trips/trips_list_screen.dart' show myTripsProvider;
+import 'expense_date_calendar.dart';
 import 'expense_providers.dart';
+import 'thousands_formatter.dart';
 import 'expense_widgets.dart';
 
 /// [expense] 有值是編輯；[copyFrom] 有值是以那筆為底新增一筆；[correction] 是被拒絕的
@@ -93,6 +96,14 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   late final TextEditingController _title;
   late final TextEditingController _note;
   final Map<String, TextEditingController> _values = {};
+  final _amountFocus = FocusNode();
+  final _titleFocus = FocusNode();
+  final _noteFocus = FocusNode();
+  final _scroll = ScrollController();
+
+  /// 按過「加入」才標出缺漏欄位，使用者還沒操作前不滿版紅字。
+  bool _triedSubmit = false;
+  bool _splitOpen = false;
 
   ExpenseLedger get ledger => widget.ledger;
   List<Currency> get _currencies => ref.read(expenseCurrenciesProvider);
@@ -134,13 +145,22 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
         currencies,
       );
     }
-    _amount = TextEditingController(text: _draft.amount);
+    _amount = TextEditingController(
+      text: ThousandsSeparatorFormatter.format(_draft.amount),
+    );
     _title = TextEditingController(text: _draft.title);
     _note = TextEditingController(text: _draft.note);
     _syncValueControllers();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.formController.attach(_submit);
+      // 新增時直接聚焦金額、跳出數字鍵盤（編輯既有支出不自動聚焦）。
+      if (widget.expense == null && widget.correction == null) {
+        _amountFocus.requestFocus();
+      }
+      widget.formController.onBlockedSubmit = () {
+        if (mounted) setState(() => _triedSubmit = true);
+      };
       _syncFormState();
     });
   }
@@ -160,6 +180,10 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
 
   @override
   void dispose() {
+    _amountFocus.dispose();
+    _titleFocus.dispose();
+    _noteFocus.dispose();
+    _scroll.dispose();
     _amount.dispose();
     _title.dispose();
     _note.dispose();
@@ -194,9 +218,19 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   void _syncFormState() {
     widget.formController.update(
       dirty: !_sameDraft(_draft, _initial),
-      canSubmit: _evaluation.expense != null,
+      canSubmit: _canSubmit,
     );
   }
+
+  /// 草稿評估過關，加上 App 表單層的「名稱必填」。
+  bool get _canSubmit =>
+      _evaluation.expense != null && _draft.title.trim().isNotEmpty;
+
+  String get _sheetTitle => widget.correction != null
+      ? '修正支出'
+      : widget.expense == null
+      ? '新增支出'
+      : '編輯支出';
 
   bool _sameDraft(ExpenseDraft a, ExpenseDraft b) {
     final currencies = _currencies;
@@ -213,7 +247,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
 
   Future<bool> _submit() async {
     final evaluated = _evaluation.expense;
-    if (evaluated == null) return false;
+    if (evaluated == null || !_canSubmit) return false;
     final body = expenseBody(_draft, evaluated);
     final existing = widget.expense;
     final LedgerOp op;
@@ -268,15 +302,78 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     },
   );
 
+  /// 月曆 popover：選了日期就關閉；行程期間寫在下方說明。
   Future<void> _pickDate() async {
     final current = DateTime.tryParse(_draft.date) ?? DateTime.now();
-    final picked = await showAppDatePicker(
-      context,
-      initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+    final trip = switch (ref.read(myTripsProvider)) {
+      AsyncData(:final value) =>
+        value.where((t) => t.tripId == ledger.tripId).firstOrNull,
+      _ => null,
+    };
+    final start = DateTime.tryParse(trip?.startDate ?? '');
+    final end = DateTime.tryParse(trip?.endDate ?? '');
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        key: const ValueKey('expense-date-popover'),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(TpSpacing.s3),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExpenseDateCalendar(
+                  selected: current,
+                  tripStart: start,
+                  tripEnd: end,
+                  onPicked: (value) => Navigator.of(dialogContext).pop(value),
+                ),
+                if (start != null && end != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: TpSpacing.s2,
+                    ),
+                    child: Text(
+                      '行程期間：${start.month}月${start.day}日–${end.month}月${end.day}日',
+                      style: Theme.of(dialogContext).textTheme.bodySmall
+                          ?.copyWith(
+                            color: Theme.of(
+                              dialogContext,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
     if (picked != null) _update(_draft.copyWith(date: todayIso(picked)));
+  }
+
+  void _openSplit() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _splitOpen = true);
+    widget.formController.headerOverride = TpSheetHeader(
+      title: '分攤',
+      leading: TextButton.icon(
+        key: const ValueKey('expense-split-back'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
+          padding: const EdgeInsets.only(right: TpSpacing.s2),
+        ),
+        onPressed: _closeSplit,
+        icon: const Icon(CupertinoIcons.chevron_back, size: 20),
+        label: Text(_sheetTitle, maxLines: 1),
+      ),
+    );
+  }
+
+  void _closeSplit() {
+    setState(() => _splitOpen = false);
+    widget.formController.headerOverride = null;
   }
 
   String _memberLabel(LedgerMember m) =>
@@ -284,13 +381,38 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
 
   @override
   Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              Offstage(offstage: _splitOpen, child: _buildForm(context)),
+              if (_splitOpen) _buildSplitPage(context),
+            ],
+          ),
+        ),
+        if (keyboard > 0)
+          _KeyboardDoneBar(
+            onDone: () => FocusManager.instance.primaryFocus?.unfocus(),
+          ),
+        SizedBox(height: keyboard),
+      ],
+    );
+  }
+
+  Widget _buildForm(BuildContext context) {
     final theme = Theme.of(context);
     final currencyOptions = ref.watch(expenseCurrencyOptionsProvider);
     final currencies = ref.watch(expenseCurrenciesProvider);
     final evaluation = evaluateDraft(_draft, ledger, currencies);
     final members = visibleMembers(ledger);
     final large = isLargeTextScale(context);
+    final scheme = theme.colorScheme;
+    final showNameError = _triedSubmit && _draft.title.trim().isEmpty;
     return ListView(
+      controller: _scroll,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
         TpSpacing.s2,
@@ -298,104 +420,254 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
         TpSpacing.s8,
       ),
       children: [
-        TpGroupedSurface(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TpSpacing.s4,
-                TpSpacing.s2,
-                TpSpacing.s2,
-                TpSpacing.s2,
-              ),
-              child: Flex(
-                direction: large ? Axis.vertical : Axis.horizontal,
-                crossAxisAlignment: large
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.center,
+        // 金額：大字置中，沒輸入時是灰色「輸入金額」；先輸入金額、再選幣別。
+        Padding(
+          padding: const EdgeInsets.only(top: TpSpacing.s4),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Center(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _expandedUnlessLarge(
-                    large,
-                    TextField(
-                      key: const ValueKey('expense-amount-field'),
-                      controller: _amount,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                  // 空白時的「輸入金額」放在欄位左邊，游標在它後面，不會畫進字中間。
+                  if (_amount.text.isEmpty)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _amountFocus.requestFocus,
+                      child: ExcludeSemantics(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: TpSpacing.tapMin,
+                          ),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Text(
+                              '輸入金額',
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontSize: 34,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant.withValues(
+                                  alpha: 0.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                      style: theme.textTheme.headlineSmall,
-                      decoration: const InputDecoration(
-                        labelText: '金額',
-                        border: InputBorder.none,
-                      ),
-                      onChanged: (v) => _update(_draft.copyWith(amount: v)),
                     ),
-                  ),
-                  ExpensePopUpButton<String>(
-                    key: const ValueKey('expense-currency-button'),
-                    tooltip: '幣別',
-                    value: _draft.currency,
-                    options: {
-                      for (final code in allowedCurrencies(ledger))
-                        code: currencyLabel(code, currencyOptions),
-                    },
-                    onChanged: (code) =>
-                        _update(_draft.copyWith(currency: code)),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: TpSpacing.tapMin,
+                      ),
+                      child: IntrinsicWidth(
+                        child: Semantics(
+                          hint: '輸入金額',
+                          child: TextField(
+                            key: const ValueKey('expense-amount-field'),
+                            controller: _amount,
+                            focusNode: _amountFocus,
+                            textAlign: TextAlign.start,
+                            maxLines: 1,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: const [
+                              ThousandsSeparatorFormatter(),
+                            ],
+                            style: theme.textTheme.displayMedium?.copyWith(
+                              fontSize: 52,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                            cursorColor: scheme.primary,
+                            decoration: _plainDecoration(''),
+                            onChanged: (v) => _update(
+                              _draft.copyWith(
+                                amount: ThousandsSeparatorFormatter.stripped(v),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
+        ),
+        const SizedBox(height: TpSpacing.s1),
+        Center(
+          child: _CurrencyPill(
+            key: const ValueKey('expense-currency-button'),
+            value: _draft.currency,
+            options: {
+              for (final code in allowedCurrencies(ledger))
+                code: currencyLabel(code, currencyOptions),
+            },
+            onChanged: (code) => _update(_draft.copyWith(currency: code)),
+          ),
         ),
         const ExpenseCurrencyOptionsStatus(),
-        const SizedBox(height: TpSpacing.s3),
+        const SizedBox(height: TpSpacing.s5),
         TpGroupedSurface(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              child: TextField(
-                key: const ValueKey('expense-title-field'),
-                controller: _title,
-                decoration: const InputDecoration(
-                  labelText: '名稱',
-                  border: InputBorder.none,
-                ),
-                onChanged: (v) => _update(_draft.copyWith(title: v)),
+            _TitleRow(
+              controller: _title,
+              focusNode: _titleFocus,
+              large: large,
+              onChanged: (v) => _update(_draft.copyWith(title: v)),
+            ),
+          ],
+        ),
+        if (showNameError)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              TpSpacing.s1,
+              TpSpacing.s4,
+              0,
+            ),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                '請輸入名稱',
+                key: const ValueKey('expense-title-error'),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
               ),
             ),
+          ),
+        const SizedBox(height: TpSpacing.s5),
+        TpGroupedSurface(
+          children: [
             ExpensePopRow(
               title: '付款人',
               child: ExpensePopUpButton<String>(
                 key: const ValueKey('expense-payer-button'),
                 tooltip: '付款人',
+                muted: true,
                 value: _draft.payerId,
                 options: {for (final m in members) m.id: _memberLabel(m)},
                 onChanged: (id) => _update(_draft.copyWith(payerId: id)),
               ),
             ),
+            _SplitSummaryRow(
+              draft: _draft,
+              evaluation: evaluation,
+              onTap: _openSplit,
+            ),
           ],
         ),
         const SizedBox(height: TpSpacing.s5),
-        if (large)
-          TpGroupedSurface(
-            children: [
-              ExpensePopRow(
-                title: '分攤方式',
-                child: ExpensePopUpButton<SplitMethod>(
-                  tooltip: '分攤方式',
-                  value: _draft.splitMethod,
-                  options: _splitMethodLabels,
-                  onChanged: _setMethod,
+        TpGroupedSurface(
+          children: [
+            ExpensePopRow(
+              title: '日期',
+              child: ExpenseCompactDateButton(
+                label: _draft.date.isEmpty ? '請選日期' : _dateText(_draft.date),
+                onPressed: _pickDate,
+              ),
+            ),
+            ExpensePopRow(
+              title: '分類',
+              child: ExpensePopUpButton<ExpenseCategory?>(
+                key: const ValueKey('expense-category-button'),
+                tooltip: '分類',
+                muted: true,
+                value: _draft.category,
+                options: {
+                  null: '未分類',
+                  for (final c in ExpenseCategory.values) c: c.label,
+                },
+                dividerBefore: {ExpenseCategory.values.first},
+                onChanged: (v) => _update(_draft.withCategory(v)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: TpSpacing.s5),
+        Padding(
+          padding: const EdgeInsets.only(left: TpSpacing.s4, bottom: 6),
+          child: Text(
+            '備註',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        TpGroupedSurface(
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 88),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: TpSpacing.s4,
+                  vertical: TpSpacing.s3,
+                ),
+                child: TextField(
+                  key: const ValueKey('expense-note-field'),
+                  controller: _note,
+                  focusNode: _noteFocus,
+                  minLines: 3,
+                  maxLines: 6,
+                  style: theme.textTheme.bodyLarge,
+                  scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
+                  decoration: _plainDecoration('選填'),
+                  onChanged: (v) => _update(_draft.copyWith(note: v)),
                 ),
               ),
-            ],
-          )
-        else
-          TpSegmentedControl<SplitMethod>(
-            value: _draft.splitMethod,
-            options: _splitMethodLabels,
-            onChanged: _setMethod,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// 分攤推進頁：分段控制切換方式，每人一列，底部是合計。
+  Widget _buildSplitPage(BuildContext context) {
+    final theme = Theme.of(context);
+    final currencies = ref.watch(expenseCurrenciesProvider);
+    final evaluation = evaluateDraft(_draft, ledger, currencies);
+    final members = visibleMembers(ledger);
+    final (footText, footOk) = _splitFooter(_draft, evaluation, currencies);
+    final hint = switch (_draft.splitMethod) {
+      SplitMethod.equal => '勾選要分攤的人，金額平均分配',
+      SplitMethod.exact => '輸入每人負擔的金額，合計要等於總額',
+      SplitMethod.percent => '輸入每人負擔的比例，合計要等於 100%',
+      SplitMethod.shares => '依份數分配，例如大人 2 份、小孩 1 份',
+    };
+    return ListView(
+      key: const ValueKey('expense-split-page'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        TpSpacing.s2,
+        TpSpacing.s4,
+        TpSpacing.s8,
+      ),
+      children: [
+        TpSegmentedControl<SplitMethod>(
+          value: _draft.splitMethod,
+          options: _splitMethodLabels,
+          onChanged: _setMethod,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            TpSpacing.s3,
+            TpSpacing.s4,
+            TpSpacing.s2,
           ),
-        const SizedBox(height: TpSpacing.s2),
+          child: Text(
+            hint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
         TpGroupedSurface(
           children: [
             for (final row in _draft.rows)
@@ -416,52 +688,39 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                     _setRow(row.memberId, (r) => r.copyWith(included: v)),
                 onValue: (v) => _setRowValue(row.memberId, v),
               ),
-            _SplitFooter(
-              draft: _draft,
-              evaluation: evaluation,
-              currencies: currencies,
-            ),
           ],
         ),
-        const SizedBox(height: TpSpacing.s5),
-        TpGroupedSurface(
-          children: [
-            ExpensePopRow(
-              title: '日期',
-              child: ExpenseCompactDateButton(
-                label: _draft.date.isEmpty ? '請選日期' : _dateText(_draft.date),
-                onPressed: _pickDate,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            TpSpacing.s2,
+            TpSpacing.s4,
+            0,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                footOk
+                    ? CupertinoIcons.checkmark_circle
+                    : CupertinoIcons.exclamationmark_circle_fill,
+                size: 16,
+                color: footOk
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.error,
               ),
-            ),
-            ExpensePopRow(
-              title: '分類',
-              child: ExpensePopUpButton<ExpenseCategory?>(
-                key: const ValueKey('expense-category-button'),
-                tooltip: '分類',
-                value: _draft.category,
-                options: {
-                  null: '未分類',
-                  for (final c in ExpenseCategory.values) c: c.label,
-                },
-                onChanged: (v) => _update(_draft.withCategory(v)),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              child: TextField(
-                key: const ValueKey('expense-note-field'),
-                controller: _note,
-                maxLines: 3,
-                minLines: 1,
-                decoration: const InputDecoration(
-                  labelText: '備註',
-                  hintText: '選填',
-                  border: InputBorder.none,
+              const SizedBox(width: TpSpacing.s2),
+              Expanded(
+                child: Text(
+                  footText,
+                  key: const ValueKey('expense-split-footer'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: footOk ? null : theme.colorScheme.error,
+                  ),
                 ),
-                onChanged: (v) => _update(_draft.copyWith(note: v)),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -471,9 +730,217 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     final d = DateTime.parse(iso);
     return '${d.year}年${d.month}月${d.day}日';
   }
+}
 
-  static Widget _expandedUnlessLarge(bool large, Widget child) =>
-      large ? child : Expanded(child: child);
+/// 列內行內輸入用：不要外框、不要填色（iOS 分組清單的輸入列沒有輸入框）。
+/// App 主題的 `inputDecorationTheme` 預設有外框與填色，這裡逐項關掉。
+InputDecoration _plainDecoration(String hint, {TextStyle? hintStyle}) =>
+    InputDecoration(
+      hintText: hint,
+      hintStyle: hintStyle,
+      isCollapsed: true,
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+      contentPadding: EdgeInsets.zero,
+    );
+
+/// 金額正下方的幣別膠囊，點開是 pull-down 選單（旅行幣別排前面）。
+class _CurrencyPill extends StatelessWidget {
+  const _CurrencyPill({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final String value;
+  final Map<String, String> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.primary;
+    return TpMoreMenuButton<String>(
+      tooltip: '幣別',
+      onSelected: onChanged,
+      items: [
+        for (final MapEntry(:key, value: label) in options.entries)
+          TpActionItem(value: key, label: label, selected: key == value),
+      ],
+      triggerBuilder: (context, onPressed) => InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(TpRadius.pill),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: TpSpacing.s3,
+                vertical: TpSpacing.s2,
+              ),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(TpRadius.pill),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    options[value] ?? value,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: TpSpacing.s1),
+                  Icon(CupertinoIcons.chevron_down, size: 12, color: color),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TitleRow extends StatelessWidget {
+  const _TitleRow({
+    required this.controller,
+    required this.focusNode,
+    required this.large,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool large;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final field = TextField(
+      key: const ValueKey('expense-title-field'),
+      controller: controller,
+      focusNode: focusNode,
+      style: theme.textTheme.bodyLarge,
+      textInputAction: TextInputAction.next,
+      decoration: _plainDecoration('必填，例如：午餐'),
+      onChanged: onChanged,
+    );
+    final label = Text('名稱', style: theme.textTheme.bodyLarge);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: TpSpacing.s4,
+          vertical: TpSpacing.s3,
+        ),
+        child: large
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  label,
+                  const SizedBox(height: TpSpacing.s1),
+                  field,
+                ],
+              )
+            : Row(
+                children: [
+                  SizedBox(width: 72, child: label),
+                  Expanded(child: field),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// 表單裡的「分攤」列：目前方式與人數，點了推進分攤頁；金額或比例對不上時標紅。
+class _SplitSummaryRow extends StatelessWidget {
+  const _SplitSummaryRow({
+    required this.draft,
+    required this.evaluation,
+    required this.onTap,
+  });
+
+  final ExpenseDraft draft;
+  final DraftEvaluation evaluation;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final included = draft.rows.where((r) => r.included).length;
+    final mismatch =
+        (draft.splitMethod == SplitMethod.exact ||
+            draft.splitMethod == SplitMethod.percent) &&
+        (evaluation.remaining ?? 0) != 0;
+    final text = switch (draft.splitMethod) {
+      SplitMethod.equal => '$included 人均分',
+      SplitMethod.exact when mismatch => '指定金額・合計不符',
+      SplitMethod.percent when mismatch => '依比例・合計不符',
+      final m => m.summary,
+    };
+    return TpSettingsRow(
+      key: const ValueKey('expense-split-row'),
+      title: '分攤',
+      onTap: onTap,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: mismatch
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: TpSpacing.s1),
+          Icon(
+            CupertinoIcons.chevron_forward,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 鍵盤上方的「完成」工具列。
+class _KeyboardDoneBar extends StatelessWidget {
+  const _KeyboardDoneBar({required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHigh,
+      child: SizedBox(
+        height: TpSpacing.tapMin,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            key: const ValueKey('expense-keyboard-done'),
+            onPressed: onDone,
+            child: const Text('完成'),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SplitRow extends StatelessWidget {
@@ -502,6 +969,7 @@ class _SplitRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final large = isLargeTextScale(context);
     final previewText = Text(
       !row.included
@@ -510,178 +978,160 @@ class _SplitRow extends StatelessWidget {
           ? '—'
           : formatMoney(preview!, currency, currencies),
       style: theme.textTheme.bodyMedium?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
+        color: scheme.onSurfaceVariant,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
-    final Widget? control = method == SplitMethod.equal || !row.included
+    final Widget? control = !row.included
         ? null
-        : method == SplitMethod.shares
-        ? ExpenseSharesStepper(
-            value: int.tryParse(row.shares) ?? 1,
-            onChanged: (n) => onValue('$n'),
-            minusKey: ValueKey('expense-shares-minus-${row.memberId}'),
-            plusKey: ValueKey('expense-shares-plus-${row.memberId}'),
-          )
-        : SizedBox(
-            width: 104,
-            child: TextField(
-              key: ValueKey('expense-split-value-${row.memberId}'),
-              controller: controller,
-              textAlign: TextAlign.end,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                suffixText: method == SplitMethod.percent ? '%' : null,
-                hintText: '0',
-              ),
-              onChanged: onValue,
+        : switch (method) {
+            SplitMethod.equal => Icon(
+              CupertinoIcons.checkmark,
+              size: 20,
+              color: scheme.primary,
+              semanticLabel: '已選',
             ),
-          );
-    final name = Text(label, style: theme.textTheme.bodyLarge);
-    final circle = TpSelectionCircle(
-      selected: row.included,
-      onChanged: onIncluded,
-      semanticLabel: label,
+            SplitMethod.shares => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${int.tryParse(row.shares) ?? 1} 份',
+                  style: theme.textTheme.bodyLarge,
+                ),
+                ExpenseSharesStepper(
+                  value: int.tryParse(row.shares) ?? 1,
+                  onChanged: (n) => onValue('$n'),
+                  minusKey: ValueKey('expense-shares-minus-${row.memberId}'),
+                  plusKey: ValueKey('expense-shares-plus-${row.memberId}'),
+                ),
+              ],
+            ),
+            SplitMethod.exact || SplitMethod.percent => Container(
+              width: 112,
+              padding: const EdgeInsets.symmetric(
+                horizontal: TpSpacing.s3,
+                vertical: TpSpacing.s2,
+              ),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(TpRadius.md),
+              ),
+              child: TextField(
+                key: ValueKey('expense-split-value-${row.memberId}'),
+                controller: controller,
+                textAlign: TextAlign.end,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                style: theme.textTheme.bodyLarge,
+                decoration: _plainDecoration(
+                  method == SplitMethod.percent ? '0 %' : '0',
+                ),
+                onChanged: onValue,
+              ),
+            ),
+          };
+    // 均分時點名字排除；其他方式只有「不參與」的人點了才加回來。
+    final toggleable = method == SplitMethod.equal || !row.included;
+    final name = Opacity(
+      opacity: method == SplitMethod.equal && !row.included ? 0.5 : 1,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.bodyLarge),
+          previewText,
+        ],
+      ),
+    );
+    final nameArea = Semantics(
+      container: true,
+      button: toggleable,
+      checked: method == SplitMethod.equal ? row.included : null,
+      child: InkWell(
+        onTap: toggleable ? () => onIncluded(!row.included) : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: 52,
+            minWidth: TpSpacing.tapMin,
+          ),
+          child: Align(alignment: Alignment.centerLeft, child: name),
+        ),
+      ),
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: TpSpacing.s3,
-        vertical: TpSpacing.s1,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
       child: large
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    circle,
-                    const SizedBox(width: TpSpacing.s2),
-                    Expanded(child: name),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 52),
-                  child: Wrap(
-                    spacing: TpSpacing.s3,
-                    runSpacing: TpSpacing.s1,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [?control, previewText],
-                  ),
-                ),
+                nameArea,
+                if (control != null)
+                  Align(alignment: Alignment.centerRight, child: control),
               ],
             )
           : Row(
               children: [
-                circle,
+                Expanded(child: nameArea),
                 const SizedBox(width: TpSpacing.s2),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [name, if (control != null) previewText],
-                  ),
-                ),
-                const SizedBox(width: TpSpacing.s2),
-                control ?? previewText,
+                ?control,
               ],
             ),
     );
   }
 }
 
-class _SplitFooter extends StatelessWidget {
-  const _SplitFooter({
-    required this.draft,
-    required this.evaluation,
-    required this.currencies,
-  });
+String _percentText(int basis) {
+  final whole = basis.abs() ~/ 100;
+  final frac = basis.abs() % 100;
+  return frac == 0 ? '$whole%' : '$whole.${'$frac'.padLeft(2, '0')}%';
+}
 
-  final ExpenseDraft draft;
-  final DraftEvaluation evaluation;
-  final List<Currency> currencies;
-
-  String _percent(int basis) {
-    final whole = basis.abs() ~/ 100;
-    final frac = basis.abs() % 100;
-    return frac == 0 ? '$whole%' : '$whole.${'$frac'.padLeft(2, '0')}%';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final included = draft.rows.where((r) => r.included).length;
-    final remaining = evaluation.remaining ?? 0;
-    String money(int n) => formatMoney(n, draft.currency, currencies);
-    final (String text, bool ok) = switch (draft.splitMethod) {
-      SplitMethod.exact when remaining > 0 => (
-        '還差 ${money(remaining)} 未分配',
-        false,
-      ),
-      SplitMethod.exact when remaining < 0 => (
-        '超出 ${money(-remaining)}',
-        false,
-      ),
-      SplitMethod.percent when remaining > 0 => (
-        '還差 ${_percent(remaining)} 未分配',
-        false,
-      ),
-      SplitMethod.percent when remaining < 0 => (
-        '超出 ${_percent(remaining)}',
-        false,
-      ),
-      SplitMethod.exact => (
-        '合計 ${money(evaluation.expense?.amount.toInt() ?? 0)}',
+/// 分攤頁底部的合計說明；第二個值為 false 時標紅，表示現在不能加入。
+(String, bool) _splitFooter(
+  ExpenseDraft draft,
+  DraftEvaluation evaluation,
+  List<Currency> currencies,
+) {
+  final included = draft.rows.where((r) => r.included).length;
+  final remaining = evaluation.remaining ?? 0;
+  String money(int n) => formatMoney(n, draft.currency, currencies);
+  return switch (draft.splitMethod) {
+    SplitMethod.exact when remaining > 0 => (
+      '還差 ${money(remaining)} 未分配',
+      false,
+    ),
+    SplitMethod.exact when remaining < 0 => ('超出 ${money(-remaining)}', false),
+    SplitMethod.percent when remaining > 0 => (
+      '還差 ${_percentText(remaining)} 未分配',
+      false,
+    ),
+    SplitMethod.percent when remaining < 0 => (
+      '超出 ${_percentText(remaining)}',
+      false,
+    ),
+    SplitMethod.exact => (
+      '合計 ${money(evaluation.expense?.amount.toInt() ?? 0)}',
+      true,
+    ),
+    SplitMethod.percent => ('合計 100%', true),
+    SplitMethod.shares => (
+      '共 ${draft.rows.where((r) => r.included).fold<int>(0, (t, r) => t + (int.tryParse(r.shares) ?? 0))} 份',
+      true,
+    ),
+    SplitMethod.equal => () {
+      final amounts = {
+        for (final r in draft.rows)
+          if (r.included && evaluation.preview[r.memberId] != null)
+            evaluation.preview[r.memberId]!,
+      };
+      return (
+        amounts.length == 1
+            ? '$included 人均分，每人 ${money(amounts.single)}'
+            : '$included 人均分',
         true,
-      ),
-      SplitMethod.percent => ('合計 100%', true),
-      SplitMethod.shares => (
-        '共 ${draft.rows.where((r) => r.included).fold<int>(0, (t, r) => t + (int.tryParse(r.shares) ?? 0))} 份',
-        true,
-      ),
-      SplitMethod.equal => () {
-        final amounts = {
-          for (final r in draft.rows)
-            if (r.included && evaluation.preview[r.memberId] != null)
-              evaluation.preview[r.memberId]!,
-        };
-        return (
-          amounts.length == 1
-              ? '$included 人均分，每人 ${money(amounts.single)}'
-              : '$included 人均分',
-          true,
-        );
-      }(),
-    };
-    final color = ok ? null : theme.colorScheme.error;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        TpSpacing.s4,
-        TpSpacing.s2,
-        TpSpacing.s4,
-        TpSpacing.s3,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            ok
-                ? CupertinoIcons.checkmark_circle
-                : CupertinoIcons.exclamationmark_circle_fill,
-            size: 16,
-            color: color ?? theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: TpSpacing.s2),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodyMedium?.copyWith(color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+      );
+    }(),
+  };
 }
 
 final _splitMethodLabels = {for (final m in SplitMethod.values) m: m.label};
