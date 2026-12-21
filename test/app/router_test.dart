@@ -279,11 +279,7 @@ ProviderContainer _buildContainer({
     () => mockTripRepository.fetchHealthReport(any()),
   ).thenAnswer((_) async => null);
   when(
-    () => mockTripRepository.fetchAuditLog(
-      any(),
-      limit: any(named: 'limit'),
-      requestId: any(named: 'requestId'),
-    ),
+    () => mockTripRepository.fetchAuditLog(any(), limit: any(named: 'limit')),
   ).thenAnswer((_) async => const <TripAuditRow>[]);
   when(() => mockTripRepository.fetchPoiHealth(any())).thenAnswer(
     (_) async => const TripPoiHealthReport(version: 1, closed: 0, missing: 0),

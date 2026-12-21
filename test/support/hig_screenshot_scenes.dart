@@ -1402,11 +1402,8 @@ List<HigScene> higScenes() => [
     location: '/trips/okinawa/audit',
     stub: (f) =>
         when(
-          () => f.fixture.trips.fetchAuditLog(
-            any(),
-            limit: any(named: 'limit'),
-            requestId: any(named: 'requestId'),
-          ),
+          () =>
+              f.fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
         ).thenAnswer(
           (_) async => const [
             TripAuditRow(
@@ -1436,11 +1433,7 @@ List<HigScene> higScenes() => [
     '#536',
     location: '/trips/okinawa/audit',
     stub: (f) => when(
-      () => f.fixture.trips.fetchAuditLog(
-        any(),
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => f.fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
     ).thenAnswer((_) async => const <TripAuditRow>[]),
     proof: () => find.byKey(const ValueKey('trip-audit-empty')),
   ),
@@ -1449,11 +1442,7 @@ List<HigScene> higScenes() => [
     '#536',
     location: '/trips/okinawa/audit',
     stub: (f) => when(
-      () => f.fixture.trips.fetchAuditLog(
-        any(),
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => f.fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
     ).thenThrow(_failure),
     proof: () => find.byKey(const ValueKey('trip-audit-error')),
   ),

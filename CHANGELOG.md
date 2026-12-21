@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.50.8] - 2026-12-21
+
+### 變更
+
+- 稽核與健檢不再讀取已退場的請求編號。
+
 ## [0.50.7] - 2026-12-21
 
 ### 新增

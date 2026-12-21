@@ -453,7 +453,6 @@ void main() {
           tripId: 'trip-1',
           userId: 'user-1',
           status: status,
-          requestId: 43,
           createdAt: '2026-07-09T10:02:00Z',
           errorMessage: 'timeout',
         ),

@@ -3,6 +3,24 @@ import 'package:tripline/models/trip_health.dart';
 
 void main() {
   group('TripHealthReport.fromJson', () {
+    test('已退場的 requestId／request_id 欄位被忽略，不影響解析', () {
+      for (final extra in [
+        {'request_id': 9},
+        {'requestId': '42'},
+        {'requestId': 'not-a-number'},
+      ]) {
+        final report = TripHealthReport.fromJson({
+          'tripId': 'okinawa',
+          'userId': 'user-1',
+          'status': 'pending',
+          'createdAt': '2026-07-09T10:00:00Z',
+          ...extra,
+        });
+        expect(report.tripId, 'okinawa');
+        expect(report.status, TripHealthStatus.pending);
+      }
+    });
+
     test('解析完整 camelCase report 與 finding action target', () {
       final report = TripHealthReport.fromJson({
         'tripId': 'okinawa',
@@ -27,7 +45,6 @@ void main() {
       expect(report.tripId, 'okinawa');
       expect(report.status, TripHealthStatus.completed);
       expect(report.status.isTerminal, isTrue);
-      expect(report.requestId, 42);
       expect(report.completedAt, '2026-07-09T10:01:00Z');
       expect(report.findings.single.severity, TripHealthSeverity.high);
       expect(report.findings.single.dimension, TripHealthDimension.timing);

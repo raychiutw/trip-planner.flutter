@@ -24,7 +24,6 @@ void main() {
       expect(row.recordId, 34);
       expect(row.action, TripAuditAction.update);
       expect(row.changedBy, 'ray@example.com');
-      expect(row.requestId, 56);
       expect(row.diff?['title'], {'old': 'A', 'new': 'B'});
       expect(row.snapshotRow?['id'], 34);
       expect(row.createdAt, '2026-07-09T10:00:00Z');
@@ -47,9 +46,27 @@ void main() {
       expect(row.action, TripAuditAction.unknown);
       expect(row.action.apiValue, 'unknown');
       expect(row.changedBy, isNull);
-      expect(row.requestId, 57);
       expect(row.diff, isNull);
     });
+  });
+
+  test('已退場的 requestId／request_id 欄位被忽略，不影響解析', () {
+    for (final extra in [
+      {'request_id': 56},
+      {'requestId': '57'},
+      {'requestId': 'not-a-number'},
+    ]) {
+      final row = TripAuditRow.fromJson({
+        'id': 1,
+        'trip_id': 'okinawa',
+        'table_name': 'trip_days',
+        'action': 'update',
+        'created_at': '2026-07-09T10:00:00Z',
+        ...extra,
+      });
+      expect(row.id, 1);
+      expect(row.tripId, 'okinawa');
+    }
   });
 
   group('parseTripAuditAction', () {

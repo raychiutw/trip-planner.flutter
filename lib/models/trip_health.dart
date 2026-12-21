@@ -89,7 +89,6 @@ class TripHealthReport {
     required this.tripId,
     required this.userId,
     required this.status,
-    this.requestId,
     this.findings = const [],
     this.errorMessage,
     required this.createdAt,
@@ -101,7 +100,6 @@ class TripHealthReport {
   final String tripId;
   final String userId;
   final TripHealthStatus status;
-  final int? requestId;
   final List<TripHealthFinding> findings;
   final String? errorMessage;
   final String createdAt;
@@ -114,7 +112,6 @@ class TripHealthReport {
         tripId: _stringValue(json['tripId'] ?? json['trip_id']),
         userId: _stringValue(json['userId'] ?? json['user_id']),
         status: parseTripHealthStatus(json['status']?.toString()),
-        requestId: _intOrNull(json['requestId'] ?? json['request_id']),
         findings: _findings(json['findings']),
         errorMessage: _nullableString(
           json['errorMessage'] ?? json['error_message'],

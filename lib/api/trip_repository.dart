@@ -440,21 +440,15 @@ class TripRepository {
     );
   }
 
-  /// GET /trips/:id/audit（依 trip 權限讀 audit log；requestId 可篩單次 AI/job）。
-  Future<List<TripAuditRow>> fetchAuditLog(
-    String id, {
-    int? limit,
-    int? requestId,
-  }) async => _list(
-    await _client.get(
-      '/trips/${Uri.encodeComponent(id)}/audit',
-      query: {
-        'limit': ?limit?.toString(),
-        'request_id': ?requestId?.toString(),
-      },
-    ),
-    TripAuditRow.fromJson,
-  );
+  /// GET /trips/:id/audit（依 trip 權限讀 audit log）。
+  Future<List<TripAuditRow>> fetchAuditLog(String id, {int? limit}) async =>
+      _list(
+        await _client.get(
+          '/trips/${Uri.encodeComponent(id)}/audit',
+          query: {'limit': ?limit?.toString()},
+        ),
+        TripAuditRow.fromJson,
+      );
 
   /// DELETE /trips/:id（限 owner/admin）。
   Future<void> deleteTrip(String id) =>

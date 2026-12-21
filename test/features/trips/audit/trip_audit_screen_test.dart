@@ -27,7 +27,6 @@ void main() {
       recordId: 101,
       action: TripAuditAction.update,
       changedBy: 'ray@example.com',
-      requestId: 43,
       diffJson: '{"title":{"old":"首里城","new":"首里城公園"}}',
       createdAt: '2026-07-09T10:00:00Z',
     ),
@@ -64,11 +63,7 @@ void main() {
     repository = _MockTripRepository();
     when(() => repository.fetchTrip('trip-1')).thenAnswer((_) async => trip);
     when(
-      () => repository.fetchAuditLog(
-        'trip-1',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer((_) async => rows);
   });
 
@@ -83,11 +78,7 @@ void main() {
 
   testWidgets('已退場的 trip_requests 不再有「請求」對照名稱', (tester) async {
     when(
-      () => repository.fetchAuditLog(
-        'trip-1',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer(
       (_) async => [
         TripAuditRow(
@@ -97,7 +88,6 @@ void main() {
           recordId: 7,
           action: TripAuditAction.update,
           changedBy: 'ray@example.com',
-          requestId: 45,
           diffJson: '{"title":{"old":"a","new":"b"}}',
           createdAt: '2026-07-09T10:00:00Z',
         ),
@@ -112,11 +102,7 @@ void main() {
 
   testWidgets('異動時間是 UTC：以裝置時區顯示，不直接截字串', (tester) async {
     when(
-      () => repository.fetchAuditLog(
-        'trip-1',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer(
       (_) async => [
         TripAuditRow(
@@ -126,7 +112,6 @@ void main() {
           recordId: 101,
           action: TripAuditAction.update,
           changedBy: 'ray@example.com',
-          requestId: 44,
           diffJson: '{"title":{"old":"a","new":"b"}}',
           createdAt: '2026-07-09 20:30:00', // 後端 datetime('now')，UTC
         ),
@@ -161,11 +146,7 @@ void main() {
 
   testWidgets('不對使用者顯示內部 id、Request/Record 編號與 system 字樣', (tester) async {
     when(
-      () => repository.fetchAuditLog(
-        'trip-1',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer(
       (_) async => [
         ...rows,
@@ -194,11 +175,7 @@ void main() {
 
   testWidgets('audit log 是唯讀紀錄，更新與刪除 row 都不提供回滾入口', (tester) async {
     when(
-      () => repository.fetchAuditLog(
-        'trip-1',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer(
       (_) async => [
         ...rows,
@@ -225,11 +202,7 @@ void main() {
 
   testWidgets('無 audit log 時顯示空狀態', (tester) async {
     when(
-      () => repository.fetchAuditLog(
-        'trip-1',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer((_) async => const []);
 
     await pumpScreen(tester);
@@ -270,11 +243,7 @@ void main() {
   testWidgets('載入錯誤持續顯示、live region 且可重試', (tester) async {
     var shouldFail = true;
     when(
-      () => repository.fetchAuditLog(
-        'trip-1',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer((_) async {
       if (shouldFail) throw Exception('offline');
       return rows;
@@ -348,11 +317,7 @@ void main() {
       (_) async => const Trip(id: 'trip-2', name: 'tokyo-trip', title: '東京旅行'),
     );
     when(
-      () => repository.fetchAuditLog(
-        'trip-2',
-        limit: any(named: 'limit'),
-        requestId: any(named: 'requestId'),
-      ),
+      () => repository.fetchAuditLog('trip-2', limit: any(named: 'limit')),
     ).thenAnswer((_) async => const []);
 
     await pumpScreen(tester, settle: false);
