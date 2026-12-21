@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.50.10] - 2026-12-21
+
+### 修正
+
+- 正式版發佈算 build 號時，App Store Connect 用 bundle id 查 App 會連 Tripline Beta 一起回，而且 Beta 可能排在前面，導致正式版發佈失敗；改成只認 bundle id 完全相符的 App。
+
 ## [0.50.9] - 2026-12-21
 
 ### 變更
