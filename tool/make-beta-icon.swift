@@ -1,4 +1,5 @@
-// 從正式圖示產生 Beta App 圖示：在左上角加一條斜的 BETA 緞帶（照 purrdr ADR-0035）。
+// 從正式圖示產生 Beta App 圖示：在左上角加一條斜的 BETA 緞帶（位置、寬度、字級照 purrdr ADR-0035），
+// 並把圖形等比縮小、往右下移，讓緞帶不壓到圖形。
 //
 // 用法：swift tool/make-beta-icon.swift
 // 只用 macOS 內建的 CoreGraphics／CoreText，不需要安裝任何套件。
@@ -23,11 +24,25 @@ enum Style {
 
 /// 圖示的可見範圍。
 enum Canvas {
-    /// 整張圖都看得到（iOS、Android 舊版 launcher 圖）。緞帶貼近左上角。
+    /// 整張圖都看得到（iOS、Android 舊版 launcher 圖）。緞帶位置、寬度、字級對齊 purrdr。
     case square
     /// Android adaptive icon：108dp 畫布只露出中間 72dp，再被遮罩裁成圓形或圓角方形。
-    /// 緞帶往內收，字要落在 66dp 的安全區內。
+    /// 緞帶比 square 再往內收一點，BETA 字才落得進 66dp（直徑）的安全區。
     case adaptive
+
+    /// 緞帶中線離（可見）角落的距離，沿對角線、以可見方形邊長為單位。
+    /// square 對齊 purrdr 的 0.29；adaptive 為了安全區收到 0.34
+    /// （照 0.29 的話字的外端會超出 66dp 圓，約 35dp > 33dp）。
+    var ribbonFromCorner: CGFloat { self == .square ? 0.29 : 0.34 }
+    /// 緞帶寬度（不變）與 BETA 字高（對齊 purrdr 約 0.082；Helvetica-Bold 大寫高約為字級的 0.72）。
+    var thickness: CGFloat { 0.121 }
+    var fontSize: CGFloat { 0.114 }
+
+    /// 圖形（圖釘）等比縮小的比例，以畫布中心為基準；
+    /// 目的是讓緞帶內緣與圖形之間留出至少 20px（以 1024 畫布計）的距離，由測試鎖住。
+    var shapeScale: CGFloat { self == .square ? 0.86 : 0.76 }
+    /// 縮小後再往右下平移（x、y 各移這麼多，以可見方形邊長為單位）。
+    var shapeShift: CGFloat { self == .square ? 0.010 : 0.030 }
 }
 
 let ribbonOrange = CGColor(srgbRed: 0xF2 / 255, green: 0x8C / 255, blue: 0x28 / 255, alpha: 1)
@@ -50,6 +65,18 @@ func save(_ image: CGImage, _ path: String) {
     guard CGImageDestinationFinalize(dest) else { fatalError("寫不了 \(path)") }
 }
 
+/// 不透明來源的底色（取右下角像素，緞帶在左上角不會蓋到）；有透明的來源回傳 nil。
+func cornerColor(_ image: CGImage) -> CGColor? {
+    var pixel = [UInt8](repeating: 0, count: 4)
+    guard let ctx = CGContext(
+        data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { fatalError("建不了取色畫布") }
+    ctx.draw(image, in: CGRect(x: -CGFloat(image.width - 1), y: 0, width: CGFloat(image.width), height: CGFloat(image.height)))
+    guard pixel[3] == 255 else { return nil }
+    return CGColor(srgbRed: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1)
+}
+
 func makeBeta(from input: String, to output: String, canvas: Canvas, style: Style) {
     let source = load(input)
     let size = CGFloat(source.width)
@@ -62,19 +89,32 @@ func makeBeta(from input: String, to output: String, canvas: Canvas, style: Styl
     ) else { fatalError("建不了畫布") }
 
     ctx.interpolationQuality = .high
-    ctx.draw(source, in: CGRect(x: 0, y: 0, width: size, height: size))
+    // 以可見方形的邊長為單位描述緞帶與圖形，兩種畫布共用同一組比例。
+    let visible = canvas == .square ? size : size * 72 / 108
+    let center = size / 2
+
+    // 先把底色填滿（不透明來源取右下角像素；有透明的來源保持透明），
+    // 再把正式圖示的圖形等比縮小、往右下移，給左上角的緞帶讓路。
+    if let background = cornerColor(source) {
+        ctx.setFillColor(background)
+        ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+    }
+    let scale = canvas.shapeScale
+    let shift = canvas.shapeShift * visible
+    // CGContext 預設 y 往上；往右下 ＝ x 加、y 減。
+    ctx.draw(source, in: CGRect(
+        x: center - size * scale / 2 + shift, y: center - size * scale / 2 - shift,
+        width: size * scale, height: size * scale
+    ))
 
     // 改成左上角為原點、y 往下，和設計稿座標一致。
     ctx.translateBy(x: 0, y: size)
     ctx.scaleBy(x: 1, y: -1)
 
-    // 以「可見方形」的邊長為單位描述緞帶，兩種畫布共用同一組比例。
-    let visible = canvas == .square ? size : size * 72 / 108
-    let center = size / 2
-    // 緞帶中線到圖示中心的距離：方形貼近角落、不壓到圖釘外框，adaptive 收進安全區。
-    let distance = visible * (canvas == .square ? 0.47 : 0.42)
-    let thickness = visible * 0.121
-    let fontSize = visible * 0.078
+    // 緞帶中線到圖示中心的距離（可見方形的半條對角線 − 離角落的距離）。
+    let distance = visible * (CGFloat(0.5).squareRoot() - canvas.ribbonFromCorner)
+    let thickness = visible * canvas.thickness
+    let fontSize = visible * canvas.fontSize
 
     // 緞帶中線上的點（沿左上對角線），緞帶垂直於對角線。
     let offset = distance / sqrt(2)
