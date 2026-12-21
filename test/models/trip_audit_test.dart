@@ -50,7 +50,9 @@ void main() {
     });
   });
 
-  test('已退場的 requestId／request_id 欄位被忽略，不影響解析', () {
+  // 相容性測試：server 過渡期仍可能回 requestId，解析不能壞。
+  // 「欄位已移除」由編譯期守住（TripAuditRow 不再有 requestId）。
+  test('server 殘留 requestId／request_id 時解析不受影響', () {
     for (final extra in [
       {'request_id': 56},
       {'requestId': '57'},
