@@ -41,6 +41,10 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 重拍 `expense-member-edit`（「名稱」標籤不再被卡片裁切）、`expense-settlement-combined`、`expense-settlement-missing-rates`（「儲存匯率」留內距）3 個場景，淺深共 6 張，做法與裝置同 #715（iOS 26.3 模擬器），逐張看過。`expense-add` 與 `expense-add-currency-load-failed` 也重拍比對，與現有的圖逐像素相同，沒有替換。
 
+## 分帳版面細節（#721）
+
+重拍 `expense-settlement`、`expense-settlement-combined`（建議轉帳上方只剩一條分隔線）、`expense-settlement-missing-rates`（匯率欄與分隔線留間距）、`expense-repayment-add`（「金額」「備註」外框在卡片內留內距）4 個場景，淺深共 8 張，做法與裝置同 #715（iOS 26.3 模擬器），逐張看過。`expense-member-edit`、`expense-settlement-settled`、`expense-summary` 也重拍比對，與現有的圖逐像素相同，沒有替換。最大字級的靠左對齊另以臨時場景在同一台模擬器看過，圖沒有收錄。
+
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
 淺色：`entry-edit`、`global-map`、`account-logout-confirm`、`auth-reset-password-success`、`collab`、`trip-health-findings`。
