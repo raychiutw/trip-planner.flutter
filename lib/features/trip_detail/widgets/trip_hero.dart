@@ -33,13 +33,12 @@ class TripHero extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final trip = this.trip;
     final now = ref.watch(clockProvider)();
-    final countdown = tripCountdown(
+    final countdown = tripCountdownAt(
+      now,
+      tripId: tripId,
       startDate: trip?.startDate,
       endDate: trip?.endDate,
-      today: tripLocalToday(
-        now,
-        timeZone: tripTimeZone(tripId: tripId, countries: trip?.countries),
-      ),
+      countries: trip?.countries,
     );
     final countdownStat = countdown == null
         ? null
@@ -57,7 +56,13 @@ class TripHero extends ConsumerWidget {
       eyebrow: _eyebrow(trip),
       title: title,
       titleTrailing: titleTrailing,
-      subtitle: _subtitle(trip),
+      subtitle: trip == null
+          ? null
+          : formatTripDatesWithCompanions(
+              trip.startDate,
+              trip.endDate,
+              trip.memberCount,
+            ),
       stats: [
         TpBrandHeroStat(
           label: '停留點',
@@ -84,14 +89,5 @@ class TripHero extends ConsumerWidget {
       ...parseTripCountries(trip.countries).map(countryName),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
-  }
-
-  static String? _subtitle(Trip? trip) {
-    if (trip == null) return null;
-    final dates = formatTripDateRange(trip.startDate, trip.endDate);
-    final members = trip.memberCount;
-    final company = members != null && members > 0 ? '$members 位旅伴' : null;
-    if (dates == null) return company;
-    return company == null ? dates : '$dates· $company';
   }
 }

@@ -69,6 +69,21 @@ const _countryZones = <String, String>{
 };
 
 /// 行程時區：tripId 前綴（同 Web `TRIP_TIMEZONE`）優先，其次單一國家；都沒有回 null。
+TripCountdown? tripCountdownAt(
+  DateTime now, {
+  required String tripId,
+  String? startDate,
+  String? endDate,
+  String? countries,
+}) => tripCountdown(
+  startDate: startDate,
+  endDate: endDate,
+  today: tripLocalToday(
+    now,
+    timeZone: tripTimeZone(tripId: tripId, countries: countries),
+  ),
+);
+
 String? tripTimeZone({required String tripId, String? countries}) {
   final byPrefix = _tripIdPrefixZones[tripId.split('-').first];
   if (byPrefix != null) return byPrefix;

@@ -687,14 +687,11 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
       TpMoreMenuController.new,
     );
     final countdownStat = tripCountdownStat(countdown);
-    final dates = formatTripDateRange(trip.startDate, trip.endDate);
-    final members = trip.memberCount;
-    final company = members != null && members > 0 ? '$members 位旅伴' : null;
-    final subtitle = dates == null
-        ? company
-        : company == null
-        ? dates
-        : '$dates· $company';
+    final subtitle = formatTripDatesWithCompanions(
+      trip.startDate,
+      trip.endDate,
+      trip.memberCount,
+    );
     final countdownText = '${countdownStat.label} ${countdownStat.value}';
     return IgnorePointer(
       key: const ValueKey('trips-next-hero'),
@@ -731,7 +728,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
                   stats: [
                     if (trip.totalDays case final days?)
                       TpBrandHeroStat(label: '天數', value: '$days 天'),
-                    if (company != null)
+                    if (trip.memberCount case final members? when members > 0)
                       TpBrandHeroStat(label: '旅伴', value: '$members 人'),
                     TpBrandHeroStat(
                       label: countdownStat.label,

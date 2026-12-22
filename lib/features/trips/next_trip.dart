@@ -2,13 +2,12 @@ import '../../models/trip.dart';
 import '../../models/trip_countdown.dart';
 
 TripCountdown? tripSummaryCountdown(TripSummary trip, DateTime now) =>
-    tripCountdown(
+    tripCountdownAt(
+      now,
+      tripId: trip.tripId,
       startDate: trip.startDate,
       endDate: trip.endDate,
-      today: tripLocalToday(
-        now,
-        timeZone: tripTimeZone(tripId: trip.tripId, countries: trip.countries),
-      ),
+      countries: trip.countries,
     );
 
 ({TripSummary trip, TripCountdown countdown})? pickNextTrip(

@@ -76,3 +76,16 @@ String? formatTripDateRange(String? start, String? end) {
   final last = formatMonthDayWeekday(end);
   return last == null || end == start ? first : '$first– $last';
 }
+
+String? formatTripDatesWithCompanions(
+  String? start,
+  String? end,
+  int? memberCount,
+) {
+  final dates = formatTripDateRange(start, end);
+  final company = memberCount != null && memberCount > 0
+      ? '$memberCount 位旅伴'
+      : null;
+  if (dates == null) return company;
+  return company == null ? dates : '$dates· $company';
+}
