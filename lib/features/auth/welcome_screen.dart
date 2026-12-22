@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../../app/app_feedback.dart';
 import '../../features/map/map_style.dart';
 import '../../theme/tokens.dart';
 
@@ -34,54 +35,58 @@ class WelcomeScreen extends StatelessWidget {
     );
     return Scaffold(
       key: const ValueKey('welcome-screen'),
-      body: CustomScrollView(
-        key: const ValueKey('welcome-scroll'),
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            automaticallyImplyLeading: false,
-            toolbarHeight: toolbarHeight,
-            backgroundColor: theme.colorScheme.surface,
-            surfaceTintColor: Colors.transparent,
-            scrolledUnderElevation: 0,
-            titleSpacing: 18 + inset.left,
-            title: Semantics(
-              header: true,
-              child: Text('Tripline', style: theme.textTheme.titleLarge),
-            ),
-            actions: [
-              TextButton(
-                key: const ValueKey('welcome-login-top'),
-                onPressed: onLogin,
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.primary,
-                  minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-                  padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+      body: AppErrorBannerInset(
+        child: CustomScrollView(
+          key: const ValueKey('welcome-scroll'),
+          slivers: [
+            SliverAppBar(
+              pinned: true,
+              automaticallyImplyLeading: false,
+              toolbarHeight: toolbarHeight,
+              backgroundColor: theme.colorScheme.surface,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              titleSpacing: 18 + inset.left,
+              title: Semantics(
+                header: true,
+                child: Text('Tripline', style: theme.textTheme.titleLarge),
+              ),
+              actions: [
+                TextButton(
+                  key: const ValueKey('welcome-login-top'),
+                  onPressed: onLogin,
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.primary,
+                    minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: TpSpacing.s4,
+                    ),
+                  ),
+                  child: const Text('登入'),
                 ),
-                child: const Text('登入'),
-              ),
-              SizedBox(width: TpSpacing.s1 + inset.right),
-            ],
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(
-                height: 1,
-                thickness: 1,
-                color: theme.colorScheme.outlineVariant,
+                SizedBox(width: TpSpacing.s1 + inset.right),
+              ],
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: theme.colorScheme.outlineVariant,
+                ),
               ),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: _Hero(
-              onLogin: onLogin,
-              emailVerified: emailVerified,
-              onSignup: onSignup,
+            SliverToBoxAdapter(
+              child: _Hero(
+                onLogin: onLogin,
+                emailVerified: emailVerified,
+                onSignup: onSignup,
+              ),
             ),
-          ),
-          const SliverToBoxAdapter(child: _Features()),
-          SliverToBoxAdapter(child: _ClosingCallToAction(onLogin: onLogin)),
-          const SliverToBoxAdapter(child: _Footer()),
-        ],
+            const SliverToBoxAdapter(child: _Features()),
+            SliverToBoxAdapter(child: _ClosingCallToAction(onLogin: onLogin)),
+            const SliverToBoxAdapter(child: _Footer()),
+          ],
+        ),
       ),
     );
   }
@@ -641,7 +646,7 @@ class _LandingArtPainter extends CustomPainter {
     _drawText(
       canvas,
       '第二天下午\n排鬆一點',
-      const Offset(92, 44),
+      const Offset(92, 33),
       scheme.surface,
       15,
       FontWeight.w700,

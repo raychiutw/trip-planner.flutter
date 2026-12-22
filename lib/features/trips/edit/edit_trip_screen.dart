@@ -308,7 +308,7 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
                     onDelete: (day) => _deleteDay(ctrl, day),
                   ),
                   const SizedBox(height: TpSpacing.s5),
-                  _title(context, '描述（用於 SEO,選填）'),
+                  _title(context, '描述（用於 SEO，選填）'),
                   TextFormField(
                     key: const ValueKey('edit-desc'),
                     controller: _descCtl,

@@ -108,10 +108,10 @@ class CollabController extends Notifier<CollabState> {
       if (_disposed) return;
       state = e.status == 403
           ? state.copyWith(loading: false, canManage: false)
-          : state.copyWith(loading: false, error: '載入失敗,請稍後再試');
+          : state.copyWith(loading: false, error: '載入失敗，請稍後再試');
     } on Exception {
       if (_disposed) return;
-      state = state.copyWith(loading: false, error: '載入失敗,請稍後再試');
+      state = state.copyWith(loading: false, error: '載入失敗，請稍後再試');
     }
   }
 
@@ -155,13 +155,13 @@ class CollabController extends Notifier<CollabState> {
         actionError: switch (err.status) {
           409 => '此 email 已有權限或待接受邀請',
           403 => '沒有權限管理共編',
-          _ => '新增失敗,請稍後再試',
+          _ => '新增失敗，請稍後再試',
         },
       );
       return false;
     } on Exception {
       if (_disposed) return false;
-      state = state.copyWith(adding: false, actionError: '新增失敗,請稍後再試');
+      state = state.copyWith(adding: false, actionError: '新增失敗，請稍後再試');
       return false;
     }
   }
@@ -176,7 +176,7 @@ class CollabController extends Notifier<CollabState> {
       state = state.copyWith(changingId: null);
     } on Exception {
       if (_disposed) return;
-      state = state.copyWith(changingId: null, actionError: '變更失敗,請稍後再試');
+      state = state.copyWith(changingId: null, actionError: '變更失敗，請稍後再試');
     }
   }
 
@@ -191,7 +191,7 @@ class CollabController extends Notifier<CollabState> {
       return true;
     } on Exception {
       if (_disposed) return false;
-      state = state.copyWith(removingId: null, actionError: '移除失敗,請稍後再試');
+      state = state.copyWith(removingId: null, actionError: '移除失敗，請稍後再試');
       return false;
     }
   }
@@ -207,7 +207,7 @@ class CollabController extends Notifier<CollabState> {
       return true;
     } on Exception {
       if (_disposed) return false;
-      state = state.copyWith(revokingEmail: null, actionError: '撤銷失敗,請稍後再試');
+      state = state.copyWith(revokingEmail: null, actionError: '撤銷失敗，請稍後再試');
       return false;
     }
   }

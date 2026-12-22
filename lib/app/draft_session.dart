@@ -86,7 +86,7 @@ class DraftSession<D, R> extends ChangeNotifier {
       return _lastSaved = DraftSaved._(accepted.result, revision);
     } on Exception catch (error) {
       if (!_disposed) {
-        _error = _describeError?.call(error) ?? '儲存失敗,請稍後再試';
+        _error = _describeError?.call(error) ?? '儲存失敗，請稍後再試';
       }
       return null;
     } finally {

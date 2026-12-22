@@ -380,13 +380,13 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                             // 改用可換行的 hint 完整顯示。
                             decoration: isLargeTextScale(context)
                                 ? const InputDecoration(
-                                    hintText: '標籤（選填,如「給爸媽」）',
+                                    hintText: '標籤（選填，如「給爸媽」）',
                                     hintMaxLines: 4,
                                     border: OutlineInputBorder(),
                                     isDense: true,
                                   )
                                 : const InputDecoration(
-                                    labelText: '標籤（選填,如「給爸媽」）',
+                                    labelText: '標籤（選填，如「給爸媽」）',
                                     border: OutlineInputBorder(),
                                     isDense: true,
                                   ),

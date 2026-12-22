@@ -265,6 +265,51 @@ void main() {
     expect(find.byKey(const ValueKey('trip-audit-error')), findsNothing);
   });
 
+  group('載入失敗時的標題（#744）', () {
+    void failAuditLog() => when(
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
+    ).thenAnswer((_) async => throw Exception('offline'));
+
+    testWidgets('只有異動紀錄失敗：顯示行程標題', (tester) async {
+      failAuditLog();
+      when(() => repository.fetchTrip('trip-1')).thenAnswer((_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return trip;
+      });
+      await pumpScreen(tester);
+
+      expect(find.byKey(const ValueKey('trip-audit-error')), findsOneWidget);
+      expect(find.text('沖繩家庭旅行'), findsOneWidget);
+      expect(find.text('trip-1'), findsNothing);
+    });
+
+    testWidgets('行程也讀不到：用行程清單裡的標題', (tester) async {
+      failAuditLog();
+      when(
+        () => repository.fetchTrip('trip-1'),
+      ).thenAnswer((_) async => throw Exception('offline'));
+      when(() => repository.watchMyTrips()).thenAnswer(
+        (_) => Stream.value(const [
+          TripSummary(tripId: 'trip-1', name: 'okinawa-trip', title: '沖繩家庭旅行'),
+        ]),
+      );
+      await pumpScreen(tester);
+
+      expect(find.byKey(const ValueKey('trip-audit-error')), findsOneWidget);
+      expect(find.text('沖繩家庭旅行'), findsOneWidget);
+    });
+
+    testWidgets('標題空白時才退回行程代號', (tester) async {
+      failAuditLog();
+      when(() => repository.fetchTrip('trip-1')).thenAnswer(
+        (_) async => const Trip(id: 'trip-1', name: 'okinawa-trip', title: ' '),
+      );
+      await pumpScreen(tester);
+
+      expect(find.text('okinawa-trip'), findsOneWidget);
+    });
+  });
+
   testWidgets('compact 最大字級完整呈現資料視窗並可捲動閱讀紀錄', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;

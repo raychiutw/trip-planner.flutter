@@ -16,6 +16,7 @@ import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_filled_button.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -25,6 +26,7 @@ String _isoFromNow(Duration offset) =>
 void main() {
   late MockAccountRepository repository;
   late List<String?> clipboard;
+  late List<TripSummary> tripList;
 
   setUpAll(() => registerFallbackValue(const TripRange.all()));
 
@@ -57,6 +59,7 @@ void main() {
   );
 
   setUp(() {
+    tripList = trips;
     repository = MockAccountRepository();
     when(
       () => repository.fetchAccessTokens(),
@@ -131,7 +134,7 @@ void main() {
         retry: (retryCount, error) => null,
         overrides: [
           accountRepositoryProvider.overrideWithValue(repository),
-          myTripsProvider.overrideWith((ref) => Stream.value(trips)),
+          myTripsProvider.overrideWith((ref) => Stream.value(tripList)),
         ],
         child: MediaQuery.withClampedTextScaling(
           minScaleFactor: textScale,
@@ -701,5 +704,39 @@ void main() {
       expect(row.width, lessThanOrEqualTo(720));
       expect(row.center.dx, closeTo(512, 1));
     });
+  });
+
+  testWidgets('行程範圍列出行程標題，沒有標題才退回代號', (tester) async {
+    tripList = const [
+      TripSummary(tripId: 'okinawa', name: 'okinawa', title: '沖繩五日自駕'),
+      TripSummary(tripId: 'kyoto', name: 'kyoto', title: ' '),
+    ];
+    await pumpFlow(tester);
+    await tapKey(tester, 'bot-connect-method-token');
+    await next(tester);
+    await tapKey(tester, 'bot-connect-range-selected');
+
+    Finder inRow(String id, String text) => find.descendant(
+      of: find.byKey(ValueKey('bot-connect-trip-$id')),
+      matching: find.text(text),
+    );
+    expect(inRow('okinawa', '沖繩五日自駕'), findsOneWidget);
+    expect(find.text('okinawa'), findsNothing);
+    expect(inRow('kyoto', 'kyoto'), findsOneWidget);
+  });
+
+  testWidgets('名稱欄外框與卡片上下緣留 12pt', (tester) async {
+    await pumpFlow(tester);
+    await tapKey(tester, 'bot-connect-method-token');
+    await next(tester);
+    await next(tester);
+
+    final field = find.byKey(const ValueKey('bot-connect-name'));
+    final card = tester.getRect(
+      find.ancestor(of: field, matching: find.byType(TpGroupedSurface)).first,
+    );
+    final rect = tester.getRect(field);
+    expect(rect.top - card.top, moreOrLessEquals(12, epsilon: 1));
+    expect(card.bottom - rect.bottom, moreOrLessEquals(12, epsilon: 1));
   });
 }

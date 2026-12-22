@@ -498,10 +498,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('保留這個標題'), findsOneWidget);
-      expect(find.text('儲存失敗,請稍後再試'), findsOneWidget);
+      expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
       // 錯誤就在標題欄位下方，而不是頁面最底。
       expect(
-        tester.getTopLeft(find.text('儲存失敗,請稍後再試')).dy,
+        tester.getTopLeft(find.text('儲存失敗，請稍後再試')).dy,
         lessThan(tester.getTopLeft(find.text('目的地')).dy),
       );
       // 只有失敗的欄位有重試；描述沒有被送過，不顯示。
@@ -515,7 +515,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(requests, 2);
-      expect(find.text('儲存失敗,請稍後再試'), findsNothing);
+      expect(find.text('儲存失敗，請稍後再試'), findsNothing);
       expect(find.byKey(const ValueKey('edit-retry-title')), findsNothing);
       expect(find.text('保留這個標題'), findsOneWidget);
     });
@@ -541,7 +541,7 @@ void main() {
       await blur(tester);
       await tester.pumpAndSettle();
 
-      expect(find.text('儲存失敗,請稍後再試'), findsOneWidget);
+      expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
       expect(find.text('重試'), findsOneWidget);
     });
 

@@ -19,6 +19,7 @@ import '../../app/app_version.dart';
 import '../../app/external_links.dart';
 import '../../models/user.dart';
 import '../../theme/tokens.dart';
+import '../../ui/dynamic_type.dart';
 import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_tap_target.dart';
@@ -237,7 +238,7 @@ class _AccountHero extends ConsumerWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        Text(
+                        _EmailText(
                           subtitle,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
@@ -267,6 +268,64 @@ class _AccountHero extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+class _EmailText extends StatelessWidget {
+  const _EmailText(this.text, {required this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = text.lastIndexOf('@');
+    if (at <= 0 || !isLargeTextScale(context)) return Text(text, style: style);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        );
+        var resolved = DefaultTextStyle.of(context).style.merge(style);
+        if (MediaQuery.boldTextOf(context)) {
+          resolved = resolved.copyWith(fontWeight: FontWeight.bold);
+        }
+        bool fits(String line) {
+          painter
+            ..text = TextSpan(text: line, style: resolved)
+            ..layout();
+          return painter.width <= constraints.maxWidth;
+        }
+
+        final lines = fits(text)
+            ? [text]
+            : [
+                ..._evenLines(text.substring(0, at), fits),
+                ..._evenLines(text.substring(at), fits),
+              ];
+        painter.dispose();
+        return Text(lines.join('\n'), style: style);
+      },
+    );
+  }
+
+  static List<String> _evenLines(String text, bool Function(String) fits) {
+    final characters = text.characters.toList();
+    for (var count = 1; count < characters.length; count++) {
+      final lines = [
+        for (var i = 0; i < count; i++)
+          characters
+              .sublist(
+                i * characters.length ~/ count,
+                (i + 1) * characters.length ~/ count,
+              )
+              .join(),
+      ];
+      if (lines.every(fits)) return lines;
+    }
+    return [text];
   }
 }
 

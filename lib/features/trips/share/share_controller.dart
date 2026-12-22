@@ -196,7 +196,7 @@ class ShareController extends Notifier<ShareState> {
       state = state.copyWith(
         creating: false,
         createFailed: true,
-        error: e.status == 403 ? '沒有權限建立分享' : '建立失敗,請稍後再試',
+        error: e.status == 403 ? '沒有權限建立分享' : '建立失敗，請稍後再試',
       );
       return false;
     } on Exception {
@@ -204,7 +204,7 @@ class ShareController extends Notifier<ShareState> {
       state = state.copyWith(
         creating: false,
         createFailed: true,
-        error: '建立失敗,請稍後再試',
+        error: '建立失敗，請稍後再試',
       );
       return false;
     }

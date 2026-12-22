@@ -257,13 +257,13 @@ void main() {
     pending.completeError(Exception('offline'));
     await tester.pumpAndSettle();
     expect(find.text('新名字'), findsOneWidget);
-    expect(find.text('儲存失敗,請稍後再試'), findsOneWidget);
+    expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
     expect(
       tester
           .widget<Semantics>(
             find
                 .ancestor(
-                  of: find.text('儲存失敗,請稍後再試'),
+                  of: find.text('儲存失敗，請稍後再試'),
                   matching: find.byType(Semantics),
                 )
                 .first,

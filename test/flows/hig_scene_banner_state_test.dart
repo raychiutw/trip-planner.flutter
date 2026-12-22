@@ -64,4 +64,21 @@ void main() {
       _statusBar,
     );
   });
+
+  testWidgets('歡迎頁登入失敗時，橫幅下方不再多留一段狀態列高度', (tester) async {
+    _useStatusBar(tester);
+    final titleTops = <double>[];
+    for (final name in ['auth-login', 'auth-login-error']) {
+      await runHigScene(tester, _scene(name), ThemeMode.light, (_) async {
+        final contentTop = _errorBanner.evaluate().isEmpty
+            ? _statusBar
+            : tester.getRect(_errorBanner).bottom;
+        titleTops.add(
+          tester.getRect(find.text('Tripline').first).top - contentTop,
+        );
+      });
+    }
+    await tester.pumpWidget(const SizedBox());
+    expect(titleTops.last, moreOrLessEquals(titleTops.first, epsilon: 1));
+  });
 }

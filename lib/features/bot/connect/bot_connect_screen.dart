@@ -25,6 +25,7 @@ import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_settings_group.dart';
 import '../../account/third_party_access_widgets.dart';
+import '../../trips/trip_card.dart';
 import '../../../app/my_trips.dart';
 import '../my_bots_provider.dart';
 import 'bot_connect_draft.dart';
@@ -600,7 +601,7 @@ class _TripRangeStep extends ConsumerWidget {
                           for (final trip in trips)
                             TpSettingsRow(
                               key: ValueKey('bot-connect-trip-${trip.tripId}'),
-                              title: trip.name,
+                              title: trip.displayTitle,
                               selected: range.tripIds.contains(trip.tripId),
                               onTap: () => draft.toggleTrip(trip.tripId),
                             ),
@@ -725,7 +726,10 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
             title: '名稱',
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: TpSpacing.s4,
+                  vertical: TpSpacing.s3,
+                ),
                 child: TextField(
                   key: const ValueKey('bot-connect-name'),
                   controller: _nameController,

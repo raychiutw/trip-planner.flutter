@@ -500,7 +500,7 @@ class EditTripController extends Notifier<EditTripState> {
       return true;
     } on Exception {
       if (_disposed) return false;
-      state = state.copyWith(shifting: false, error: '平移失敗,請稍後再試');
+      state = state.copyWith(shifting: false, error: '平移失敗，請稍後再試');
       return false;
     }
   }
@@ -525,7 +525,7 @@ class EditTripController extends Notifier<EditTripState> {
       return true;
     } on Exception {
       if (_disposed) return false;
-      state = state.copyWith(daysMutating: false, error: '新增天數失敗,請稍後再試');
+      state = state.copyWith(daysMutating: false, error: '新增天數失敗，請稍後再試');
       return false;
     }
   }
@@ -558,7 +558,7 @@ class EditTripController extends Notifier<EditTripState> {
       return true;
     } on Exception {
       if (_disposed) return false;
-      state = state.copyWith(daysMutating: false, error: '新增缺少日期失敗,請稍後再試');
+      state = state.copyWith(daysMutating: false, error: '新增缺少日期失敗，請稍後再試');
       return false;
     }
   }
