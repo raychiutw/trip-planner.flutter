@@ -385,38 +385,5 @@ void main() {
         greaterThanOrEqualTo(60),
       );
     });
-
-    testWidgets('類型圖示用淡柔褐圓底、柔褐圖示，且不被讀出', (tester) async {
-      await tester.pumpWidget(
-        _app(
-          const Scaffold(
-            body: Center(
-              child: TpListIconBadge(
-                key: ValueKey('badge'),
-                icon: Icons.restaurant,
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final badge = find.byKey(const ValueKey('badge'));
-      final box = tester.widget<DecoratedBox>(
-        find.descendant(of: badge, matching: find.byType(DecoratedBox)),
-      );
-      final decoration = box.decoration as BoxDecoration;
-      expect(decoration.shape, BoxShape.circle);
-      expect(decoration.color, TpSystemColorsLight.tintSubtle);
-      expect(
-        tester.widget<Icon>(find.byIcon(Icons.restaurant)).color ??
-            IconTheme.of(tester.element(find.byIcon(Icons.restaurant))).color,
-        AppTheme.light().colorScheme.primary,
-      );
-      expect(tester.getSize(badge).width, tester.getSize(badge).height);
-      expect(
-        find.descendant(of: badge, matching: find.byType(ExcludeSemantics)),
-        findsWidgets,
-      );
-    });
   });
 }

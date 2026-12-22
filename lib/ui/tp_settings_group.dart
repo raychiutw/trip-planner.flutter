@@ -243,28 +243,3 @@ class TpSettingsRow extends StatelessWidget {
     );
   }
 }
-
-class TpListIconBadge extends StatelessWidget {
-  const TpListIconBadge({super.key, required this.icon});
-
-  static const size = 36.0;
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: size,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.tintSubtle,
-            shape: BoxShape.circle,
-          ),
-          child: Center(child: Icon(icon, size: 18, color: scheme.primary)),
-        ),
-      ),
-    );
-  }
-}
