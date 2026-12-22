@@ -47,6 +47,7 @@ import 'widgets/reorderable_row.dart';
 import 'widgets/timeline_entry_tile.dart';
 import 'widgets/travel_edit_sheet.dart';
 import 'widgets/travel_pill.dart';
+import 'widgets/trip_hero.dart';
 import '../../models/display_format.dart';
 
 enum _TripMoreAction {
@@ -367,6 +368,12 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
             : _TimelineBody(
                 index: index,
                 tripId: tripId,
+                hero: TripHero(
+                  tripId: tripId,
+                  title: tripTitle,
+                  trip: trip,
+                  days: index.days,
+                ),
                 initialEntryId: tripId == widget.tripId
                     ? widget.initialEntryId
                     : null,
@@ -400,6 +407,7 @@ class _TimelineBody extends ConsumerStatefulWidget {
   const _TimelineBody({
     required this.index,
     required this.tripId,
+    required this.hero,
     this.initialEntryId,
     this.initialDayNum,
     required this.isEditing,
@@ -410,6 +418,7 @@ class _TimelineBody extends ConsumerStatefulWidget {
   final TripDaysIndex index;
   List<TripDay> get days => index.days;
   final String tripId;
+  final Widget hero;
   final int? initialEntryId;
   final int? initialDayNum;
   final bool isEditing;
@@ -777,6 +786,24 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     if (focusEntryId == null && dayNum == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (focusEntryId == null && dayNum == widget.days.first.dayNum) {
+        if (!_scrollController.hasClients) return;
+        final position = _scrollController.position;
+        if (position.pixels == position.minScrollExtent) return;
+        final duration = TpMotion.resolve(context, TpMotion.normal);
+        if (duration == Duration.zero) {
+          _scrollController.jumpTo(position.minScrollExtent);
+        } else {
+          unawaited(
+            _scrollController.animateTo(
+              position.minScrollExtent,
+              duration: duration,
+              curve: TpMotion.appleEase,
+            ),
+          );
+        }
+        return;
+      }
       final targetContext = focusEntryId != null
           ? _entryKeys[focusEntryId]?.currentContext
           : _daySectionKeys[dayNum]?.currentContext;
@@ -884,6 +911,19 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
         slivers: [
           SliverPersistentHeader(
             pinned: true,
+            delegate: _TopInsetDelegate(_selectorTop(context)),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              0,
+              TpSpacing.s4,
+              TpSpacing.s4,
+            ),
+            sliver: SliverToBoxAdapter(child: widget.hero),
+          ),
+          SliverPersistentHeader(
+            pinned: true,
             delegate: _DaySelectorHeaderDelegate(
               extent: _selectorExtent(context),
               topInset: _selectorTop(context),
@@ -976,6 +1016,29 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
       TpHorizontalSelector.preferredHeight(context) + _selectorGap;
 }
 
+class _TopInsetDelegate extends SliverPersistentHeaderDelegate {
+  const _TopInsetDelegate(this.extent);
+
+  final double extent;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => const SizedBox.expand();
+
+  @override
+  bool shouldRebuild(covariant _TopInsetDelegate oldDelegate) =>
+      oldDelegate.extent != extent;
+}
+
 class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _DaySelectorHeaderDelegate({
     required this.extent,
@@ -990,10 +1053,10 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
   final Widget child;
 
   @override
-  double get minExtent => topInset + extent;
+  double get minExtent => extent;
 
   @override
-  double get maxExtent => topInset + extent;
+  double get maxExtent => extent;
 
   @override
   Widget build(
@@ -1005,24 +1068,19 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: topInset + extent,
-          child: TpRootPinnedAccessoryBand(
-            key: const ValueKey('trip-timeline-day-selector-band'),
-            accessoryBottom: topInset + extent - featherExtent,
-            featherExtent: featherExtent,
+        if (overlapsContent)
+          Positioned(
+            top: -topInset,
+            left: 0,
+            right: 0,
+            height: topInset + extent,
+            child: TpRootPinnedAccessoryBand(
+              key: const ValueKey('trip-timeline-day-selector-band'),
+              accessoryBottom: topInset + extent - featherExtent,
+              featherExtent: featherExtent,
+            ),
           ),
-        ),
-        Positioned(
-          top: topInset,
-          left: 0,
-          right: 0,
-          height: extent,
-          child: child,
-        ),
+        Positioned.fill(child: child),
       ],
     );
   }

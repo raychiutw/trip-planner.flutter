@@ -78,6 +78,12 @@ extension TpTintFill on ColorScheme {
       brightness == Brightness.light ? TpSystemColorsLight.tint : primary;
 }
 
+extension TpTintSubtle on ColorScheme {
+  Color get tintSubtle => brightness == Brightness.light
+      ? TpSystemColorsLight.tintSubtle
+      : TpSystemColorsDark.tintSubtle;
+}
+
 /// 圓角 token；md 8 為卡片/按鈕主力。
 abstract final class TpRadius {
   static const xs = 4.0;

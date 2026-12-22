@@ -55,3 +55,24 @@ String formatUtcTimestamp(String value, {Duration? localOffset}) {
   return '${local.year.toString().padLeft(4, '0')}-${two(local.month)}-${two(local.day)} '
       '${two(local.hour)}:${two(local.minute)}';
 }
+
+const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+
+String? _monthDayWeekday(String? value) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value ?? '');
+  if (match == null) return null;
+  final date = DateTime.utc(
+    int.parse(match[1]!),
+    int.parse(match[2]!),
+    int.parse(match[3]!),
+  );
+  return '${date.month}/${date.day}（${_weekdays[date.weekday - 1]}）';
+}
+
+/// 行程日期範圍，例如 `7/1（三）– 7/5（日）`；同一天或沒有迄日只顯示一天，沒有起日回 null。
+String? formatTripDateRange(String? start, String? end) {
+  final first = _monthDayWeekday(start);
+  if (first == null) return null;
+  final last = _monthDayWeekday(end);
+  return last == null || end == start ? first : '$first– $last';
+}
