@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/features/favorites/poi_favorite_card.dart';
@@ -156,5 +157,61 @@ void main() {
       await tester.longPress(find.byKey(const ValueKey('favorite-card-7')));
       expect(added, 1);
     });
+  });
+
+  testWidgets('大字級搜尋標亮與選取模式時，店名與地址仍完整換行', (tester) async {
+    tester.view.physicalSize = const Size(320, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 3.2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PoiFavoriteCard(
+              favorite: const PoiFavorite(
+                id: 9,
+                userId: 'u-1',
+                poiId: 503,
+                favoritedAt: '2026-06-02T10:00:00Z',
+                poiName: '沖繩美麗海水族館紀念品店',
+                poiAddress: '沖繩縣國頭郡本部町石川424',
+                poiType: 'attraction',
+              ),
+              matchQuery: '沖繩',
+              selectionMode: true,
+              onSelectedChanged: (_) {},
+              onRemove: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    for (final key in ['favorite-title-9', 'favorite-address-9']) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: key);
+      expect(
+        paragraph
+            .getBoxesForSelection(
+              TextSelection(
+                baseOffset: 0,
+                extentOffset: paragraph.text.toPlainText().length,
+              ),
+            )
+            .last
+            .bottom,
+        greaterThan(100),
+        reason: key,
+      );
+    }
+    expect(find.byKey(const ValueKey('favorite-select-9')), findsOneWidget);
   });
 }

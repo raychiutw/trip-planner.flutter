@@ -77,7 +77,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 必須**：返回、關閉或取消位於 leading；頁面動作與帳號位於 trailing。
 - **Tripline 決策**：每個 App 內容頁右上角固定顯示 `person.crop.circle`，不顯示照片、姓名縮寫或自訂頭像。
 - **Tripline 決策**：媒體背景上的帳號與定位按鈕採共用 45% 黑色填色與白色符號，讓背景更通透，圖示對實際合成背景仍達 3:1。日期選擇器維持 70% `surfaceContainerLow`、未選日期採不透明 `onSurface`；選中 Day 是不透明的深色淡柔褐底（深色 `tintBackground` 疊 `secondary`）與 tint 前景（2026-12-22 owner 決定，選中文字對底 ≥4.5）。行程下拉與底部景點膠囊的底色與日期選擇器同一份（#716）。提高對比／降低透明度各自改用不透明系統底與對應前景，其他媒體控制項沿用既有配方（ADR-0004）。
-- **Tripline 決策（2026-12-22 #729）**：要自訂顏色的進度圈一律用 `TpActivityIndicator`（iOS 的 adaptive 進度圈只吃 `backgroundColor`，不理 `valueColor`）。工具列按鈕忙碌時用 `busy` 顯示前景色進度圈並停用，不走套件停用態的 50% 淡化；媒體背景上的忙碌定位鈕改用 70% 中性底，因為 iOS 刻度本身半透明，在 45% 底上達不到 3:1。進度圈對實際合成底色 ≥3:1，由 `test/ui/tp_activity_indicator_test.dart` 守門。
+- **Tripline 決策（2026-12-22 #729）**：要自訂顏色的進度圈一律用 `TpActivityIndicator`（iOS 的 adaptive 進度圈只吃 `backgroundColor`，不理 `valueColor`）。工具列按鈕忙碌時用 `busy` 顯示前景色進度圈並停用，不走套件停用態的 50% 淡化；要宣告進度時給 `busyLabel`（live region），不把 `Semantics` 包在按鈕子元件裡，套件會排除子元件語意（#734）；媒體背景上的忙碌定位鈕改用 70% 中性底，因為 iOS 刻度本身半透明，在 45% 底上達不到 3:1。進度圈對實際合成底色 ≥3:1，由 `test/ui/tp_activity_indicator_test.dart` 守門。
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作，與 system `…` menu 收在同一顆膠囊；其他動作進入 `…` menu。

@@ -4,6 +4,7 @@ import 'dart:ui' show Tristate, SemanticsAction;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1806,6 +1807,77 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('已記帳 ¥42,300'), findsOneWidget);
       semantics.dispose();
+    });
+
+    testWidgets('最大字級時統計格各佔整列、標籤與數值同一行，Day 1 仍在首屏', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpTimeline(tester, textScaler: const TextScaler.linear(3.2));
+      await tester.pumpAndSettle();
+
+      final heroRect = tester.getRect(hero);
+      for (final (label, value) in [('停留點', '6'), ('已記帳', '—')]) {
+        final cell = find.byKey(ValueKey('tp-brand-hero-stat-$label'));
+        final rect = tester.getRect(cell);
+        expect(rect.left, closeTo(heroRect.left + 20, 0.1));
+        expect(rect.right, closeTo(heroRect.right - 20, 0.1));
+        expect(
+          tester
+              .getRect(find.descendant(of: cell, matching: find.text(value)))
+              .center
+              .dy,
+          closeTo(
+            tester
+                .getRect(find.descendant(of: cell, matching: find.text(label)))
+                .center
+                .dy,
+            0.1,
+          ),
+        );
+      }
+      expect(
+        tester.getRect(find.byKey(const ValueKey('day-section-1'))).top,
+        lessThan(844),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('320pt 與最大字級時已記帳金額維持一行，往下捲看得到 Day 1', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpTimeline(
+        tester,
+        textScaler: const TextScaler.linear(3.2),
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 19, 3),
+        ledger: ExpenseLedger.fromJson({
+          'tripId': _tripId,
+          'settings': {
+            'tripId': _tripId,
+            'homeCurrency': 'TWD',
+            'travelCurrencies': ['JPY'],
+          },
+          'expenses': [
+            {'id': 'a', 'currency': 'JPY', 'amount': 42300, 'payerId': 'm1'},
+          ],
+        }),
+      );
+      await tester.pumpAndSettle();
+      final amount = tester.renderObject<RenderParagraph>(
+        find.descendant(of: hero, matching: find.text('¥42,300')),
+      );
+      final size = amount.textScaler.scale(20);
+      expect(amount.size.height, closeTo(size * 25 / 20, 1));
+      expect(size, greaterThanOrEqualTo(20));
+
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('day-section-1')),
+        200,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('帳本載入中已記帳顯示 —，不先顯示 0', (tester) async {

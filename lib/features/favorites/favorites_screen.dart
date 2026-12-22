@@ -12,6 +12,7 @@ import '../../models/add_to_trip.dart';
 import '../../models/poi_favorite.dart';
 import '../../models/poi_type.dart';
 import '../../theme/tokens.dart';
+import '../../ui/dynamic_type.dart';
 import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_chip.dart';
 import '../../ui/tp_action_item.dart';
@@ -313,7 +314,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
               TpGroupedSurface(
                 key: const ValueKey('favorites-grouped-list'),
                 // icon 40 + row 左右 padding 12 + gap 12，分隔線從文字起點開始。
-                separatorIndent: 64,
+                separatorIndent: isLargeTextScale(context) ? TpSpacing.s3 : 64,
                 children: [
                   for (final favorite in visibleFavorites)
                     SwipeToDelete(
@@ -909,6 +910,13 @@ class _FavoritesSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final titleText = Text(title, style: theme.textTheme.titleLarge);
+    final countText = Text(
+      '$count 個地點',
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s1),
       child: Semantics(
@@ -917,18 +925,20 @@ class _FavoritesSectionHeader extends StatelessWidget {
         liveRegion: true,
         label: '$title，$count 個地點',
         excludeSemantics: true,
-        child: Row(
-          children: [
-            Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-            const SizedBox(width: TpSpacing.s3),
-            Text(
-              '$count 個地點',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+        child: isLargeTextScale(context)
+            ? Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: TpSpacing.s3,
+                children: [titleText, countText],
+              )
+            : Row(
+                children: [
+                  Expanded(child: titleText),
+                  const SizedBox(width: TpSpacing.s3),
+                  countText,
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }

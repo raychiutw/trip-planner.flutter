@@ -78,8 +78,12 @@ Future<void> _pump(
   WidgetTester tester,
   List<TripSummary> trips, {
   ThemeData? theme,
+  Size size = const Size(390, 1600),
+  double textScale = 1,
 }) async {
-  tester.view.physicalSize = const Size(390, 1600);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -133,6 +137,38 @@ void main() {
         tester.getTopLeft(find.text('其他行程')).dy,
         lessThan(tester.getTopLeft(find.byType(TripCard).first).dy),
       );
+    });
+
+    testWidgets('320pt 與最大字級時統計格各佔一列，標籤與數值同一行', (tester) async {
+      await _pump(
+        tester,
+        const [_seoul, _okinawa],
+        size: const Size(320, 568),
+        textScale: 3.2,
+      );
+      expect(tester.takeException(), isNull);
+      final hero = tester.getRect(_hero);
+      Rect? previous;
+      for (final label in ['天數', '旅伴', '出發倒數']) {
+        final cell = tester.getRect(
+          find.byKey(ValueKey('tp-brand-hero-stat-$label')),
+        );
+        expect(cell.left, closeTo(hero.left + 20, 0.1), reason: label);
+        expect(cell.right, closeTo(hero.right - 20, 0.1), reason: label);
+        if (previous != null) {
+          expect(cell.top - previous.bottom, closeTo(8, 0.1), reason: label);
+        }
+        previous = cell;
+      }
+    });
+
+    testWidgets('一般字級時統計格仍並排', (tester) async {
+      await _pump(tester, const [_seoul, _okinawa]);
+      final tops = {
+        for (final label in ['天數', '旅伴', '出發倒數'])
+          tester.getRect(find.byKey(ValueKey('tp-brand-hero-stat-$label'))).top,
+      };
+      expect(tops, hasLength(1));
     });
 
     testWidgets('點 hero 進入該行程', (tester) async {

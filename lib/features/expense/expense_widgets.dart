@@ -17,6 +17,7 @@ import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../../ui/tp_action_item.dart';
+import '../../ui/tp_amount_text.dart';
 import '../../ui/tp_inline_banner.dart';
 import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_settings_group.dart';
@@ -356,14 +357,14 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
       ),
     ];
     final amounts = [
-      Text(
+      TpAmountText(
         formatMoney(expense.amount, expense.currency, currencies),
         style: theme.textTheme.bodyLarge?.copyWith(
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
       if (part != null)
-        Text(
+        TpAmountText(
           '${part.lent ? '你借出' : '你的份'} '
           '${formatMoney(part.amount, expense.currency, currencies)}',
           style: secondary,

@@ -698,6 +698,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
                   ].join(' · '),
                   title: trip.displayTitle,
                   subtitle: subtitle,
+                  stackStatsAtLargeText: true,
                   stats: [
                     if (trip.totalDays case final days?)
                       TpBrandHeroStat(label: '天數', value: '$days 天'),

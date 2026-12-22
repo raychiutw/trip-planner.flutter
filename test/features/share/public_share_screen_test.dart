@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -34,10 +35,12 @@ class FakeTripPrintActions implements TripPrintActions {
   bool printResult = true;
   bool shareResult = true;
   Object? error;
+  Completer<bool>? pending;
 
   @override
   Future<bool> print(TripPrintData data) async {
     printed.add(data);
+    if (pending case final pending?) return pending.future;
     if (error != null) throw error!;
     return printResult;
   }
@@ -45,6 +48,7 @@ class FakeTripPrintActions implements TripPrintActions {
   @override
   Future<bool> sharePdf(TripPrintData data) async {
     shared.add(data);
+    if (pending case final pending?) return pending.future;
     if (error != null) throw error!;
     return shareResult;
   }
@@ -550,6 +554,43 @@ void main() {
     pending.complete('cln-trip-1');
     await tester.pumpAndSettle();
   });
+
+  for (final (name, key, busyLabel) in [
+    ('列印', 'public-share-print', '正在送出列印'),
+    ('匯出 PDF', 'public-share-pdf', '正在建立 PDF'),
+    ('複製行程', 'public-share-clone', '複製中…'),
+  ]) {
+    testWidgets('$name忙碌時向 screen reader 宣告進度，結束後移除', (tester) async {
+      const user = UserInfo(id: 'user-1', email: 'ray@example.com');
+      final printing = printActions.pending = Completer<bool>();
+      final cloning = Completer<String>();
+      when(
+        () => accountRepository.clonePublicTripShare(any()),
+      ).thenAnswer((_) => cloning.future);
+      await pumpScreen(tester, user: user);
+      expect(find.bySemanticsLabel(RegExp(busyLabel)), findsNothing);
+
+      final button = find.byKey(ValueKey(key));
+      await tester.tap(button);
+      await tester.pump();
+
+      final progress = find.bySemanticsLabel(RegExp(busyLabel));
+      expect(progress, findsOneWidget);
+      final data = tester.getSemantics(progress).getSemanticsData();
+      expect(data.flagsCollection.isLiveRegion, isTrue);
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.flagsCollection.isEnabled, Tristate.isFalse);
+      if (key != 'public-share-clone') expect(data.tooltip, name);
+
+      if (key == 'public-share-clone') {
+        cloning.completeError(Exception('clone failed'));
+      } else {
+        printing.complete(false);
+      }
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp(busyLabel)), findsNothing);
+    });
+  }
 
   testWidgets('複製失敗保留公開內容並向 screen reader 宣告', (tester) async {
     const user = UserInfo(id: 'user-1', email: 'ray@example.com');

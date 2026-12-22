@@ -91,30 +91,15 @@ class _TripPrintScreenState extends ConsumerState<TripPrintScreen> {
             onPressed: data == null || busy
                 ? null
                 : () => unawaited(_runAction(_PrintAction.print, data)),
-            child: _busyAction == _PrintAction.print
-                ? Semantics(
-                    liveRegion: true,
-                    label: '正在送出列印',
-                    child: const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    ),
-                  )
-                : const Icon(CupertinoIcons.printer),
+            busy: _busyAction == _PrintAction.print,
+            busyLabel: '正在送出列印',
+            child: const Icon(CupertinoIcons.printer),
           ),
           TpMoreMenuButton<_PrintAction>(
             key: const ValueKey('trip-print-more'),
             enabled: data != null && !busy,
-            triggerChild: _busyAction == _PrintAction.pdf
-                ? Semantics(
-                    liveRegion: true,
-                    label: '正在建立 PDF',
-                    child: const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    ),
-                  )
-                : null,
+            busy: _busyAction == _PrintAction.pdf,
+            busyLabel: '正在建立 PDF',
             onSelected: (action) {
               if (data != null) unawaited(_runAction(action, data));
             },

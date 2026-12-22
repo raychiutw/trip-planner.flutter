@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../../models/poi_favorite.dart';
 import '../../theme/tokens.dart';
+import '../../ui/dynamic_type.dart';
 import '../../ui/tp_selection_circle.dart';
 import 'poi_rating_label.dart';
 
@@ -40,6 +41,95 @@ class PoiFavoriteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final large = isLargeTextScale(context);
+    final leading = [
+      if (selectionMode && onSelectedChanged != null) ...[
+        TpSelectionCircle(
+          key: ValueKey('favorite-select-${favorite.id}'),
+          selected: selected,
+          semanticLabel: '選取 ${favorite.displayName}',
+          onChanged: onSelectedChanged,
+        ),
+        const SizedBox(width: TpSpacing.s2),
+      ],
+      Container(
+        key: ValueKey('favorite-leading-${favorite.id}'),
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(TpRadius.md),
+        ),
+        child: Icon(
+          CupertinoIcons.location_solid,
+          size: 20,
+          color: theme.colorScheme.onPrimaryContainer,
+        ),
+      ),
+    ];
+    // 不再用 MergeSemantics 另立一個節點：外層 SwipeToDelete 的「移除」自訂動作與
+    // 長按會合併成「列」節點，文字若在另一個節點，列節點就沒有名稱，VoiceOver 會停在
+    // 一個讀不出內容的元素上（#544 A11）。讓文字併入列節點，心形與更多選單仍是獨立按鈕。
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _FavoriteHighlightedText(
+          textKey: ValueKey('favorite-title-${favorite.id}'),
+          text: favorite.displayName,
+          matchQuery: matchQuery,
+          primary: true,
+          maxLines: large ? null : 1,
+        ),
+        if (favorite.poiAddress != null && favorite.poiAddress!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: TpSpacing.s1),
+            child: _FavoriteHighlightedText(
+              textKey: ValueKey('favorite-address-${favorite.id}'),
+              text: favorite.poiAddress!,
+              matchQuery: matchQuery,
+              maxLines: large ? null : 1,
+            ),
+          ),
+        if (favorite.poiRating != null)
+          Padding(
+            padding: const EdgeInsets.only(top: TpSpacing.s1),
+            child: PoiRatingLabel(rating: favorite.poiRating!),
+          ),
+        if (favorite.note != null && favorite.note!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: TpSpacing.s1),
+            child: _FavoriteHighlightedText(
+              textKey: ValueKey('favorite-note-${favorite.id}'),
+              text: favorite.note!,
+              matchQuery: matchQuery,
+              maxLines: 2,
+            ),
+          ),
+        if (favorite.usages.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: TpSpacing.s1),
+            child: Text(
+              '用於 ${favorite.usages.length} 個行程',
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
+            ),
+          ),
+      ],
+    );
+    final actions = [
+      IconButton(
+        key: ValueKey('favorite-remove-${favorite.id}'),
+        tooltip: '移除',
+        icon: Icon(
+          CupertinoIcons.heart_fill,
+          color: theme.colorScheme.onPrimaryContainer,
+        ),
+        onPressed: onRemove,
+      ),
+      ?moreMenu,
+    ];
 
     return GestureDetector(
       onLongPress: onLongPress ?? onAddToTrip,
@@ -63,99 +153,24 @@ class PoiFavoriteCard extends StatelessWidget {
             width: selected ? 2 : 1,
           ),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (selectionMode && onSelectedChanged != null) ...[
-              TpSelectionCircle(
-                key: ValueKey('favorite-select-${favorite.id}'),
-                selected: selected,
-                semanticLabel: '選取 ${favorite.displayName}',
-                onChanged: onSelectedChanged,
-              ),
-              const SizedBox(width: TpSpacing.s2),
-            ],
-            Container(
-              key: ValueKey('favorite-leading-${favorite.id}'),
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(TpRadius.md),
-              ),
-              child: Icon(
-                CupertinoIcons.location_solid,
-                size: 20,
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-            ),
-            const SizedBox(width: TpSpacing.s3),
-            Expanded(
-              // 不再用 MergeSemantics 另立一個節點：外層 SwipeToDelete 的「移除」自訂動作與
-              // 長按會合併成「列」節點，文字若在另一個節點，列節點就沒有名稱，VoiceOver 會停在
-              // 一個讀不出內容的元素上（#544 A11）。讓文字併入列節點，心形與更多選單仍是獨立按鈕。
-              child: Column(
+        child: large
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _FavoriteHighlightedText(
-                    textKey: ValueKey('favorite-title-${favorite.id}'),
-                    text: favorite.displayName,
-                    matchQuery: matchQuery,
-                    primary: true,
-                    maxLines: 1,
-                  ),
-                  if (favorite.poiAddress != null &&
-                      favorite.poiAddress!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: TpSpacing.s1),
-                      child: _FavoriteHighlightedText(
-                        textKey: ValueKey('favorite-address-${favorite.id}'),
-                        text: favorite.poiAddress!,
-                        matchQuery: matchQuery,
-                        maxLines: 1,
-                      ),
-                    ),
-                  if (favorite.poiRating != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: TpSpacing.s1),
-                      child: PoiRatingLabel(rating: favorite.poiRating!),
-                    ),
-                  if (favorite.note != null && favorite.note!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: TpSpacing.s1),
-                      child: _FavoriteHighlightedText(
-                        textKey: ValueKey('favorite-note-${favorite.id}'),
-                        text: favorite.note!,
-                        matchQuery: matchQuery,
-                        maxLines: 2,
-                      ),
-                    ),
-                  if (favorite.usages.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: TpSpacing.s1),
-                      child: Text(
-                        '用於 ${favorite.usages.length} 個行程',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
+                  Row(children: [...leading, const Spacer(), ...actions]),
+                  const SizedBox(height: TpSpacing.s1),
+                  details,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ...leading,
+                  const SizedBox(width: TpSpacing.s3),
+                  Expanded(child: details),
+                  ...actions,
                 ],
               ),
-            ),
-            IconButton(
-              key: ValueKey('favorite-remove-${favorite.id}'),
-              tooltip: '移除',
-              icon: Icon(
-                CupertinoIcons.heart_fill,
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-              onPressed: onRemove,
-            ),
-            ?moreMenu,
-          ],
-        ),
       ),
     );
   }
@@ -173,7 +188,7 @@ class _FavoriteHighlightedText extends StatelessWidget {
   final Key textKey;
   final String text;
   final String matchQuery;
-  final int maxLines;
+  final int? maxLines;
   final bool primary;
 
   @override
@@ -196,7 +211,7 @@ class _FavoriteHighlightedText extends StatelessWidget {
         text,
         key: textKey,
         maxLines: maxLines,
-        overflow: TextOverflow.ellipsis,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
         style: baseStyle,
       );
     }
@@ -224,7 +239,7 @@ class _FavoriteHighlightedText extends StatelessWidget {
       ),
       key: textKey,
       maxLines: maxLines,
-      overflow: TextOverflow.ellipsis,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
     );
   }
 }
