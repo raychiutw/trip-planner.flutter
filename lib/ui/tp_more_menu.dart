@@ -65,12 +65,13 @@ class TpMoreMenuButton<T> extends StatefulWidget {
     required this.onSelected,
     this.quickActions = const [],
     this.enabled = true,
+    this.busy = false,
     this.tooltip = '更多',
     this.plain = false,
     this.triggerChild,
     this.triggerBuilder,
     this.controller,
-  });
+  }) : assert(!busy || (!plain && triggerBuilder == null));
 
   final List<TpActionItem<T>> items;
 
@@ -79,6 +80,7 @@ class TpMoreMenuButton<T> extends StatefulWidget {
   final List<TpActionItem<T>> quickActions;
   final ValueChanged<T> onSelected;
   final bool enabled;
+  final bool busy;
   final String tooltip;
 
   /// 已坐在內容表面（卡片列）時設 true：「⋯」不套玻璃、一般態無可見外框，
@@ -133,7 +135,8 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
     super.didUpdateWidget(oldWidget);
     if (!_sameItems(oldWidget.items, widget.items) ||
         !_sameItems(oldWidget.quickActions, widget.quickActions) ||
-        oldWidget.enabled != widget.enabled) {
+        oldWidget.enabled != widget.enabled ||
+        oldWidget.busy != widget.busy) {
       _removeHost();
     }
     if (oldWidget.controller != widget.controller) {
@@ -226,7 +229,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
   }
 
   void _open() {
-    if (!mounted || !widget.enabled) return;
+    if (!mounted || !widget.enabled || widget.busy) return;
     _openGeneration++;
     if (_host != null) {
       // 關閉中重開會重用 host；close() 已釋放 Back 攔截，這裡要重新掛回。
@@ -380,7 +383,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
       );
 
   Widget _triggerBody(BuildContext context) {
-    final VoidCallback? onPressed = widget.enabled
+    final VoidCallback? onPressed = widget.enabled && !widget.busy
         ? () {
             _menuController.isOpen
                 ? _menuController.close()
@@ -422,6 +425,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
     return TpToolbarGlassButton(
       tooltip: widget.tooltip,
       onPressed: onPressed,
+      busy: widget.busy,
       child:
           widget.triggerChild ??
           Icon(

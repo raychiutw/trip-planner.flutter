@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../app/accessibility_scope.dart';
 import '../theme/tokens.dart';
+import 'tp_activity_indicator.dart';
 
 enum TpNavigationGlassRecipe { regular, platformView }
 
@@ -508,57 +509,22 @@ class TpNavigationGlassButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final appearance = _TpNavigationGlassAppearance(
       context,
-      role: _TpNavigationGlassRole.mediaIcon,
+      role: busy
+          ? _TpNavigationGlassRole.mediaText
+          : _TpNavigationGlassRole.mediaIcon,
     );
     final radius = switch (role) {
       TpNavigationGlassButtonRole.barButton ||
       TpNavigationGlassButtonRole.floatingControl => TpSpacing.tapMin / 2,
     };
 
-    final Widget control;
-    if (busy) {
-      control = Semantics(
-        label: tooltip,
-        button: true,
-        enabled: false,
-        child: TpGlassSurface(
-          borderRadius: BorderRadius.all(Radius.circular(radius)),
-          platformViewBackdrop: appearance.onMedia,
-          glassSettings: appearance.settings,
-          tintColor: Theme.of(context).colorScheme.surface,
-          child: SizedBox.square(
-            dimension: TpSpacing.tapMin,
-            child: Center(
-              child: SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator.adaptive(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    appearance.foreground,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    } else {
-      return TpToolbarGlassButton._resolved(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        appearance: appearance,
-        borderRadius: radius,
-        child: child,
-      );
-    }
-
-    return SizedBox.square(
-      dimension: TpSpacing.tapMin,
-      child: Tooltip(
-        message: tooltip,
-        excludeFromSemantics: true,
-        child: control,
-      ),
+    return TpToolbarGlassButton._resolved(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      busy: busy,
+      appearance: appearance,
+      borderRadius: radius,
+      child: child,
     );
   }
 }
@@ -661,6 +627,7 @@ class TpToolbarGlassButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     required this.child,
+    this.busy = false,
   }) : _appearance = null,
        _borderRadius = 22;
 
@@ -668,6 +635,7 @@ class TpToolbarGlassButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     required this.child,
+    required this.busy,
     required _TpNavigationGlassAppearance appearance,
     required double borderRadius,
   }) : _appearance = appearance,
@@ -676,6 +644,7 @@ class TpToolbarGlassButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback? onPressed;
   final Widget child;
+  final bool busy;
   final _TpNavigationGlassAppearance? _appearance;
   final double _borderRadius;
 
@@ -683,6 +652,32 @@ class TpToolbarGlassButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final grouped = _TpToolbarGroupScope.of(context);
     final appearance = _appearance ?? _TpNavigationGlassAppearance(context);
+    if (busy) {
+      final indicator = SizedBox.square(
+        dimension: TpSpacing.tapMin,
+        child: Center(child: TpActivityIndicator(color: appearance.foreground)),
+      );
+      return Tooltip(
+        message: tooltip,
+        excludeFromSemantics: true,
+        child: Semantics(
+          label: tooltip,
+          button: true,
+          enabled: false,
+          child: grouped
+              ? indicator
+              : TpGlassSurface(
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(_borderRadius),
+                  ),
+                  platformViewBackdrop: appearance.onMedia,
+                  glassSettings: appearance.settings,
+                  tintColor: Theme.of(context).colorScheme.surface,
+                  child: indicator,
+                ),
+        ),
+      );
+    }
     return SizedBox.square(
       dimension: TpSpacing.tapMin,
       child: Tooltip(
