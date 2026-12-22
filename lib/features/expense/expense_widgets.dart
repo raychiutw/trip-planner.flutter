@@ -23,6 +23,13 @@ import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 
+EdgeInsets expenseFieldPadding(BuildContext context) => EdgeInsets.fromLTRB(
+  TpSpacing.s4,
+  MediaQuery.textScalerOf(context).scale(TpSpacing.s3),
+  TpSpacing.s4,
+  TpSpacing.s3,
+);
+
 /// HIG 彈出式按鈕：目前值＋上下箭頭，打開的選單裡目前值打勾。
 class ExpensePopUpButton<T> extends StatelessWidget {
   const ExpensePopUpButton({
@@ -70,7 +77,10 @@ class ExpensePopUpButton<T> extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s2),
+            padding: EdgeInsets.only(
+              left: isLargeTextScale(context) ? 0 : TpSpacing.s2,
+              right: TpSpacing.s2,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -137,7 +147,8 @@ class ExpensePopRow extends StatelessWidget {
     if (!isLargeTextScale(context)) {
       return TpSettingsRow(title: title, trailing: child);
     }
-    return Padding(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
         TpSpacing.s2,
