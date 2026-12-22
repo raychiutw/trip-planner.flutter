@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -19,6 +20,7 @@ import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/trip.dart';
+import 'package:tripline/models/trip_route.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
@@ -418,6 +420,68 @@ void main() {
     }
   }
 
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    for (final brightness in Brightness.values) {
+      for (final (backgroundName, background, reduceTransparency) in [
+        ('white', Colors.white, false),
+        ('black', Colors.black, false),
+        ('reduced', Colors.white, true),
+      ]) {
+        for (final (size, textScale) in [
+          (const Size(393, 852), 1.0),
+          (const Size(320, 844), 3.2),
+        ]) {
+          final scene =
+              '${platform.name}-${brightness.name}-$backgroundName-${size.width.round()}pt';
+          testWidgets('$scene：路線載入中圖示不被遮住且對比達 3:1', (tester) async {
+            final semantics = tester.ensureSemantics();
+            tester.platformDispatcher.textScaleFactorTestValue = textScale;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+            final boundary = await _pumpMapWithStops(
+              tester,
+              brightness: brightness,
+              background: background,
+              dayNum: 1,
+              size: size,
+              reduceTransparency: reduceTransparency,
+              timeline: _routedStops,
+              mapRepository: _PendingMapRepository(),
+            );
+            final spinner = find.byType(CircularProgressIndicator);
+            final notice = find.ancestor(
+              of: spinner,
+              matching: find.byType(TpNavigationGlassTitleSurface),
+            );
+            final visible = tester.getRect(
+              notice.evaluate().isEmpty ? spinner : notice,
+            );
+            for (final (name, finder) in [
+              ('Day 列', find.byKey(const ValueKey('trip-map-day-selector'))),
+              ('定位鈕', find.byKey(const ValueKey('trip-map-locate-button'))),
+              ('行程下拉', find.byKey(const ValueKey('trip-map-trip-picker'))),
+              ('帳號鈕', find.byType(TpAccountAvatarButton)),
+              ('景點膠囊', find.byKey(const ValueKey('tp-bottom-accessory'))),
+            ]) {
+              expect(
+                visible.overlaps(tester.getRect(finder)),
+                isFalse,
+                reason: '載入中圖示與$name重疊',
+              );
+            }
+            await _expectReadable(tester, boundary, scene, {
+              '載入中圖示': spinner,
+            }, minimum: 3);
+            final node = tester.getSemantics(find.bySemanticsLabel('路線載入中'));
+            expect(node.flagsCollection.isLiveRegion, isTrue);
+            semantics.dispose();
+          }, variant: TargetPlatformVariant.only(platform));
+        }
+      }
+    }
+  }
+
   testWidgets('320pt 最大字級時地圖提示完整顯示，且不壓到日期列與定位鈕', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 3.2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -537,6 +601,17 @@ const _routedStops = <TimelineEntry>[
   ),
 ];
 
+class _PendingMapRepository implements MapRepository {
+  @override
+  Future<TripRouteResult> fetchRoute({
+    required double fromLat,
+    required double fromLng,
+    required double toLat,
+    required double toLng,
+    cancelToken,
+  }) => Completer<TripRouteResult>().future;
+}
+
 class _FailingMapRepository implements MapRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw StateError('route');
@@ -552,6 +627,7 @@ Future<GlobalKey> _pumpMapWithStops(
   Size size = const Size(560, 844),
   List<TimelineEntry> timeline = _legibilityStops,
   Object? daysError,
+  MapRepository? mapRepository,
 }) async {
   await _loadFonts(tester);
   await tester.binding.setSurfaceSize(size);
@@ -564,7 +640,9 @@ Future<GlobalKey> _pumpMapWithStops(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
-        mapRepositoryProvider.overrideWithValue(_FailingMapRepository()),
+        mapRepositoryProvider.overrideWithValue(
+          mapRepository ?? _FailingMapRepository(),
+        ),
         tripDaysProvider.overrideWith(
           (ref, tripId) => daysError != null
               ? Stream.error(daysError)
@@ -603,6 +681,12 @@ Future<GlobalKey> _pumpMapWithStops(
       ),
     ),
   );
+  if (mapRepository != null) {
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    return boundary;
+  }
   await tester.pumpAndSettle();
   return boundary;
 }
@@ -612,8 +696,9 @@ Future<void> _expectReadable(
   WidgetTester tester,
   GlobalKey boundary,
   String scene,
-  Map<String, Finder> texts,
-) async {
+  Map<String, Finder> texts, {
+  double minimum = 4.5,
+}) async {
   const scale = 3.0;
   final render =
       boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -642,8 +727,8 @@ Future<void> _expectReadable(
           debugPrint('CONTRAST $scene $name ${ratio.toStringAsFixed(2)}'),
     );
   }
-  ratios.removeWhere((_, ratio) => ratio >= 4.5);
-  expect(ratios, isEmpty, reason: '$scene 有文字對比不足 4.5:1');
+  ratios.removeWhere((_, ratio) => ratio >= minimum);
+  expect(ratios, isEmpty, reason: '$scene 有內容對比不足 $minimum:1');
 }
 
 /// 兩個行程才會啟用切換；單一行程時標題停用切換但仍顯示目前行程。

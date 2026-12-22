@@ -289,6 +289,42 @@ class _MapNotice extends StatelessWidget {
   }
 }
 
+class _RouteLoadingNotice extends StatelessWidget {
+  const _RouteLoadingNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = tpBarForeground(
+      context,
+      onMedia: TpMediaBackdropScope.of(context),
+    );
+    final cupertino = switch (Theme.of(context).platform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => true,
+      _ => false,
+    };
+    return Semantics(
+      label: '路線載入中',
+      liveRegion: true,
+      child: TpNavigationGlassTitleSurface(
+        padding: EdgeInsets.zero,
+        child: SizedBox.square(
+          dimension: TpSpacing.tapMin,
+          child: Center(
+            child: SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator.adaptive(
+                strokeWidth: 2,
+                backgroundColor: cupertino ? foreground : null,
+                valueColor: AlwaysStoppedAnimation(foreground),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 單一地圖停留點：無座標時仍保留在水平 POI pages。
 class _MapStop {
   const _MapStop({
@@ -847,6 +883,11 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     final initialCenter =
         _centerForPins(visiblePins) ?? allPins.firstOrNull?.point;
     final hasAccessory = visibleStops.isNotEmpty || _selectedGooglePoi != null;
+    final noticeTop =
+        TpRootGeometry.headerBottom(context) +
+        TpSpacing.s2 +
+        _daySelectorHeight +
+        TpSpacing.s2;
     return Stack(
       children: [
         Positioned.fill(
@@ -885,24 +926,13 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         ),
         if (_loadingRoutes)
           Positioned(
+            top: noticeTop,
             left: TpSpacing.s4,
-            top: TpRootGeometry.headerBottom(context) + TpSpacing.s3,
-            child: Semantics(
-              label: '路線載入中',
-              liveRegion: true,
-              child: SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              ),
-            ),
+            child: const _RouteLoadingNotice(),
           )
         else if (_routeError != null)
           Positioned(
-            top:
-                TpRootGeometry.headerBottom(context) +
-                TpSpacing.s2 +
-                _daySelectorHeight +
-                TpSpacing.s2,
+            top: noticeTop,
             left: TpSpacing.s4,
             right: TpSpacing.s4 + TpSpacing.tapMin + TpSpacing.s2,
             child: Semantics(
@@ -952,11 +982,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
           ),
         ),
         Positioned(
-          top:
-              TpRootGeometry.headerBottom(context) +
-              TpSpacing.s2 +
-              _daySelectorHeight +
-              TpSpacing.s2,
+          top: noticeTop,
           right: TpSpacing.s4,
           child: TripMapLocateButton(
             key: const ValueKey('trip-map-locate-button'),
@@ -966,13 +992,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         ),
         if (visiblePins.isEmpty)
           Positioned(
-            top:
-                TpRootGeometry.headerBottom(context) +
-                TpSpacing.s2 +
-                _daySelectorHeight +
-                TpSpacing.s2 +
-                TpSpacing.tapMin +
-                TpSpacing.s4,
+            top: noticeTop + TpSpacing.tapMin + TpSpacing.s4,
             left: TpSpacing.s4,
             right: TpSpacing.s4,
             child: IgnorePointer(
