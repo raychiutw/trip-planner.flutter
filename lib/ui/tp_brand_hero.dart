@@ -23,6 +23,7 @@ class TpBrandHero extends StatelessWidget {
     this.subtitle,
     this.stats = const [],
     this.action,
+    this.titleTrailing,
   });
 
   final String title;
@@ -31,6 +32,7 @@ class TpBrandHero extends StatelessWidget {
   final String? subtitle;
   final List<TpBrandHeroStat> stats;
   final Widget? action;
+  final Widget? titleTrailing;
 
   static const radius = 28.0;
 
@@ -43,6 +45,14 @@ class TpBrandHero extends StatelessWidget {
     final eyebrow = this.eyebrow;
     final subtitle = this.subtitle;
     final action = this.action;
+    final titleTrailing = this.titleTrailing;
+    final titleText = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: text.displaySmall?.copyWith(color: scheme.onSurface),
+      ),
+    );
     return TpBrandHeroSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,13 +82,14 @@ class TpBrandHero extends StatelessWidget {
             ),
           Padding(
             padding: EdgeInsets.only(top: eyebrow == null ? 0 : 6, bottom: 2),
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: text.displaySmall?.copyWith(color: scheme.onSurface),
-              ),
-            ),
+            child: titleTrailing == null
+                ? titleText
+                : Row(
+                    children: [
+                      Flexible(child: titleText),
+                      titleTrailing,
+                    ],
+                  ),
           ),
           if (subtitle != null)
             Text(

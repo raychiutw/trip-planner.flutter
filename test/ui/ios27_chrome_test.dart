@@ -192,7 +192,7 @@ void main() {
       );
     });
 
-    testWidgets('錨點模式內容太短、錨點捲不到標題列底下時，標題列直接顯示 inline 標題', (tester) async {
+    testWidgets('錨點模式內容太短、錨點捲不到標題列底下時，標題列仍不顯示 inline 標題', (tester) async {
       await tester.pumpWidget(
         _app(
           TpRootScaffold(
@@ -217,7 +217,7 @@ void main() {
 
       expect(
         find.descendant(of: _header, matching: find.text('東京週末')),
-        findsOneWidget,
+        findsNothing,
       );
     });
 

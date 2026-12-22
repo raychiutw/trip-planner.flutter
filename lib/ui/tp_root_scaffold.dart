@@ -130,14 +130,10 @@ class _TpRootTitleAnchorState extends State<TpRootTitleAnchor> {
     final bottom = box
         .localToGlobal(Offset(0, box.size.height), ancestor: scaffold)
         .dy;
-    final headerBottom = TpRootGeometry.headerBottom(context);
-    final position = _position;
-    final unreachable =
-        scope.config.titleMode == TpRootTitleMode.anchored &&
-        position != null &&
-        position.hasContentDimensions &&
-        position.maxScrollExtent < bottom + position.pixels - headerBottom;
-    scope.anchorPassed.report(this, unreachable || bottom <= headerBottom);
+    scope.anchorPassed.report(
+      this,
+      bottom <= TpRootGeometry.headerBottom(context),
+    );
   }
 
   @override

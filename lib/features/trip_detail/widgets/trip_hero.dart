@@ -20,12 +20,14 @@ class TripHero extends ConsumerWidget {
     required this.title,
     required this.trip,
     required this.days,
+    this.titleTrailing,
   });
 
   final String tripId;
   final String title;
   final Trip? trip;
   final List<TripDay> days;
+  final Widget? titleTrailing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -65,6 +67,7 @@ class TripHero extends ConsumerWidget {
       eyebrowIcon: CupertinoIcons.location_solid,
       eyebrow: _eyebrow(trip),
       title: title,
+      titleTrailing: titleTrailing,
       subtitle: _subtitle(trip),
       stats: [
         TpBrandHeroStat(

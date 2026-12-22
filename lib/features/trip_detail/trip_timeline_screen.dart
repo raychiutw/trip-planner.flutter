@@ -250,6 +250,17 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     final tripTitle = tripDisplayTitle(detail: trip, summary: currentTrip);
     final fallbackDayNum = index?.days.firstOrNull?.dayNum;
 
+    void switchTrip(String selectedTripId) {
+      unawaited(
+        ref.read(currentTripIdProvider.notifier).select(selectedTripId),
+      );
+      final dayNum = _activeDayNum ?? fallbackDayNum;
+      context.go(
+        '/trips/${Uri.encodeComponent(selectedTripId)}'
+        '${dayNum == null ? '' : '?day=$dayNum'}',
+      );
+    }
+
     return TpRootScaffold(
       header: TpRootHeaderConfig(
         leading: TpToolbarIconButton(
@@ -268,18 +279,7 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
                 currentTripId: tripId,
                 currentTitle: tripTitle,
                 trips: trips,
-                onSelected: (selectedTripId) {
-                  unawaited(
-                    ref
-                        .read(currentTripIdProvider.notifier)
-                        .select(selectedTripId),
-                  );
-                  final dayNum = _activeDayNum ?? fallbackDayNum;
-                  context.go(
-                    '/trips/${Uri.encodeComponent(selectedTripId)}'
-                    '${dayNum == null ? '' : '?day=$dayNum'}',
-                  );
-                },
+                onSelected: switchTrip,
               ),
         actions: [
           // 與 root tab「地圖」重複的 bar button 已移除，切換交由 tab 承擔；
@@ -373,6 +373,15 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
                   title: tripTitle,
                   trip: trip,
                   days: index.days,
+                  titleTrailing: trips.length > 1
+                      ? TripSwitchButton(
+                          key: const ValueKey('trip-hero-switch'),
+                          currentTripId: tripId,
+                          currentTitle: tripTitle,
+                          trips: trips,
+                          onSelected: switchTrip,
+                        )
+                      : null,
                 ),
                 initialEntryId: tripId == widget.tripId
                     ? widget.initialEntryId
