@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
 import 'dynamic_type.dart';
+import 'tp_amount_text.dart';
 
 LinearGradient tpBrandGradient(
   ColorScheme scheme, {
@@ -59,7 +60,7 @@ class TpBrandHero extends StatelessWidget {
     final titleTrailing = this.titleTrailing;
     final titleText = Semantics(
       header: true,
-      child: Text(
+      child: TpAmountText(
         title,
         style: text.displaySmall?.copyWith(color: scheme.onSurface),
       ),
@@ -141,7 +142,9 @@ class TpBrandHeroStats extends StatelessWidget {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: TpSpacing.s2,
-            children: [for (final stat in stats) _StatCell(stat: stat)],
+            children: [
+              for (final stat in stats) _StatCell(stat: stat, stacked: true),
+            ],
           )
         : IntrinsicHeight(
             child: Row(
@@ -196,9 +199,10 @@ class TpBrandHeroSurface extends StatelessWidget {
 }
 
 class _StatCell extends StatelessWidget {
-  const _StatCell({required this.stat});
+  const _StatCell({required this.stat, this.stacked = false});
 
   final TpBrandHeroStat stat;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
@@ -212,6 +216,16 @@ class _StatCell extends StatelessWidget {
         : scheme.surfaceContainerHigh;
     final labelColor = solid ? scheme.onPrimary : scheme.onSurfaceVariant;
     final valueColor = solid ? scheme.onPrimary : scheme.onSurface;
+    final label = Text(
+      stat.label,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: labelColor,
+        fontWeight: FontWeight.w400,
+      ),
+    );
+    final valueStyle = theme.textTheme.headlineSmall?.copyWith(
+      color: valueColor,
+    );
     return Semantics(
       label: '${stat.label} ${stat.value}',
       excludeSemantics: true,
@@ -226,25 +240,24 @@ class _StatCell extends StatelessWidget {
             horizontal: TpSpacing.s3,
             vertical: 10,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                stat.label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: labelColor,
-                  fontWeight: FontWeight.w400,
+          child: stacked
+              ? Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: TpSpacing.s3,
+                  children: [
+                    label,
+                    TpAmountText(stat.value, style: valueStyle),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    label,
+                    Text(stat.value, style: valueStyle),
+                  ],
                 ),
-              ),
-              Text(
-                stat.value,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: valueColor,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

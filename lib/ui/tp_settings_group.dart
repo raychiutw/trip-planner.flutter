@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
 import 'dynamic_type.dart';
+import 'tp_amount_text.dart';
 
 class TpSettingsGroup extends StatelessWidget {
   const TpSettingsGroup({super.key, this.title, required this.children});
@@ -101,6 +102,7 @@ class TpSettingsRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.fitSubtitleAmount = false,
     this.tags = const [],
     this.value,
     this.valueColor,
@@ -114,6 +116,7 @@ class TpSettingsRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+  final bool fitSubtitleAmount;
   final List<Widget> tags;
   final String? value;
   final Color? valueColor;
@@ -130,6 +133,9 @@ class TpSettingsRow extends StatelessWidget {
     final titleColor = destructive
         ? theme.colorScheme.error
         : theme.colorScheme.onSurface;
+    final subtitleStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     // AX 字級下標題與 value 各佔一半寬只會互相截斷;value 改疊到標題下方。
     final stackValue = value != null && isLargeTextScale(context);
     final content = ConstrainedBox(
@@ -171,12 +177,10 @@ class TpSettingsRow extends StatelessWidget {
                     const SizedBox(height: TpSpacing.s1),
                     // HIG 設定列：標題 Body 17、副標與值 Subheadline 15（bodyMedium），
                     // 兩者要拉開層級；若副標也用 bodyLarge（17）就和標題一樣大。
-                    Text(
-                      subtitle!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    if (fitSubtitleAmount)
+                      TpAmountText(subtitle!, style: subtitleStyle)
+                    else
+                      Text(subtitle!, style: subtitleStyle),
                   ],
                   if (stackValue) ...[
                     const SizedBox(height: TpSpacing.s1),

@@ -23,7 +23,9 @@ import '../../helpers/fake_oauth.dart';
 
 class _MockExpenseRepo extends Mock implements ExpenseRepository {}
 
-final _ledger = ExpenseLedger.fromJson({
+final _ledger = _ledgerWith(amount: 4800);
+
+ExpenseLedger _ledgerWith({required int amount}) => ExpenseLedger.fromJson({
   'tripId': 'okinawa',
   'settings': {
     'tripId': 'okinawa',
@@ -41,7 +43,7 @@ final _ledger = ExpenseLedger.fromJson({
     {
       'id': 'e-1',
       'currency': 'JPY',
-      'amount': 4800,
+      'amount': amount,
       'payerId': 'm-b',
       'splitMethod': 'equal',
       'splits': [
@@ -64,8 +66,9 @@ const _largest = (Size(320, 568), 3.2);
 Future<void> _pump(
   WidgetTester tester,
   (Size, double) variant,
-  Widget Function(BuildContext) home,
-) async {
+  Widget Function(BuildContext) home, {
+  ExpenseLedger? ledger,
+}) async {
   final (size, scale) = variant;
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -73,7 +76,9 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final repo = _MockExpenseRepo();
-  when(() => repo.watchLedger(any())).thenAnswer((_) => Stream.value(_ledger));
+  when(
+    () => repo.watchLedger(any()),
+  ).thenAnswer((_) => Stream.value(ledger ?? _ledger));
   when(repo.fetchCurrencies).thenAnswer(
     (_) async => const [
       CurrencyOption(code: 'JPY', name: '日圓', decimals: 0),
@@ -533,6 +538,59 @@ void main() {
         expect(rect.right, closeTo(284, 0.1));
       }
       expect(share.top - paid.bottom, closeTo(8, 0.1));
+    });
+
+    testWidgets('320pt 與最大字級時金額都維持一行，縮小不低於一般字級', (tester) async {
+      await openHome(tester, _largest);
+      final hero = find.byKey(const ValueKey('expense-hero'));
+      final card = _cardOf(
+        find.byKey(const ValueKey('expense-transfer-repay-JPY-m-a-m-b')),
+      );
+      for (final (within, text, amount, normal) in [
+        (hero, '你應付 ¥2,400', '¥2,400', 28.0),
+        (hero, '¥2,400', '¥2,400', 20.0),
+        (card, '¥2,400', '¥2,400', 15.0),
+        (find.byType(ExpenseScreen), '¥4,800', '¥4,800', 17.0),
+        (find.byType(ExpenseScreen), '你的份 ¥2,400', '¥2,400', 13.0),
+      ]) {
+        final finder = find.descendant(of: within, matching: find.text(text));
+        final paragraph = tester.renderObject<RenderParagraph>(finder);
+        final start = text.indexOf(amount);
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: start + amount.length),
+        );
+        expect(
+          {for (final box in boxes) box.top},
+          hasLength(1),
+          reason: '$text 斷行',
+        );
+        expect(paragraph.text.style?.fontSize, normal, reason: text);
+        final size = paragraph.textScaler.scale(normal);
+        expect(size, greaterThanOrEqualTo(normal), reason: text);
+        expect(size, lessThanOrEqualTo(normal * 3.2 + 0.01), reason: text);
+      }
+    });
+
+    testWidgets('320pt 與最大字級時百萬金額的「你的份」也維持一行', (tester) async {
+      await _pump(
+        tester,
+        _largest,
+        (_) => const ExpenseScreen(initialTripId: 'okinawa'),
+        ledger: _ledgerWith(amount: 48000000),
+      );
+      for (final text in ['¥48,000,000', '你的份 ¥24,000,000']) {
+        final paragraph = tester.renderObject<RenderParagraph>(inRow(text));
+        final start = text.indexOf('¥');
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: text.length),
+        );
+        expect(
+          {for (final box in boxes) box.top},
+          hasLength(1),
+          reason: '$text 斷行',
+        );
+      }
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('一般字級時帳目列、轉帳與統計格的位置不變', (tester) async {
