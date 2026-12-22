@@ -114,6 +114,8 @@ end
   mutate(k, 'macOS job 用 mapfile(bash 3.2 沒有)', "          xcodebuild -version\n", "          mapfile -t x < /dev/null\n          xcodebuild -version\n")
   mutate(k, '安裝 fastlane 前沒有 setup-ruby') { |t| t.sub(/      - name: 安裝 Ruby[^\n]*\n        uses: ruby\/setup-ruby@[^\n]*\n        with:\n          ruby-version: '[^']*'\n/, '') }
   mutate(k, 'Ruby 版本低於 3.3', "ruby-version: '3.4'", "ruby-version: '3.2'")
+  mutate(k, 'Android 建置前沒有 setup-java') { |t| t.sub(/      - name: 安裝 Java[^\n]*\n        uses: actions\/setup-java@[^\n]*\n        with:\n          distribution: '[^']*'\n          java-version: '[^']*'\n\n/, '') }
+  mutate(k, 'Java 版本低於 21', "java-version: '21'", "java-version: '17'")
   validate = 'build_number="$(ruby tool/next-build-number.rb validate "$BUILD_NUMBER")"'
   start = k == 'beta' ? '--start 1' : '--start 80000'
   other_start = k == 'beta' ? '--start 80000' : '--start 1'
