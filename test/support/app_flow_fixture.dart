@@ -716,8 +716,7 @@ Future<void> runAppOwnedReleaseFlow(
   expect(find.byKey(const ValueKey('day-pill-1')), findsOneWidget);
   expect(find.text('東京車站'), findsOneWidget);
 
-  await _revealTripPicker(tester);
-  await tester.tap(find.byKey(const ValueKey('trip-timeline-trip-picker')));
+  await tester.tap(find.byKey(const ValueKey('trip-hero-switch')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('trip-picker-item-okinawa')));
   await tester.pumpAndSettle();
