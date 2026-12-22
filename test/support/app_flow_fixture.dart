@@ -33,6 +33,7 @@ import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/theme_mode_controller.dart';
 import 'package:tripline/features/auth/welcome_screen.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
+import 'package:tripline/features/favorites/favorites_screen.dart';
 import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/features/trips/collab/collab_screen.dart';
@@ -764,10 +765,13 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pump();
   fixture.favoritesStream.add(releaseSmokeFavorites);
   await tester.pumpAndSettle();
+  await _revealFavorite(tester, '美麗海水族館');
   expect(find.text('美麗海水族館'), findsOneWidget);
   await captureState('favorites');
+  await _revealFavoritesSearch(tester);
   await typeText(find.byKey(const ValueKey('favorites-search-input')), '牧志');
   await tester.pump();
+  await _revealFavorite(tester, '暖暮拉麵');
   expect(find.text('暖暮拉麵'), findsOneWidget);
   expect(find.text('美麗海水族館'), findsNothing);
   await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -787,6 +791,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   await tester.tapAt(tester.getCenter(_rootTab('收藏')));
   await tester.pumpAndSettle();
+  await _revealFavoritesSearch(tester);
   final favoritesSearch = find.byKey(const ValueKey('favorites-search-input'));
   expect(
     tester
@@ -800,8 +805,10 @@ Future<void> runAppOwnedReleaseFlow(
         .text,
     '牧志',
   );
+  await _revealFavorite(tester, '暖暮拉麵');
   expect(find.text('暖暮拉麵'), findsOneWidget);
 
+  await _revealFavoritesSearch(tester);
   await tester.tap(find.byIcon(CupertinoIcons.xmark_circle_fill));
   await tester.pumpAndSettle();
   expect(
@@ -816,11 +823,13 @@ Future<void> runAppOwnedReleaseFlow(
         .text,
     isEmpty,
   );
+  await _revealFavorite(tester, '美麗海水族館');
   expect(find.text('美麗海水族館'), findsOneWidget);
   await tester.tap(find.byKey(const ValueKey('favorites-sort-action')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('favorites-sort-oldest')));
   await tester.pumpAndSettle();
+  await _revealFavorite(tester, '美麗海水族館');
   expect(find.text('美麗海水族館'), findsOneWidget);
 
   fixture.pendingCountStream.add(1);
@@ -841,6 +850,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pump();
   fixture.favoritesStream.add(releaseSmokeFavorites);
   await tester.pumpAndSettle();
+  await _revealFavorite(tester, '美麗海水族館');
   expect(find.text('美麗海水族館'), findsOneWidget);
 
   expect(tester.takeException(), isNull);
@@ -1368,6 +1378,29 @@ void _expectSelectedDaySemantics(String label) {
 }
 
 /// 以 100ms 為步進等待條件成立；host 走假時間、真機走實際時間。
+Finder _favoritesScrollable() => find
+    .descendant(
+      of: find.byType(FavoritesScreen),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+Future<void> _revealFavorite(WidgetTester tester, String name) async {
+  final target = find.text(name);
+  if (target.evaluate().isNotEmpty) return;
+  await tester.scrollUntilVisible(
+    target,
+    120,
+    scrollable: _favoritesScrollable(),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _revealFavoritesSearch(WidgetTester tester) async {
+  tester.state<ScrollableState>(_favoritesScrollable()).position.jumpTo(0);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pumpUntil(
   WidgetTester tester,
   bool Function() condition, {
