@@ -598,7 +598,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('選中狀態用柔褐（#1889）：選中卡標題與選中 Day 同一個柔褐，其他卡維持白字', (tester) async {
+  testWidgets('選中 Day 是淡柔褐底；目前卡以粗體白字區分，不用柔褐文字（#716）', (tester) async {
     TripMapCanvasConfig? mapConfig;
     await tester.pumpWidget(
       _buildScreen(
@@ -615,13 +615,14 @@ void main() {
       1000,
     );
 
-    Color? titleColor(int id) => tester
+    TextStyle titleStyle(int id) => tester
         .widget<Text>(find.byKey(ValueKey('entry-card-title-$id')))
-        .style
-        ?.color;
+        .style!;
     expect(find.byKey(const ValueKey('active-entry-card-11')), findsOneWidget);
-    expect(titleColor(11), TpSystemColorsDark.tint);
-    expect(titleColor(12), Colors.white);
+    expect(titleStyle(11).color, Colors.white);
+    expect(titleStyle(12).color, Colors.white);
+    expect(titleStyle(11).fontWeight, FontWeight.w700);
+    expect(titleStyle(12).fontWeight, FontWeight.w500);
 
     final selector = tester.widget<GlassSegmentedControl>(
       find.descendant(

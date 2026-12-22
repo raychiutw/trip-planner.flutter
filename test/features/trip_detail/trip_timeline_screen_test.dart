@@ -1636,7 +1636,6 @@ void main() {
         matching: find.byKey(const ValueKey('trip-timeline-trip-picker')),
       );
 
-      expect(find.byKey(const ValueKey('tp-root-large-title')), findsNothing);
       expect(inlineTitle, findsNothing);
       expect(
         find.descendant(

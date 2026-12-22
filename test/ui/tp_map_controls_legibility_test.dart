@@ -13,7 +13,9 @@ import 'package:go_router/go_router.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/features/trip_detail/trip_map_screen.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
+import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/models/day.dart';
+import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
@@ -311,6 +313,193 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('帳號目的地'), findsOneWidget);
   });
+  for (final brightness in Brightness.values) {
+    for (final background in [Colors.white, Colors.black]) {
+      final scene =
+          '${brightness.name}-${background == Colors.white ? 'white' : 'black'}';
+      testWidgets('$scene：行程下拉與景點膠囊的文字對實際合成底色都達 4.5:1', (tester) async {
+        for (final dayNum in [1, 5, 6]) {
+          final boundary = await _pumpMapWithStops(
+            tester,
+            brightness: brightness,
+            background: background,
+            dayNum: dayNum,
+          );
+          Finder numberOf(int id) => find.descendant(
+            of: find.byKey(ValueKey('poi-number-$id')),
+            matching: find.byType(Text),
+          );
+          await _expectReadable(tester, boundary, '$scene-day$dayNum', {
+            '行程下拉': find.text('Okinawa trip'),
+            '目前景點主標': find.byKey(const ValueKey('entry-card-title-1')),
+            '目前景點副標': find.byKey(const ValueKey('entry-card-meta-1')),
+            '目前景點序號': numberOf(1),
+            '其他景點主標': find.byKey(const ValueKey('entry-card-title-2')),
+            '其他景點副標': find.byKey(const ValueKey('entry-card-meta-2')),
+            '其他景點序號': numberOf(2),
+          });
+        }
+      });
+
+      testWidgets('$scene：Google 地點膠囊的名稱與動作都達 4.5:1', (tester) async {
+        late TripMapCanvasConfig canvas;
+        final boundary = await _pumpMapWithStops(
+          tester,
+          brightness: brightness,
+          background: background,
+          dayNum: 1,
+          onCanvas: (config) => canvas = config,
+        );
+        canvas.onGooglePoiSelected!(
+          const GoogleMapPoiSelection(
+            placeId: 'place',
+            name: 'Yamagata Station',
+            point: TripMapPoint(38.24, 140.32),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _expectReadable(tester, boundary, '$scene-google', {
+          '名稱': find.text('Yamagata Station'),
+          '開啟': find.text('在 Google 地圖開啟'),
+        });
+      });
+    }
+  }
+  testWidgets('降低透明度時行程下拉與景點膠囊改不透明底且文字達 4.5:1', (tester) async {
+    for (final brightness in Brightness.values) {
+      final boundary = await _pumpMapWithStops(
+        tester,
+        brightness: brightness,
+        background: Colors.white,
+        dayNum: 1,
+        reduceTransparency: true,
+      );
+      await _expectReadable(tester, boundary, '${brightness.name}-reduced', {
+        '行程下拉': find.text('Okinawa trip'),
+        '目前景點主標': find.byKey(const ValueKey('entry-card-title-1')),
+        '其他景點副標': find.byKey(const ValueKey('entry-card-meta-2')),
+      });
+    }
+  });
+}
+
+Future<GlobalKey> _pumpMapWithStops(
+  WidgetTester tester, {
+  required Brightness brightness,
+  required Color background,
+  required int dayNum,
+  bool reduceTransparency = false,
+  ValueChanged<TripMapCanvasConfig>? onCanvas,
+}) async {
+  await _loadFonts(tester);
+  await tester.binding.setSurfaceSize(const Size(560, 844));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final boundary = GlobalKey();
+  final base = brightness == Brightness.dark
+      ? AppTheme.dark()
+      : AppTheme.light();
+  await tester.pumpWidget(
+    ProviderScope(
+      key: UniqueKey(),
+      overrides: [
+        tripDaysProvider.overrideWith(
+          (ref, tripId) => Stream.value([
+            TripDay(
+              id: dayNum,
+              dayNum: dayNum,
+              version: 0,
+              timeline: const [
+                TimelineEntry(
+                  id: 1,
+                  sortOrder: 0,
+                  version: 0,
+                  title: 'Yamagata',
+                  master: EntryPoiInfo(
+                    poiId: 1,
+                    lat: 38.24,
+                    lng: 140.32,
+                    type: 'attraction',
+                  ),
+                  startTime: '09:00',
+                ),
+                TimelineEntry(
+                  id: 2,
+                  sortOrder: 1,
+                  version: 0,
+                  title: 'Zao Onsen',
+                  startTime: '13:00',
+                ),
+              ],
+            ),
+          ]),
+        ),
+        myTripsProvider.overrideWith((ref) => Stream.value(_switchableTrips)),
+      ],
+      child: _routedApp(
+        theme: base.copyWith(
+          textTheme: base.textTheme.apply(fontFamily: 'MapControlsRegression'),
+        ),
+        home: AppAccessibilityScope(
+          reduceTransparency: reduceTransparency,
+          child: TpAccountActionScope(
+            onOpen: (_) {},
+            child: RepaintBoundary(
+              key: boundary,
+              child: TripMapScreen(
+                tripId: 'legibility',
+                initialDayNum: dayNum,
+                mapBuilder: (config) {
+                  onCanvas?.call(config);
+                  return ColoredBox(color: background);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return boundary;
+}
+
+/// 底色取文字範圍內最多的像素，前景取最極端的十個像素，都是實際合成後的顏色。
+Future<void> _expectReadable(
+  WidgetTester tester,
+  GlobalKey boundary,
+  String scene,
+  Map<String, Finder> texts,
+) async {
+  const scale = 3.0;
+  final render =
+      boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final raster = (await tester.runAsync(() async {
+    final image = await render.toImage(pixelRatio: scale);
+    final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    final result = _Raster(bytes, image.width);
+    image.dispose();
+    return result;
+  }))!;
+  final ratios = <String, double>{};
+  for (final MapEntry(key: name, value: finder) in texts.entries) {
+    final rect = tester.getRect(finder);
+    ratios[name] = raster.textContrast(
+      Rect.fromLTRB(
+        rect.left * scale,
+        rect.top * scale,
+        rect.right * scale,
+        rect.bottom * scale,
+      ),
+    );
+  }
+  if (const bool.fromEnvironment('PRINT_CONTRAST')) {
+    ratios.forEach(
+      (name, ratio) =>
+          debugPrint('CONTRAST $scene $name ${ratio.toStringAsFixed(2)}'),
+    );
+  }
+  ratios.removeWhere((_, ratio) => ratio >= 4.5);
+  expect(ratios, isEmpty, reason: '$scene 有文字對比不足 4.5:1');
 }
 
 /// 兩個行程才會啟用切換；單一行程時標題停用切換但仍顯示目前行程。
@@ -519,8 +708,23 @@ class _Raster {
   Color backing(Rect rect) =>
       pixel(rect.center.dx.floor(), (rect.top - 5).floor());
 
-  double contrast(Rect rect) {
-    final background = backing(rect).computeLuminance();
+  double textContrast(Rect rect) {
+    final counts = <Color, int>{};
+    for (var y = rect.top.ceil(); y < rect.bottom.floor(); y++) {
+      for (var x = rect.left.ceil(); x < rect.right.floor(); x++) {
+        counts.update(pixel(x, y), (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    final background = counts.entries
+        .reduce((a, b) => a.value >= b.value ? a : b)
+        .key;
+    return _contrast(rect, background.computeLuminance());
+  }
+
+  double contrast(Rect rect) =>
+      _contrast(rect, backing(rect).computeLuminance());
+
+  double _contrast(Rect rect, double background) {
     final ratios = <double>[];
     for (var y = rect.top.ceil(); y < rect.bottom.floor(); y++) {
       for (var x = rect.left.ceil(); x < rect.right.floor(); x++) {

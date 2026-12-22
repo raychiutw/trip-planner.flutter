@@ -26,6 +26,7 @@ import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
 import '../../helpers/fake_oauth.dart';
@@ -449,28 +450,24 @@ void main() {
       );
     });
 
-    testWidgets('右上「＋」是實心柔褐圓鈕、排在「更多」之後，是畫面唯一的實心柔褐', (tester) async {
+    testWidgets('首頁沒有實心柔褐：「＋」是玻璃上的圖示，讀作「新增支出」', (tester) async {
       ledgers['okinawa'] = () =>
           Stream.value(ledgerOf(expenses: [_ramen, _taxi]));
       await pumpExpense(tester);
 
-      final tint = AppTheme.light().colorScheme.tintFill;
-      final solids = visibleSolidFills(tester, tint);
-      expect(solids, hasLength(1));
       expect(
-        find.descendant(
-          of: addButton,
-          matching: find.byElementPredicate((e) => e == solids.single),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        tester.getCenter(addButton).dx,
-        greaterThan(
-          tester.getCenter(find.byKey(const ValueKey('expense-more'))).dx,
-        ),
+        visibleSolidFills(tester, AppTheme.light().colorScheme.tintFill),
+        isEmpty,
       );
       expect(find.bySemanticsLabel('新增支出'), findsOneWidget);
+    });
+
+    testWidgets('不能記帳時標題列只留「…」，不套群組', (tester) async {
+      ledgers['okinawa'] = () => Stream.value(ledgerOf(canWrite: false));
+      await pumpExpense(tester);
+
+      expect(find.byKey(const ValueKey('expense-more')), findsOneWidget);
+      expect(find.byType(TpToolbarActionGroup), findsNothing);
     });
   });
 

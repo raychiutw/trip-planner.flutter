@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
+import '../../ui/tp_glass_surface.dart';
 import '../map/map_adapter.dart';
 
 class GooglePoiAccessoryCard extends StatelessWidget {
@@ -19,6 +20,10 @@ class GooglePoiAccessoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final foreground = tpBarForeground(
+      context,
+      onMedia: TpMediaBackdropScope.of(context),
+    );
     final name = selection.name.trim().isEmpty
         ? 'Google 地圖地點'
         : selection.name.trim();
@@ -32,7 +37,7 @@ class GooglePoiAccessoryCard extends StatelessWidget {
                 Icon(
                   CupertinoIcons.location_solid,
                   size: 20,
-                  color: theme.colorScheme.primary,
+                  color: foreground,
                 ),
                 const SizedBox(width: TpSpacing.s2),
                 Expanded(
@@ -43,7 +48,7 @@ class GooglePoiAccessoryCard extends StatelessWidget {
                     // 與行程 POI 卡同為緊湊的底部 accessory：高度固定 88，扣掉 44 的開啟鈕只剩 44，
                     // 兩行 17pt（22 行高）剛好 44 沒有餘裕；維持 15pt 兩行（40）。
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface,
+                      color: foreground,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -56,7 +61,7 @@ class GooglePoiAccessoryCard extends StatelessWidget {
                   ),
                   tooltip: '關閉 Google 地圖地點',
                   onPressed: onClose,
-                  icon: const Icon(CupertinoIcons.xmark),
+                  icon: Icon(CupertinoIcons.xmark, color: foreground),
                 ),
               ],
             ),
@@ -73,7 +78,7 @@ class GooglePoiAccessoryCard extends StatelessWidget {
                   key: const ValueKey('google-poi-open'),
                   style: TextButton.styleFrom(
                     minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-                    foregroundColor: theme.colorScheme.primary,
+                    foregroundColor: foreground,
                   ),
                   onPressed: onOpen,
                   icon: const Icon(CupertinoIcons.arrow_up_right, size: 18),
