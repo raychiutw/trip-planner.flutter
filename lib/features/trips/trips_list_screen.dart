@@ -1003,6 +1003,7 @@ class _EmptyHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // 外層 SliverFillRemaining 已提供捲動(空清單仍可下拉更新),此處只給置頂內容。
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(

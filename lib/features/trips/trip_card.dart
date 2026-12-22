@@ -17,8 +17,9 @@ extension TripSummaryDisplay on TripSummary {
   }
 }
 
-/// 行程清單卡片：緊湊的目的地圖示 + eyebrow（{countries} · N 天）+ 標題
-/// + 建立者列 + 日期範圍 + chevron。內容層使用實色 surface，不使用玻璃材質。
+/// 行程清單卡片：上半部柔褐漸層色帶（定位圖示 + eyebrow（{countries} · N 天）
+/// + 已結束膠囊；已結束改中性底）+ 標題 + 日期範圍 + 建立者列 + 「⋯」或 chevron。
+/// 內容層使用實色 surface，不使用玻璃材質。
 class TripCard extends StatelessWidget {
   const TripCard({
     super.key,

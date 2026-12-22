@@ -387,6 +387,16 @@ class TpRootGlassHeader extends StatelessWidget {
               tpActionsIncludeMoreMenu(config.actions)),
       'Root headers support one direct action; extra actions use More.',
     );
+    // **每個控制項各自成膠囊，不是一整片玻璃板。**
+    //
+    // iOS 26 的頂部只有按鈕群是玻璃，標題與背景之間沒有玻璃板 —— WWDC25
+    // 明講玻璃不取樣玻璃。原本這裡是一整片 64pt 的玻璃板，裡面又塞了標題與
+    // 數顆玻璃圓鈕（動作與頭像本來就各自是 `TpToolbarGlassButton`），
+    // 玻璃疊玻璃。#111 把這一條列為「本 app 與 iOS 26 觀感差距最大的結構
+    // 決定」並暫時擱置，ADR-0004 決定處理。
+    //
+    // 拆開後返回、動作與頭像各自一顆圓鈕，標題是 bar 上的純文字（#1885），
+    // 中間的空隙直接透出底下的內容。
     final actions = [
       for (var index = 0; index < config.actions.length; index++)
         KeyedSubtree(
