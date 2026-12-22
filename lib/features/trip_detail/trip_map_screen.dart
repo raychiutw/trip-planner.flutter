@@ -250,6 +250,45 @@ TripSummary? _findTripSummary(List<TripSummary> trips, String tripId) {
   return null;
 }
 
+class _MapNotice extends StatelessWidget {
+  const _MapNotice({required this.message, this.action});
+
+  final String message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = this.action;
+    return TpNavigationGlassTitleSurface(
+      padding: EdgeInsetsDirectional.only(
+        start: TpSpacing.s4,
+        end: action == null ? TpSpacing.s4 : TpSpacing.s1,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: TpSpacing.s2),
+              child: Text(
+                message,
+                textAlign: action == null ? TextAlign.center : null,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: tpBarForeground(
+                    context,
+                    onMedia: TpMediaBackdropScope.of(context),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
 /// 單一地圖停留點：無座標時仍保留在水平 POI pages。
 class _MapStop {
   const _MapStop({
@@ -870,22 +909,19 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
               key: const ValueKey('trip-map-route-error'),
               liveRegion: true,
               container: true,
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      _routeError!,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  TextButton(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _MapNotice(
+                  message: _routeError!,
+                  action: TextButton(
                     key: const ValueKey('trip-map-route-retry'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: tpBarForeground(context, onMedia: true),
+                    ),
                     onPressed: () => unawaited(_loadRoutes()),
                     child: const Text('重試'),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -940,12 +976,9 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
             left: TpSpacing.s4,
             right: TpSpacing.s4,
             child: IgnorePointer(
-              child: Text(
-                '此範圍尚無地點座標',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+              child: Center(
+                heightFactor: 1,
+                child: _MapNotice(message: '此範圍尚無地點座標'),
               ),
             ),
           ),
@@ -1001,7 +1034,10 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
             child: Text(
               '此範圍尚無停留點',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: tpBarForeground(
+                  context,
+                  onMedia: TpMediaBackdropScope.of(context),
+                ),
               ),
             ),
           )
