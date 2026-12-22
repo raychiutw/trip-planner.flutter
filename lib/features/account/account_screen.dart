@@ -57,7 +57,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           padding: EdgeInsets.zero,
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              _ProfileHero(
+              _AccountHero(
                 user: currentUser,
                 onTap: () => _openSheetPage(context, const ProfileEditScreen()),
               ),
@@ -174,8 +174,8 @@ class _VersionFooter extends ConsumerWidget {
   }
 }
 
-class _ProfileHero extends ConsumerWidget {
-  const _ProfileHero({required this.user, required this.onTap});
+class _AccountHero extends ConsumerWidget {
+  const _AccountHero({required this.user, required this.onTap});
 
   final UserInfo user;
   final VoidCallback onTap;
