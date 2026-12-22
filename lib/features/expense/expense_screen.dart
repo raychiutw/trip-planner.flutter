@@ -247,7 +247,7 @@ class _LedgerBody extends ConsumerWidget {
             ],
           )
         else
-          ExpenseHomeSummary(
+          ExpenseSuggestedTransfers(
             ledger: ledger,
             currencies: currencies,
             me: me,

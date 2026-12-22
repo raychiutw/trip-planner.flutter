@@ -83,8 +83,8 @@ class ExpenseTransferList extends StatelessWidget {
 }
 
 /// 首頁的建議轉帳：成員看跟自己有關的，不是帳本成員（viewer）看全部。
-class ExpenseHomeSummary extends StatelessWidget {
-  const ExpenseHomeSummary({
+class ExpenseSuggestedTransfers extends StatelessWidget {
+  const ExpenseSuggestedTransfers({
     super.key,
     required this.ledger,
     required this.currencies,
