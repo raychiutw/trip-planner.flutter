@@ -79,12 +79,14 @@ class TripDestination {
     required this.name,
     this.lat,
     this.lng,
+    this.country,
   });
 
   final int? destOrder;
   final String name;
   final double? lat;
   final double? lng;
+  final String? country;
 
   factory TripDestination.fromJson(Map<String, dynamic> json) {
     return TripDestination(
@@ -92,6 +94,7 @@ class TripDestination {
       name: json['name'] as String,
       lat: (json['lat'] as num?)?.toDouble(),
       lng: (json['lng'] as num?)?.toDouble(),
+      country: json['country'] as String?,
     );
   }
 }
@@ -106,6 +109,7 @@ class Trip {
     this.title,
     this.description,
     this.countries,
+    this.destinationCountries,
     this.published = false,
     this.lang,
     this.dayCount,
@@ -123,6 +127,7 @@ class Trip {
   final String? title;
   final String? description;
   final String? countries;
+  final String? destinationCountries;
   final bool published;
   final String? lang;
   final int? dayCount;
@@ -140,6 +145,7 @@ class Trip {
       title: json['title'] as String?,
       description: json['description'] as String?,
       countries: json['countries'] as String?,
+      destinationCountries: json['destinationCountries'] as String?,
       published: json['published'] == 1 || json['published'] == true,
       lang: json['lang'] as String?,
       dayCount: (json['dayCount'] as num?)?.toInt(),

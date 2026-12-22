@@ -1,6 +1,6 @@
 /// 編輯行程狀態機:一次性 fetchTrip 帶入初值 → 使用者改 → diff-only PUT。
 /// 即時儲存:畫面在失焦、按「完成」或切換類操作當下呼叫 [save]／[flush];打字不送。
-/// destinations 載入自 GET(無 country):既有國家照載入值保留，只依新加入的目的地建議國家。
+/// 既有國家照載入值保留，只依新加入的目的地建議國家；由目的地帶入的國家在目的地移除後跟著移除。
 library;
 
 import 'dart:async';
@@ -141,7 +141,9 @@ class _TripMetadata {
     required this.lang,
     required this.published,
     required List<DestinationInput> destinations,
+    this.loadedDestinations = const [],
     this.baseCountries = const [],
+    this.baseFromDestinations = const [],
     this.countryChoices = const CountryChoices(),
   }) : destinations = List.unmodifiable(destinations);
 
@@ -150,16 +152,42 @@ class _TripMetadata {
   final String lang;
   final bool published;
   final List<DestinationInput> destinations;
+  final List<DestinationInput> loadedDestinations;
   final List<String> baseCountries;
+  final List<String> baseFromDestinations;
   final CountryChoices countryChoices;
 
-  List<String> get suggestedCountries =>
-      suggestedTripCountries(destinations.map((d) => d.country));
+  List<String> get _newCountries => suggestedTripCountries([
+    for (final d in destinations)
+      if (!loadedDestinations.contains(d)) d.country,
+  ]);
 
-  List<String> get countries =>
-      resolveTripCountries(baseCountries, suggestedCountries, countryChoices);
+  List<String> get suggestedCountries =>
+      {...fromDestinations, ..._newCountries}.toList();
+
+  List<String> get countries => resolveTripCountries(
+    withoutLeftoverCountries(
+      baseCountries,
+      baseFromDestinations,
+      destinations.map((d) => d.country),
+    ),
+    _newCountries,
+    countryChoices,
+  );
+
+  List<String> get fromDestinations => destinationCountriesToSave(
+    countries,
+    baseCountries,
+    baseFromDestinations,
+    countryChoices,
+  );
 
   String get countriesValue => countries.join(',');
+  String get fromDestinationsValue => fromDestinations.join(',');
+
+  bool sameCountries(_TripMetadata other) =>
+      countriesValue == other.countriesValue &&
+      fromDestinationsValue == other.fromDestinationsValue;
 
   _TripMetadata copyWith({
     String? title,
@@ -174,11 +202,13 @@ class _TripMetadata {
     lang: lang ?? this.lang,
     published: published ?? this.published,
     destinations: destinations ?? this.destinations,
+    loadedDestinations: loadedDestinations,
     baseCountries: baseCountries,
+    baseFromDestinations: baseFromDestinations,
     countryChoices: countryChoices ?? this.countryChoices,
   );
 
-  // GET 不提供 country，沿用目的地名稱與順序的 diff 契約。
+  // 沿用目的地名稱與順序的 diff 契約。
   bool sameDestinations(_TripMetadata other) => listEquals(
     [for (final destination in destinations) destination.name],
     [for (final destination in other.destinations) destination.name],
@@ -191,7 +221,7 @@ class _TripMetadata {
       lang == other.lang &&
       published == other.published &&
       sameDestinations(other) &&
-      countriesValue == other.countriesValue;
+      sameCountries(other);
 }
 
 /// 即時儲存的欄位;[label] 用在「有變更尚未送出」攔截文字。
@@ -267,17 +297,30 @@ class EditTripController extends Notifier<EditTripState> {
       final trip = await _repo.fetchTrip(tripId);
       final days = await _repo.fetchDaySummaries(tripId);
       if (_disposed) return;
+      final destinations = [
+        for (final d in trip.destinations)
+          DestinationInput(
+            name: d.name,
+            lat: d.lat,
+            lng: d.lng,
+            country: d.country,
+          ),
+      ];
+      final baseCountries = parseTripCountries(trip.countries);
       final session = DraftSession<_TripMetadata, void>(
         initial: _TripMetadata(
           title: trip.title ?? '',
           description: trip.description ?? '',
           lang: trip.lang ?? 'zh-TW',
           published: trip.published,
-          destinations: [
-            for (final d in trip.destinations)
-              DestinationInput(name: d.name, lat: d.lat, lng: d.lng),
-          ],
-          baseCountries: parseTripCountries(trip.countries),
+          destinations: destinations,
+          loadedDestinations: destinations,
+          baseCountries: baseCountries,
+          baseFromDestinations: countriesFromDestinations(
+            baseCountries,
+            trip.destinationCountries,
+            destinations.map((d) => d.country),
+          ),
         ),
         equivalent: (a, b) => a.equivalent(b),
         write: _writeMetadata,
@@ -354,7 +397,7 @@ class EditTripController extends Notifier<EditTripState> {
     return {
       if (d.title.trim().isNotEmpty && d.title != b.title) EditField.title,
       if (!d.sameDestinations(b)) EditField.destinations,
-      if (d.countriesValue != b.countriesValue) EditField.countries,
+      if (!d.sameCountries(b)) EditField.countries,
       if (d.description != b.description) EditField.description,
       if (d.lang != b.lang) EditField.lang,
       if (d.published != b.published) EditField.published,
@@ -379,9 +422,10 @@ class EditTripController extends Notifier<EditTripState> {
           ? draft.description
           : null,
       lang: draft.lang != baseline.lang ? draft.lang : null,
-      countries: draft.countriesValue != baseline.countriesValue
-          ? draft.countriesValue
-          : null,
+      countries: draft.sameCountries(baseline) ? null : draft.countriesValue,
+      destinationCountries: draft.sameCountries(baseline)
+          ? null
+          : draft.fromDestinationsValue,
       published: draft.published != baseline.published
           ? (draft.published ? 1 : 0)
           : null,

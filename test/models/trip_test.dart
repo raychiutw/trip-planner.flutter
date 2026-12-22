@@ -147,6 +147,7 @@ void main() {
         'title': '沖繩家族旅行',
         'description': '五天四夜自駕',
         'countries': 'JP',
+        'destinationCountries': 'JP',
         'published': 1,
         'lang': 'zh-TW',
         'dayCount': 5,
@@ -154,7 +155,13 @@ void main() {
         'endDate': '2026-04-27',
         'memberCount': 4,
         'destinations': [
-          {'destOrder': 1, 'name': '那霸', 'lat': 26.21, 'lng': 127.68},
+          {
+            'destOrder': 1,
+            'name': '那霸',
+            'lat': 26.21,
+            'lng': 127.68,
+            'country': 'JP',
+          },
           {'destOrder': 2, 'name': '恩納', 'lat': 26.49, 'lng': 127.85},
         ],
       });
@@ -164,6 +171,7 @@ void main() {
       expect(trip.ownerDisplayName, 'Ray Chiu');
       expect(trip.description, '五天四夜自駕');
       expect(trip.countries, 'JP');
+      expect(trip.destinationCountries, 'JP');
       expect(trip.lang, 'zh-TW');
       expect(trip.dayCount, 5);
       expect(trip.startDate, '2026-04-23');
@@ -171,6 +179,8 @@ void main() {
       expect(trip.memberCount, 4);
       expect(trip.destinations, hasLength(2));
       expect(trip.destinations[1].name, '恩納');
+      expect(trip.destinations[0].country, 'JP');
+      expect(trip.destinations[1].country, isNull);
     });
 
     test('destinations 缺漏時預設空清單，其餘 nullable 為 null', () {
@@ -182,6 +192,7 @@ void main() {
       expect(trip.title, isNull);
       expect(trip.description, isNull);
       expect(trip.countries, isNull);
+      expect(trip.destinationCountries, isNull);
       expect(trip.lang, isNull);
       expect(trip.dayCount, isNull);
       expect(trip.startDate, isNull);

@@ -25,9 +25,10 @@ void main() {
         name: 'A',
         lat: 1.0,
         lng: 2.0,
+        country: 'JP',
         dayQuota: 3,
       ).toJson(),
-      {'name': 'A', 'lat': 1.0, 'lng': 2.0, 'day_quota': 3},
+      {'name': 'A', 'lat': 1.0, 'lng': 2.0, 'country': 'JP', 'day_quota': 3},
     );
     expect(const DestinationInput(name: 'B').toJson(), {'name': 'B'});
   });

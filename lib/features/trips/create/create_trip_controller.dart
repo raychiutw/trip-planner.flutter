@@ -63,6 +63,9 @@ class CreateTripState {
   List<String> get countries =>
       resolveTripCountries(const [], suggestedCountries, countryChoices);
 
+  List<String> get countriesFromDestinations =>
+      destinationCountriesToSave(countries, const [], const [], countryChoices);
+
   String? get startDate => dateMode == TripDateMode.fixed
       ? fixedStart
       : flexibleRange(flexYear, flexMonth, flexDayCount).$1;
@@ -154,6 +157,9 @@ class CreateTripController extends Notifier<CreateTripState> {
               countries: draft.countries.isEmpty
                   ? null
                   : draft.countries.join(','),
+              destinationCountries: draft.countriesFromDestinations.isEmpty
+                  ? null
+                  : draft.countriesFromDestinations.join(','),
               destinations: draft.destinations,
             );
         final currencies = ref.read(currencyOptionsProvider).value;
