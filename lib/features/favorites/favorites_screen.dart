@@ -12,6 +12,7 @@ import '../../models/add_to_trip.dart';
 import '../../models/poi_favorite.dart';
 import '../../models/poi_type.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_chip.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
@@ -124,7 +125,10 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                         child: _EmptyHero(),
                       ),
                     ]
-                  : _buildListSlivers(context, ref, visible);
+                  : [
+                      SliverToBoxAdapter(child: _CountHero(favorites: visible)),
+                      ..._buildListSlivers(context, ref, visible),
+                    ];
             },
             error: (error, stackTrace) => [
               SliverFillRemaining(
@@ -317,6 +321,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
               _NoSearchResult(onClear: _clearAllFilters)
             else ...[
               _FavoritesSectionHeader(
+                key: const ValueKey('favorites-section-header'),
                 title: _searchQuery.trim().isEmpty ? '最近收藏' : '搜尋結果',
                 count: filteredFavorites.length,
               ),
@@ -909,7 +914,11 @@ enum _FavoriteHeaderAction {
 }
 
 class _FavoritesSectionHeader extends StatelessWidget {
-  const _FavoritesSectionHeader({required this.title, required this.count});
+  const _FavoritesSectionHeader({
+    super.key,
+    required this.title,
+    required this.count,
+  });
 
   final String title;
   final int count;
@@ -1095,6 +1104,35 @@ class _NoSearchResult extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CountHero extends StatelessWidget {
+  const _CountHero({required this.favorites});
+
+  final List<PoiFavorite> favorites;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = _regionCountsFor(favorites);
+    final regions = _regionOptionsFor(counts).take(3);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        TpSpacing.s2,
+        TpSpacing.s4,
+        0,
+      ),
+      child: TpBrandHero(
+        key: const ValueKey('favorites-hero'),
+        eyebrow: '我的收藏',
+        eyebrowIcon: CupertinoIcons.heart_fill,
+        title: '${favorites.length} 個地點',
+        subtitle: [
+          for (final region in regions) '$region ${counts[region]}',
+        ].join(' · '),
       ),
     );
   }
