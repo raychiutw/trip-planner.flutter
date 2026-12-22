@@ -14,6 +14,7 @@ import '../../models/entry.dart';
 import '../../models/poi_type.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_activity_indicator.dart';
 import '../../ui/tp_bottom_accessory.dart';
 import '../../ui/tp_glass_surface.dart';
 import '../../ui/tp_horizontal_selector.dart';
@@ -298,10 +299,6 @@ class _RouteLoadingNotice extends StatelessWidget {
       context,
       onMedia: TpMediaBackdropScope.of(context),
     );
-    final cupertino = switch (Theme.of(context).platform) {
-      TargetPlatform.iOS || TargetPlatform.macOS => true,
-      _ => false,
-    };
     return Semantics(
       label: '路線載入中',
       liveRegion: true,
@@ -309,16 +306,7 @@ class _RouteLoadingNotice extends StatelessWidget {
         padding: EdgeInsets.zero,
         child: SizedBox.square(
           dimension: TpSpacing.tapMin,
-          child: Center(
-            child: SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator.adaptive(
-                strokeWidth: 2,
-                backgroundColor: cupertino ? foreground : null,
-                valueColor: AlwaysStoppedAnimation(foreground),
-              ),
-            ),
-          ),
+          child: Center(child: TpActivityIndicator(color: foreground)),
         ),
       ),
     );
