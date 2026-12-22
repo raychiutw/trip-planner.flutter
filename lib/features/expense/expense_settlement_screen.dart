@@ -129,6 +129,18 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
               key: ValueKey('settle-card-${c.currency}'),
               title: currencyLabel(c.currency, options),
               settled: c.settled,
+              transfers: [
+                for (final t in c.transfers)
+                  CurrencyTransfer(
+                    currency: c.currency,
+                    fromId: t.fromId,
+                    toId: t.toId,
+                    amount: t.amount,
+                  ),
+              ],
+              ledger: ledger,
+              currencies: currencies,
+              onRepay: onRepay,
               children: [
                 for (final b in c.balances)
                   if (b.paid != 0 ||
@@ -149,18 +161,6 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
                       money: (n) => formatMoney(n, c.currency, currencies),
                     ),
               ],
-              transfers: [
-                for (final t in c.transfers)
-                  CurrencyTransfer(
-                    currency: c.currency,
-                    fromId: t.fromId,
-                    toId: t.toId,
-                    amount: t.amount,
-                  ),
-              ],
-              ledger: ledger,
-              currencies: currencies,
-              onRepay: onRepay,
             ),
           );
         }
@@ -204,15 +204,6 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
             key: const ValueKey('settle-card-combined'),
             title: '合併成 ${currencyLabel(combined.currency, options)}',
             settled: combined.settled,
-            children: [
-              for (final b in combined.balances)
-                if (b.net != 0)
-                  _BalanceRow(
-                    name: memberNameWithMe(ledger, b.memberId),
-                    net: b.net,
-                    money: (n) => formatMoney(n, combined.currency, currencies),
-                  ),
-            ],
             transfers: [
               for (final t in combined.transfers)
                 CurrencyTransfer(
@@ -225,6 +216,15 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
             ledger: ledger,
             currencies: currencies,
             onRepay: onRepay,
+            children: [
+              for (final b in combined.balances)
+                if (b.net != 0)
+                  _BalanceRow(
+                    name: memberNameWithMe(ledger, b.memberId),
+                    net: b.net,
+                    money: (n) => formatMoney(n, combined.currency, currencies),
+                  ),
+            ],
           ),
         );
       }
