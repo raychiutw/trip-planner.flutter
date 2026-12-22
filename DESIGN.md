@@ -77,6 +77,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 必須**：返回、關閉或取消位於 leading；頁面動作與帳號位於 trailing。
 - **Tripline 決策**：每個 App 內容頁右上角固定顯示 `person.crop.circle`，不顯示照片、姓名縮寫或自訂頭像。
 - **Tripline 決策**：媒體背景上的帳號與定位按鈕採共用 45% 黑色填色與白色符號，讓背景更通透，圖示對實際合成背景仍達 3:1。日期選擇器維持 70% `surfaceContainerLow`、未選日期採不透明 `onSurface`；選中 Day 是不透明的深色淡柔褐底（深色 `tintBackground` 疊 `secondary`）與 tint 前景（2026-12-22 owner 決定，選中文字對底 ≥4.5）。行程下拉與底部景點膠囊的底色與日期選擇器同一份（#716）。提高對比／降低透明度各自改用不透明系統底與對應前景，其他媒體控制項沿用既有配方（ADR-0004）。
+- **Tripline 決策（2026-12-22 #729）**：要自訂顏色的進度圈一律用 `TpActivityIndicator`（iOS 的 adaptive 進度圈只吃 `backgroundColor`，不理 `valueColor`）。工具列按鈕忙碌時用 `busy` 顯示前景色進度圈並停用，不走套件停用態的 50% 淡化；媒體背景上的忙碌定位鈕改用 70% 中性底，因為 iOS 刻度本身半透明，在 45% 底上達不到 3:1。進度圈對實際合成底色 ≥3:1，由 `test/ui/tp_activity_indicator_test.dart` 守門。
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作，與 system `…` menu 收在同一顆膠囊；其他動作進入 `…` menu。
@@ -214,6 +215,8 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：App appearance 只切換地圖上的控制元件與 overlay；地圖 provider 圖磚維持既有日間樣式。
 - **Tripline 決策**：地圖玻璃沿用套件公開 `platformViewBackdrop` 共存路徑及媒體暗化／前景語意；這不表示 shader 能折射原生圖磚。全範圍去留與裝置驗收缺口見[1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。
 - **Tripline 決策**：切換 `全部／Day` 同步更新標記、路線與行程 POI accessory。
+- **Tripline 決策（2026-12-22 #723）**：直接疊在地圖上的短提示（「此範圍尚無地點座標」、路線錯誤與重試）沿用景點膠囊的 70% 中性底與白色前景（§9.2），不直接把文字畫在圖磚上。標記白底上的編號用日別色的同色系深階（與 Web `DAY_TEXT_ON_WHITE` 逐色一致），外圈與路線維持原日別色；聚焦標記的編號取黑或白中對比較高者。文字對比一律 ≥4.5:1。
+- **Tripline 決策（2026-12-22 #727）**：路線載入中以 44pt 玻璃圓底加白色進度圈表達，放在 Day 列下方靠左，與路線錯誤提示同一個位置，不與其他控制項重疊；進度圈對實際合成後的底色 ≥3:1，讀屏讀出「路線載入中」。
 - **HIG 必須**：marker、route 不只靠顏色區分；需搭配編號、線型、選取狀態與 semantics。
 
 ### 9.2 行程 POI accessory

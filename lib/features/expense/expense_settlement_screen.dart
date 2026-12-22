@@ -3,7 +3,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -347,9 +346,8 @@ class _CurrencyCard extends StatelessWidget {
     return TpSettingsGroup(
       title: settled ? '$title · 已結清' : title,
       children: [
-        if (children.isNotEmpty) TpGroupedSurface(children: children),
-        if (!settled) ...[
-          const SizedBox(height: TpSpacing.s2),
+        ...children,
+        if (!settled)
           ExpenseTransferList(
             ledger: ledger,
             transfers: transfers,
@@ -357,7 +355,6 @@ class _CurrencyCard extends StatelessWidget {
             empty: '',
             onRepay: onRepay,
           ),
-        ],
       ],
     );
   }
@@ -488,16 +485,7 @@ class _RatesFormState extends ConsumerState<_RatesForm> {
         ),
         for (final code in _needed)
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              TpSpacing.s4,
-              math.max(
-                0,
-                MediaQuery.textScalerOf(context).scale(TpSpacing.s3) -
-                    TpSpacing.s3,
-              ),
-              TpSpacing.s4,
-              0,
-            ),
+            padding: expenseFieldPadding(context),
             child: TextField(
               key: ValueKey('settle-rate-$code'),
               controller: _controller(code),

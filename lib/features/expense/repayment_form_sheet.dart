@@ -250,12 +250,9 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
         TpGroupedSurface(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TpSpacing.s4,
-                TpSpacing.s2,
-                TpSpacing.s2,
-                TpSpacing.s2,
-              ),
+              padding: expenseFieldPadding(
+                context,
+              ).copyWith(right: large ? null : TpSpacing.s2),
               child: Flex(
                 direction: large ? Axis.vertical : Axis.horizontal,
                 crossAxisAlignment: large
@@ -302,7 +299,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+              padding: expenseFieldPadding(context),
               child: TextField(
                 key: const ValueKey('repayment-note-field'),
                 controller: _note,

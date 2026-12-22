@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:tripline/api/map_repository.dart';
+import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:flutter/rendering.dart';
@@ -17,6 +20,7 @@ import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/trip.dart';
+import 'package:tripline/models/trip_route.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
@@ -365,6 +369,156 @@ void main() {
       });
     }
   }
+  for (final brightness in Brightness.values) {
+    for (final (backgroundName, background, reduceTransparency) in [
+      ('white', Colors.white, false),
+      ('black', Colors.black, false),
+      ('reduced', Colors.white, true),
+    ]) {
+      final scene = '${brightness.name}-$backgroundName';
+      testWidgets('$scene：地圖上的空狀態與路線錯誤都達 4.5:1', (tester) async {
+        var boundary = await _pumpMapWithStops(
+          tester,
+          brightness: brightness,
+          background: background,
+          dayNum: 1,
+          reduceTransparency: reduceTransparency,
+          timeline: const [],
+        );
+        await _expectReadable(tester, boundary, scene, {
+          '空狀態': find.text('此範圍尚無地點座標'),
+        });
+
+        boundary = await _pumpMapWithStops(
+          tester,
+          brightness: brightness,
+          background: background,
+          dayNum: 1,
+          reduceTransparency: reduceTransparency,
+          timeline: _routedStops,
+        );
+        await _expectReadable(tester, boundary, scene, {
+          '路線錯誤': find.text('部分路線無法載入'),
+          '重試': find.text('重試'),
+        });
+      });
+
+      testWidgets('$scene：無法載入日期的提示與重試都達 4.5:1', (tester) async {
+        final boundary = await _pumpMapWithStops(
+          tester,
+          brightness: brightness,
+          background: background,
+          dayNum: 1,
+          reduceTransparency: reduceTransparency,
+          daysError: StateError('days'),
+        );
+        await _expectReadable(tester, boundary, scene, {
+          '無法載入日期': find.text('無法載入日期'),
+          '重試': find.text('重試'),
+        });
+      });
+    }
+  }
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    for (final brightness in Brightness.values) {
+      for (final (backgroundName, background, reduceTransparency) in [
+        ('white', Colors.white, false),
+        ('black', Colors.black, false),
+        ('reduced', Colors.white, true),
+      ]) {
+        for (final (size, textScale) in [
+          (const Size(393, 852), 1.0),
+          (const Size(320, 844), 3.2),
+        ]) {
+          final scene =
+              '${platform.name}-${brightness.name}-$backgroundName-${size.width.round()}pt';
+          testWidgets('$scene：路線載入中圖示不被遮住且對比達 3:1', (tester) async {
+            final semantics = tester.ensureSemantics();
+            tester.platformDispatcher.textScaleFactorTestValue = textScale;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+            final boundary = await _pumpMapWithStops(
+              tester,
+              brightness: brightness,
+              background: background,
+              dayNum: 1,
+              size: size,
+              reduceTransparency: reduceTransparency,
+              timeline: _routedStops,
+              mapRepository: _PendingMapRepository(),
+            );
+            final spinner = find.byType(CircularProgressIndicator);
+            final notice = find.ancestor(
+              of: spinner,
+              matching: find.byType(TpNavigationGlassTitleSurface),
+            );
+            final visible = tester.getRect(
+              notice.evaluate().isEmpty ? spinner : notice,
+            );
+            for (final (name, finder) in [
+              ('Day 列', find.byKey(const ValueKey('trip-map-day-selector'))),
+              ('定位鈕', find.byKey(const ValueKey('trip-map-locate-button'))),
+              ('行程下拉', find.byKey(const ValueKey('trip-map-trip-picker'))),
+              ('帳號鈕', find.byType(TpAccountAvatarButton)),
+              ('景點膠囊', find.byKey(const ValueKey('tp-bottom-accessory'))),
+            ]) {
+              expect(
+                visible.overlaps(tester.getRect(finder)),
+                isFalse,
+                reason: '載入中圖示與$name重疊',
+              );
+            }
+            await _expectReadable(tester, boundary, scene, {
+              '載入中圖示': spinner,
+            }, minimum: 3);
+            final node = tester.getSemantics(find.bySemanticsLabel('路線載入中'));
+            expect(node.flagsCollection.isLiveRegion, isTrue);
+            semantics.dispose();
+          }, variant: TargetPlatformVariant.only(platform));
+        }
+      }
+    }
+  }
+
+  testWidgets('320pt 最大字級時地圖提示完整顯示，且不壓到日期列與定位鈕', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 3.2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (message, timeline) in [
+      ('此範圍尚無地點座標', const <TimelineEntry>[]),
+      ('部分路線無法載入', _routedStops),
+    ]) {
+      await _pumpMapWithStops(
+        tester,
+        brightness: Brightness.light,
+        background: Colors.white,
+        dayNum: 1,
+        size: const Size(320, 844),
+        timeline: timeline,
+      );
+      final notice = find.ancestor(
+        of: find.text(message),
+        matching: find.byType(TpNavigationGlassTitleSurface),
+      );
+      expect(notice, findsOneWidget);
+      final outer = tester.getRect(notice);
+      final text = tester.getRect(find.text(message));
+      expect(outer.contains(text.topLeft), isTrue);
+      expect(outer.contains(text.bottomRight), isTrue);
+      expect(outer.left, greaterThanOrEqualTo(0));
+      expect(outer.right, lessThanOrEqualTo(320));
+      for (final key in ['trip-map-day-selector', 'trip-map-locate-button']) {
+        expect(
+          outer.overlaps(tester.getRect(find.byKey(ValueKey(key)))),
+          isFalse,
+          reason: '$message 壓到 $key',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('最大字級時景點膠囊的序號完整留在徽章內', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 3.2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -412,6 +566,57 @@ void main() {
   });
 }
 
+const _legibilityStops = <TimelineEntry>[
+  TimelineEntry(
+    id: 1,
+    sortOrder: 0,
+    version: 0,
+    title: 'Yamagata',
+    master: EntryPoiInfo(poiId: 1, lat: 38.24, lng: 140.32, type: 'attraction'),
+    startTime: '09:00',
+  ),
+  TimelineEntry(
+    id: 2,
+    sortOrder: 1,
+    version: 0,
+    title: 'Zao Onsen',
+    startTime: '13:00',
+  ),
+];
+
+const _routedStops = <TimelineEntry>[
+  TimelineEntry(
+    id: 1,
+    sortOrder: 0,
+    version: 0,
+    title: 'Yamagata',
+    master: EntryPoiInfo(poiId: 1, lat: 38.24, lng: 140.32),
+  ),
+  TimelineEntry(
+    id: 2,
+    sortOrder: 1,
+    version: 0,
+    title: 'Zao Onsen',
+    master: EntryPoiInfo(poiId: 2, lat: 38.17, lng: 140.39),
+  ),
+];
+
+class _PendingMapRepository implements MapRepository {
+  @override
+  Future<TripRouteResult> fetchRoute({
+    required double fromLat,
+    required double fromLng,
+    required double toLat,
+    required double toLng,
+    cancelToken,
+  }) => Completer<TripRouteResult>().future;
+}
+
+class _FailingMapRepository implements MapRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw StateError('route');
+}
+
 Future<GlobalKey> _pumpMapWithStops(
   WidgetTester tester, {
   required Brightness brightness,
@@ -419,9 +624,13 @@ Future<GlobalKey> _pumpMapWithStops(
   required int dayNum,
   bool reduceTransparency = false,
   ValueChanged<TripMapCanvasConfig>? onCanvas,
+  Size size = const Size(560, 844),
+  List<TimelineEntry> timeline = _legibilityStops,
+  Object? daysError,
+  MapRepository? mapRepository,
 }) async {
   await _loadFonts(tester);
-  await tester.binding.setSurfaceSize(const Size(560, 844));
+  await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final boundary = GlobalKey();
   final base = brightness == Brightness.dark
@@ -431,36 +640,20 @@ Future<GlobalKey> _pumpMapWithStops(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        mapRepositoryProvider.overrideWithValue(
+          mapRepository ?? _FailingMapRepository(),
+        ),
         tripDaysProvider.overrideWith(
-          (ref, tripId) => Stream.value([
-            TripDay(
-              id: dayNum,
-              dayNum: dayNum,
-              version: 0,
-              timeline: const [
-                TimelineEntry(
-                  id: 1,
-                  sortOrder: 0,
-                  version: 0,
-                  title: 'Yamagata',
-                  master: EntryPoiInfo(
-                    poiId: 1,
-                    lat: 38.24,
-                    lng: 140.32,
-                    type: 'attraction',
+          (ref, tripId) => daysError != null
+              ? Stream.error(daysError)
+              : Stream.value([
+                  TripDay(
+                    id: dayNum,
+                    dayNum: dayNum,
+                    version: 0,
+                    timeline: timeline,
                   ),
-                  startTime: '09:00',
-                ),
-                TimelineEntry(
-                  id: 2,
-                  sortOrder: 1,
-                  version: 0,
-                  title: 'Zao Onsen',
-                  startTime: '13:00',
-                ),
-              ],
-            ),
-          ]),
+                ]),
         ),
         myTripsProvider.overrideWith((ref) => Stream.value(_switchableTrips)),
       ],
@@ -488,6 +681,12 @@ Future<GlobalKey> _pumpMapWithStops(
       ),
     ),
   );
+  if (mapRepository != null) {
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    return boundary;
+  }
   await tester.pumpAndSettle();
   return boundary;
 }
@@ -497,8 +696,9 @@ Future<void> _expectReadable(
   WidgetTester tester,
   GlobalKey boundary,
   String scene,
-  Map<String, Finder> texts,
-) async {
+  Map<String, Finder> texts, {
+  double minimum = 4.5,
+}) async {
   const scale = 3.0;
   final render =
       boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -527,8 +727,8 @@ Future<void> _expectReadable(
           debugPrint('CONTRAST $scene $name ${ratio.toStringAsFixed(2)}'),
     );
   }
-  ratios.removeWhere((_, ratio) => ratio >= 4.5);
-  expect(ratios, isEmpty, reason: '$scene 有文字對比不足 4.5:1');
+  ratios.removeWhere((_, ratio) => ratio >= minimum);
+  expect(ratios, isEmpty, reason: '$scene 有內容對比不足 $minimum:1');
 }
 
 /// 兩個行程才會啟用切換；單一行程時標題停用切換但仍顯示目前行程。

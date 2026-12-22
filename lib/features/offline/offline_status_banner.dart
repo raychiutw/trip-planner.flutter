@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/tokens.dart';
+import '../../ui/tp_activity_indicator.dart';
 import 'conflict_resolve_sheet.dart';
 import 'offline_sync.dart';
 
@@ -110,14 +111,7 @@ class _Bar extends StatelessWidget {
                 ),
               ),
               if (busy)
-                SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator.adaptive(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(foreground),
-                  ),
-                )
+                TpActivityIndicator(color: foreground, dimension: 16)
               else if (actionLabel != null)
                 TextButton(
                   onPressed: onAction,

@@ -7,13 +7,15 @@ import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/providers.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/features/expense/expense_form_sheet.dart';
 import 'package:tripline/features/expense/expense_members_screen.dart';
+import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/features/expense/expense_settlement_screen.dart';
-import 'package:tripline/features/expense/expense_widgets.dart'
-    show ExpensePopRow;
+import 'package:tripline/features/expense/repayment_form_sheet.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
+import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
@@ -85,6 +87,11 @@ Future<void> _pump(
         unstubbedApiClientOverride,
         cacheStoreProvider.overrideWithValue(InMemoryCacheStore()),
         expenseRepositoryProvider.overrideWithValue(repo),
+        myTripsProvider.overrideWith(
+          (ref) => Stream.value(const [
+            TripSummary(tripId: 'okinawa', name: '沖繩', title: '沖繩五日'),
+          ]),
+        ),
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
@@ -124,6 +131,43 @@ Future<void> _raiseKeyboard(WidgetTester tester) async {
 
 Finder _cardOf(Finder child) =>
     find.ancestor(of: child, matching: find.byType(TpGroupedSurface)).first;
+
+Future<void> _openSettlement(
+  WidgetTester tester,
+  (Size, double) variant, {
+  required bool combined,
+}) async {
+  await _pump(
+    tester,
+    variant,
+    (_) => const ExpenseSettlementScreen(tripId: 'okinawa'),
+  );
+  await tester.tap(find.text(combined ? '合併' : '分開'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+}
+
+List<Rect> _dividers(WidgetTester tester, Finder within) => [
+  for (final element
+      in find.descendant(of: within, matching: find.byType(Divider)).evaluate())
+    tester.getRect(find.byWidget(element.widget)),
+];
+
+void _expectClearOfDividers(WidgetTester tester, Rect rect, Finder card) {
+  final dividers = _dividers(tester, card);
+  expect(dividers, isNotEmpty);
+  for (final divider in dividers) {
+    expect(
+      rect.bottom <= divider.top - 4 || rect.top >= divider.bottom + 1,
+      isTrue,
+      reason: '$rect 碰到分隔線 $divider',
+    );
+  }
+}
 
 void main() {
   group('記支出', () {
@@ -291,46 +335,221 @@ void main() {
     });
   }
 
-  testWidgets('320pt 與最大字級時匯率欄的標籤不疊到結算幣別', (tester) async {
+  for (final (name, variant) in [
+    ('一般字級', _normal),
+    ('320pt 與最大字級', _largest),
+  ]) {
+    testWidgets('$name：匯率欄的標籤不碰到結算幣別與分隔線', (tester) async {
+      await _openSettlement(tester, variant, combined: true);
+      final field = find.byKey(const ValueKey('settle-rate-JPY'));
+      await _scrollTo(tester, field);
+      final label = tester.getRect(find.text('1 日圓 ='));
+      expect(
+        label.top,
+        greaterThanOrEqualTo(
+          tester
+              .getRect(find.byKey(const ValueKey('settle-target-button')))
+              .bottom,
+        ),
+      );
+      _expectClearOfDividers(tester, label, _cardOf(field));
+      _expectClearOfDividers(tester, tester.getRect(field), _cardOf(field));
+    });
+
+    for (final (mode, combined, card) in [
+      ('分開', false, 'settle-card-JPY'),
+      ('合併', true, 'settle-card-combined'),
+    ]) {
+      testWidgets('$name：結算「$mode」的建議轉帳上方只有一條分隔線', (tester) async {
+        await _openSettlement(tester, variant, combined: combined);
+        final group = find.byKey(ValueKey(card));
+        final repay = find.descendant(of: group, matching: find.text('記還款'));
+        await _scrollTo(tester, repay);
+        final rows = [
+          for (final element
+              in find
+                  .descendant(of: group, matching: find.byType(TpSettingsRow))
+                  .evaluate())
+            tester.getRect(find.byWidget(element.widget)),
+        ];
+        expect(rows, hasLength(3));
+        for (final (above, below) in [(rows[0], rows[1]), (rows[1], rows[2])]) {
+          expect(below.top - above.bottom, closeTo(1, 0.1));
+        }
+        expect(_dividers(tester, group), hasLength(2));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('$name：新增還款的「金額」「備註」外框與標籤在卡片內留內距', (tester) async {
+      await _pump(
+        tester,
+        variant,
+        (context) => TextButton(
+          key: const ValueKey('open'),
+          onPressed: () => showRepaymentFormSheet(context, ledger: _ledger),
+          child: const Text('開啟'),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open')));
+      await tester.pumpAndSettle();
+      for (final (key, label, text) in [
+        ('repayment-amount-field', '金額', '1200'),
+        ('repayment-note-field', '備註', '拉麵錢'),
+      ]) {
+        final field = find.byKey(ValueKey(key));
+        await _scrollTo(tester, field);
+        await tester.enterText(field, text);
+        await tester.pumpAndSettle();
+        await _scrollTo(tester, field);
+        final card = _cardOf(field);
+        final cardRect = tester.getRect(card);
+        final labelRect = tester.getRect(
+          find.descendant(of: field, matching: find.text(label)),
+        );
+        final fieldRect = tester.getRect(field);
+        expect(labelRect.top, greaterThan(cardRect.top), reason: label);
+        expect(
+          cardRect.bottom - fieldRect.bottom,
+          greaterThanOrEqualTo(11.9),
+          reason: label,
+        );
+        _expectClearOfDividers(tester, labelRect, card);
+        _expectClearOfDividers(tester, fieldRect, card);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('最大字級時「對應帳號」的標題與目前值都靠左對齊', (tester) async {
     await _pump(
       tester,
       _largest,
-      (_) => const ExpenseSettlementScreen(tripId: 'okinawa'),
+      (_) => const ExpenseMembersScreen(tripId: 'okinawa'),
     );
-    await tester.tap(find.text('合併'));
+    await tester.tap(find.text('小美'));
     await tester.pumpAndSettle();
-    final label = find.text('1 日圓 =');
-    await tester.scrollUntilVisible(
-      label,
-      50,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+    final account = find.byKey(const ValueKey('expense-member-account-button'));
+    await _scrollTo(tester, account);
+    final left = tester.getRect(_cardOf(account)).left + 16;
+    expect(tester.getRect(find.text('對應帳號')).left, closeTo(left, 0.1));
     expect(
-      tester.getRect(label).top,
-      greaterThanOrEqualTo(
-        tester
-            .getRect(find.byKey(const ValueKey('settle-target-button')))
-            .bottom,
-      ),
+      tester
+          .getRect(find.descendant(of: account, matching: find.byType(Text)))
+          .left,
+      closeTo(left, 0.1),
     );
   });
 
-  testWidgets('一般字級時匯率欄緊接結算幣別，位置不變', (tester) async {
-    await _pump(
+  group('分帳主頁', () {
+    Future<void> openHome(WidgetTester tester, (Size, double) variant) => _pump(
       tester,
-      _normal,
-      (_) => const ExpenseSettlementScreen(tripId: 'okinawa'),
+      variant,
+      (_) => const ExpenseScreen(initialTripId: 'okinawa'),
     );
-    await tester.tap(find.text('合併'));
-    await tester.pumpAndSettle();
-    final field = tester.getRect(find.byKey(const ValueKey('settle-rate-JPY')));
-    final row = tester.getRect(
-      find.ancestor(
-        of: find.byKey(const ValueKey('settle-target-button')),
-        matching: find.byType(ExpensePopRow),
-      ),
+
+    Finder inRow(String text) => find.descendant(
+      of: find.byKey(const ValueKey('expense-row-e-1')),
+      matching: find.text(text),
     );
-    expect(field.top - row.bottom, closeTo(1, 0.1));
+    final more = find.byKey(const ValueKey('expense-row-more-e-1'));
+
+    void expectReadable(WidgetTester tester, Finder card, List<Finder> parts) {
+      final bounds = tester.getRect(card);
+      final rects = [for (final part in parts) tester.getRect(part)];
+      for (final (i, rect) in rects.indexed) {
+        expect(rect.left, greaterThanOrEqualTo(bounds.left));
+        expect(rect.right, lessThanOrEqualTo(bounds.right));
+        expect(rect.top, greaterThanOrEqualTo(bounds.top));
+        expect(rect.bottom, lessThanOrEqualTo(bounds.bottom));
+        for (final other in rects.skip(i + 1)) {
+          expect(rect.overlaps(other), isFalse, reason: '$rect 與 $other 重疊');
+        }
+      }
+    }
+
+    testWidgets('320pt 與最大字級時帳目列的文字各用整列寬度', (tester) async {
+      await openHome(tester, _largest);
+      expect(tester.takeException(), isNull);
+      final texts = [
+        inRow('一蘭拉麵'),
+        inRow('小美付 · 2 人均分'),
+        inRow('¥4,800'),
+        inRow('你的份 ¥2,400'),
+      ];
+      final card = _cardOf(more);
+      expectReadable(tester, card, [...texts, more]);
+      for (final text in texts) {
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        expect(paragraph.constraints.maxWidth, closeTo(256, 0.1));
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(tester.getRect(text).left, closeTo(32, 0.1));
+      }
+      expect(tester.getSize(more).shortestSide, greaterThanOrEqualTo(44));
+    });
+
+    testWidgets('320pt 與最大字級時「記還款」排在轉帳說明下方', (tester) async {
+      await openHome(tester, _largest);
+      final repay = find.byKey(
+        const ValueKey('expense-transfer-repay-JPY-m-a-m-b'),
+      );
+      final title = find.text('阿明（你） → 小美');
+      final amount = find.descendant(
+        of: _cardOf(repay),
+        matching: find.text('¥2,400'),
+      );
+      expectReadable(tester, _cardOf(repay), [title, amount, repay]);
+      for (final text in [title, amount]) {
+        expect(
+          tester.renderObject<RenderParagraph>(text).constraints.maxWidth,
+          closeTo(256, 0.1),
+        );
+      }
+      expect(
+        tester.getRect(repay).top,
+        greaterThanOrEqualTo(tester.getRect(amount).bottom),
+      );
+      expect(
+        tester.getRect(_cardOf(repay)).bottom - tester.getRect(repay).bottom,
+        closeTo(12, 0.1),
+      );
+      await Scrollable.ensureVisible(tester.element(repay), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(repay);
+      await tester.pumpAndSettle();
+      expect(find.text('新增還款'), findsOneWidget);
+    });
+
+    testWidgets('320pt 與最大字級時結算 hero 的統計格上下排', (tester) async {
+      await openHome(tester, _largest);
+      final paid = tester.getRect(
+        find.byKey(const ValueKey('tp-brand-hero-stat-我付了')),
+      );
+      final share = tester.getRect(
+        find.byKey(const ValueKey('tp-brand-hero-stat-我的份')),
+      );
+      for (final rect in [paid, share]) {
+        expect(rect.left, closeTo(36, 0.1));
+        expect(rect.right, closeTo(284, 0.1));
+      }
+      expect(share.top - paid.bottom, closeTo(8, 0.1));
+    });
+
+    testWidgets('一般字級時帳目列、轉帳與統計格的位置不變', (tester) async {
+      await openHome(tester, _normal);
+      void at(Finder finder, Rect expected) => expect(
+        tester.getRect(finder),
+        rectMoreOrLessEquals(expected, epsilon: 0.1),
+        reason: '$finder',
+      );
+      at(find.text('我付了'), const Rect.fromLTRB(48, 238, 81, 251));
+      at(find.text('我的份'), const Rect.fromLTRB(211, 238, 244, 251));
+      at(find.text('阿明（你） → 小美'), const Rect.fromLTRB(32, 356, 202, 378));
+      at(find.text('記還款'), const Rect.fromLTRB(293, 371.5, 338, 386.5));
+      at(inRow('一蘭拉麵'), const Rect.fromLTRB(80, 480, 148, 502));
+      at(inRow('小美付 · 2 人均分'), const Rect.fromLTRB(80, 502, 184, 538));
+      at(inRow('¥4,800'), const Rect.fromLTRB(220, 489, 322, 511));
+      at(inRow('你的份 ¥2,400'), const Rect.fromLTRB(192, 511, 322, 529));
+    });
   });
 }

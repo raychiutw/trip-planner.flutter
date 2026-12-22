@@ -23,6 +23,13 @@ import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 
+EdgeInsets expenseFieldPadding(BuildContext context) => EdgeInsets.fromLTRB(
+  TpSpacing.s4,
+  MediaQuery.textScalerOf(context).scale(TpSpacing.s3),
+  TpSpacing.s4,
+  TpSpacing.s3,
+);
+
 /// HIG 彈出式按鈕：目前值＋上下箭頭，打開的選單裡目前值打勾。
 class ExpensePopUpButton<T> extends StatelessWidget {
   const ExpensePopUpButton({
@@ -70,7 +77,10 @@ class ExpensePopUpButton<T> extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s2),
+            padding: EdgeInsets.only(
+              left: isLargeTextScale(context) ? 0 : TpSpacing.s2,
+              right: TpSpacing.s2,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -137,7 +147,8 @@ class ExpensePopRow extends StatelessWidget {
     if (!isLargeTextScale(context)) {
       return TpSettingsRow(title: title, trailing: child);
     }
-    return Padding(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
         TpSpacing.s2,
@@ -323,6 +334,69 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final icon = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(TpRadius.md),
+      ),
+      child: Icon(
+        expenseCategoryIcon(expense.category),
+        size: 18,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    final description = [
+      Text(expenseTitle(expense), style: theme.textTheme.bodyLarge),
+      Text(
+        '${memberName(widget.ledger, expense.payerId)}付 · '
+        '${splitSummary(expense)}',
+        style: secondary,
+      ),
+    ];
+    final amounts = [
+      Text(
+        formatMoney(expense.amount, expense.currency, currencies),
+        style: theme.textTheme.bodyLarge?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      if (part != null)
+        Text(
+          '${part.lent ? '你借出' : '你的份'} '
+          '${formatMoney(part.amount, expense.currency, currencies)}',
+          style: secondary,
+        ),
+    ];
+    final more = canWrite
+        ? TpMoreMenuButton<_RowAction>(
+            key: ValueKey('expense-row-more-${expense.id}'),
+            controller: _menuController,
+            tooltip: '支出選項',
+            plain: true,
+            onSelected: _onMenu,
+            items: const [
+              TpActionItem(
+                value: _RowAction.edit,
+                label: '編輯',
+                icon: CupertinoIcons.pencil,
+              ),
+              TpActionItem(
+                value: _RowAction.copy,
+                label: '複製一筆',
+                icon: CupertinoIcons.doc_on_doc,
+              ),
+              TpActionItem(
+                value: _RowAction.delete,
+                label: '刪除',
+                icon: CupertinoIcons.delete,
+                role: TpActionRole.destructive,
+                dividerBefore: true,
+              ),
+            ],
+          )
+        : null;
     final row = InkWell(
       onTap: () =>
           context.push(expenseDetailLocation(widget.ledger.tripId, expense.id)),
@@ -333,82 +407,38 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
           TpSpacing.s2,
           TpSpacing.s3,
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(TpRadius.md),
-              ),
-              child: Icon(
-                expenseCategoryIcon(expense.category),
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: TpSpacing.s3),
-            Expanded(
-              child: Column(
+        child: isLargeTextScale(context)
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(expenseTitle(expense), style: theme.textTheme.bodyLarge),
-                  Text(
-                    '${memberName(widget.ledger, expense.payerId)}付 · '
-                    '${splitSummary(expense)}',
-                    style: secondary,
+                  Row(children: [icon, const Spacer(), ?more]),
+                  Padding(
+                    padding: const EdgeInsets.only(right: TpSpacing.s2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [...description, ...amounts],
+                    ),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(width: TpSpacing.s2),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  formatMoney(expense.amount, expense.currency, currencies),
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              )
+            : Row(
+                children: [
+                  icon,
+                  const SizedBox(width: TpSpacing.s3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: description,
+                    ),
                   ),
-                ),
-                if (part != null)
-                  Text(
-                    '${part.lent ? '你借出' : '你的份'} '
-                    '${formatMoney(part.amount, expense.currency, currencies)}',
-                    style: secondary,
+                  const SizedBox(width: TpSpacing.s2),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: amounts,
                   ),
-              ],
-            ),
-            if (canWrite)
-              TpMoreMenuButton<_RowAction>(
-                key: ValueKey('expense-row-more-${expense.id}'),
-                controller: _menuController,
-                tooltip: '支出選項',
-                plain: true,
-                onSelected: _onMenu,
-                items: const [
-                  TpActionItem(
-                    value: _RowAction.edit,
-                    label: '編輯',
-                    icon: CupertinoIcons.pencil,
-                  ),
-                  TpActionItem(
-                    value: _RowAction.copy,
-                    label: '複製一筆',
-                    icon: CupertinoIcons.doc_on_doc,
-                  ),
-                  TpActionItem(
-                    value: _RowAction.delete,
-                    label: '刪除',
-                    icon: CupertinoIcons.delete,
-                    role: TpActionRole.destructive,
-                    dividerBefore: true,
-                  ),
+                  ?more,
                 ],
               ),
-          ],
-        ),
       ),
     );
     if (!canWrite) return row;

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/features/map/map_style.dart';
+import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 
 import '../../helpers/contrast.dart';
 
@@ -45,7 +47,7 @@ void main() {
 
       expect(style.fill, const Color(0xFFFFFFFF));
       expect(style.stroke, const Color(0xFF0EA5E9));
-      expect(style.text, const Color(0xFF0EA5E9));
+      expect(style.text, const Color(0xFF0A73A3));
       expect(style.diameter, 28);
       expect(style.borderWidth, 1.5);
       expect(style.zIndex, 0);
@@ -64,6 +66,50 @@ void main() {
       expect(style.diameter, 36);
       expect(style.zIndex, 1000);
     });
+  });
+
+  group('標記編號對比', () {
+    test('白底編號用 web DAY_TEXT_ON_WHITE 深階，外圈維持日別色，全部 ≥4.5:1', () {
+      const textOnWhite = [
+        Color(0xFF0A73A3),
+        Color(0xFF0D796E),
+        Color(0xFF956007),
+        Color(0xFFC8344D),
+        Color(0xFF7A51D8),
+        Color(0xFF4E780D),
+        Color(0xFFAE500F),
+        Color(0xFF04788C),
+        Color(0xFFAB37BD),
+        Color(0xFF0B7C56),
+      ];
+      for (final (index, color) in kDayPinPalette.indexed) {
+        final style = tripMapMarkerStyle(
+          dayColor: color,
+          focusColor: const Color(0xFF7A5230),
+          isFocused: false,
+        );
+        expect(style.text, textOnWhite[index]);
+        expect(style.stroke, color);
+        expect(
+          wcagContrast(style.text, style.fill, under: style.fill),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    });
+
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      test('${theme.brightness.name}：聚焦編號對 tint 底 ≥4.5:1', () {
+        final style = tripMapMarkerStyle(
+          dayColor: kDayPinPalette.first,
+          focusColor: theme.colorScheme.tintFill,
+          isFocused: true,
+        );
+        expect(
+          wcagContrast(style.text, style.fill, under: style.fill),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
   });
 
   group('tripMapRouteStyle', () {

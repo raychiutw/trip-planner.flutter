@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
+import 'dynamic_type.dart';
 
 LinearGradient tpBrandGradient(
   ColorScheme scheme, {
@@ -32,6 +33,7 @@ class TpBrandHero extends StatelessWidget {
     this.eyebrowIcon,
     this.subtitle,
     this.stats = const [],
+    this.stackStatsAtLargeText = false,
     this.action,
     this.titleTrailing,
   });
@@ -41,6 +43,7 @@ class TpBrandHero extends StatelessWidget {
   final IconData? eyebrowIcon;
   final String? subtitle;
   final List<TpBrandHeroStat> stats;
+  final bool stackStatsAtLargeText;
   final Widget? action;
   final Widget? titleTrailing;
 
@@ -104,7 +107,11 @@ class TpBrandHero extends StatelessWidget {
               subtitle,
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
-          if (stats.isNotEmpty) TpBrandHeroStats(stats: stats),
+          if (stats.isNotEmpty)
+            TpBrandHeroStats(
+              stats: stats,
+              stackAtLargeText: stackStatsAtLargeText,
+            ),
           if (action != null)
             Padding(
               padding: const EdgeInsets.only(top: TpSpacing.s4),
@@ -117,25 +124,36 @@ class TpBrandHero extends StatelessWidget {
 }
 
 class TpBrandHeroStats extends StatelessWidget {
-  const TpBrandHeroStats({super.key, required this.stats});
+  const TpBrandHeroStats({
+    super.key,
+    required this.stats,
+    this.stackAtLargeText = false,
+  });
 
   final List<TpBrandHeroStat> stats;
+  final bool stackAtLargeText;
 
   @override
   Widget build(BuildContext context) => Padding(
     key: const ValueKey('tp-brand-hero-stats'),
     padding: const EdgeInsets.only(top: TpSpacing.s4),
-    child: IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, stat) in stats.indexed) ...[
-            if (i > 0) const SizedBox(width: TpSpacing.s2),
-            Expanded(child: _StatCell(stat: stat)),
-          ],
-        ],
-      ),
-    ),
+    child: stackAtLargeText && isLargeTextScale(context)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: TpSpacing.s2,
+            children: [for (final stat in stats) _StatCell(stat: stat)],
+          )
+        : IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, stat) in stats.indexed) ...[
+                  if (i > 0) const SizedBox(width: TpSpacing.s2),
+                  Expanded(child: _StatCell(stat: stat)),
+                ],
+              ],
+            ),
+          ),
   );
 }
 
