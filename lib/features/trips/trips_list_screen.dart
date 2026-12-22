@@ -14,15 +14,21 @@ import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/stream_retry_coordinator.dart';
+import '../../models/display_format.dart';
 import '../../models/trip.dart';
+import '../../models/trip_countdown.dart';
+import '../../models/trip_countries.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/swipe_to_delete.dart';
+import '../trip_detail/trip_providers.dart';
 import 'current_trip_provider.dart';
+import 'next_trip.dart';
 import 'trip_archive.dart';
 import 'trip_card.dart';
 
@@ -469,7 +475,60 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
             ),
           ];
         }
-        return [_buildTripListSliver(context, filtered, currentUserId)];
+        final now = ref.watch(tripClockProvider)();
+        final next = pickNextTrip(filtered, now);
+        final others = next == null
+            ? filtered
+            : filtered.where((t) => t != next.trip).toList();
+        return [
+          if (next != null)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                TpSpacing.s4,
+                TpSpacing.s2,
+                TpSpacing.s4,
+                0,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: _buildNextTripHero(
+                  context,
+                  next.trip,
+                  next.countdown,
+                  currentUserId,
+                ),
+              ),
+            ),
+          if (next != null && others.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  TpSpacing.s5,
+                  22,
+                  TpSpacing.s5,
+                  6,
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    '其他行程',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (others.isNotEmpty)
+            _buildTripListSliver(
+              context,
+              others,
+              currentUserId,
+              now: now,
+              topPadding: next == null ? TpSpacing.s4 : 0,
+            ),
+          if (others.isEmpty)
+            const SliverToBoxAdapter(child: SizedBox(height: TpSpacing.s4)),
+        ];
       },
       error: (error, stackTrace) => [
         SliverFillRemaining(
@@ -616,14 +675,133 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
     );
   }
 
+  Widget _buildNextTripHero(
+    BuildContext context,
+    TripSummary trip,
+    TripCountdown countdown,
+    String? currentUserId,
+  ) {
+    final isDeleting = _deletingTripIds.contains(trip.tripId);
+    final menuController = _tripMenuControllers.putIfAbsent(
+      trip.tripId,
+      TpMoreMenuController.new,
+    );
+    final countdownStat = tripCountdownStat(countdown);
+    final dates = formatTripDateRange(trip.startDate, trip.endDate);
+    final members = trip.memberCount;
+    final company = members != null && members > 0 ? '$members 位旅伴' : null;
+    final subtitle = dates == null
+        ? company
+        : company == null
+        ? dates
+        : '$dates· $company';
+    final countdownText = '${countdownStat.label} ${countdownStat.value}';
+    return IgnorePointer(
+      key: const ValueKey('trips-next-hero'),
+      ignoring: isDeleting,
+      child: Stack(
+        children: [
+          Semantics(
+            key: const ValueKey('trips-next-hero-open'),
+            container: true,
+            button: true,
+            label: [
+              '下一趟：${trip.displayTitle}',
+              ?subtitle,
+              countdownText,
+            ].join('，'),
+            excludeSemantics: true,
+            onTap: isDeleting ? null : () => _openTrip(context, trip),
+            onLongPress: isDeleting ? null : menuController.open,
+            child: Material(
+              type: MaterialType.transparency,
+              borderRadius: BorderRadius.circular(TpBrandHero.radius),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _openTrip(context, trip),
+                onLongPress: menuController.open,
+                child: TpBrandHero(
+                  eyebrowIcon: CupertinoIcons.location_solid,
+                  eyebrow: [
+                    '下一趟',
+                    ...parseTripCountries(trip.countries).map(countryName),
+                  ].join(' · '),
+                  title: trip.displayTitle,
+                  subtitle: subtitle,
+                  stats: [
+                    if (trip.totalDays case final days?)
+                      TpBrandHeroStat(label: '天數', value: '$days 天'),
+                    if (company != null)
+                      TpBrandHeroStat(label: '旅伴', value: '$members 人'),
+                    TpBrandHeroStat(
+                      label: countdownStat.label,
+                      value: countdownStat.value,
+                      emphasized: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: TpSpacing.s2,
+            right: TpSpacing.s2,
+            child: _tripMenu(
+              context,
+              trip,
+              menuController,
+              isOwner:
+                  currentUserId != null && trip.ownerUserId == currentUserId,
+            ),
+          ),
+          if (isDeleting)
+            Positioned.fill(
+              child: _deletingOverlay(context, trip, TpBrandHero.radius),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openTrip(BuildContext context, TripSummary trip) {
+    unawaited(ref.read(currentTripIdProvider.notifier).select(trip.tripId));
+    context.go('/trips/${trip.tripId}');
+  }
+
+  Widget _deletingOverlay(
+    BuildContext context,
+    TripSummary trip,
+    double radius,
+  ) {
+    return Semantics(
+      key: ValueKey('trip-delete-progress-${trip.tripId}'),
+      liveRegion: true,
+      label: '正在刪除「${trip.displayTitle}」',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: const Center(child: CircularProgressIndicator.adaptive()),
+      ),
+    );
+  }
+
   Widget _buildTripListSliver(
     BuildContext context,
     List<TripSummary> trips,
-    String? currentUserId,
-  ) {
+    String? currentUserId, {
+    required DateTime now,
+    required double topPadding,
+  }) {
     // 底部淨空由 TpRootScrollView 統一提供，這裡不再自行處理。
     return SliverPadding(
-      padding: const EdgeInsets.all(TpSpacing.s4),
+      padding: EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        topPadding,
+        TpSpacing.s4,
+        TpSpacing.s4,
+      ),
       sliver: SliverList.separated(
         itemCount: trips.length,
         separatorBuilder: (context, index) =>
@@ -649,16 +827,9 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
                   TripCard(
                     trip: trip,
                     currentUserId: currentUserId,
-                    onTap: isDeleting
-                        ? null
-                        : () {
-                            unawaited(
-                              ref
-                                  .read(currentTripIdProvider.notifier)
-                                  .select(trip.tripId),
-                            );
-                            context.go('/trips/${trip.tripId}');
-                          },
+                    ended:
+                        tripSummaryCountdown(trip, now) is TripCountdownEnded,
+                    onTap: isDeleting ? null : () => _openTrip(context, trip),
                     onLongPress: isDeleting ? null : menuController.open,
                     moreMenu: isDeleting
                         ? null
@@ -673,22 +844,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
                   ),
                   if (isDeleting)
                     Positioned.fill(
-                      child: Semantics(
-                        key: ValueKey('trip-delete-progress-${trip.tripId}'),
-                        liveRegion: true,
-                        label: '正在刪除「${trip.displayTitle}」',
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surface.withValues(alpha: 0.72),
-                            borderRadius: BorderRadius.circular(TpRadius.md),
-                          ),
-                          child: const Center(
-                            child: CircularProgressIndicator.adaptive(),
-                          ),
-                        ),
-                      ),
+                      child: _deletingOverlay(context, trip, TpRadius.grouped),
                     ),
                 ],
               ),
@@ -849,27 +1005,91 @@ class _EmptyHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // 外層 SliverFillRemaining 已提供捲動(空清單仍可下拉更新),此處只給置中內容。
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('尚無行程', style: theme.textTheme.titleLarge),
-          const SizedBox(height: TpSpacing.s2),
-          Text(
-            '建立第一趟旅程，開始規劃你的旅行。',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+    final scheme = theme.colorScheme;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          TpSpacing.s4,
+          TpSpacing.s2,
+          TpSpacing.s4,
+          TpSpacing.s4,
+        ),
+        child: ClipRRect(
+          key: const ValueKey('trips-empty-state'),
+          borderRadius: BorderRadius.circular(TpBrandHero.radius),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: scheme.surface),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: const Alignment(-0.34, -0.94),
+                  end: const Alignment(0.34, 0.94),
+                  colors: [scheme.primaryContainer, scheme.tintSubtle],
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  TpSpacing.s6,
+                  40,
+                  TpSpacing.s6,
+                  TpSpacing.s8,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ExcludeSemantics(
+                      child: SizedBox(
+                        key: const ValueKey('trips-empty-art'),
+                        height: 120,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            const TpBrandRings(size: 120),
+                            Icon(
+                              CupertinoIcons.calendar,
+                              size: 36,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: TpSpacing.s5),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        '尚無行程',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: TpSpacing.s2),
+                    Text(
+                      '建立第一趟旅程，開始規劃你的旅行。',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: TpSpacing.s5),
+                    Center(
+                      child: FilledButton.icon(
+                        key: const ValueKey('trips-empty-create'),
+                        onPressed: () => context.push('/new-trip'),
+                        icon: const Icon(CupertinoIcons.add),
+                        label: const Text('建立行程'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: TpSpacing.s4),
-          FilledButton.icon(
-            key: const ValueKey('trips-empty-create'),
-            onPressed: () => context.push('/new-trip'),
-            icon: const Icon(CupertinoIcons.add),
-            label: const Text('建立第一趟行程'),
-          ),
-        ],
+        ),
       ),
     );
   }

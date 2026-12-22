@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/features/trips/trip_card.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 
 Future<void> pumpCard(
   WidgetTester tester,
@@ -78,13 +79,14 @@ void main() {
       expect(find.text('沖繩家族之旅'), findsOneWidget);
       expect(find.text('沖'), findsNothing);
       expect(find.text('5 天'), findsOneWidget); // eyebrow
-      final cover = tester.widget<Container>(
-        find.byKey(const ValueKey('trip-card-cover-okinawa')),
+      final band = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('trip-card-band-okinawa')),
       );
-      expect(
-        (cover.decoration! as BoxDecoration).color,
-        AppTheme.light().colorScheme.surfaceContainerHigh,
-      );
+      final scheme = AppTheme.light().colorScheme;
+      expect((band.decoration as BoxDecoration).gradient?.colors, [
+        scheme.primaryContainer,
+        scheme.tintSubtle,
+      ]);
 
       await tester.tap(find.text('沖繩家族之旅'));
       await tester.longPress(find.text('沖繩家族之旅'));
@@ -143,7 +145,7 @@ void main() {
           countries: 'JP',
         ),
       );
-      expect(find.text('JP · 5 天'), findsOneWidget);
+      expect(find.text('日本 · 5 天'), findsOneWidget);
     });
 
     testWidgets('countries 為 null → 只顯示「{N} 天」', (tester) async {
@@ -171,7 +173,7 @@ void main() {
           countries: 'JP',
         ),
       );
-      expect(find.text('JP'), findsOneWidget);
+      expect(find.text('日本'), findsOneWidget);
     });
   });
 
@@ -193,13 +195,14 @@ void main() {
         expect(find.text('5 天'), findsOneWidget);
         expect(find.textContaining('·'), findsNothing);
         final context = tester.element(find.byType(TripCard));
-        final cover = tester.widget<Container>(
-          find.byKey(const ValueKey('trip-card-cover-okinawa')),
+        final band = tester.widget<DecoratedBox>(
+          find.byKey(const ValueKey('trip-card-band-okinawa')),
         );
-        expect(
-          (cover.decoration! as BoxDecoration).color,
-          Theme.of(context).colorScheme.surfaceContainerHigh,
-        );
+        final scheme = Theme.of(context).colorScheme;
+        expect((band.decoration as BoxDecoration).gradient?.colors, [
+          scheme.primaryContainer,
+          scheme.tintSubtle,
+        ]);
       });
     }
 
@@ -292,9 +295,7 @@ void main() {
   });
 
   group('TripCard 日期範圍', () {
-    testWidgets('startDate + endDate 都有 → 「startDate – endDate」', (
-      tester,
-    ) async {
+    testWidgets('startDate + endDate 都有 → 「M/D（W）– M/D（W）」', (tester) async {
       await pumpCard(
         tester,
         const TripSummary(
@@ -306,7 +307,7 @@ void main() {
           endDate: '2026-04-27',
         ),
       );
-      expect(find.text('2026-04-23 – 2026-04-27'), findsOneWidget);
+      expect(find.text('4/23（四）– 4/27（一）'), findsOneWidget);
     });
 
     testWidgets('startDate / endDate 缺 → 不顯示日期範圍', (tester) async {

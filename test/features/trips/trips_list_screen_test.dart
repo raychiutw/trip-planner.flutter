@@ -289,7 +289,7 @@ void main() {
 
       for (final trip in fakeTrips) {
         expect(
-          find.byKey(ValueKey('trip-card-cover-${trip.tripId}')),
+          find.byKey(ValueKey('trip-card-band-${trip.tripId}')),
           findsOneWidget,
         );
       }

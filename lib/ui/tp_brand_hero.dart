@@ -137,11 +137,10 @@ class TpBrandHeroSurface extends StatelessWidget {
               Positioned(
                 right: -30,
                 top: -30,
-                child: ExcludeSemantics(
-                  child: CustomPaint(
-                    key: const ValueKey('tp-brand-hero-decoration'),
-                    size: const Size.square(160),
-                    painter: _RingsPainter(scheme.tintFill),
+                child: const ExcludeSemantics(
+                  child: TpBrandRings(
+                    key: ValueKey('tp-brand-hero-decoration'),
+                    size: 160,
                   ),
                 ),
               ),
@@ -213,10 +212,27 @@ class _StatCell extends StatelessWidget {
   }
 }
 
+class TpBrandRings extends StatelessWidget {
+  const TpBrandRings({super.key, required this.size, this.opacity = 1});
+
+  final double size;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _RingsPainter(
+      Theme.of(context).colorScheme.tintFill,
+      opacity: opacity,
+    ),
+  );
+}
+
 class _RingsPainter extends CustomPainter {
-  const _RingsPainter(this.color);
+  const _RingsPainter(this.color, {this.opacity = 1});
 
   final Color color;
+  final double opacity;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -225,17 +241,18 @@ class _RingsPainter extends CustomPainter {
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = color.withValues(alpha: 0.5);
+      ..color = color.withValues(alpha: 0.5 * opacity);
     canvas
       ..drawCircle(center, 70 * scale, stroke)
       ..drawCircle(center, 46 * scale, stroke)
       ..drawCircle(
         center,
         22 * scale,
-        Paint()..color = color.withValues(alpha: 0.125),
+        Paint()..color = color.withValues(alpha: 0.125 * opacity),
       );
   }
 
   @override
-  bool shouldRepaint(_RingsPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_RingsPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.opacity != opacity;
 }
