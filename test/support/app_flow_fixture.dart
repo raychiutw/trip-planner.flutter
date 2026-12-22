@@ -582,6 +582,12 @@ Future<void> runAppOwnedReleaseFlow(
 
   await tester.tap(find.text('沖繩家族之旅').first);
   await tester.pumpAndSettle();
+  await tester.dragUntilVisible(
+    find.text('那霸機場'),
+    find.byKey(const ValueKey('trip-timeline-scroll')),
+    const Offset(0, -120),
+  );
+  await tester.pumpAndSettle();
   expect(find.text('那霸機場'), findsOneWidget);
 
   await tester.ensureVisible(find.byKey(const ValueKey('day-pill-2')));
@@ -637,8 +643,7 @@ Future<void> runAppOwnedReleaseFlow(
     findsOneWidget,
   );
 
-  await _revealTripPicker(tester);
-  await tester.tap(find.byKey(const ValueKey('trip-title-button')));
+  await tester.tap(await _revealTripPicker(tester));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsOneWidget);
   await captureState('trip-picker');
@@ -703,8 +708,7 @@ Future<void> runAppOwnedReleaseFlow(
 
   await tester.tapAt(tester.getCenter(_rootTab('行程')));
   await tester.pumpAndSettle();
-  await _revealTripPicker(tester);
-  await tester.tap(find.byKey(const ValueKey('trip-timeline-trip-picker')));
+  await tester.tap(await _revealTripPicker(tester));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('trip-picker-item-tokyo')));
   await tester.pumpAndSettle();
@@ -714,9 +718,15 @@ Future<void> runAppOwnedReleaseFlow(
   );
   expect(find.text('東京週末旅行'), findsWidgets);
   expect(find.byKey(const ValueKey('day-pill-1')), findsOneWidget);
+  await tester.dragUntilVisible(
+    find.text('東京車站'),
+    find.byKey(const ValueKey('trip-timeline-scroll')),
+    const Offset(0, -120),
+  );
+  await tester.pumpAndSettle();
   expect(find.text('東京車站'), findsOneWidget);
 
-  await tester.tap(find.byKey(const ValueKey('trip-hero-switch')));
+  await tester.tap(await _revealTripPicker(tester));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('trip-picker-item-okinawa')));
   await tester.pumpAndSettle();
@@ -758,6 +768,12 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('東京週末旅行'), findsWidgets);
   expect(find.byKey(const ValueKey('day-pill-1')), findsOneWidget);
+  await tester.dragUntilVisible(
+    find.text('東京車站'),
+    find.byKey(const ValueKey('trip-timeline-scroll')),
+    const Offset(0, -120),
+  );
+  await tester.pumpAndSettle();
   expect(find.text('東京車站'), findsOneWidget);
 
   await tester.tapAt(tester.getCenter(_rootTab('收藏')));
@@ -1451,12 +1467,21 @@ class _NoBiometricAuthenticator implements BiometricAuthenticator {
   }) async => BiometricOutcome.failed;
 }
 
-Future<void> _revealTripPicker(WidgetTester tester) async {
+Future<Finder> _revealTripPicker(WidgetTester tester) async {
   final picker = find.byKey(const ValueKey('trip-timeline-trip-picker'));
-  if (picker.evaluate().isNotEmpty) return;
+  final heroSwitch = find.byKey(const ValueKey('trip-hero-switch'));
+  if (picker.evaluate().isNotEmpty) return picker;
+  if (heroSwitch.hitTestable().evaluate().isNotEmpty) return heroSwitch;
   await tester.drag(
     find.byKey(const ValueKey('trip-timeline-scroll')),
     const Offset(0, -600),
   );
   await tester.pumpAndSettle();
+  if (picker.evaluate().isNotEmpty) return picker;
+  await tester.drag(
+    find.byKey(const ValueKey('trip-timeline-scroll')),
+    const Offset(0, 4000),
+  );
+  await tester.pumpAndSettle();
+  return heroSwitch;
 }
