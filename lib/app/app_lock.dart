@@ -137,11 +137,6 @@ final biometricAuthenticatorProvider = Provider<BiometricAuthenticator>(
   (ref) => LocalAuthBiometricAuthenticator(),
 );
 
-/// 判斷「離開前景多久」用的時鐘；測試可注入。
-final appLockClockProvider = Provider<DateTime Function()>(
-  (ref) => DateTime.now,
-);
-
 final appLockKindProvider = FutureProvider.autoDispose<BiometricKind?>(
   (ref) => ref.watch(biometricAuthenticatorProvider).availableKind(),
 );

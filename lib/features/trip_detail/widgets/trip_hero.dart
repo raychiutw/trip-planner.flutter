@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/clock.dart';
+
 import '../../../models/day.dart';
 import '../../../models/display_format.dart';
 import '../../../models/expense_draft.dart' show formatMoney;
@@ -11,7 +13,6 @@ import '../../../models/trip_countdown.dart';
 import '../../../models/trip_countries.dart';
 import '../../../ui/tp_brand_hero.dart';
 import '../../expense/expense_providers.dart';
-import '../trip_providers.dart';
 
 class TripHero extends ConsumerWidget {
   const TripHero({
@@ -32,7 +33,7 @@ class TripHero extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final trip = this.trip;
-    final now = ref.watch(tripClockProvider)();
+    final now = ref.watch(clockProvider)();
     final countdown = tripCountdown(
       startDate: trip?.startDate,
       endDate: trip?.endDate,

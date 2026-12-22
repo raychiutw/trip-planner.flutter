@@ -13,6 +13,7 @@ import '../../app/error_message.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
+import '../../app/clock.dart';
 import '../../app/stream_retry_coordinator.dart';
 import '../../models/display_format.dart';
 import '../../models/trip.dart';
@@ -26,7 +27,6 @@ import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/swipe_to_delete.dart';
-import '../trip_detail/trip_providers.dart';
 import 'current_trip_provider.dart';
 import 'next_trip.dart';
 import 'trip_archive.dart';
@@ -475,7 +475,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
             ),
           ];
         }
-        final now = ref.watch(tripClockProvider)();
+        final now = ref.watch(clockProvider)();
         final next = pickNextTrip(filtered, now);
         final others = next == null
             ? filtered

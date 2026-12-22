@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import '../ui/tp_filled_button.dart';
 import 'adaptive.dart';
 import 'app_lock.dart';
+import 'clock.dart';
 import 'biometric_login.dart';
 import 'logout_confirm.dart';
 
@@ -44,7 +45,7 @@ class _AppLockHostState extends ConsumerState<AppLockHost> {
       onInactive: () => setState(() => _inactive = true),
       onHide: () => ref
           .read(appLockProvider.notifier)
-          .onHidden(ref.read(appLockClockProvider)()),
+          .onHidden(ref.read(clockProvider)()),
       onResume: () {
         setState(() => _inactive = false);
         unawaited(_resumed());
@@ -60,7 +61,7 @@ class _AppLockHostState extends ConsumerState<AppLockHost> {
     ref.invalidate(biometricLoginKindProvider);
     final disabled = await ref
         .read(appLockProvider.notifier)
-        .onResumed(ref.read(appLockClockProvider)());
+        .onResumed(ref.read(clockProvider)());
     if (!disabled || !mounted) return;
     setState(() => _showDisabledNotice = true);
     _noticeTimer?.cancel();

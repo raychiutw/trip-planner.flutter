@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/app/clock.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
@@ -351,7 +352,7 @@ Future<void> _pumpTimeline(
           myTripsProvider.overrideWith((ref) => Stream.value(trips)),
         if (repo != null) tripRepositoryProvider.overrideWithValue(repo),
         if (signedIn) authStateProvider.overrideWith(_FakeSignedInUser.new),
-        if (now != null) tripClockProvider.overrideWithValue(() => now),
+        if (now != null) clockProvider.overrideWithValue(() => now),
         if (ledger != null) ...[
           expenseLedgerProvider(
             tripId,

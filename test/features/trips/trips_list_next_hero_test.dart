@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:tripline/features/trip_detail/trip_providers.dart';
+import 'package:tripline/app/clock.dart';
 import 'package:tripline/features/trips/trip_card.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/trip.dart';
@@ -64,7 +64,7 @@ Widget _app(List<TripSummary> trips, {ThemeData? theme}) {
   return ProviderScope(
     overrides: [
       myTripsProvider.overrideWith((ref) => Stream.value(trips)),
-      tripClockProvider.overrideWithValue(() => _now),
+      clockProvider.overrideWithValue(() => _now),
     ],
     child: MaterialApp.router(
       theme: theme ?? AppTheme.light(),
