@@ -796,7 +796,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Future<void> revealCountrySection(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('trip-country-section')),
+        -300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
     Future<void> tapInCountrySection(WidgetTester tester, Finder f) async {
+      await revealCountrySection(tester);
       final target = find.descendant(
         of: find.byKey(const ValueKey('trip-country-section')),
         matching: f,
@@ -812,6 +822,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
       await completeBasics(tester);
+      await revealCountrySection(tester);
 
       expect(
         find.descendant(

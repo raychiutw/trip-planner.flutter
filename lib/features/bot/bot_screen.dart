@@ -54,6 +54,7 @@ class _BotScreenState extends ConsumerState<BotScreen> {
     return TpRootScaffold(
       header: TpRootHeaderConfig(
         title: const Text('Bot'),
+        titleMode: TpRootTitleMode.large,
         showAccount: loggedIn,
       ),
       body: TpRootScrollView(

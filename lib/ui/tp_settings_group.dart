@@ -71,7 +71,7 @@ class TpGroupedSurface extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: color ?? theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(TpRadius.lg),
+      borderRadius: BorderRadius.circular(TpRadius.grouped),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -92,6 +92,8 @@ class TpGroupedSurface extends StatelessWidget {
 }
 
 class TpSettingsRow extends StatelessWidget {
+  static const minHeight = 60.0;
+
   /// 互斥選項列的勾選欄寬度,未選中時同寬留白讓各列標題欄一致。
   static const _checkmarkSlot = 24.0;
 
@@ -129,7 +131,7 @@ class TpSettingsRow extends StatelessWidget {
     // AX 字級下標題與 value 各佔一半寬只會互相截斷;value 改疊到標題下方。
     final stackValue = value != null && isLargeTextScale(context);
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+      constraints: const BoxConstraints(minHeight: minHeight),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: TpSpacing.s4,
@@ -238,6 +240,31 @@ class TpSettingsRow extends StatelessWidget {
       selected: selected,
       inMutuallyExclusiveGroup: inMutuallyExclusiveGroup,
       child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+    );
+  }
+}
+
+class TpListIconBadge extends StatelessWidget {
+  const TpListIconBadge({super.key, required this.icon});
+
+  static const size = 36.0;
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final subtle = scheme.brightness == Brightness.dark
+        ? TpSystemColorsDark.tintSubtle
+        : TpSystemColorsLight.tintSubtle;
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: subtle, shape: BoxShape.circle),
+          child: Center(child: Icon(icon, size: 18, color: scheme.primary)),
+        ),
+      ),
     );
   }
 }

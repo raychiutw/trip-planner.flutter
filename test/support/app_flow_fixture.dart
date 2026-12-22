@@ -561,6 +561,10 @@ Future<void> runAppOwnedReleaseFlow(
   await _signInFromWelcome(tester, fixture, captureState: captureState);
   await captureState('trips');
 
+  await tester.ensureVisible(
+    find.byKey(const ValueKey('trip-dismiss-okinawa')),
+  );
+  await tester.pumpAndSettle();
   await tester.drag(
     find.byKey(const ValueKey('trip-dismiss-okinawa')),
     const Offset(-320, 0),

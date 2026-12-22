@@ -85,6 +85,7 @@ abstract final class TpRadius {
   static const md = 8.0;
   static const lg = 12.0;
   static const xl = 16.0;
+  static const grouped = 26.0;
 
   /// 膠囊(半徑大於任何高度,等同完全圓角)。
   static const pill = 999.0;

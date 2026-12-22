@@ -803,10 +803,10 @@ void main() {
         Tristate.isTrue,
       );
 
-      final headerGlass = tester.widget<GlassContainer>(
+      final headerGlass = tester.widget<GlassButton>(
         find.descendant(
-          of: find.byKey(const ValueKey('tp-root-glass-header')),
-          matching: find.byType(GlassContainer),
+          of: find.byKey(const ValueKey('tp-root-header-action-0')),
+          matching: find.byType(GlassButton),
         ),
       );
       final expectsOpaqueGlass =
@@ -1091,10 +1091,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final mediaGlass = tester.widget<GlassContainer>(
+      final mediaGlass = tester.widget<GlassButton>(
         find.descendant(
-          of: find.byKey(const ValueKey('tp-root-glass-header')),
-          matching: find.byType(GlassContainer),
+          of: find.byKey(const ValueKey('tp-root-header-action-0')),
+          matching: find.byType(GlassButton),
         ),
       );
       if (expectsOpaqueGlass) {

@@ -1488,6 +1488,10 @@ void main() {
         }
         final summary = find.byKey(const ValueKey('favorites-page-summary'));
         expect(tester.getSemantics(summary).label, contains('第 1 / 9 頁'));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('favorites-page-next')),
+        );
+        await tester.pump();
         await tester.tap(find.byKey(const ValueKey('favorites-page-next')));
         await tester.pump();
         // 翻頁後回到頂端,要再捲回分頁列才讀得到摘要。
@@ -1531,6 +1535,10 @@ void main() {
           tester.state<ScrollableState>(find.byType(Scrollable).first).position;
       expect(position().pixels, greaterThan(0));
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('favorites-page-next')),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('favorites-page-next')));
       await tester.pumpAndSettle();
 
@@ -1597,6 +1605,10 @@ void main() {
       expect(find.text('1-24 / 200'), findsOneWidget);
       expect(find.text('第 1 / 9 頁'), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('favorites-page-next')),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('favorites-page-next')));
       await tester.pump();
       for (var i = 0; i < 8 && pagination.evaluate().isEmpty; i++) {

@@ -76,7 +76,9 @@ class _ExpenseTripView extends ConsumerWidget {
     final encodedTrip = Uri.encodeComponent(trip.tripId);
     return TpRootScaffold(
       header: TpRootHeaderConfig(
-        title: TripTitleButton(
+        title: const Text('分帳'),
+        titleMode: TpRootTitleMode.large,
+        largeTitleSubtitle: TripTitleButton(
           key: const ValueKey('expense-trip-picker'),
           currentTripId: trip.tripId,
           currentTitle: tripDisplayTitle(summary: trip),

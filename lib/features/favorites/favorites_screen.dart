@@ -84,6 +84,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     return TpRootScaffold(
       header: TpRootHeaderConfig(
         title: const Text('收藏'),
+        titleMode: TpRootTitleMode.large,
         actions: _buildHeaderActions(context),
       ),
       body: TpRootScrollView(

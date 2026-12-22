@@ -213,7 +213,14 @@ void _expectNavigationForeground(WidgetTester tester, String scene) {
   final onMedia =
       name == 'map' || name == 'map-day-1' || name == 'map-after-notes';
   final Finder title;
-  if (onMedia || name == 'trips-list' || name.startsWith('timeline-')) {
+  if (name == 'trips-list') {
+    title = find
+        .descendant(
+          of: find.byKey(const ValueKey('tp-root-large-title')),
+          matching: find.byType(Text),
+        )
+        .first;
+  } else if (onMedia || name.startsWith('timeline-')) {
     title = find
         .descendant(
           of: find.byKey(const ValueKey('tp-root-header-title')),

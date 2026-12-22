@@ -8,6 +8,8 @@ import '../theme/tokens.dart';
 import 'tp_app_bar.dart';
 import 'tp_glass_surface.dart';
 
+enum TpRootTitleMode { inline, large, anchored }
+
 @immutable
 class TpRootHeaderConfig {
   const TpRootHeaderConfig({
@@ -15,12 +17,179 @@ class TpRootHeaderConfig {
     this.leading,
     this.actions = const <Widget>[],
     this.showAccount = true,
+    this.titleMode = TpRootTitleMode.inline,
+    this.largeTitleSubtitle,
   });
 
   final Widget title;
   final Widget? leading;
   final List<Widget> actions;
   final bool showAccount;
+  final TpRootTitleMode titleMode;
+  final Widget? largeTitleSubtitle;
+}
+
+const double tpRootLargeTitleFontSize = 34;
+
+class _TpRootTitleScope extends InheritedWidget {
+  const _TpRootTitleScope({
+    required this.config,
+    required this.anchorPassed,
+    required this.scaffoldKey,
+    required super.child,
+  });
+
+  final TpRootHeaderConfig config;
+  final _TpRootTitleController anchorPassed;
+  final GlobalKey scaffoldKey;
+
+  static _TpRootTitleScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TpRootTitleScope>();
+
+  @override
+  bool updateShouldNotify(_TpRootTitleScope oldWidget) =>
+      config != oldWidget.config ||
+      anchorPassed != oldWidget.anchorPassed ||
+      scaffoldKey != oldWidget.scaffoldKey;
+}
+
+class _TpRootTitleController extends ChangeNotifier {
+  final _anchors = <Object, bool>{};
+  var _disposed = false;
+
+  bool? get passed =>
+      _anchors.isEmpty ? null : _anchors.values.every((value) => value);
+
+  void report(Object anchor, bool passed) {
+    if (_anchors[anchor] == passed) return;
+    _anchors[anchor] = passed;
+    notifyListeners();
+  }
+
+  void remove(Object anchor) {
+    if (_anchors.remove(anchor) == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+class TpRootTitleAnchor extends StatefulWidget {
+  const TpRootTitleAnchor({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<TpRootTitleAnchor> createState() => _TpRootTitleAnchorState();
+}
+
+class _TpRootTitleAnchorState extends State<TpRootTitleAnchor> {
+  _TpRootTitleScope? _scope;
+  ScrollPosition? _position;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = _TpRootTitleScope.maybeOf(context);
+    if (!identical(scope?.anchorPassed, _scope?.anchorPassed)) {
+      _scope?.anchorPassed.remove(this);
+    }
+    _scope = scope;
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position != _position) {
+      _position?.removeListener(_scheduleMeasure);
+      _position = position?..addListener(_scheduleMeasure);
+    }
+    _scheduleMeasure();
+  }
+
+  var _measureScheduled = false;
+
+  void _scheduleMeasure() {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      _measure();
+    });
+  }
+
+  void _measure() {
+    final scope = _scope;
+    if (!mounted || scope == null) return;
+    final box = context.findRenderObject() as RenderBox?;
+    final scaffold =
+        scope.scaffoldKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || scaffold == null) return;
+    final bottom = box
+        .localToGlobal(Offset(0, box.size.height), ancestor: scaffold)
+        .dy;
+    scope.anchorPassed.report(
+      this,
+      bottom <= TpRootGeometry.headerBottom(context),
+    );
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_scheduleMeasure);
+    _scope?.anchorPassed.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _TpRootLargeTitle extends StatelessWidget {
+  const _TpRootLargeTitle({required this.title, this.subtitle});
+
+  final Widget title;
+  final Widget? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return TpRootTitleAnchor(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          TpSpacing.s5,
+          0,
+          TpSpacing.s5,
+          TpSpacing.s2,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              key: const ValueKey('tp-root-large-title'),
+              header: true,
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: TpHeaderTitle.maxScaleFactor,
+                child: DefaultTextStyle.merge(
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontSize: tpRootLargeTitleFontSize,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  child: title,
+                ),
+              ),
+            ),
+            ?subtitle,
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 abstract final class TpRootGeometry {
@@ -101,78 +270,114 @@ class TpRootBottomTabsScope extends InheritedWidget {
       visible != oldWidget.visible;
 }
 
-class TpRootScaffold extends StatelessWidget {
+class TpRootScaffold extends StatefulWidget {
   const TpRootScaffold({super.key, required this.header, required this.body});
 
   final TpRootHeaderConfig header;
   final Widget body;
 
   @override
+  State<TpRootScaffold> createState() => _TpRootScaffoldState();
+}
+
+class _TpRootScaffoldState extends State<TpRootScaffold> {
+  final _anchorPassed = _TpRootTitleController();
+  final _stackKey = GlobalKey();
+
+  @override
+  void dispose() {
+    _anchorPassed.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final header = widget.header;
+    final body = widget.body;
     final onMedia = TpMediaBackdropScope.of(context);
     // 鍵盤開啟時 root tab 會隱藏（見 AppShell），遮蔽帶跟著收掉；否則 Scaffold
     // 把 body 縮到鍵盤上緣，帶會貼在鍵盤上方，把輸入列糊成一團。
     // 外層 AppShell 的 Scaffold 已吃掉 MediaQuery 的 viewInsets，這裡要讀 View。
     final keyboardOpen = View.of(context).viewInsets.bottom > 0;
     final bottomTabsVisible = TpRootBottomTabsScope.of(context);
-    return Scaffold(
-      extendBody: true,
-      body: Stack(
-        children: [
-          Positioned.fill(child: body),
-          // 遮蔽層夾在內容與膠囊之間：它只取樣底下的內容，膠囊畫在它之上，
-          // 所以膠囊自己不會被糊到。六個 root 畫面共用這一條，不是 opt-in。
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: TpRootGeometry.bandBottom(context),
-            child: _TpRootBand(
-              key: const ValueKey('tp-root-header-band'),
-              edge: _TpBandEdge.top,
-              onMedia: onMedia,
-              solidExtent: TpRootGeometry.headerBottom(context),
-              featherExtent: TpRootGeometry.bandFeather,
-            ),
-          ),
-          // 底部同一套。root tab bar 自己是玻璃，但玻璃只糊它蓋住的那一塊，
-          // 而且 shader 的模糊在模擬器上不渲染 —— 內容照樣清晰地穿過 tab bar
-          // 與「行程」「地圖」的文字疊在一起（#167 之後的真機與模擬器皆可見）。
-          // 帶狀遮蔽是內容側的處理，與 tab bar 自己的材質不互相取代。
-          if (!keyboardOpen && bottomTabsVisible)
+    return _TpRootTitleScope(
+      config: header,
+      anchorPassed: _anchorPassed,
+      scaffoldKey: _stackKey,
+      child: Scaffold(
+        extendBody: true,
+        body: Stack(
+          key: _stackKey,
+          children: [
+            Positioned.fill(child: body),
+            // 遮蔽層夾在內容與膠囊之間：它只取樣底下的內容，膠囊畫在它之上，
+            // 所以膠囊自己不會被糊到。六個 root 畫面共用這一條，不是 opt-in。
             Positioned(
-              bottom: 0,
+              top: 0,
               left: 0,
               right: 0,
-              height:
-                  TpRootTabGeometry.clearance(context) +
-                  TpRootTabGeometry.bandExtraHeight,
+              height: TpRootGeometry.bandBottom(context),
               child: _TpRootBand(
-                key: const ValueKey('tp-root-tab-band'),
-                edge: _TpBandEdge.bottom,
+                key: const ValueKey('tp-root-header-band'),
+                edge: _TpBandEdge.top,
                 onMedia: onMedia,
-                solidExtent:
-                    TpRootTabGeometry.clearance(context) +
-                    TpRootTabGeometry.bandExtraHeight,
-                featherExtent: 0,
+                solidExtent: TpRootGeometry.headerBottom(context),
+                featherExtent: TpRootGeometry.bandFeather,
               ),
             ),
-          Positioned(
-            top: TpRootGeometry.headerTop(context),
-            left: TpRootGeometry.horizontalInset,
-            right: TpRootGeometry.horizontalInset,
-            child: TpRootGlassHeader(config: header),
-          ),
-        ],
+            // 底部同一套。root tab bar 自己是玻璃，但玻璃只糊它蓋住的那一塊，
+            // 而且 shader 的模糊在模擬器上不渲染 —— 內容照樣清晰地穿過 tab bar
+            // 與「行程」「地圖」的文字疊在一起（#167 之後的真機與模擬器皆可見）。
+            // 帶狀遮蔽是內容側的處理，與 tab bar 自己的材質不互相取代。
+            if (!keyboardOpen && bottomTabsVisible)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height:
+                    TpRootTabGeometry.clearance(context) +
+                    TpRootTabGeometry.bandExtraHeight,
+                child: _TpRootBand(
+                  key: const ValueKey('tp-root-tab-band'),
+                  edge: _TpBandEdge.bottom,
+                  onMedia: onMedia,
+                  solidExtent:
+                      TpRootTabGeometry.clearance(context) +
+                      TpRootTabGeometry.bandExtraHeight,
+                  featherExtent: 0,
+                ),
+              ),
+            Positioned(
+              top: TpRootGeometry.headerTop(context),
+              left: TpRootGeometry.horizontalInset,
+              right: TpRootGeometry.horizontalInset,
+              child: ListenableBuilder(
+                listenable: _anchorPassed,
+                builder: (context, _) => TpRootGlassHeader(
+                  config: header,
+                  showTitle:
+                      header.titleMode == TpRootTitleMode.inline ||
+                      (_anchorPassed.passed ?? true),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class TpRootGlassHeader extends StatelessWidget {
-  const TpRootGlassHeader({super.key, required this.config});
+  const TpRootGlassHeader({
+    super.key,
+    required this.config,
+    this.showTitle = true,
+  });
 
   final TpRootHeaderConfig config;
+
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -182,85 +387,68 @@ class TpRootGlassHeader extends StatelessWidget {
               tpActionsIncludeMoreMenu(config.actions)),
       'Root headers support one direct action; extra actions use More.',
     );
-    // **每個控制項各自成膠囊，不是一整片玻璃板。**
-    //
-    // iOS 26 的頂部只有按鈕群是玻璃，標題與背景之間沒有玻璃板 —— WWDC25
-    // 明講玻璃不取樣玻璃。原本這裡是一整片 64pt 的玻璃板，裡面又塞了標題與
-    // 數顆玻璃圓鈕（動作與頭像本來就各自是 `TpToolbarGlassButton`），
-    // 玻璃疊玻璃。#111 把這一條列為「本 app 與 iOS 26 觀感差距最大的結構
-    // 決定」並暫時擱置，ADR-0004 決定處理。
-    //
-    // 拆開後標題自己包一顆膠囊（對照 iOS 26「訊息」app 的
-    // `roybee903@icl… ›`），動作與頭像維持各自的圓鈕，中間的空隙直接透出
-    // 底下的內容。
+    final trailing = <Widget>[
+      for (var index = 0; index < config.actions.length; index++)
+        KeyedSubtree(
+          key: ValueKey('tp-root-header-action-$index'),
+          child: config.actions[index],
+        ),
+      if (config.showAccount) const TpAccountAvatarButton(),
+    ];
     return SizedBox(
       key: const ValueKey('tp-root-glass-header'),
       height: TpRootGeometry.headerHeight,
-      child: Row(
-        children: [
-          // 返回鍵與標題是**同一組**,包在同一顆膠囊裡 —— 對照 iOS 26
-          // 「訊息」app 的 `‹ 121`:返回與它所屬的內容是一組,不是兩顆
-          // 各自浮著。
-          //
-          // `Expanded` + `Align`:膠囊保持自然寬度靠左,剩下的空間交給
-          // 右側動作。不能用 `Flexible` 搭 `Spacer` —— 兩者都有 flex,會
-          // 平分剩餘空間,動作就靠不到右邊。
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: KeyedSubtree(
-                key: const ValueKey('tp-glass-surface'),
-                child: TpNavigationGlassTitleSurface(
-                  padding: EdgeInsets.only(
-                    // 有返回鍵時左側交給按鈕自己的觸控區,不再另外內縮。
-                    left: config.leading == null
-                        ? TpRootGeometry.headerContentInset
-                        : 0,
-                    right: TpRootGeometry.headerContentInset,
-                  ),
-                  // 整列等高:三顆圓鈕都是 44pt,標題先前只給內距、讓
-                  // `headlineSmall` 自己撐,實測撐到 63.7pt。
-                  child: SizedBox(
-                    height: TpSpacing.tapMin,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (config.leading != null) ...[
-                          SizedBox.square(
-                            key: const ValueKey('tp-root-header-leading'),
-                            dimension: TpSpacing.tapMin,
-                            child: config.leading,
-                          ),
-                          const SizedBox(width: TpSpacing.s1),
-                        ],
-                        Flexible(
-                          child: TpHeaderTitle(
-                            key: const ValueKey('tp-root-header-title'),
-                            child: config.title,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+      child: NavigationToolbar(
+        middleSpacing: TpSpacing.s2,
+        leading: config.leading == null
+            ? null
+            : Align(
+                widthFactor: 1,
+                child: SizedBox.square(
+                  key: const ValueKey('tp-root-header-leading'),
+                  dimension: TpSpacing.tapMin,
+                  child: config.leading,
                 ),
               ),
-            ),
-          ),
-          const SizedBox(width: TpSpacing.s2),
-          TpHeaderActionRow(
-            children: [
-              for (var index = 0; index < config.actions.length; index++)
-                KeyedSubtree(
-                  key: ValueKey('tp-root-header-action-$index'),
-                  child: config.actions[index],
+        middle: showTitle
+            ? _TpRootInlineTitle(
+                fadeIn: config.titleMode != TpRootTitleMode.inline,
+                child: TpHeaderTitle(
+                  key: const ValueKey('tp-root-header-title'),
+                  child: config.title,
                 ),
-              if (config.showAccount) const TpAccountAvatarButton(),
-            ],
-          ),
-        ],
+              )
+            : null,
+        trailing: trailing.isEmpty
+            ? null
+            : TpHeaderActionRow(children: trailing),
       ),
     );
   }
+}
+
+class _TpRootInlineTitle extends StatelessWidget {
+  const _TpRootInlineTitle({required this.fadeIn, required this.child});
+
+  final bool fadeIn;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: fadeIn ? 0 : 1, end: 1),
+    duration: TpMotion.resolve(context, TpMotion.fast),
+    builder: (context, opacity, child) =>
+        Opacity(opacity: opacity, child: child),
+    child: IconTheme.merge(
+      data: IconThemeData(
+        color: tpBarForeground(
+          context,
+          onMedia: TpMediaBackdropScope.of(context),
+        ),
+      ),
+      child: child,
+    ),
+  );
 }
 
 /// 已選取的 root tab 再次被點選時，通知目前作用中的 root branch。
@@ -345,6 +533,7 @@ class _TpRootScrollViewState extends State<TpRootScrollView> {
 
   @override
   Widget build(BuildContext context) {
+    final header = _TpRootTitleScope.maybeOf(context)?.config;
     final scrollView = CustomScrollView(
       key: const ValueKey('tp-root-scroll-view'),
       controller: _controller,
@@ -354,6 +543,13 @@ class _TpRootScrollViewState extends State<TpRootScrollView> {
         SliverToBoxAdapter(
           child: SizedBox(height: TpRootGeometry.initialContentTop(context)),
         ),
+        if (header != null && header.titleMode == TpRootTitleMode.large)
+          SliverToBoxAdapter(
+            child: _TpRootLargeTitle(
+              title: header.title,
+              subtitle: header.largeTitleSubtitle,
+            ),
+          ),
         ...widget.slivers,
         SliverToBoxAdapter(
           child: SizedBox(

@@ -296,6 +296,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
     return TpRootScaffold(
       header: TpRootHeaderConfig(
         title: const Text('我的行程'),
+        titleMode: TpRootTitleMode.large,
         actions: [
           TpMoreMenuButton<_TripsToolbarAction>(
             key: const ValueKey('trips-sort-button'),

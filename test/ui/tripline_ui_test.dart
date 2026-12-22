@@ -489,10 +489,10 @@ void main() {
         await tester.pump();
 
         final reason = 'isDark=$isDark onMedia=$onMedia';
-        final glass = tester.widget<GlassContainer>(
+        final glass = tester.widget<GlassButton>(
           find.descendant(
-            of: find.byKey(const ValueKey('tp-root-glass-header')),
-            matching: find.byType(GlassContainer),
+            of: find.byKey(const ValueKey('tp-root-header-action-0')),
+            matching: find.byType(GlassButton),
           ),
         );
 

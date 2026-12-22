@@ -100,6 +100,8 @@ void main() {
   Future<void> tapRevoke(WidgetTester tester) async {
     final revoke = find.byKey(const ValueKey('my-bot-revoke'));
     await tester.ensureVisible(revoke);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(revoke);
     await tester.tap(revoke);
     await tester.pumpAndSettle();
   }
@@ -240,6 +242,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MyBotDetailScreen), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 2000));
+    await tester.pumpAndSettle();
     expect(find.text('撤銷失敗，請稍後再試'), findsOneWidget);
 
     await tester.tap(find.text('重試'));
@@ -254,6 +258,8 @@ void main() {
     await pumpDetail(tester, MyBot.fromAccessToken(_museBot));
 
     final recreate = find.byKey(const ValueKey('my-bot-recreate'));
+    await tester.ensureVisible(recreate);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(recreate);
     await tester.tap(recreate);
     await tester.pumpAndSettle();

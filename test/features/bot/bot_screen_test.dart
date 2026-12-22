@@ -353,6 +353,8 @@ void main() {
         await tester.pumpAndSettle();
         final recreate = find.byKey(const ValueKey('my-bot-recreate'));
         await tester.ensureVisible(recreate);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(recreate);
         await tester.tap(recreate);
         await tester.pumpAndSettle();
         for (var i = 0; i < 2; i++) {
