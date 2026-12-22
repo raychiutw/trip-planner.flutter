@@ -622,6 +622,21 @@ void main() {
     expect(find.byKey(const ValueKey('active-entry-card-11')), findsOneWidget);
     expect(titleColor(11), TpSystemColorsDark.tint);
     expect(titleColor(12), Colors.white);
+
+    final selector = tester.widget<GlassSegmentedControl>(
+      find.descendant(
+        of: find.byKey(const ValueKey('trip-map-day-selector')),
+        matching: find.byType(GlassSegmentedControl),
+      ),
+    );
+    expect(
+      selector.indicatorColor,
+      Color.alphaBlend(
+        TpSystemColorsDark.tintBackground,
+        TpSystemColorsDark.secondary,
+      ),
+      reason: '地圖選中 Day 是淡柔褐底（原型 A2-map）',
+    );
   });
 
   testWidgets('同一畫面收到明確 deep link 更新時依新 Day 和 entry 聚焦', (tester) async {

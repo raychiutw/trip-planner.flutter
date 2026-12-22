@@ -583,7 +583,7 @@ void main() {
     }
   });
 
-  testWidgets('日期選擇器選取態是中性膠囊加品牌 tint 前景', (tester) async {
+  testWidgets('日期選擇器選取態是淡柔褐底加品牌 tint 前景', (tester) async {
     await tester.pumpWidget(
       app(
         Scaffold(
@@ -606,9 +606,8 @@ void main() {
       tester
           .widget<GlassSegmentedControl>(find.byType(GlassSegmentedControl))
           .indicatorColor,
-      scheme.surfaceContainerHigh,
+      scheme.primaryContainer,
     );
-    // 品牌色只出現在前景；未選取維持中性次要前景。
     expect(
       tester.widget<Text>(find.text('Day 1')).style?.color,
       scheme.primary,
@@ -779,10 +778,12 @@ void main() {
       control.backgroundColor,
       AppTheme.light().colorScheme.surfaceContainerLow,
     );
+    final scheme = AppTheme.light().colorScheme;
     expect(
       control.indicatorColor,
-      AppTheme.light().colorScheme.surfaceContainerHigh,
+      Color.alphaBlend(scheme.primaryContainer, scheme.surfaceContainerLow),
     );
+    expect(control.indicatorColor!.a, 1);
   });
 
   testWidgets('降低動態效果時日期選擇器的置中捲動不經過中間位置', (tester) async {

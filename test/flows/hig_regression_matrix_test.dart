@@ -415,7 +415,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('日期選擇器中性選取底實際移動且可操作 ${state.name}', (tester) async {
+    testWidgets('日期選擇器淡柔褐選取底實際移動且可操作 ${state.name}', (tester) async {
       final boundaryKey = GlobalKey();
       final theme = state.brightness == Brightness.light
           ? AppTheme.light()
@@ -500,7 +500,20 @@ void main() {
       await tester.pumpAndSettle();
       final fill = await sample(1);
       final track = await sample(2);
-      expect(fill, theme.colorScheme.surfaceContainerHigh);
+      if (state.increasedContrast || state.reduceTransparency) {
+        final expected = Color.alphaBlend(
+          theme.colorScheme.primaryContainer,
+          theme.colorScheme.surfaceContainerLow,
+        );
+        for (final (actual, want) in [
+          (fill.r, expected.r),
+          (fill.g, expected.g),
+          (fill.b, expected.b),
+        ]) {
+          expect(actual, closeTo(want, 1 / 255));
+        }
+      }
+      expect(fill.r - fill.b, greaterThan(0.03), reason: '選取底是淡柔褐，不是中性灰');
       expect(track, isNot(fill));
       await tester.tap(find.byKey(const ValueKey('pixel-day-2')));
       await tester.pump(const Duration(milliseconds: 200));
@@ -831,7 +844,16 @@ void main() {
         find.byType(GlassSegmentedControl),
       );
       final selectedDayFill = selector.indicatorColor!;
-      expect(selectedDayFill, scheme.surfaceContainerHigh);
+      expect(
+        selectedDayFill,
+        expectsOpaqueGlass
+            ? Color.alphaBlend(
+                scheme.primaryContainer,
+                selector.backgroundColor!,
+              )
+            : scheme.primaryContainer,
+        reason: 'Day 選取底是淡柔褐（#1879 owner 決定，對齊原型 A2-map）',
+      );
       expect(
         tester.getSize(find.byKey(const ValueKey('day-2-option'))).height,
         greaterThanOrEqualTo(44),
@@ -852,12 +874,6 @@ void main() {
           reason: '無障礙 fallback 仍收斂為中性不透明，避免大面積品牌色',
         );
       } else {
-        expect(
-          rgb(selectedDayFill),
-          isNot(rgb(scheme.primary)),
-          reason: '品牌柔褐不得鋪成選取膠囊的背景',
-        );
-
         // 選取指示一律「中性底 + tint 前景」。iOS 26 電話 app 實測:選取膠囊
         // 是 #363636 中性灰(比容器亮約 20 階),系統藍在字符與標籤上 ——
         // 強調色在前景,不在背景(ADR-0004 取代 ADR-0003)。

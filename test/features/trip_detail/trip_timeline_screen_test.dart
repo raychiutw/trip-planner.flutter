@@ -1831,6 +1831,28 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('行程頁 Day 列選中是淡柔褐底加柔褐前景（對齊原型與 Web）', (tester) async {
+      await _pumpTimeline(tester, fetchTrip: () => heroTrip);
+      await tester.pumpAndSettle();
+      final control = tester.widget<GlassSegmentedControl>(
+        find.descendant(
+          of: selector,
+          matching: find.byType(GlassSegmentedControl),
+        ),
+      );
+      final scheme = AppTheme.light().colorScheme;
+      expect(control.indicatorColor, scheme.primaryContainer);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: selector, matching: find.text('Day 1')),
+            )
+            .style
+            ?.color,
+        scheme.primary,
+      );
+    });
+
     testWidgets('往下捲 hero 捲走，Day 列置頂在標題列下方', (tester) async {
       await _pumpTimeline(
         tester,

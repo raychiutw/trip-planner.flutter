@@ -257,9 +257,6 @@ class _TpNavigationGlassAppearance {
               : scheme.onSurfaceVariant
         : tpBarForeground(context, onMedia: onMedia);
     selectedForeground = tpBarSelectedForeground(context, onMedia: onMedia);
-    indicatorColor = darkOnMedia
-        ? TpSystemColorsDark.tertiary
-        : scheme.surfaceContainerHigh;
     backgroundColor = dateSelector
         ? onMedia
               ? tpMediaControlBackground(context)
@@ -269,6 +266,18 @@ class _TpNavigationGlassAppearance {
                   alpha: tpDateSelectorTrackOpacity,
                 )
         : null;
+    indicatorColor = dateSelector
+        ? darkOnMedia
+              ? Color.alphaBlend(
+                  TpSystemColorsDark.tintBackground,
+                  TpSystemColorsDark.secondary,
+                )
+              : _usesOpaqueGlass(context)
+              ? Color.alphaBlend(scheme.primaryContainer, backgroundColor!)
+              : scheme.primaryContainer
+        : darkOnMedia
+        ? TpSystemColorsDark.tertiary
+        : scheme.surfaceContainerHigh;
   }
 
   final bool onMedia;
