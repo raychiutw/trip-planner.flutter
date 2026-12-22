@@ -7,7 +7,7 @@
 ## 環境
 
 ```bash
-flutter --version    # 發布工具鏈使用 Flutter 3.44.7 / Dart 3.12.2(pubspec: sdk ^3.11.3)
+flutter --version    # 發布工具鏈使用 Flutter 3.50.4 / Dart 3.14.4(pubspec: sdk ^3.11.3)
 flutter pub get
 flutter test         # 全綠才算環境就緒;數量以當次輸出為準
 ```

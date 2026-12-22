@@ -90,7 +90,7 @@ end
   mutate(k, 'run 內 git reset', "          xcodebuild -version\n", "          git reset --hard origin/main\n          xcodebuild -version\n")
   # --- secrets ---
   mutate(k, 'job 層 env 放 secret', "    timeout-minutes: 75\n", "    timeout-minutes: 75\n    env:\n      LEAK: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}\n")
-  mutate(k, 'workflow 層 env 放 secret', "env:\n  FLUTTER_VERSION: '3.44.7'\n", "env:\n  FLUTTER_VERSION: '3.44.7'\n  LEAK: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}\n")
+  mutate(k, 'workflow 層 env 放 secret', "env:\n  FLUTTER_VERSION: '3.50.4'\n", "env:\n  FLUTTER_VERSION: '3.44.7'\n  LEAK: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}\n")
   mutate(k, 'secret 用 bracket 寫法', '${{ secrets.GOOGLE_MAPS_IOS_API_KEY }}', '${{ secrets["GOOGLE_MAPS_IOS_API_KEY"] }}')
   mutate(k, 'secret 用單引號 bracket 寫法', '${{ secrets.GOOGLE_MAPS_IOS_API_KEY }}', "${{ secrets['GOOGLE_MAPS_IOS_API_KEY'] }}")
   mutate(k, 'secret 放到 flutter pub get 的步驟', "      - name: Get dependencies\n        run: flutter pub get\n", "      - name: Get dependencies\n        env:\n          LEAK: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}\n        run: flutter pub get\n")

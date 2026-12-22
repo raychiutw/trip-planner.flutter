@@ -15,6 +15,7 @@ import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/collab_repository.dart';
+import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/dpop/proof_key.dart';
 import 'package:tripline/api/dpop/proof_key_store.dart';
@@ -205,6 +206,8 @@ class _MockCollabRepository extends Mock implements CollabRepository {}
 
 class _MockFavoritesRepository extends Mock implements FavoritesRepository {}
 
+class _MockExpenseRepository extends Mock implements ExpenseRepository {}
+
 class _RecordingPrintActions implements TripPrintActions {
   final printed = <TripPrintData>[];
 
@@ -242,6 +245,7 @@ ProviderContainer _buildContainer({
   final mockAccountRepository = _MockAccountRepository();
   final mockCollabRepository = _MockCollabRepository();
   final mockFavoritesRepository = _MockFavoritesRepository();
+  final mockExpenseRepository = _MockExpenseRepository();
   when(mockTripRepository.fetchMyTrips).thenAnswer((_) async => []);
   when(
     () => mockTripRepository.fetchPublicTripShare(any()),
@@ -303,6 +307,14 @@ ProviderContainer _buildContainer({
   when(
     mockFavoritesRepository.fetchFavorites,
   ).thenAnswer((_) async => const []);
+  when(
+    () => mockExpenseRepository.watchLedger(any()),
+  ).thenAnswer((_) => const Stream.empty());
+  when(mockExpenseRepository.fetchCurrencies).thenAnswer((_) async => const []);
+  when(() => mockExpenseRepository.fetchSettings(any())).thenAnswer(
+    (_) async =>
+        throw const ApiError(status: 404, code: 'NOT_FOUND', message: ''),
+  );
 
   final container = ProviderContainer(
     retry: disableAutomaticRetry ? (_, _) => null : null,
@@ -322,6 +334,7 @@ ProviderContainer _buildContainer({
       accountRepositoryProvider.overrideWithValue(mockAccountRepository),
       collabRepositoryProvider.overrideWithValue(mockCollabRepository),
       favoritesRepositoryProvider.overrideWithValue(mockFavoritesRepository),
+      expenseRepositoryProvider.overrideWithValue(mockExpenseRepository),
       tripMapCanvasBuilderProvider.overrideWithValue(fakeTripMapBuilder),
       appNetworkAvailabilityProvider.overrideWithValue(const Stream.empty()),
     ],
