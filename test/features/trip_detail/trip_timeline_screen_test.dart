@@ -1619,6 +1619,14 @@ void main() {
 
       expect(find.byKey(const ValueKey('tp-root-large-title')), findsNothing);
       expect(inlineTitle, findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('trip-timeline-back')),
+          matching: find.byType(GlassButton),
+        ),
+        findsOneWidget,
+        reason: '返回 chevron 自成一組玻璃',
+      );
 
       await tester.drag(scroll, const Offset(0, -600));
       await tester.pumpAndSettle();
