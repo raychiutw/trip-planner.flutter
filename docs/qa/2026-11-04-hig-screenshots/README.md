@@ -53,6 +53,10 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 - 主分頁以外的場景沒有替換。其中蓋在主分頁上的 sheet（例如帳號、記支出），背景標題列仍是舊的。
 - 分帳主頁與時間軸另以臨時場景用 3.2 倍字級分段捲動看過，圖沒有收錄。
 
+## 收藏清單大字級（#739）
+
+重拍 `ax-favorites-2x`，淺深共 2 張，做法與裝置同 #731（iOS 26.3 模擬器），逐張看過。`favorites` 也重拍比對，與現有的圖逐像素相同，沒有替換。3.2 倍字級的收藏清單與行程一覽「下一趟」hero 另以臨時場景在同一台模擬器分段捲動看過，圖沒有收錄。
+
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
 淺色：`entry-edit`、`global-map`、`account-logout-confirm`、`auth-reset-password-success`、`collab`、`trip-health-findings`。
