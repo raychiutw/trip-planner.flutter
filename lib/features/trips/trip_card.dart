@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
+import '../../models/display_format.dart';
 import '../../models/trip.dart';
+import '../../models/trip_countries.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_content_surface.dart';
 
 /// TripSummary 顯示名稱：title 優先（人類可讀），空值退回 name。
@@ -21,6 +24,7 @@ class TripCard extends StatelessWidget {
     super.key,
     required this.trip,
     this.currentUserId,
+    this.ended = false,
     this.onTap,
     this.onLongPress,
     this.moreMenu,
@@ -30,6 +34,7 @@ class TripCard extends StatelessWidget {
 
   /// 當前登入使用者 id；用於判斷是否「由你建立」。null 時一律當作他人行程。
   final String? currentUserId;
+  final bool ended;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -39,97 +44,171 @@ class TripCard extends StatelessWidget {
   /// eyebrow 文字：「{countries} · {N} 天」，任一缺漏只顯示有值的部分；皆缺則 null。
   String? get _eyebrowText {
     final parts = <String>[
-      if (trip.countries != null && trip.countries!.trim().isNotEmpty)
-        trip.countries!.trim(),
+      ...parseTripCountries(trip.countries).map(countryName),
       if (trip.totalDays != null) '${trip.totalDays} 天',
     ];
     if (parts.isEmpty) return null;
     return parts.join(' · ');
   }
 
-  /// 日期範圍「startDate – endDate」；任一缺漏則 null（不顯示）。
-  String? get _dateRangeText {
-    final start = trip.startDate;
-    final end = trip.endDate;
-    if (start == null || start.isEmpty || end == null || end.isEmpty) {
-      return null;
-    }
-    return '$start – $end';
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final coverBackground = theme.colorScheme.surfaceContainerHigh;
-    final coverForeground = theme.colorScheme.onSurfaceVariant;
-    final eyebrowText = _eyebrowText;
-    final dateRangeText = _dateRangeText;
+    final scheme = theme.colorScheme;
+    final dateRangeText = formatTripDateRange(trip.startDate, trip.endDate);
 
     return TpContentSurface(
       semanticLabel: trip.displayTitle,
       onTap: onTap,
       onLongPress: onLongPress,
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      child: Row(
+      padding: EdgeInsets.zero,
+      radius: TpRadius.grouped,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            key: ValueKey('trip-card-cover-${trip.tripId}'),
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: coverBackground,
-              borderRadius: BorderRadius.circular(TpRadius.md),
+          _buildBand(theme),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              TpSpacing.s3,
+              TpSpacing.s2,
+              14,
             ),
-            alignment: Alignment.center,
-            child: Icon(
-              CupertinoIcons.map_pin_ellipse,
-              color: coverForeground,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: TpSpacing.s3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                if (eyebrowText != null) ...[
-                  Text(
-                    eyebrowText,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.8,
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        trip.displayTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      if (dateRangeText != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          dateRangeText,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                      _buildOwnerRow(
+                        theme,
+                        scheme.surfaceContainerHigh,
+                        scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: TpSpacing.s2),
+                if (moreMenu != null)
+                  moreMenu!
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(right: TpSpacing.s2),
+                    child: Icon(
+                      CupertinoIcons.chevron_right,
+                      size: 15,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: TpSpacing.s1),
-                ],
-                Text(trip.displayTitle, style: theme.textTheme.titleMedium),
-                if (dateRangeText != null) ...[
-                  const SizedBox(height: TpSpacing.s1),
-                  Text(
-                    dateRangeText,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-                _buildOwnerRow(theme, coverBackground, coverForeground),
               ],
             ),
           ),
-          const SizedBox(width: TpSpacing.s2),
-          if (moreMenu != null)
-            moreMenu!
-          else
-            Icon(
-              CupertinoIcons.chevron_right,
-              size: 18,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBand(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final eyebrowText = _eyebrowText;
+    final foreground = ended
+        ? scheme.onSurfaceVariant
+        : scheme.onPrimaryContainer;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: scheme.surface),
+      child: DecoratedBox(
+        key: ValueKey('trip-card-band-${trip.tripId}'),
+        decoration: ended
+            ? BoxDecoration(color: scheme.surfaceContainerHigh)
+            : BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [scheme.primaryContainer, scheme.tintSubtle],
+                ),
+              ),
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            if (!ended)
+              const Positioned(
+                right: -16,
+                top: -40,
+                child: ExcludeSemantics(
+                  child: TpBrandRings(size: 110, opacity: 0.9),
+                ),
+              ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 58),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: TpSpacing.s4,
+                  vertical: TpSpacing.s3,
+                ),
+                child: Row(
+                  children: [
+                    ExcludeSemantics(
+                      child: Icon(
+                        CupertinoIcons.location_solid,
+                        size: 16,
+                        color: foreground,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: eyebrowText == null
+                          ? const SizedBox.shrink()
+                          : Text(
+                              eyebrowText,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: foreground,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                    ),
+                    if (ended)
+                      DecoratedBox(
+                        key: ValueKey('trip-card-status-${trip.tripId}'),
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          borderRadius: BorderRadius.circular(TpRadius.pill),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: TpSpacing.s2,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            '已結束',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

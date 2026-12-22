@@ -11,6 +11,7 @@ class TpContentSurface extends StatelessWidget {
     this.semanticLabel,
     this.color,
     this.padding = const EdgeInsets.all(TpSpacing.s4),
+    this.radius = TpRadius.lg,
   });
 
   final Widget child;
@@ -19,6 +20,7 @@ class TpContentSurface extends StatelessWidget {
   final String? semanticLabel;
   final Color? color;
   final EdgeInsetsGeometry padding;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +32,7 @@ class TpContentSurface extends StatelessWidget {
       label: semanticLabel,
       child: Material(
         color: color ?? theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(TpRadius.lg),
+        borderRadius: BorderRadius.circular(radius),
         clipBehavior: Clip.antiAlias,
         child: onTap == null && onLongPress == null
             ? content
