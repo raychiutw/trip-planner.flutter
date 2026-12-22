@@ -1775,11 +1775,12 @@ void main() {
         'startDate': '2026-07-01',
         'endDate': '2026-07-05',
         'countries': 'JP',
+        'destination_countries': 'JP',
         'published': 0,
         'data_source': 'manual',
         'lang': 'zh-TW',
         'destinations': [
-          {'name': '東京', 'lat': 35.68, 'lng': 139.76},
+          {'name': '東京', 'lat': 35.68, 'lng': 139.76, 'country': 'JP'},
         ],
       },
     );
@@ -1789,6 +1790,7 @@ void main() {
       startDate: '2026-07-01',
       endDate: '2026-07-05',
       countries: 'JP',
+      destinationCountries: 'JP',
       destinations: const [
         DestinationInput(name: '東京', lat: 35.68, lng: 139.76, country: 'JP'),
       ],
@@ -1847,9 +1849,10 @@ void main() {
       (server) => server.reply(200, {'ok': true}),
       data: {
         'countries': 'JP,KR',
+        'destination_countries': 'KR',
         'destinations': [
           {'name': 'A'},
-          {'name': 'B'},
+          {'name': 'B', 'country': 'KR'},
         ],
       },
     );
@@ -1857,9 +1860,10 @@ void main() {
       tripRepository.updateTrip(
         'tokyo',
         countries: 'JP,KR',
+        destinationCountries: 'KR',
         destinations: const [
           DestinationInput(name: 'A'),
-          DestinationInput(name: 'B'),
+          DestinationInput(name: 'B', country: 'KR'),
         ],
       ),
       completes,

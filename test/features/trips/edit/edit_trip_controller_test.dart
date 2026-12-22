@@ -76,6 +76,7 @@ void main() {
         title: any(named: 'title'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         published: any(named: 'published'),
         dataSource: any(named: 'dataSource'),
         lang: any(named: 'lang'),
@@ -127,6 +128,7 @@ void main() {
         title: any(named: 'title'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         published: any(named: 'published'),
         dataSource: any(named: 'dataSource'),
         lang: any(named: 'lang'),
@@ -143,6 +145,7 @@ void main() {
         title: any(named: 'title'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         published: any(named: 'published'),
         dataSource: any(named: 'dataSource'),
         lang: any(named: 'lang'),
@@ -180,6 +183,7 @@ void main() {
         title: any(named: 'title'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         published: any(named: 'published'),
         dataSource: any(named: 'dataSource'),
         lang: any(named: 'lang'),
@@ -208,6 +212,7 @@ void main() {
           title: any(named: 'title'),
           description: any(named: 'description'),
           countries: any(named: 'countries'),
+          destinationCountries: any(named: 'destinationCountries'),
           published: any(named: 'published'),
           dataSource: any(named: 'dataSource'),
           lang: any(named: 'lang'),
@@ -224,6 +229,7 @@ void main() {
                 title: any(named: 'title'),
                 description: any(named: 'description'),
                 countries: captureAny(named: 'countries'),
+                destinationCountries: any(named: 'destinationCountries'),
                 published: any(named: 'published'),
                 dataSource: any(named: 'dataSource'),
                 lang: any(named: 'lang'),
@@ -299,6 +305,139 @@ void main() {
       ctrl.setTitle('新標題');
       await ctrl.save();
       expect(sentCountries(), isNull);
+    });
+  });
+
+  group('重開後移除目的地，國家跟著移除（trip-planner#1891）', () {
+    const kyoto = TripDestination(name: '京都', country: 'JP');
+    const nara = TripDestination(name: '奈良', country: 'JP');
+    const busan = TripDestination(name: '釜山', country: 'KR');
+    const unknown = TripDestination(name: '某地');
+
+    Trip trip(
+      String countries,
+      String? destinationCountries,
+      List<TripDestination> destinations,
+    ) => Trip(
+      id: 'okinawa',
+      name: 'Okinawa',
+      title: '原標題',
+      countries: countries,
+      destinationCountries: destinationCountries,
+      destinations: destinations,
+    );
+
+    setUp(() {
+      when(
+        () => repo.updateTrip(
+          any(),
+          title: any(named: 'title'),
+          countries: any(named: 'countries'),
+          destinationCountries: any(named: 'destinationCountries'),
+          destinations: any(named: 'destinations'),
+        ),
+      ).thenAnswer((_) async {});
+    });
+
+    List<Object?> sent() => verify(
+      () => repo.updateTrip(
+        any(),
+        title: any(named: 'title'),
+        countries: captureAny(named: 'countries'),
+        destinationCountries: captureAny(named: 'destinationCountries'),
+        destinations: any(named: 'destinations'),
+      ),
+    ).captured;
+
+    Future<(EditTripController, EditTripState Function())> open(Trip t) async {
+      final c = makeC(t);
+      final ctrl = await loaded(c);
+      return (ctrl, () => c.read(editTripControllerProvider('okinawa')));
+    }
+
+    test('移除某國唯一的目的地：該國從行程國家移除並送出', () async {
+      final (ctrl, state) = await open(trip('JP,KR', 'JP,KR', [kyoto, busan]));
+      ctrl.removeDestination(1);
+      expect(state().countries, ['JP']);
+      expect(state().suggestedCountries, ['JP']);
+      await ctrl.save();
+      expect(sent(), ['JP', 'JP']);
+      expect(state().destinations.single.country, 'JP');
+    });
+
+    test('同國還有其他目的地：保留', () async {
+      final (ctrl, state) = await open(trip('JP', 'JP', [kyoto, nara]));
+      ctrl.removeDestination(0);
+      expect(state().countries, ['JP']);
+      await ctrl.save();
+      expect(sent(), [null, null]);
+    });
+
+    test('使用者手動加的國家：不會被自動移除', () async {
+      final (ctrl, state) = await open(trip('JP,KR', 'JP', [kyoto, busan]));
+      ctrl.removeDestination(1);
+      expect(state().countries, ['JP', 'KR']);
+      await ctrl.save();
+      expect(sent(), [null, null]);
+    });
+
+    test('舊 api 沒有國家欄位：照舊只增不減', () async {
+      final (ctrl, state) = await open(
+        trip('JP,KR', null, const [
+          TripDestination(name: '京都'),
+          TripDestination(name: '釜山'),
+        ]),
+      );
+      ctrl.removeDestination(1);
+      ctrl.removeDestination(0);
+      expect(state().countries, ['JP', 'KR']);
+      await ctrl.save();
+      expect(sent(), [null, null]);
+    });
+
+    test('剩下的目的地沒有國家資料：不確定是否同國，保留', () async {
+      final (ctrl, state) = await open(trip('JP', 'JP', [kyoto, unknown]));
+      ctrl.removeDestination(0);
+      expect(state().countries, ['JP']);
+    });
+
+    test('只是打開表單：國家沒有對應的目的地也不移除、不算變更', () async {
+      final (ctrl, state) = await open(trip('KR,JP', 'JP,KR', [kyoto]));
+      expect(state().countries, ['KR', 'JP']);
+      expect(ctrl.hasChanges, isFalse);
+    });
+
+    test('使用者拿掉過的國家：重開後不會由既有目的地加回來', () async {
+      final (ctrl, state) = await open(trip('JP', 'JP', [kyoto, busan]));
+      expect(state().countries, ['JP']);
+      expect(ctrl.hasChanges, isFalse);
+    });
+
+    test('新目的地帶入的國家記為由目的地帶入，手動加的不記', () async {
+      final (ctrl, _) = await open(trip('JP', 'JP', [kyoto]));
+      ctrl.addCountry('TH');
+      ctrl.addDestination(const DestinationInput(name: '首爾', country: 'KR'));
+      await ctrl.save();
+      expect(sent(), ['JP,KR,TH', 'JP,KR']);
+    });
+
+    test('來源不明的既有國家，加同國目的地後仍不算由目的地帶入', () async {
+      final (ctrl, _) = await open(trip('JP', null, const []));
+      ctrl.addDestination(const DestinationInput(name: '大阪', country: 'JP'));
+      ctrl.addCountry('TH');
+      await ctrl.save();
+      expect(sent(), ['JP,TH', '']);
+    });
+
+    test('拿掉再手動加回的國家改算手動，國家沒變也要存', () async {
+      final (ctrl, state) = await open(trip('JP', 'JP', [kyoto]));
+      ctrl.removeCountry('JP');
+      ctrl.addCountry('JP');
+      expect(ctrl.unsentFields, contains(EditField.countries));
+      await ctrl.save();
+      expect(sent(), ['JP', '']);
+      ctrl.removeDestination(0);
+      expect(state().countries, ['JP']);
     });
   });
 }
