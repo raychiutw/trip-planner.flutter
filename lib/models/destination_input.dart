@@ -38,6 +38,7 @@ class DestinationInput {
     'name': name,
     'lat': ?lat,
     'lng': ?lng,
+    'country': ?country,
     'day_quota': ?dayQuota,
   };
 }

@@ -132,6 +132,16 @@ abstract final class TpSpacing {
   static const navHeight = 88.0;
 }
 
+abstract final class TpCappedLabel {
+  static const maxScale = 1.35;
+
+  static TextScaler scaler(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxScale);
+
+  static bool isCapped(BuildContext context, double fontSize) =>
+      MediaQuery.textScalerOf(context).scale(fontSize) > fontSize * maxScale;
+}
+
 /// 浮動五分頁的實際佔位；地圖 accessory 與 root scroll 共用。
 abstract final class TpRootTabGeometry {
   static const horizontalMargin = 16.0;
@@ -140,14 +150,6 @@ abstract final class TpRootTabGeometry {
   static const iconLabelSpacing = 4.0;
   static const labelFontSize = 11.0;
   static const labelLineHeight = 1.3;
-  static const maxLabelScale = 1.35;
-
-  static TextScaler labelScaler(BuildContext context) =>
-      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxLabelScale);
-
-  static bool labelScaleCapped(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(labelFontSize) >
-      labelFontSize * maxLabelScale;
 
   /// App 指定的字符、行距與文字尺寸；只提供公開 barHeight 所需的佔位。
   /// 保留上下各 8pt，避免套件為了固定高度再次縮小 Dynamic Type 文字。
@@ -155,7 +157,7 @@ abstract final class TpRootTabGeometry {
     final contentHeight =
         iconSize +
         iconLabelSpacing +
-        labelScaler(context).scale(labelFontSize) * labelLineHeight +
+        TpCappedLabel.scaler(context).scale(labelFontSize) * labelLineHeight +
         16;
     return contentHeight > expandedBarHeight
         ? contentHeight

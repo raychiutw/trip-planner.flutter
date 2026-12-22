@@ -86,6 +86,18 @@ const _quickMenuItems = [
   ),
 ];
 
+void _expectCompleteLabel(WidgetTester tester, String label) {
+  final text = tester.renderObject<RenderParagraph>(find.text(label));
+  expect(text.didExceedMaxLines, isFalse);
+  expect(text.textScaler.scale(10), closeTo(13.5, 0.001));
+  final button = find.ancestor(
+    of: find.text(label),
+    matching: find.byType(TpToolbarTextButton),
+  );
+  expect(tester.getSize(button).width, greaterThan(text.size.width));
+  expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
+}
+
 void main() {
   testWidgets('large sheet 返回與關閉字符保留品牌 tint 且分別可操作', (tester) async {
     var backs = 0;
@@ -2181,11 +2193,7 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.text('取消'), findsOneWidget);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('tp-app-bar-cancel'))).width,
-      greaterThan(64),
-    );
+    _expectCompleteLabel(tester, '取消');
   });
 
   testWidgets('sheet header centers its title between optional controls', (
@@ -2593,18 +2601,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('tp-app-bar-cancel')), findsOneWidget);
-    expect(find.text('儲存'), findsOneWidget);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('tp-app-bar-cancel'))).width,
-      greaterThan(64),
-    );
-    expect(
-      tester
-          .getSize(find.byKey(const ValueKey('tp-app-bar-primary-action')))
-          .width,
-      greaterThan(64),
-    );
+    _expectCompleteLabel(tester, '取消');
+    _expectCompleteLabel(tester, '儲存');
     expect(find.byKey(const ValueKey('app-large-sheet-close')), findsNothing);
   });
 

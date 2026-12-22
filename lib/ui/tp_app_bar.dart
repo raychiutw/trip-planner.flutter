@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/tokens.dart';
 import 'tp_glass_surface.dart';
+import 'tp_large_content_viewer.dart';
 import 'tp_more_menu.dart';
 
 export 'tp_more_menu.dart';
@@ -57,24 +59,28 @@ class TpToolbarTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: TpSpacing.tapMin,
-        minHeight: TpSpacing.tapMin,
-      ),
-      child: TextButton(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          backgroundColor: prominent ? scheme.tintFill : null,
-          foregroundColor: prominent ? scheme.onPrimary : null,
-          disabledBackgroundColor: prominent
-              ? scheme.onSurface.withValues(alpha: 0.12)
-              : null,
-          shape: prominent ? const StadiumBorder() : null,
+    return TpLargeContentViewer(
+      label: label,
+      onActivate: onPressed,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: TpSpacing.tapMin,
+          minHeight: TpSpacing.tapMin,
         ),
-        onPressed: onPressed,
-        child: Text(label, maxLines: 1),
+        child: TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            backgroundColor: prominent ? scheme.tintFill : null,
+            foregroundColor: prominent ? scheme.onPrimary : null,
+            disabledBackgroundColor: prominent
+                ? scheme.onSurface.withValues(alpha: 0.12)
+                : null,
+            shape: prominent ? const StadiumBorder() : null,
+          ),
+          onPressed: onPressed,
+          child: Text(label, maxLines: 1),
+        ),
       ),
     );
   }
@@ -95,26 +101,31 @@ class TpToolbarDoneButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      container: true,
+    return TpLargeContentViewer(
       label: kToolbarDoneLabel,
-      button: true,
-      enabled: onPressed != null,
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: SizedBox(
-        width: TpSpacing.tapMin,
-        height: TpSpacing.tapMin,
-        child: IconButton(
-          style: IconButton.styleFrom(
-            minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-            backgroundColor: scheme.tintFill,
-            foregroundColor: scheme.onPrimary,
-            disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
-            shape: const CircleBorder(),
+      icon: CupertinoIcons.checkmark_alt,
+      onActivate: onPressed,
+      child: Semantics(
+        container: true,
+        label: kToolbarDoneLabel,
+        button: true,
+        enabled: onPressed != null,
+        excludeSemantics: true,
+        onTap: onPressed,
+        child: SizedBox(
+          width: TpSpacing.tapMin,
+          height: TpSpacing.tapMin,
+          child: IconButton(
+            style: IconButton.styleFrom(
+              minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
+              backgroundColor: scheme.tintFill,
+              foregroundColor: scheme.onPrimary,
+              disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
+              shape: const CircleBorder(),
+            ),
+            onPressed: onPressed,
+            icon: const Icon(CupertinoIcons.checkmark_alt, size: 20),
           ),
-          onPressed: onPressed,
-          icon: const Icon(CupertinoIcons.checkmark_alt, size: 20),
         ),
       ),
     );
@@ -238,22 +249,30 @@ class TpSheetHeader extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
 
+  static const _titleInset = 88 - TpSpacing.s4;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
       height: 56,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 88),
-            child: TpHeaderTitle(key: titleKey, child: Text(title)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+        child: LayoutBuilder(
+          builder: (context, constraints) => NavigationToolbar(
+            middleSpacing: TpSpacing.s2,
+            leading: leading == null
+                ? null
+                : Center(widthFactor: 1, child: leading),
+            middle: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: math.max(0, constraints.maxWidth - 2 * _titleInset),
+              ),
+              child: TpHeaderTitle(key: titleKey, child: Text(title)),
+            ),
+            trailing: trailing,
           ),
-          if (leading != null) Positioned(left: TpSpacing.s4, child: leading!),
-          if (trailing != null)
-            Positioned(right: TpSpacing.s4, child: trailing!),
-        ],
+        ),
       ),
     );
   }

@@ -150,3 +150,44 @@ List<String> resolveTripCountries(
       if (!choices.removed.contains(c)) c,
   ];
 }
+
+bool _mayHaveDestinationIn(
+  String code,
+  Iterable<String?> destinationCountries,
+) => destinationCountries.any((c) => c == null || c.toUpperCase() == code);
+
+List<String> countriesFromDestinations(
+  List<String> countries,
+  String? recorded,
+  Iterable<String?> destinationCountries,
+) {
+  final codes = parseTripCountries(recorded);
+  return [
+    for (final c in countries)
+      if (codes.contains(c) && _mayHaveDestinationIn(c, destinationCountries))
+        c,
+  ];
+}
+
+List<String> withoutLeftoverCountries(
+  List<String> base,
+  List<String> fromDestinations,
+  Iterable<String?> destinationCountries,
+) => [
+  for (final c in base)
+    if (!fromDestinations.contains(c) ||
+        _mayHaveDestinationIn(c, destinationCountries))
+      c,
+];
+
+List<String> destinationCountriesToSave(
+  List<String> countries,
+  List<String> base,
+  List<String> fromDestinations,
+  CountryChoices choices,
+) => [
+  for (final c in countries)
+    if (!choices.added.contains(c) &&
+        (fromDestinations.contains(c) || !base.contains(c)))
+      c,
+];

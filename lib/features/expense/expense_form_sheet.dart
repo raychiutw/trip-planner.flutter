@@ -17,6 +17,7 @@ import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_action_item.dart';
+import '../../ui/tp_large_content_viewer.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
@@ -358,15 +359,20 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
     setState(() => _splitOpen = true);
     widget.formController.headerOverride = TpSheetHeader(
       title: '分攤',
-      leading: TextButton.icon(
-        key: const ValueKey('expense-split-back'),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-          padding: const EdgeInsets.only(right: TpSpacing.s2),
+      leading: TpLargeContentViewer(
+        label: _sheetTitle,
+        icon: CupertinoIcons.chevron_back,
+        onActivate: _closeSplit,
+        child: TextButton.icon(
+          key: const ValueKey('expense-split-back'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
+            padding: const EdgeInsets.only(right: TpSpacing.s2),
+          ),
+          onPressed: _closeSplit,
+          icon: const Icon(CupertinoIcons.chevron_back, size: 20),
+          label: Text(_sheetTitle, maxLines: 1),
         ),
-        onPressed: _closeSplit,
-        icon: const Icon(CupertinoIcons.chevron_back, size: 20),
-        label: Text(_sheetTitle, maxLines: 1),
       ),
     );
   }

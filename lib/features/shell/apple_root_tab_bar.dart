@@ -4,6 +4,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app/root_tabs.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_glass_surface.dart';
+import '../../ui/tp_large_content_viewer.dart';
 
 /// root tabs；套件負責選取指示、點選與拖曳。
 /// App 只整合品牌前景、媒體背景、無障礙與佔位，不隨捲動縮小。
@@ -26,20 +27,6 @@ class AppleRootTabBar extends StatefulWidget {
 }
 
 class _AppleRootTabBarState extends State<AppleRootTabBar> {
-  final _largeContentViewer = OverlayPortalController();
-  RootTab? _largeContentTab;
-
-  void _showLargeContent(RootTab tab) {
-    setState(() => _largeContentTab = tab);
-    _largeContentViewer.show();
-  }
-
-  void _hideLargeContent() {
-    if (_largeContentTab == null) return;
-    _largeContentViewer.hide();
-    setState(() => _largeContentTab = null);
-  }
-
   void _select(int index) {
     widget.onSelected(index);
     // branch 的 Navigator 會先接手焦點；導覽完成後留在使用者剛操作的 tab，
@@ -54,36 +41,23 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
 
   @override
   Widget build(BuildContext context) {
-    final capped = TpRootTabGeometry.labelScaleCapped(context);
-    return OverlayPortal(
-      controller: _largeContentViewer,
-      overlayChildBuilder: (context) => switch (_largeContentTab) {
-        final RootTab tab => _LargeContentViewer(tab: tab),
-        null => const SizedBox.shrink(),
-      },
-      child: KeyedSubtree(
-        key: const ValueKey('apple-root-tab-bar'),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            TpRootTabGeometry.horizontalMargin,
-            0,
-            TpRootTabGeometry.horizontalMargin,
-            widget.inline
-                ? TpSpacing.s2
-                : TpRootTabGeometry.bottomOffset(context),
-          ),
-          child: MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TpRootTabGeometry.labelScaler(context)),
-            child: _buildBar(capped: capped),
-          ),
+    return KeyedSubtree(
+      key: const ValueKey('apple-root-tab-bar'),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          TpRootTabGeometry.horizontalMargin,
+          0,
+          TpRootTabGeometry.horizontalMargin,
+          widget.inline
+              ? TpSpacing.s2
+              : TpRootTabGeometry.bottomOffset(context),
         ),
+        child: _buildBar(context),
       ),
     );
   }
 
-  Widget _buildBar({required bool capped}) {
+  Widget _buildBar(BuildContext context) {
     final inline = widget.inline;
     final selectedIndex = widget.selectedIndex;
     final tabBar = TpNavigationGlassTabBar(
@@ -104,20 +78,25 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
     // 只補可穿透指標的無障礙區域；點選與拖曳仍由底下的套件處理。
     return Stack(
       children: [
-        ExcludeFocus(child: ExcludeSemantics(child: tabBar)),
+        ExcludeFocus(
+          child: ExcludeSemantics(
+            child: MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TpCappedLabel.scaler(context)),
+              child: tabBar,
+            ),
+          ),
+        ),
         Positioned.fill(
           child: Row(
             children: [
               for (var index = 0; index < RootTab.values.length; index++)
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    excludeFromSemantics: true,
-                    onLongPressStart: capped
-                        ? (_) => _showLargeContent(RootTab.values[index])
-                        : null,
-                    onLongPressEnd: capped ? (_) => _hideLargeContent() : null,
-                    onLongPressCancel: capped ? _hideLargeContent : null,
+                  child: TpLargeContentViewer(
+                    label: RootTab.values[index].label,
+                    icon: RootTab.values[index].activeIcon,
+                    labelFontSize: TpRootTabGeometry.labelFontSize,
                     child: Semantics(
                       key: ValueKey(
                         inline
@@ -149,51 +128,6 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _LargeContentViewer extends StatelessWidget {
-  const _LargeContentViewer({required this.tab});
-
-  final RootTab tab;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return IgnorePointer(
-      child: Center(
-        child: ExcludeSemantics(
-          child: Container(
-            key: const ValueKey('root-tab-large-content-viewer'),
-            width: 180,
-            padding: const EdgeInsets.all(TpSpacing.s5),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(TpRadius.lg),
-              boxShadow: [
-                BoxShadow(
-                  blurRadius: 24,
-                  color: colors.shadow.withValues(alpha: 0.26),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(tab.activeIcon, size: 64, color: colors.primary),
-                const SizedBox(height: TpSpacing.s2),
-                MediaQuery.withNoTextScaling(
-                  child: Text(
-                    tab.label,
-                    style: TextStyle(fontSize: 34, color: colors.onSurface),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
