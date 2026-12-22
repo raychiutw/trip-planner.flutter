@@ -74,7 +74,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策（2026-12-22 #1885，推翻「全 App 不使用 Large Title」）**：主分頁（行程一覽、分帳、收藏、Bot）在內容最上方放 34pt 大標題，捲到標題列底下後標題列才淡入置中 inline 標題；行程頁以品牌 hero 當頁面標題（anchored），hero 捲到標題列底下後才出現 inline 標題，內容太短捲不到時標題列也不重複顯示；地圖、空／載入狀態與路由畫面維持 inline。標題由 `TpRootScaffold`／`TpAppBar` 自繪，不使用 `CupertinoNavigationBar`（見 [ADR-0001](docs/adr/0001-keep-liquid-glass-over-native-cupertino.md)）。
 - **HIG 必須**：返回、關閉或取消位於 leading；頁面動作與帳號位於 trailing。
 - **Tripline 決策**：每個 App 內容頁右上角固定顯示 `person.crop.circle`，不顯示照片、姓名縮寫或自訂頭像。
-- **Tripline 決策**：媒體背景上的帳號與定位按鈕採共用 45% 黑色填色與白色符號，讓背景更通透，圖示對實際合成背景仍達 3:1。日期選擇器維持 70% `surfaceContainerLow`、未選日期採不透明 `onSurface`；日期選取仍為中性底與 tint 前景。提高對比／降低透明度各自改用不透明系統底與對應前景，標題及其他媒體控制項沿用既有配方（ADR-0004）。
+- **Tripline 決策**：媒體背景上的帳號與定位按鈕採共用 45% 黑色填色與白色符號，讓背景更通透，圖示對實際合成背景仍達 3:1。日期選擇器維持 70% `surfaceContainerLow`、未選日期採不透明 `onSurface`；選中 Day 是不透明的深色淡柔褐底（深色 `tintBackground` 疊 `secondary`）與 tint 前景（2026-12-22 owner 決定，選中文字對底 ≥4.5）。提高對比／降低透明度各自改用不透明系統底與對應前景，標題及其他媒體控制項沿用既有配方（ADR-0004）。
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作；其他動作進入 system `…` menu。
@@ -225,7 +225,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：行程 POI accessory 沒有垂直拖曳、detent 或 grabber。
 - **Tripline 決策**：行程 POI accessory 只有外層**單一玻璃表面**（圓角與 root tab bar 同心）；卡片本身完全透明，不填色（目前卡也不填底色）、不畫外框與陰影，避免玻璃內再巢狀一塊亮底（§16）。版型是精簡單行：玻璃高 68pt、編號徽章 32pt、標題下一行是「時間 · 類型」；卡片之間以 1pt、前景色 30% 的分隔線區隔（第一張前不畫；0.5pt 在玻璃上看不見），間距緊湊。accessory 浮在底部帶狀遮蔽之上（距 tab bar 16pt），否則帶狀遮蔽會在玻璃下緣壓出一條黑帶。目前卡只用前景表達：徽章變實心（白字）、標題加粗；其餘卡徽章維持 16% 填色加 1.5pt 環。Google POI 卡有兩列，仍用 88pt。設計稿見 [poi-accessory-single-glass](docs/design/poi-accessory-single-glass.html)（[預覽圖](docs/design/poi-accessory-single-glass.png)，方案 C＋分隔線）。
 - **Tripline 決策**：地圖是暗化後的媒體背景，媒體上的導覽控制項（日期選擇器、root tab 選取底與選取前景、POI 卡片文字）淺色模式也一律用深色系統色與白色前景，與深色模式外觀一致；無障礙降級（提高對比、降低透明度）仍走不透明的 system surface。
-- **Tripline 決策**：目前選取的卡使用與 root tab bar、Day selector 相同的中性選取底（品牌 tint 只上前景）；未選取的卡不畫底色、外框或分隔線，只靠間距區隔（同時最多看到目前卡與露出的下一張，分隔線不會有出現的位置）。
+- **Tripline 決策**：目前選取的卡不另畫選取底，以柔褐標題與實心徽章表達（#1889）；未選取的卡不畫底色、外框或分隔線，只靠間距區隔（同時最多看到目前卡與露出的下一張，分隔線不會有出現的位置）。
 - **Tripline 決策**：不顯示頁碼點，也不顯示 `N / M` 計數；位置資訊由「露出下一張卡」、編號徽章與 semantics（第 N 個，共 M 個）承擔。編號徽章為當日 pin 色 16% 填色加 1.5pt 圓環（地圖逐日色是既有 rainbow 例外）。
 - **Tripline 決策**：選取外部 POI 時，以外部 POI compact card 暫時取代行程 POI 列；關閉後恢復原本 Day、卡片位置與 marker 狀態。
 - **HIG 必須**：卡片需顯示名稱、時間與本地化類型；缺位置時明確顯示「尚無位置」。
