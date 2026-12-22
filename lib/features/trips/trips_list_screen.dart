@@ -14,7 +14,7 @@ import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/clock.dart';
-import '../../app/stream_retry_coordinator.dart';
+import '../../app/my_trips.dart';
 import '../../models/display_format.dart';
 import '../../models/trip.dart';
 import '../../models/trip_countdown.dart';
@@ -158,18 +158,6 @@ enum _TripsToolbarAction {
   updatedDesc,
   startDateAsc,
 }
-
-final Provider<StreamRetryCoordinator> myTripsRetryProvider = Provider((ref) {
-  final retry = StreamRetryCoordinator(() => ref.invalidate(myTripsProvider));
-  ref.onDispose(retry.dispose);
-  return retry;
-});
-
-/// `GET /my-trips` 清單（SWR:stale→fresh;刪除後 invalidate refresh）。
-final myTripsProvider = StreamProvider<List<TripSummary>>((ref) {
-  final repository = ref.watch(tripRepositoryProvider);
-  return ref.read(myTripsRetryProvider).track(repository.watchMyTrips);
-});
 
 /// 行程清單（root tab「行程」分頁）：inline 頁首「我的行程」+ 搜尋框 + 分段篩選
 /// + 下拉更新 + 單欄卡片清單。搜尋/篩選置於大標題下方,隨內容捲動(Notes/Mail 慣例)。

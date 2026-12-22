@@ -25,7 +25,7 @@ import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_settings_group.dart';
 import '../../account/third_party_access_widgets.dart';
-import '../../trips/trips_list_screen.dart' show myTripsProvider;
+import '../../../app/my_trips.dart';
 import '../my_bots_provider.dart';
 import 'bot_connect_draft.dart';
 import 'bot_final_step.dart';

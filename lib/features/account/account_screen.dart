@@ -22,7 +22,7 @@ import '../../theme/tokens.dart';
 import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_tap_target.dart';
-import '../trips/trips_list_screen.dart' show myTripsProvider;
+import '../../app/my_trips.dart';
 import 'account_sessions_screen.dart';
 import 'developer_apps_screen.dart';
 import 'settings/app_lock_row.dart';

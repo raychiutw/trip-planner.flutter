@@ -25,7 +25,7 @@ import '../trip_detail/trip_days_lookup.dart';
 import '../trips/current_trip_provider.dart';
 import '../trips/current_trip_shell.dart';
 import '../trips/trip_title_button.dart';
-import '../trips/trips_list_screen.dart';
+import '../../app/my_trips.dart';
 import 'expense_form_sheet.dart';
 import 'expense_providers.dart';
 import 'expense_settlement_widgets.dart';

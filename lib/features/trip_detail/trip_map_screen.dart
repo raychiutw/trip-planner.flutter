@@ -23,7 +23,7 @@ import '../map/google_maps_external_launcher.dart';
 import '../map/map_location.dart';
 import '../map/map_style.dart';
 import '../trips/trip_title_button.dart';
-import '../trips/trips_list_screen.dart';
+import '../../app/my_trips.dart';
 import 'google_poi_accessory_card.dart';
 import 'selected_day_provider.dart';
 import 'trip_days_lookup.dart';

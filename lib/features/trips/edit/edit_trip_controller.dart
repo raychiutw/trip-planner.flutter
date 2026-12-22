@@ -16,7 +16,7 @@ import '../../../models/day.dart';
 import '../../../models/destination_input.dart';
 import '../../../models/trip_countries.dart';
 import '../../trip_detail/trip_providers.dart';
-import '../trips_list_screen.dart';
+import '../../../app/my_trips.dart';
 
 class EditTripState {
   const EditTripState({

@@ -10,7 +10,7 @@ import '../../api/providers.dart';
 import '../expense/expense_providers.dart';
 import '../favorites/favorites_providers.dart';
 import '../trip_detail/entry_mutations.dart';
-import '../trips/trips_list_screen.dart';
+import '../../app/my_trips.dart';
 
 /// 待同步(離線佇列)筆數;隨佇列變動(入隊/同步/清空)反應式更新,供 banner badge。
 final offlinePendingCountProvider = StreamProvider<int>((ref) async* {

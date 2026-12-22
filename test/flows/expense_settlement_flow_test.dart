@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/providers.dart';
@@ -12,7 +13,6 @@ import 'package:tripline/app/adaptive.dart' show AppKeyboardDismissRegion;
 import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/features/expense/expense_settlement_screen.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 

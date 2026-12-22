@@ -26,7 +26,7 @@ import '../../ui/tp_root_scaffold.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../trips/current_trip_provider.dart';
 import '../trips/trip_title_button.dart';
-import '../trips/trips_list_screen.dart';
+import '../../app/my_trips.dart';
 import '../trips/audit/trip_audit_screen.dart';
 import '../trips/collab/collab_screen.dart';
 import '../trips/edit/edit_trip_screen.dart';

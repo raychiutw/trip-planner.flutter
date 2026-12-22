@@ -330,7 +330,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 ### Provider override
 
 - 資料 provider 是 **`StreamProvider`**，override 要回 `Stream`，不是 `Future`：
-  - `myTripsProvider`（`lib/features/trips/trips_list_screen.dart:157`）→ `myTripsProvider.overrideWith((ref) => Stream.value(fakeTrips))`（用例：`test/features/trips/trips_list_screen_test.dart:150`）。
+  - `myTripsProvider`（`lib/app/my_trips.dart`）→ `myTripsProvider.overrideWith((ref) => Stream.value(fakeTrips))`（用例：`test/features/trips/trips_list_screen_test.dart:150`）。
   - `tripDetailProvider` / `tripDaysProvider` / `tripNotesProvider` 是 `StreamProvider.family`（`lib/features/trip_detail/trip_providers.dart:16,32,49`）→ `tripDaysProvider.overrideWith((ref, tripId) => Stream.value(fakeDays))` 一次覆寫所有 key。
 - 驗證行程清單或日期重試時，override `tripRepositoryProvider` 並控制 `watchMyTrips()`／`watchDays(tripId)` 的來源串流，保留正式 `myTripsProvider` → `myTripsRetryProvider`、`tripDaysProvider(tripId)` → `tripDaysRetryProvider(tripId)` 追蹤鏈。直接 override 資料 provider 會繞過 `StreamRetryCoordinator.track()`，使重試 Future 無法隨來源 error／done／取消完成；一般只驗證資料呈現的測試仍可直接 override 資料 provider。
 - flutter_riverpod 3.x 未匯出 `Override` 型別 —— overrides 直接在 `ProviderScope` / `ProviderContainer` 建構處以 list literal 傳入，不要宣告 `List<Override>` 變數。

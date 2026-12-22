@@ -19,7 +19,7 @@ import '../../ui/tp_state_view.dart';
 import '../account/account_sheet.dart';
 import '../offline/offline_status_banner.dart';
 import '../trips/current_trip_provider.dart';
-import '../trips/trips_list_screen.dart';
+import '../../app/my_trips.dart';
 import 'apple_root_tab_bar.dart';
 
 /// 5-tab 自適應導覽外殼：行程／地圖／分帳／收藏／Bot。

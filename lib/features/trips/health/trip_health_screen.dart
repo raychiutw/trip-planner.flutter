@@ -23,7 +23,7 @@ import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../bot/ask_your_bot_card.dart';
 import '../../bot/bot_source_label.dart';
-import '../trips_list_screen.dart';
+import '../../../app/my_trips.dart';
 
 /// Shows the latest health report written by the user's Bot.
 class TripHealthScreen extends ConsumerStatefulWidget {
