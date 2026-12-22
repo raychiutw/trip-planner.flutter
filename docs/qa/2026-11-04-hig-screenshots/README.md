@@ -19,15 +19,23 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 ## 本機帳本、記支出、支出明細、分帳成員（trip-planner#1855）
 
-新增 `expense-ledger`、`expense-needs-online`、`expense-add`、`expense-detail`、`expense-members` 5 個場景，並重拍 `expense`、`expense-viewer`（標題列多了「＋」「⋯」、viewer 改看帳本的寫入權限）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）。sheet 與詳情頁標題列的文字按鈕在主機字型下顯示為缺字方塊，是渲染環境限制，有模擬器時應重拍。
+新增 `expense-ledger`、`expense-needs-online`、`expense-add`、`expense-detail`、`expense-members` 5 個場景，並重拍 `expense`、`expense-viewer`（標題列多了「＋」「⋯」、viewer 改看帳本的寫入權限）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）。當時標題列的文字按鈕有缺字方塊，已由 #715 重拍取代。
 
 ## 結算、還款與分帳的衝突處理（trip-planner#1856）
 
-新增 `expense-summary`、`expense-settlement`、`expense-settlement-combined`、`expense-settlement-missing-rates`、`expense-settlement-settled`、`expense-repayment-add`、`sync-conflict-expense` 7 個場景，並重拍 `expense-ledger`（我的收支改成應收／應付）、`sync-conflict-sheet`、`sync-conflict-sheet-many`（右上改為「完成」）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；後兩張原本是模擬器拍的，這次改成主機渲染，有模擬器時應重拍。
+新增 `expense-summary`、`expense-settlement`、`expense-settlement-combined`、`expense-settlement-missing-rates`、`expense-settlement-settled`、`expense-repayment-add`、`sync-conflict-expense` 7 個場景，並重拍 `expense-ledger`（我的收支改成應收／應付）、`sync-conflict-sheet`、`sync-conflict-sheet-many`（右上改為「完成」）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；後兩張原本是模擬器拍的，當時改成主機渲染，已由 #715 重拍取代。
 
 ## 分帳審查修正（trip-planner#1827）
 
-新增 `expense-member-edit`（編輯分帳成員：對應帳號、不能刪除時的說明）、`expense-add-currency-load-failed`（記支出時幣別清單載入失敗）2 個場景，並重拍 `expense-detail`（多了誰記錄與最後誰修改）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；標題列與橫幅裡的文字按鈕在主機字型下仍是缺字方塊，有模擬器時應重拍。
+新增 `expense-member-edit`（編輯分帳成員：對應帳號、不能刪除時的說明）、`expense-add-currency-load-failed`（記支出時幣別清單載入失敗）2 個場景，並重拍 `expense-detail`（多了誰記錄與最後誰修改）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；當時標題列與橫幅裡的文字按鈕有缺字方塊，已由 #715 重拍取代。
+
+## 分帳場景改用模擬器重拍（#715）
+
+上面四節的 18 個分帳場景（17 個 `expense*` 與 `sync-conflict-expense`），加上同樣有缺字方塊的 `sync-conflict-sheet`、`sync-conflict-sheet-many`，共 20 個場景 × 淺／深 40 張，**全部改用 iOS 模擬器重拍**，取代先前的主機渲染：iPhone 17（iOS 26.3，Xcode 26.3，Debug build，402×874 pt @3x），縮到 603×1311，0.51.1 的程式碼。逐張看過，沒有缺字方塊。
+
+- 做法：在用完即刪的 worktree 暫時加回 #673 移除的 `hig_screenshots_test.dart` 與 `integration_test` 依賴，跑同一批 `higScenes()`；沒有提交回 repo。Google Maps 金鑰用假值，這些場景沒有地圖。
+- 截圖只含 App 畫面，沒有系統狀態列與鍵盤；`expense-add` 與 `expense-add-currency-load-failed` 下半部的空白是鍵盤的位置。
+- 缺字原因：標題列與橫幅的文字按鈕沒有指定 `fontFamily`，`flutter test` 會改用沒有中文字的內建測試字型，只替系統字族載入 Noto Sans TC 蓋不到它。日後截圖以模擬器為準；不得已用主機渲染時，要另外處理這些文字並逐張確認沒有缺字方塊。
 
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
