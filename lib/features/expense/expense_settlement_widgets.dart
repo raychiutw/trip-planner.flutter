@@ -77,6 +77,7 @@ class ExpenseTransferList extends StatelessWidget {
           '${memberNameWithMe(ledger, t.fromId)} → '
           '${memberNameWithMe(ledger, t.toId)}',
       subtitle: formatMoney(t.amount, t.currency, currencies),
+      fitSubtitleAmount: true,
       trailing: large ? null : repay,
     );
     if (!large || repay == null) return row;

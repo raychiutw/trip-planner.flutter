@@ -63,6 +63,7 @@ class TripHero extends ConsumerWidget {
               trip.endDate,
               trip.memberCount,
             ),
+      stackStatsAtLargeText: true,
       stats: [
         TpBrandHeroStat(
           label: '停留點',
