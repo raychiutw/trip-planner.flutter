@@ -58,7 +58,7 @@ String formatUtcTimestamp(String value, {Duration? localOffset}) {
 
 const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
-String? _monthDayWeekday(String? value) {
+String? formatMonthDayWeekday(String? value) {
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value ?? '');
   if (match == null) return null;
   final date = DateTime.utc(
@@ -71,8 +71,8 @@ String? _monthDayWeekday(String? value) {
 
 /// 行程日期範圍，例如 `7/1（三）– 7/5（日）`；同一天或沒有迄日只顯示一天，沒有起日回 null。
 String? formatTripDateRange(String? start, String? end) {
-  final first = _monthDayWeekday(start);
+  final first = formatMonthDayWeekday(start);
   if (first == null) return null;
-  final last = _monthDayWeekday(end);
+  final last = formatMonthDayWeekday(end);
   return last == null || end == start ? first : '$first– $last';
 }

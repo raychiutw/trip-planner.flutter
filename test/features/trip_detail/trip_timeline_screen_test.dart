@@ -458,7 +458,7 @@ Color _entryDotColor(WidgetTester tester, int entryId) {
   final dotContainer = tester.widget<Container>(
     find.byKey(ValueKey('entry-dot-$entryId')),
   );
-  return (dotContainer.decoration! as BoxDecoration).color!;
+  return (dotContainer.decoration! as BoxDecoration).border!.top.color;
 }
 
 Future<void> _pumpMenuClose(WidgetTester tester) => tester.pumpAndSettle();
@@ -580,13 +580,8 @@ void main() {
     final selector = tester.getRect(
       find.byKey(const ValueKey('trip-timeline-view-day-selector')),
     );
-    final dayHeaderTime = tester.getRect(
-      find.byKey(const ValueKey('day-time-scale')).first,
-    );
-    expect(
-      dayHeaderTime.top - selector.bottom,
-      greaterThanOrEqualTo(TpSpacing.s4),
-    );
+    final dayCard = tester.getRect(find.byKey(const ValueKey('day-card-1')));
+    expect(dayCard.top - selector.bottom, greaterThanOrEqualTo(TpSpacing.s4));
   });
 
   testWidgets('前景分支：目前 DAY 寫入共用選取日', (tester) async {
@@ -1114,21 +1109,43 @@ void main() {
     );
   });
 
-  testWidgets('渲染 2 天 day headers（eyebrow + displayTitle）與 day pills', (
-    tester,
-  ) async {
+  testWidgets('每一天開頭都有每日色卡（序號方塊＋日期），Day 列各一顆', (tester) async {
     await _pumpTimeline(tester);
 
-    // 一次只顯示一天:selector 的 pill 與內容 eyebrow 共用 dayLabel,各一份。
-    expect(find.text('Day 1'), findsNWidgets(2));
+    expect(find.text('Day 1'), findsOneWidget);
     expect(find.text('Day 2'), findsOneWidget);
-    expect(find.text('2026-04-23（四）'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-section-1')),
+        matching: find.byKey(const ValueKey('day-card-1')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-card-1')),
+        matching: find.text('4/23（四）'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('day-pill-2')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Day 2'), findsNWidgets(2));
-    expect(find.text('2026-04-24（五）'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-section-2')),
+        matching: find.byKey(const ValueKey('day-card-2')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-card-2')),
+        matching: find.text('4/24（五）'),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<TpHorizontalSelector<int>>(
@@ -1142,13 +1159,13 @@ void main() {
   testWidgets('entry tile 不因 master.type 恢復三色圓點', (tester) async {
     await _pumpTimeline(tester);
 
-    expect(_entryDotColor(tester, 11), TpSystemColorsLight.tintDeep);
-    expect(_entryDotColor(tester, 12), TpSystemColorsLight.tintDeep);
+    expect(_entryDotColor(tester, 11), TpSystemColorsLight.tint);
+    expect(_entryDotColor(tester, 12), TpSystemColorsLight.tint);
 
     await tester.tap(find.byKey(const ValueKey('day-pill-2')));
     await tester.pumpAndSettle();
 
-    expect(_entryDotColor(tester, 21), TpSystemColorsLight.tintDeep);
+    expect(_entryDotColor(tester, 21), TpSystemColorsLight.tint);
   });
 
   testWidgets('travel pill 使用出發 entry 的 travel 顯示各相鄰路段', (tester) async {
@@ -1768,6 +1785,57 @@ void main() {
     },
   );
 
+  testWidgets('捲到 Day 2 時 Day 列選中與螢幕閱讀器的「已選取」跟著切換', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpTimeline(tester, fetchDays: _scrollSpyDays);
+    await tester.pumpAndSettle();
+    bool selected(int day) =>
+        tester
+            .getSemantics(find.bySemanticsLabel('第 $day 天，共 2 天'))
+            .flagsCollection
+            .isSelected ==
+        Tristate.isTrue;
+    expect(selected(1), isTrue);
+    expect(selected(2), isFalse);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('day-card-2')),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('trip-timeline-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.drag(
+      find.byKey(const ValueKey('trip-timeline-scroll')),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+
+    expect(selected(1), isFalse);
+    expect(selected(2), isTrue);
+    semantics.dispose();
+  });
+
+  testWidgets('點 Day 跳到該天，色卡頂端接在 Day 列下緣、不被遮住', (tester) async {
+    await _pumpTimeline(tester, fetchDays: _scrollSpyDays);
+    await tester.pumpAndSettle();
+    final selector = find.byKey(
+      const ValueKey('trip-timeline-view-day-selector'),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('day-pill-2')));
+    await tester.pumpAndSettle();
+
+    final card = tester.getRect(find.byKey(const ValueKey('day-card-2')));
+    final selectorBottom = tester.getRect(selector).bottom;
+    expect(card.top, greaterThanOrEqualTo(selectorBottom - 0.5));
+    expect(card.top, lessThanOrEqualTo(selectorBottom + TpSpacing.s4 + 0.5));
+    expect(tester.widget<TpHorizontalSelector<int>>(selector).value, 2);
+  });
+
   testWidgets('再次點選目前 Day 會從日內中段回到當日開頭', (tester) async {
     await _pumpTimeline(tester, fetchDays: _scrollSpyDays);
     await tester.pumpAndSettle();
@@ -2119,7 +2187,7 @@ void main() {
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
 
-    expect(find.text('2026-04-23（四）'), findsOneWidget);
+    expect(find.text('4/23（四）'), findsOneWidget);
     expect(fetchDaysAttempts, 2);
   });
 

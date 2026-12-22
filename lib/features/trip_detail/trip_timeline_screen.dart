@@ -39,7 +39,7 @@ import 'entry_mutations.dart';
 import 'trip_providers.dart';
 import 'trip_notes_screen.dart';
 import 'trip_print_screen.dart';
-import 'widgets/day_header.dart';
+import 'widgets/day_card.dart';
 import 'widgets/entry_edit_sheet.dart';
 import 'widgets/entry_map_links.dart';
 import 'widgets/note_link_text.dart';
@@ -870,10 +870,9 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     final viewport = RenderAbstractViewport.of(object);
     final reveal = viewport.getOffsetToReveal(object, 0).offset;
     final position = _scrollController.position;
-    final target =
-        (reveal - _selectorTop(targetContext) - _selectorExtent(targetContext))
-            .clamp(position.minScrollExtent, position.maxScrollExtent)
-            .toDouble();
+    final target = reveal
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
     final generation = ++_programmaticScrollGeneration;
     _programmaticDayNum = dayNum;
     setState(() => _activeDayNum = dayNum);
@@ -1196,7 +1195,7 @@ class _DaySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DayHeader(day: day, segments: segments),
+        DayCard(day: day, segments: segments),
         const SizedBox(height: TpSpacing.s3),
         if (isEditing) ...[
           for (var index = 0; index < timeline.length; index++) ...[
