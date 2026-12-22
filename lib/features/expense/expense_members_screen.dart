@@ -320,7 +320,12 @@ class _MemberFormState extends ConsumerState<_MemberForm> {
         TpGroupedSurface(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+              padding: EdgeInsets.fromLTRB(
+                TpSpacing.s4,
+                MediaQuery.textScalerOf(context).scale(TpSpacing.s3),
+                TpSpacing.s4,
+                TpSpacing.s3,
+              ),
               child: TextField(
                 key: const ValueKey('expense-member-name-field'),
                 controller: _name,

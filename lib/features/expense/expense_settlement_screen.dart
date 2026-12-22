@@ -472,57 +472,63 @@ class _RatesFormState extends ConsumerState<_RatesForm> {
     return TpSettingsGroup(
       title: '匯率',
       children: [
-        TpGroupedSurface(
-          children: [
-            ExpensePopRow(
-              title: '結算幣別',
-              child: ExpensePopUpButton<String>(
-                key: const ValueKey('settle-target-button'),
-                tooltip: '結算幣別',
-                value: _target,
-                options: {
-                  for (final code in codes)
-                    code: currencyLabel(code, widget.options),
-                },
-                onChanged: (code) => setState(() => _target = code),
-              ),
-            ),
-            for (final code in _needed)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-                child: TextField(
-                  key: ValueKey('settle-rate-$code'),
-                  controller: _controller(code),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: '1 ${_name(code)} =',
-                    suffixText: _name(_target),
-                    border: InputBorder.none,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-          ],
+        ExpensePopRow(
+          title: '結算幣別',
+          child: ExpensePopUpButton<String>(
+            key: const ValueKey('settle-target-button'),
+            tooltip: '結算幣別',
+            value: _target,
+            options: {
+              for (final code in codes)
+                code: currencyLabel(code, widget.options),
+            },
+            onChanged: (code) => setState(() => _target = code),
+          ),
         ),
-        if (invalid.isNotEmpty)
+        for (final code in _needed)
           Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s2),
-            child: Text(
-              '匯率要是大於 0 的數字，最多 8 位小數',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
+            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+            child: TextField(
+              key: ValueKey('settle-rate-$code'),
+              controller: _controller(code),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
               ),
+              decoration: InputDecoration(
+                labelText: '1 ${_name(code)} =',
+                suffixText: _name(_target),
+                border: InputBorder.none,
+              ),
+              onChanged: (_) => setState(() {}),
             ),
           ),
-        const SizedBox(height: TpSpacing.s3),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TpFilledButton(
-            key: const ValueKey('settle-rates-save'),
-            label: _saving ? '儲存中…' : '儲存匯率',
-            onPressed: invalid.isEmpty && !_saving ? _save : null,
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: TpSpacing.s4,
+            vertical: TpSpacing.s3,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (invalid.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: TpSpacing.s3),
+                  child: Text(
+                    '匯率要是大於 0 的數字，最多 8 位小數',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TpFilledButton(
+                  key: const ValueKey('settle-rates-save'),
+                  label: _saving ? '儲存中…' : '儲存匯率',
+                  onPressed: invalid.isEmpty && !_saving ? _save : null,
+                ),
+              ),
+            ],
           ),
         ),
       ],

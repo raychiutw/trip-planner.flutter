@@ -437,23 +437,25 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                 children: [
                   // 空白時的「輸入金額」放在欄位左邊，游標在它後面，不會畫進字中間。
                   if (_amount.text.isEmpty)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _amountFocus.requestFocus,
-                      child: ExcludeSemantics(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: TpSpacing.tapMin,
-                          ),
-                          child: Center(
-                            widthFactor: 1,
-                            child: Text(
-                              '輸入金額',
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontSize: 34,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: 0.6,
+                    Flexible(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _amountFocus.requestFocus,
+                        child: ExcludeSemantics(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: TpSpacing.tapMin,
+                            ),
+                            child: Center(
+                              widthFactor: 1,
+                              child: Text(
+                                '輸入金額',
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onSurfaceVariant.withValues(
+                                    alpha: 0.6,
+                                  ),
                                 ),
                               ),
                             ),
@@ -462,6 +464,8 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                       ),
                     ),
                   Flexible(
+                    key: const ValueKey('expense-amount-slot'),
+                    flex: _amount.text.isEmpty ? 0 : 1,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
                         minWidth: TpSpacing.tapMin,
@@ -798,11 +802,13 @@ class _CurrencyPill extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    options[value] ?? value,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      options[value] ?? value,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   const SizedBox(width: TpSpacing.s1),
@@ -896,6 +902,15 @@ class _SplitSummaryRow extends StatelessWidget {
       SplitMethod.percent when mismatch => '依比例・合計不符',
       final m => m.summary,
     };
+    if (isLargeTextScale(context)) {
+      return TpSettingsRow(
+        key: const ValueKey('expense-split-row'),
+        title: '分攤',
+        value: text,
+        valueColor: mismatch ? theme.colorScheme.error : null,
+        onTap: onTap,
+      );
+    }
     return TpSettingsRow(
       key: const ValueKey('expense-split-row'),
       title: '分攤',
@@ -938,10 +953,14 @@ class _KeyboardDoneBar extends StatelessWidget {
         height: TpSpacing.tapMin,
         child: Align(
           alignment: Alignment.centerRight,
-          child: TextButton(
-            key: const ValueKey('expense-keyboard-done'),
-            onPressed: onDone,
-            child: const Text('完成'),
+          child: TpLargeContentViewer(
+            label: '完成',
+            onActivate: onDone,
+            child: TextButton(
+              key: const ValueKey('expense-keyboard-done'),
+              onPressed: onDone,
+              child: const Text('完成'),
+            ),
           ),
         ),
       ),
