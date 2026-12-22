@@ -96,22 +96,7 @@ class TpBrandHero extends StatelessWidget {
               subtitle,
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
-          if (stats.isNotEmpty)
-            Padding(
-              key: const ValueKey('tp-brand-hero-stats'),
-              padding: const EdgeInsets.only(top: TpSpacing.s4),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (i, stat) in stats.indexed) ...[
-                      if (i > 0) const SizedBox(width: TpSpacing.s2),
-                      Expanded(child: _StatCell(stat: stat)),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+          if (stats.isNotEmpty) TpBrandHeroStats(stats: stats),
           if (action != null)
             Padding(
               padding: const EdgeInsets.only(top: TpSpacing.s4),
@@ -121,6 +106,29 @@ class TpBrandHero extends StatelessWidget {
       ),
     );
   }
+}
+
+class TpBrandHeroStats extends StatelessWidget {
+  const TpBrandHeroStats({super.key, required this.stats});
+
+  final List<TpBrandHeroStat> stats;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('tp-brand-hero-stats'),
+    padding: const EdgeInsets.only(top: TpSpacing.s4),
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, stat) in stats.indexed) ...[
+            if (i > 0) const SizedBox(width: TpSpacing.s2),
+            Expanded(child: _StatCell(stat: stat)),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 class TpBrandHeroSurface extends StatelessWidget {

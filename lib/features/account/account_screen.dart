@@ -185,13 +185,15 @@ class _AccountHero extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final name = _resolveDisplayName(user);
-    final tripCount = ref.watch(myTripsProvider).value?.length;
-    final joined = DateTime.tryParse(user.createdAt ?? '')?.toLocal().year;
-    final facts = [
-      if (tripCount != null) '$tripCount 個行程',
-      if (joined != null) '加入 $joined 年',
-    ];
-    final subtitle = facts.isEmpty ? '帳號資訊與個人資料' : facts.join(' · ');
+    final tripCount = ref
+        .watch(myTripsProvider)
+        .when(
+          data: (trips) => trips.length,
+          loading: () => null,
+          error: (_, _) => null,
+        );
+    final email = user.email.trim();
+    final subtitle = email.isEmpty ? '帳號資訊與個人資料' : email;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
@@ -201,55 +203,67 @@ class _AccountHero extends ConsumerWidget {
       ),
       child: TpBrandHeroSurface(
         key: const ValueKey('account-hero'),
-        child: TpTapTarget(
-          key: const ValueKey('account-sheet-profile'),
-          onTap: onTap,
-          button: true,
-          label: '$name，$subtitle',
-          child: Row(
-            children: [
-              ExcludeSemantics(
-                child: CircleAvatar(
-                  radius: 32,
-                  backgroundColor: scheme.tintFill,
-                  child: Text(
-                    name.characters.first.toUpperCase(),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      color: scheme.onPrimary,
-                      fontWeight: FontWeight.w700,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TpTapTarget(
+              key: const ValueKey('account-sheet-profile'),
+              onTap: onTap,
+              button: true,
+              label: '$name，$subtitle',
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: CircleAvatar(
+                      radius: 32,
+                      backgroundColor: scheme.tintFill,
+                      child: Text(
+                        name.characters.first.toUpperCase(),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: scheme.onPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: TpSpacing.s4),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  const SizedBox(width: TpSpacing.s4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          subtitle,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                  ),
+                  ExcludeSemantics(
+                    child: Icon(
+                      CupertinoIcons.chevron_forward,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            if (tripCount != null)
+              Semantics(
+                container: true,
+                child: TpBrandHeroStats(
+                  stats: [TpBrandHeroStat(label: '行程', value: '$tripCount 個')],
                 ),
               ),
-              ExcludeSemantics(
-                child: Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );

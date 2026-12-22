@@ -89,6 +89,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        retry: (_, _) => null,
         overrides: [
           authRepositoryProvider.overrideWithValue(mockAuthRepository),
           ...signedInOverrides(store: tokenStore, repo: oauthRepo),
@@ -205,7 +206,7 @@ void main() {
     expect(find.byType(GlassModalSheetScaffold), findsOneWidget);
     expect(find.byKey(const ValueKey('account-sheet-content')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-sheet-profile')), findsOneWidget);
-    expect(find.text('帳號資訊與個人資料'), findsOneWidget);
+    expect(find.text('ray@example.com'), findsOneWidget);
     expect(find.text('偏好'), findsOneWidget);
     expect(find.text('安全性'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-app-lock')), findsOneWidget);
@@ -514,27 +515,82 @@ void main() {
       );
     });
 
-    testWidgets('有行程與加入時間時副標是行程數與加入年份', (tester) async {
+    const joinedUser = UserInfo(
+      id: 'user-1',
+      email: 'ray@example.com',
+      emailVerified: true,
+      displayName: 'Ray',
+      createdAt: '2024-03-01T08:00:00.000Z',
+    );
+
+    testWidgets('對齊 Web：名字、email 與行程數統計格，不顯示加入年份', (tester) async {
+      final semantics = tester.ensureSemantics();
       when(() => mockTripRepository.watchMyTrips()).thenAnswer(
         (_) => Stream.value(const [
           TripSummary(tripId: 'a', name: 'a', title: 'A'),
           TripSummary(tripId: 'b', name: 'b', title: 'B'),
         ]),
       );
-      await pumpAccountScreen(
-        tester,
-        user: const UserInfo(
-          id: 'user-1',
-          email: 'ray@example.com',
-          emailVerified: true,
-          displayName: 'Ray',
-          createdAt: '2024-03-01T08:00:00.000Z',
-        ),
-      );
+      await pumpAccountScreen(tester, user: joinedUser);
 
       expect(
-        find.descendant(of: hero, matching: find.text('2 個行程 · 加入 2024 年')),
+        find.descendant(of: hero, matching: find.text('ray@example.com')),
         findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hero,
+          matching: find.byKey(const ValueKey('tp-brand-hero-stat-行程')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('行程 2 個'), findsOneWidget);
+      expect(
+        find.descendant(of: hero, matching: find.textContaining('加入')),
+        findsNothing,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('行程清單載入中不顯示行程數，也不顯示 0', (tester) async {
+      when(
+        () => mockTripRepository.watchMyTrips(),
+      ).thenAnswer((_) => const Stream.empty());
+      await pumpAccountScreen(tester, user: joinedUser);
+
+      expect(
+        find.descendant(of: hero, matching: find.text('ray@example.com')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hero,
+          matching: find.byKey(const ValueKey('tp-brand-hero-stats')),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: hero, matching: find.textContaining('0')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('行程清單讀取失敗時不顯示行程數', (tester) async {
+      when(
+        () => mockTripRepository.watchMyTrips(),
+      ).thenAnswer((_) => Stream.error(Exception('offline')));
+      await pumpAccountScreen(tester, user: joinedUser);
+
+      expect(
+        find.descendant(of: hero, matching: find.text('ray@example.com')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hero,
+          matching: find.byKey(const ValueKey('tp-brand-hero-stats')),
+        ),
+        findsNothing,
       );
     });
   });
