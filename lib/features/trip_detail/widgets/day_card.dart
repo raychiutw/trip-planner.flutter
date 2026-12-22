@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../models/day.dart';
 import '../../../models/segment.dart';
 import '../../../theme/tokens.dart';
+import '../../../ui/tp_brand_hero.dart';
 import '../../../models/display_format.dart';
 
 int? dayTotalHours(TripDay day) {
@@ -82,11 +83,7 @@ class DayCard extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [scheme.primaryContainer, scheme.tintSubtle],
-          ),
+          gradient: tpBrandGradient(scheme),
         ),
         child: Row(
           spacing: 14,

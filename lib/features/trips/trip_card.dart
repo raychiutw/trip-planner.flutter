@@ -135,10 +135,10 @@ class TripCard extends StatelessWidget {
         decoration: ended
             ? BoxDecoration(color: scheme.surfaceContainerHigh)
             : BoxDecoration(
-                gradient: LinearGradient(
+                gradient: tpBrandGradient(
+                  scheme,
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [scheme.primaryContainer, scheme.tintSubtle],
                 ),
               ),
         child: Stack(

@@ -1021,13 +1021,7 @@ class _EmptyHero extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(color: scheme.surface),
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: const Alignment(-0.34, -0.94),
-                  end: const Alignment(0.34, 0.94),
-                  colors: [scheme.primaryContainer, scheme.tintSubtle],
-                ),
-              ),
+              decoration: BoxDecoration(gradient: tpBrandGradient(scheme)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
                   TpSpacing.s6,

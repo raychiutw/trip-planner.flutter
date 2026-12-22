@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
 
+LinearGradient tpBrandGradient(
+  ColorScheme scheme, {
+  Alignment begin = const Alignment(-0.34, -0.94),
+  Alignment end = const Alignment(0.34, 0.94),
+}) => LinearGradient(
+  begin: begin,
+  end: end,
+  colors: [scheme.primaryContainer, scheme.tintSubtle],
+);
+
 class TpBrandHeroStat {
   const TpBrandHeroStat({
     required this.label,
@@ -144,13 +154,7 @@ class TpBrandHeroSurface extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: scheme.surface),
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: const Alignment(-0.34, -0.94),
-              end: const Alignment(0.34, 0.94),
-              colors: [scheme.primaryContainer, scheme.tintSubtle],
-            ),
-          ),
+          decoration: BoxDecoration(gradient: tpBrandGradient(scheme)),
           child: Stack(
             children: [
               Positioned(
