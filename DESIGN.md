@@ -79,6 +79,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作；其他動作進入 system `…` menu。
 - **Tripline 決策（2026-12-21 #1877，推翻 #1559 的「完成顯示文字」）**：表單／sheet 頂列語意是「完成」的確認動作畫成主色打勾圖示（`TpToolbarDoneButton`，44pt、讀作「完成」、停用時語意停用）；`取消`、`儲存`、`加入`、`建立`等沒有通用符號的動作維持文字。鍵盤上方工具列的「完成」是收鍵盤，維持文字。日標籤一律 `Day N`（首字大寫，不轉全大寫、不加寬字距、不補零）。（[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)，2025-12-16："Prefer simple, recognizable symbols for items instead of text, except for actions like edit that aren't well-represented by symbols."）
+- **Tripline 決策（#692）**：標題列的文字按鈕與底部分頁共用字級封頂 1.35 倍（T3，`TpCappedLabel`）；字級被封頂時，長按標題列按鈕出現同一個放大提示（`TpLargeContentViewer`），在按鈕範圍內放開才執行。sheet 標題夾在兩側按鈕之間，放不下時以省略號截斷，不得與按鈕重疊。
 - **HIG 必須**：disabled action 保留位置並降低強調，不造成 toolbar 跳動。
 - **Tripline 決策**：固定 bar 由 `GlassAppBar` 量測 leading／actions 與標題避讓；相關動作採 `GlassButtonGroup(showDividers: false)`，群組內按鈕用透明樣式，不再自算 slot、文字寬度或左右補償。
 - **Tripline 決策（2026-12-22 #1885）**：浮動 header 的返回自成一顆玻璃圓鈕，標題是 bar 上的純文字、不包玻璃膠囊（與捲上來的內容之間由頂部帶狀遮蔽隔開），動作與帳號各自一顆玻璃、實心主要動作排最右；各動作採自然寬度，bar button 的手勢、鍵盤與動畫交給公開 `GlassButton`（分組演變見 [ADR-0004](docs/adr/0004-neutral-selection-surface-with-tinted-foreground.md) 第 4 節）。

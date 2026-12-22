@@ -113,7 +113,7 @@ void main() {
 
   testWidgets('字級被封頂時長按 tab 顯示放大提示，放開後消失並切到該 tab', (tester) async {
     await _pumpShell(tester, size: const Size(320, 568), textScale: 3);
-    final viewer = find.byKey(const ValueKey('root-tab-large-content-viewer'));
+    final viewer = find.byKey(const ValueKey('large-content-viewer'));
     expect(viewer, findsNothing);
 
     final gesture = await tester.startGesture(
@@ -147,10 +147,7 @@ void main() {
       tester.getCenter(find.bySemanticsLabel('分帳')),
     );
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
-    expect(
-      find.byKey(const ValueKey('root-tab-large-content-viewer')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('large-content-viewer')), findsNothing);
     await gesture.up();
     await tester.pumpAndSettle();
   });
