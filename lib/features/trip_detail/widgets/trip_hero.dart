@@ -48,8 +48,9 @@ class TripHero extends ConsumerWidget {
         .when(
           data: (ledger) {
             final totals = totalSpend(ledger);
-            if (totals.isEmpty)
+            if (totals.isEmpty) {
               return formatMoney(0, ledger.settings.homeCurrency, currencies);
+            }
             final first = formatMoney(
               totals.first.amount,
               totals.first.currency,
