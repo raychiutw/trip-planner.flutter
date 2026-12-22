@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -327,6 +328,156 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const ValueKey('favorites-hero')), findsNothing);
+    });
+
+    for (final (size, scale) in [
+      (const Size(402, 874), 2.0),
+      (const Size(320, 568), 3.2),
+    ]) {
+      testWidgets('${size.width}pt、$scale 倍字級時店名與地址用整列寬度換行，不截斷', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              favoritesProvider.overrideWith((ref) => Stream.value(_favorites)),
+            ],
+            child: buildApp(textScaler: TextScaler.linear(scale)),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        for (final id in [8, 7]) {
+          final card = find.byKey(ValueKey('favorite-card-$id'));
+          await tester.scrollUntilVisible(
+            card,
+            200,
+            scrollable: find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tester.pump();
+          final cardRect = tester.getRect(card);
+          final remove = tester.getRect(
+            find.byKey(ValueKey('favorite-remove-$id')),
+          );
+          for (final key in ['favorite-title-$id', 'favorite-address-$id']) {
+            final text = find.byKey(ValueKey(key));
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.descendant(of: text, matching: find.byType(RichText)),
+            );
+            expect(paragraph.didExceedMaxLines, isFalse, reason: key);
+            expect(
+              paragraph.constraints.maxWidth,
+              closeTo(cardRect.width - 26, 0.1),
+              reason: key,
+            );
+            expect(
+              tester.getRect(text).top,
+              greaterThanOrEqualTo(remove.bottom),
+              reason: key,
+            );
+          }
+          expect(remove.right, lessThanOrEqualTo(cardRect.right));
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+
+    for (final (scale, indent) in [(1.0, 64.0), (2.0, 12.0)]) {
+      testWidgets('$scale 倍字級時分隔線對齊文字起點', (tester) async {
+        tester.view.physicalSize = const Size(402, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              favoritesProvider.overrideWith((ref) => Stream.value(_favorites)),
+            ],
+            child: buildApp(textScaler: TextScaler.linear(scale)),
+          ),
+        );
+        await tester.pump();
+        final divider = tester.widget<Divider>(
+          find.descendant(
+            of: find.byKey(const ValueKey('favorites-grouped-list')),
+            matching: find.byType(Divider),
+          ),
+        );
+        expect(divider.indent, indent);
+        final list = tester.getRect(
+          find.byKey(const ValueKey('favorites-grouped-list')),
+        );
+        final title = tester.getRect(
+          find.byKey(const ValueKey('favorite-title-7')),
+        );
+        expect(title.left - list.left, closeTo(indent, 1));
+      });
+    }
+
+    testWidgets('320pt 與最大字級時 200 筆收藏的區段標題不溢位，標題不被擠窄', (tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            favoritesProvider.overrideWith(
+              (ref) => Stream.value(_manyFavorites()),
+            ),
+          ],
+          child: buildApp(textScaler: const TextScaler.linear(3.2)),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final summary = find.byKey(const ValueKey('favorites-result-summary'));
+      final texts = find.descendant(of: summary, matching: find.byType(Text));
+      expect(texts, findsNWidgets(2));
+      expect(
+        tester.getRect(texts.first).bottom,
+        lessThanOrEqualTo(tester.getRect(texts.last).top),
+      );
+      expect(
+        tester.getSize(texts.first).height,
+        closeTo(17 * 3.2 * 22 / 17, 1),
+      );
+    });
+
+    testWidgets('一般字級時店名與地址仍是單行，位置不變', (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            favoritesProvider.overrideWith((ref) => Stream.value(_favorites)),
+          ],
+          child: buildApp(),
+        ),
+      );
+      await tester.pump();
+      final card = tester.getRect(
+        find.byKey(const ValueKey('favorite-card-7')),
+      );
+      for (final (key, expected) in [
+        ('favorite-leading-7', const Rect.fromLTRB(13, 13, 53, 53)),
+        ('favorite-title-7', const Rect.fromLTRB(65, 13, 167, 37)),
+        ('favorite-address-7', const Rect.fromLTRB(65, 41, 265, 61)),
+        ('favorite-remove-7', const Rect.fromLTRB(265, 13, 313, 61)),
+      ]) {
+        expect(
+          tester.getRect(find.byKey(ValueKey(key))).shift(-card.topLeft),
+          rectMoreOrLessEquals(expected, epsilon: 0.1),
+          reason: key,
+        );
+      }
     });
 
     testWidgets('320pt / 200% 字級仍直接顯示新增與排序且 Header 不溢位', (tester) async {
