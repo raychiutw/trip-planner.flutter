@@ -1125,14 +1125,17 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                             ),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      '${index + 1}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: current
-                            ? onDayPinColor(stop.color)
-                            : primaryColor,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${index + 1}',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: current
+                              ? onDayPinColor(stop.color)
+                              : primaryColor,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ),

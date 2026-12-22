@@ -365,6 +365,35 @@ void main() {
       });
     }
   }
+  testWidgets('最大字級時景點膠囊的序號完整留在徽章內', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 3.2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pumpMapWithStops(
+      tester,
+      brightness: Brightness.light,
+      background: Colors.white,
+      dayNum: 1,
+    );
+    for (final id in [1, 2]) {
+      final badge = find.byKey(ValueKey('poi-number-$id'));
+      final number = find.descendant(
+        of: badge,
+        matching: find.byType(RichText),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(number);
+      expect(
+        paragraph.size.height,
+        greaterThanOrEqualTo(paragraph.getMaxIntrinsicHeight(double.infinity)),
+        reason: '序號 $id 的文字高度被徽章壓縮',
+      );
+      final outer = tester.getRect(badge);
+      final inner = tester.getRect(number);
+      expect(inner.top, greaterThanOrEqualTo(outer.top));
+      expect(inner.bottom, lessThanOrEqualTo(outer.bottom));
+      expect(inner.left, greaterThanOrEqualTo(outer.left));
+      expect(inner.right, lessThanOrEqualTo(outer.right));
+    }
+  });
   testWidgets('降低透明度時行程下拉與景點膠囊改不透明底且文字達 4.5:1', (tester) async {
     for (final brightness in Brightness.values) {
       final boundary = await _pumpMapWithStops(
