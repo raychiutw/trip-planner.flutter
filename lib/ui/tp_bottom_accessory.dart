@@ -25,6 +25,7 @@ class TpBottomAccessory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onMedia = TpMediaBackdropScope.of(context);
     return Positioned(
       left: TpSpacing.s3,
       right: TpSpacing.s3,
@@ -36,7 +37,8 @@ class TpBottomAccessory extends StatelessWidget {
         key: const ValueKey('tp-bottom-accessory'),
         height: accessoryHeight,
         child: TpGlassSurface(
-          platformViewBackdrop: TpMediaBackdropScope.of(context),
+          platformViewBackdrop: onMedia,
+          glassSettings: onMedia ? tpMediaTextGlassSettings(context) : null,
           // 與 root tab bar 膠囊同心。
           borderRadius: const BorderRadius.all(Radius.circular(TpSpacing.s7)),
           child: child,

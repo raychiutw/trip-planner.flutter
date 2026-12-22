@@ -84,8 +84,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
 
     return TpRootScaffold(
       header: TpRootHeaderConfig(
-        title: const Text('收藏'),
-        titleMode: TpRootTitleMode.large,
+        pageName: '收藏',
         actions: _buildHeaderActions(context),
       ),
       body: TpRootScrollView(
@@ -157,9 +156,6 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   }
 
   List<Widget> _buildHeaderActions(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final compactHeader =
-        mediaQuery.size.width <= 360 && mediaQuery.textScaler.scale(17) >= 23;
     final sort = TpMoreMenuButton<_FavoriteHeaderAction>(
       key: const ValueKey('favorites-sort-action'),
       tooltip: '排序與篩選',
@@ -168,7 +164,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
         size: 20,
         color: Theme.of(context).colorScheme.primary,
       ),
-      // 排序是值選項：只以勾選標示目前排序，不配圖示；篩選／新增是動作才有字符。
+      // 排序是值選項：只以勾選標示目前排序，不配圖示；篩選是動作才有字符。
       items: [
         TpActionItem(
           key: const ValueKey('favorites-sort-newest'),
@@ -202,31 +198,21 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
           dividerBefore: true,
           selected: _hasActiveFilters,
         ),
-        if (compactHeader)
-          const TpActionItem(
-            key: ValueKey('favorites-add-menu-action'),
-            label: '新增景點',
-            value: _FavoriteHeaderAction.explore,
-            icon: CupertinoIcons.add,
-            dividerBefore: true,
-          ),
       ],
       onSelected: _handleHeaderAction,
     );
 
-    // 窄寬度加大字級時新增已折進選單，header 只剩一顆按鈕，不套用群組。
-    if (compactHeader) return [sort];
     return [
       TpToolbarActionGroup(
         key: const ValueKey('favorites-header-group'),
         children: [
-          sort,
           TpToolbarIconButton(
             key: const ValueKey('favorites-add-action'),
             tooltip: '新增收藏',
             icon: CupertinoIcons.add,
             onPressed: () => context.go('/favorites/explore'),
           ),
+          sort,
         ],
       ),
     ];
@@ -246,8 +232,6 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
         final favorites = ref.read(favoritesProvider).value ?? const [];
         final counts = _regionCountsFor(favorites);
         unawaited(_openFilters(counts, _regionOptionsFor(counts)));
-      case _FavoriteHeaderAction.explore:
-        context.go('/favorites/explore');
     }
   }
 
@@ -910,7 +894,6 @@ enum _FavoriteHeaderAction {
   sortName,
   sortRegion,
   filter,
-  explore,
 }
 
 class _FavoritesSectionHeader extends StatelessWidget {

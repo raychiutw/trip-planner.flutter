@@ -92,9 +92,16 @@ void main() {
       router.routerDelegate.currentConfiguration.uri.toString();
 
   testWidgets('沒有行程時顯示空狀態與新增行程動作，不建內容', (tester) async {
+    final semantics = tester.ensureSemantics();
     await pumpShell(tester, trips: const []);
 
-    expect(find.text('尚無行程'), findsNWidgets(2));
+    expect(find.text('尚無行程'), findsOneWidget);
+    expect(find.text('測試頁'), findsNothing);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('測試頁')),
+      matchesSemantics(label: '測試頁', isHeader: true),
+    );
+    semantics.dispose();
     expect(find.text('建立行程後就能在這裡查看。'), findsOneWidget);
     expect(find.textContaining('trip:'), findsNothing);
 

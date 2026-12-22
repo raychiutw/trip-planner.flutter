@@ -108,7 +108,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('header 的排序與新增共用一片玻璃，中間只有間距、沒有分隔線', (tester) async {
+    testWidgets('header 的新增與排序共用一片玻璃，中間只有間距、沒有分隔線', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -180,34 +180,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('窄寬度加大字級時維持折疊，不套用群組', (tester) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            favoritesProvider.overrideWith((ref) => Stream.value(_favorites)),
-          ],
-          child: buildApp(textScaler: const TextScaler.linear(1.6)),
-        ),
-      );
-      await tester.pump();
-
-      expect(
-        find.byKey(const ValueKey('favorites-header-group')),
-        findsNothing,
-        reason: 'header 只剩一顆按鈕時不套用群組',
-      );
-      expect(find.byKey(const ValueKey('favorites-add-action')), findsNothing);
-      expect(
-        find.byKey(const ValueKey('favorites-sort-action')),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-    });
-
     testWidgets('收藏每一列的可點擊節點都有語意標籤，讀得出地點名稱（VoiceOver，#544 A11）', (
       tester,
     ) async {
@@ -243,7 +215,7 @@ void main() {
         find.byKey(const ValueKey('tp-root-glass-header')),
         findsOneWidget,
       );
-      expect(find.text('收藏'), findsOneWidget);
+      expect(find.text('收藏'), findsNothing);
       expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
       expect(find.byKey(const ValueKey('tp-app-bar-close')), findsNothing);
       expect(find.byType(PoiFavoriteCard), findsNWidgets(2));
@@ -357,7 +329,7 @@ void main() {
       expect(find.byKey(const ValueKey('favorites-hero')), findsNothing);
     });
 
-    testWidgets('320pt / 200% 字級將新增收進更多選單且 Header 不溢位', (tester) async {
+    testWidgets('320pt / 200% 字級仍直接顯示新增與排序且 Header 不溢位', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -385,18 +357,15 @@ void main() {
         find.byKey(const ValueKey('favorites-sort-action')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('favorites-add-action')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('favorites-add-action')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('account-avatar-button')),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('favorites-sort-action')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('favorites-add-menu-action')),
-        findsOneWidget,
-      );
       expect(tester.takeException(), isNull);
     });
 
@@ -413,7 +382,7 @@ void main() {
 
       final searchInput = find.byKey(const ValueKey('favorites-search-input'));
       expect(searchInput, findsOneWidget);
-      expect(find.text('收藏'), findsOneWidget);
+      expect(find.text('收藏'), findsNothing);
       expect(
         find.byKey(const ValueKey('favorites-add-action')),
         findsOneWidget,
@@ -441,7 +410,7 @@ void main() {
 
       await tester.enterText(searchInput, '');
       await tester.pump();
-      expect(find.text('收藏'), findsOneWidget);
+      expect(find.text('收藏'), findsNothing);
       expect(searchInput, findsOneWidget);
       expect(find.byType(PoiFavoriteCard), findsNWidgets(2));
     });
@@ -602,7 +571,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('favorites-filter-apply')));
       await tester.pumpAndSettle();
       await tester.dragUntilVisible(
-        find.text('已篩選：東京'),
+        find.text('地點 東京'),
         find.byType(CustomScrollView),
         const Offset(0, -200),
       );

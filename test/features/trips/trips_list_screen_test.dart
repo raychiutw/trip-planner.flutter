@@ -186,7 +186,7 @@ void main() {
   });
 
   group('TripsListScreen 清單渲染', () {
-    testWidgets('功能選單收納新增行程，Account 入口固定在 Header', (tester) async {
+    testWidgets('標題列直接新增行程，匯入與排序在選單，Account 入口固定在 Header', (tester) async {
       await _useWideSurface(tester);
       await tester.pumpWidget(
         ProviderScope(
@@ -204,7 +204,7 @@ void main() {
         find.byKey(const ValueKey('tp-root-glass-header')),
         findsOneWidget,
       );
-      expect(find.text('我的行程'), findsOneWidget);
+      expect(find.text('我的行程'), findsNothing);
       expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
       expect(find.byKey(const ValueKey('tp-app-bar-close')), findsNothing);
       expect(find.byKey(const ValueKey('trips-sort-button')), findsOneWidget);
@@ -232,8 +232,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('trips-sort-button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('trips-create-button')), findsOneWidget);
-      expect(find.text('新增行程'), findsOneWidget);
+      expect(find.text('新增行程'), findsNothing);
       // 動作配字符；排序是值選項，只以勾選標示目前排序。
       Finder menuItem(String label) => find.ancestor(
         of: find.text(label),
@@ -241,8 +240,8 @@ void main() {
       );
       expect(
         find.descendant(
-          of: menuItem('新增行程'),
-          matching: find.byIcon(CupertinoIcons.add),
+          of: menuItem('匯入行程 JSON'),
+          matching: find.byIcon(CupertinoIcons.cloud_upload),
         ),
         findsOneWidget,
       );
@@ -264,6 +263,22 @@ void main() {
       );
     });
 
+    testWidgets('點標題列「＋」直接開新增行程', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            myTripsProvider.overrideWith((ref) => Stream.value(fakeTrips)),
+          ],
+          child: buildRouterApp(),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const ValueKey('trips-create-button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TripsListScreen), findsNothing);
+    });
+
     testWidgets('渲染 N 張中性卡：標題與 eyebrow', (tester) async {
       await _useWideSurface(tester);
       await tester.pumpWidget(
@@ -276,7 +291,6 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('我的行程'), findsWidgets);
       expect(find.byType(TripCard), findsNWidgets(3));
 
       // title 優先顯示，無 title 退回 name

@@ -84,6 +84,15 @@ Color tpMediaControlBackground(BuildContext context) =>
 
 const double tpDateSelectorTrackOpacity = 0.8;
 
+/// 媒體上承載文字的膠囊（行程下拉、底部景點）：底色與日期選擇器同一份。
+LiquidGlassSettings tpMediaTextGlassSettings(BuildContext context) {
+  final background = tpMediaControlBackground(context);
+  return tpNavigationGlassSettings(
+    context,
+    recipe: TpNavigationGlassRecipe.platformView,
+  ).copyWith(glassColor: background, platformViewFallbackColor: background);
+}
+
 /// 媒體上的獨立圖示按鈕保留較多背景，白色符號仍達 3:1。
 /// 僅調整產品填色；光學與無障礙降級沿用共用媒體配方。
 LiquidGlassSettings tpMediaIconGlassSettings(BuildContext context) {
@@ -128,10 +137,10 @@ Color tpBarForeground(BuildContext context, {required bool onMedia}) =>
     ? Colors.white
     : Theme.of(context).colorScheme.onSurface;
 
-/// 玻璃上的次要文字：媒體上用白色 65%，其餘沿用 onSurfaceVariant。
+/// 玻璃上的次要文字：媒體上用白色 85%，其餘沿用 onSurfaceVariant。
 Color tpBarSecondaryForeground(BuildContext context, {required bool onMedia}) =>
     onMedia && !_usesOpaqueGlass(context)
-    ? Colors.white.withValues(alpha: 0.65)
+    ? Colors.white.withValues(alpha: 0.85)
     : Theme.of(context).colorScheme.onSurfaceVariant;
 
 Color tpBarSelectedForeground(BuildContext context, {required bool onMedia}) =>
@@ -226,7 +235,7 @@ bool _usesOpaqueGlass(BuildContext context) =>
     MediaQuery.highContrastOf(context) ||
     AppAccessibilityScope.reduceTransparencyOf(context);
 
-enum _TpNavigationGlassRole { bar, mediaIcon, dateSelector }
+enum _TpNavigationGlassRole { bar, mediaIcon, mediaText, dateSelector }
 
 /// 所有導覽角色共用的配對決策；光學值仍由既有設定函式提供。
 class _TpNavigationGlassAppearance {
@@ -240,6 +249,8 @@ class _TpNavigationGlassAppearance {
     final dateSelector = role == _TpNavigationGlassRole.dateSelector;
     settings = role == _TpNavigationGlassRole.mediaIcon && onMedia
         ? tpMediaIconGlassSettings(context)
+        : role == _TpNavigationGlassRole.mediaText && onMedia
+        ? tpMediaTextGlassSettings(context)
         : tpNavigationGlassSettings(
             context,
             // 日期軌道保留 regular 光學；媒體可讀性由中性底與前景成套提供。
@@ -441,7 +452,7 @@ class TpNavigationGlassSelector extends StatelessWidget {
   }
 }
 
-/// 浮動 header 標題與返回共用的玻璃；呼叫端只保留內容與自然寬度留白。
+/// 浮動 header 行程下拉的玻璃膠囊；呼叫端只保留內容與自然寬度留白。
 class TpNavigationGlassTitleSurface extends StatelessWidget {
   const TpNavigationGlassTitleSurface({
     super.key,
@@ -454,7 +465,10 @@ class TpNavigationGlassTitleSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appearance = _TpNavigationGlassAppearance(context);
+    final appearance = _TpNavigationGlassAppearance(
+      context,
+      role: _TpNavigationGlassRole.mediaText,
+    );
     return TpGlassSurface(
       platformViewBackdrop: appearance.onMedia,
       glassSettings: appearance.settings,
