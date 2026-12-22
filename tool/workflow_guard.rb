@@ -251,6 +251,11 @@ def check_android(job, jid, package_id, share_links:, promote_closed:)
   ruby_v = ruby_i && steps[ruby_i].dig('with', 'ruby-version').to_s
   need(ruby_i && gem_i && ruby_i < gem_i, "jobs.#{jid}:安裝 fastlane 前要先以 ruby/setup-ruby 指定 Ruby")
   need(ruby_v.to_s.match?(/\A\d+(\.\d+)*\z/) && Gem::Version.new(ruby_v) >= Gem::Version.new('3.3'), "jobs.#{jid}:Ruby 要 3.3 以上(fastlane 2.243),實際 #{ruby_v.inspect}")
+  java_i = steps.index { |s| s['uses'].to_s.start_with?('actions/setup-java@') }
+  build_i = steps.index { |s| cmd(s).include?('flutter build appbundle') }
+  java_v = java_i && steps[java_i].dig('with', 'java-version').to_s
+  need(java_i && build_i && java_i < build_i, "jobs.#{jid}:建置 aab 前要先以 actions/setup-java 指定 Java")
+  need(java_v.to_s.match?(/\A\d+\z/) && java_v.to_i >= 21, "jobs.#{jid}:Java 要 21 以上(AGP 9.3 的 lint),實際 #{java_v.inspect}")
 end
 
 # build 號只在 build-number job 查詢商店算一次(tool/next-build-number.rb),iOS 與 Android 共用;任何一邊查不到就失敗,沒有退路。
