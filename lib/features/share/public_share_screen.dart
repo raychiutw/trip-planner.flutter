@@ -22,6 +22,7 @@ import '../trip_detail/note_content_field.dart';
 import '../../models/share.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
+import '../../ui/tp_activity_indicator.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_state_view.dart';
 import '../trip_detail/trip_pdf_service.dart';
@@ -190,6 +191,7 @@ class _ShareContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final actionBusy = busyAction != null;
+    final indicatorColor = Theme.of(context).colorScheme.onSurface;
     return ListView(
       key: const ValueKey('public-share-page'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -210,9 +212,13 @@ class _ShareContent extends StatelessWidget {
               tooltip: '列印',
               onPressed: actionBusy ? null : onPrint,
               icon: busyAction == _PublicShareAction.print
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  ? Semantics(
+                      liveRegion: true,
+                      label: '正在送出列印',
+                      child: TpActivityIndicator(
+                        color: indicatorColor,
+                        dimension: 18,
+                      ),
                     )
                   : const Icon(CupertinoIcons.printer),
             ),
@@ -222,9 +228,13 @@ class _ShareContent extends StatelessWidget {
               tooltip: '匯出 PDF',
               onPressed: actionBusy ? null : onPdf,
               icon: busyAction == _PublicShareAction.pdf
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  ? Semantics(
+                      liveRegion: true,
+                      label: '正在建立 PDF',
+                      child: TpActivityIndicator(
+                        color: indicatorColor,
+                        dimension: 18,
+                      ),
                     )
                   : const Icon(CupertinoIcons.doc_text),
             ),
@@ -234,17 +244,17 @@ class _ShareContent extends StatelessWidget {
             key: const ValueKey('public-share-clone'),
             onPressed: cloning ? null : onClone,
             icon: cloning
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  )
+                ? TpActivityIndicator(color: indicatorColor, dimension: 18)
                 : const Icon(CupertinoIcons.doc_on_doc),
-            label: Text(
-              cloning
-                  ? '複製中…'
-                  : isLoggedIn
-                  ? '複製到我的行程'
-                  : '登入後複製行程',
+            label: Semantics(
+              liveRegion: cloning,
+              child: Text(
+                cloning
+                    ? '複製中…'
+                    : isLoggedIn
+                    ? '複製到我的行程'
+                    : '登入後複製行程',
+              ),
             ),
           ),
         ),

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/accessibility_scope.dart';
@@ -15,16 +16,27 @@ import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/features/map/map_location.dart';
 import 'package:tripline/features/offline/offline_status_banner.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
+import 'package:tripline/features/share/public_share_screen.dart';
 import 'package:tripline/features/trip_detail/trip_pdf_service.dart';
 import 'package:tripline/features/trip_detail/trip_print_data.dart';
 import 'package:tripline/features/trip_detail/trip_print_screen.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/notes.dart';
+import 'package:tripline/models/share.dart';
 import 'package:tripline/models/trip.dart';
+import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
+
+class _MockAccountRepository extends Mock implements AccountRepository {}
+
+class _SignedInAuth extends AuthNotifier {
+  @override
+  Future<UserInfo?> build() async =>
+      const UserInfo(id: 'user-1', email: 'ray@example.com');
+}
 
 class _FakePicker implements TripImportFilePicker {
   @override
@@ -151,6 +163,45 @@ void main() {
           expect(trigger.flagsCollection.isButton, isTrue);
           expect(trigger.flagsCollection.isEnabled, ui.Tristate.isFalse);
           semantics.dispose();
+        }, variant: variant);
+      }
+
+      for (final (name, key) in [
+        ('列印', 'public-share-print'),
+        ('匯出 PDF', 'public-share-pdf'),
+        ('複製行程', 'public-share-clone'),
+      ]) {
+        testWidgets('$scene：公開分享頁$name的進度圈達 3:1', (tester) async {
+          final trips = _MockTripRepository();
+          when(() => trips.fetchPublicTripShare(any())).thenAnswer(
+            (_) async => const PublicTripShare(
+              name: 'okinawa',
+              title: '沖繩',
+              sharedBy: 'Ray',
+              destinations: ['那霸'],
+              days: [],
+              notes: TripNotes(),
+            ),
+          );
+          final account = _MockAccountRepository();
+          when(
+            () => account.clonePublicTripShare(any()),
+          ).thenAnswer((_) => Completer<String>().future);
+          await _expectIndicatorReadable(
+            tester,
+            '$scene-公開分享頁$name',
+            brightness: brightness,
+            overrides: [
+              tripRepositoryProvider.overrideWithValue(trips),
+              accountRepositoryProvider.overrideWithValue(account),
+              authStateProvider.overrideWith(_SignedInAuth.new),
+              tripPrintActionsProvider.overrideWithValue(
+                _PendingPrintActions(),
+              ),
+            ],
+            child: const PublicShareScreen(token: 's1'),
+            act: () => tester.tap(find.byKey(ValueKey(key))),
+          );
         }, variant: variant);
       }
 
