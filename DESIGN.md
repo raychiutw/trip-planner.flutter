@@ -214,6 +214,8 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：App appearance 只切換地圖上的控制元件與 overlay；地圖 provider 圖磚維持既有日間樣式。
 - **Tripline 決策**：地圖玻璃沿用套件公開 `platformViewBackdrop` 共存路徑及媒體暗化／前景語意；這不表示 shader 能折射原生圖磚。全範圍去留與裝置驗收缺口見[1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。
 - **Tripline 決策**：切換 `全部／Day` 同步更新標記、路線與行程 POI accessory。
+- **Tripline 決策（2026-12-22 #723）**：直接疊在地圖上的短提示（「此範圍尚無地點座標」、路線錯誤與重試）沿用景點膠囊的 70% 中性底與白色前景（§9.2），不直接把文字畫在圖磚上。標記白底上的編號用日別色的同色系深階（與 Web `DAY_TEXT_ON_WHITE` 逐色一致），外圈與路線維持原日別色；聚焦標記的編號取黑或白中對比較高者。文字對比一律 ≥4.5:1。
+- **Tripline 決策（2026-12-22 #727）**：路線載入中以 44pt 玻璃圓底加白色進度圈表達，放在 Day 列下方靠左，與路線錯誤提示同一個位置，不與其他控制項重疊；進度圈對實際合成後的底色 ≥3:1，讀屏讀出「路線載入中」。
 - **HIG 必須**：marker、route 不只靠顏色區分；需搭配編號、線型、選取狀態與 semantics。
 
 ### 9.2 行程 POI accessory
