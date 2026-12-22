@@ -45,6 +45,14 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 重拍 `expense-settlement`、`expense-settlement-combined`（建議轉帳上方只剩一條分隔線）、`expense-settlement-missing-rates`（匯率欄與分隔線留間距）、`expense-repayment-add`（「金額」「備註」外框在卡片內留內距）4 個場景，淺深共 8 張，做法與裝置同 #715（iOS 26.3 模擬器），逐張看過。`expense-member-edit`、`expense-settlement-settled`、`expense-summary` 也重拍比對，與現有的圖逐像素相同，沒有替換。最大字級的靠左對齊另以臨時場景在同一台模擬器看過，圖沒有收錄。
 
+## 主分頁重拍與大字級金額（#731）
+
+全部場景在 iOS 26.3 模擬器（iPhone 17）重拍一次，和現有的圖逐像素比對。行程、地圖、分帳、收藏、Bot 五個主分頁與時間軸的圖都還是 #716 之前的標題列，因此替換 33 個場景，加上 `trips-list-hc`、`trip-timeline-hc` 兩張提高對比變體，淺深共 70 張，逐張看過。`ax-trip-timeline-2x` 另含 hero 統計格上下排（#731）。
+
+- 連續拍全部場景時，登入錯誤場景留下的錯誤橫幅狀態不會歸零，之後的頁面會少掉狀態列高度。替換用的圖是在每個場景前重設該狀態後另外拍的。
+- 主分頁以外的場景沒有替換。其中蓋在主分頁上的 sheet（例如帳號、記支出），背景標題列仍是舊的。
+- 分帳主頁與時間軸另以臨時場景用 3.2 倍字級分段捲動看過，圖沒有收錄。
+
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
 淺色：`entry-edit`、`global-map`、`account-logout-confirm`、`auth-reset-password-success`、`collab`、`trip-health-findings`。
