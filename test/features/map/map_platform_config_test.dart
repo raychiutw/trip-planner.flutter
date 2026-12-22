@@ -18,10 +18,10 @@ void main() {
     expect(pubspec, isNot(contains('google_maps_flutter:')));
     expect(androidApp, contains('minSdk = 24'));
     expect(androidApp, contains('desugar_jdk_libs_nio:2.1.5'));
-    expect(androidSettings, contains('version "2.3.0"'));
+    expect(androidSettings, contains('version "2.4.20"'));
     expect(
       androidSettings,
-      contains('com.android.application") version "8.13.2"'),
+      contains('com.android.application") version "9.3.1"'),
     );
     expect(podfile, contains("platform :ios, '16.0'"));
     expect(xcode, isNot(contains('IPHONEOS_DEPLOYMENT_TARGET = 14.0')));
