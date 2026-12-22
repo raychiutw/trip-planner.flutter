@@ -64,7 +64,7 @@ class DayCard extends StatelessWidget {
     final totalM = dayTotalDistanceM(day, segments);
     final hours = dayTotalHours(day);
     final summary = [
-      '${day.timeline.length} 個停留點',
+      if (day.timeline.isNotEmpty) '${day.timeline.length} 個停留點',
       if (totalM > 0) '${(totalM / 1000).round()} km',
       if (hours != null) '$hours 小時',
     ].join(' · ');
@@ -150,14 +150,15 @@ class DayCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Text(
-                    summary,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w400,
-                      color: scheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  if (summary.isNotEmpty)
+                    Text(
+                      summary,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w400,
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -155,7 +155,27 @@ void main() {
       );
       expect(find.text('6/12（五）'), findsOneWidget);
       expect(tester.widget<Text>(find.text('6/12（五）')).style?.fontSize, 20);
-      expect(find.text('0 個停留點'), findsOneWidget);
+    });
+
+    testWidgets('當天沒有停留點時不顯示摘要，也不顯示「0 個停留點」（與 Web 一致）', (tester) async {
+      await pumpCard(
+        tester,
+        const TripDay(
+          id: 3,
+          dayNum: 3,
+          date: '2026-06-12',
+          dayOfWeek: '週五',
+          version: 0,
+        ),
+      );
+      expect(find.textContaining('停留點'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('day-card-3')),
+          matching: find.byType(Text),
+        ),
+        findsNWidgets(3),
+      );
     });
 
     testWidgets('沒有日期也沒有標題時，標題退回 Day N', (tester) async {
