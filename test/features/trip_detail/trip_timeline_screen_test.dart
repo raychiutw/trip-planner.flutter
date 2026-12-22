@@ -254,6 +254,7 @@ Future<void> _pumpTimeline(
   bool signedIn = false,
   DateTime? now,
   ExpenseLedger? ledger,
+  Stream<ExpenseLedger>? ledgerStream,
 }) async {
   final router = GoRouter(
     initialLocation: '/trips/$tripId',
@@ -353,10 +354,10 @@ Future<void> _pumpTimeline(
         if (repo != null) tripRepositoryProvider.overrideWithValue(repo),
         if (signedIn) authStateProvider.overrideWith(_FakeSignedInUser.new),
         if (now != null) clockProvider.overrideWithValue(() => now),
-        if (ledger != null) ...[
+        if (ledger != null || ledgerStream != null) ...[
           expenseLedgerProvider(
             tripId,
-          ).overrideWith((ref) => Stream.value(ledger)),
+          ).overrideWith((ref) => ledgerStream ?? Stream.value(ledger!)),
           expenseCurrenciesProvider.overrideWithValue(const [
             Currency(code: 'JPY', decimals: 0, countries: ['JP']),
           ]),
@@ -1805,6 +1806,19 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('已記帳 ¥42,300'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('帳本載入中已記帳顯示 —，不先顯示 0', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 19, 3),
+        ledgerStream: const Stream.empty(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('已記帳 —'), findsOneWidget);
       semantics.dispose();
     });
 
