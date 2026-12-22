@@ -126,8 +126,8 @@ void main() {
   }
 
   Finder inPosition(String text) => find.descendant(
-    of: find.byKey(const ValueKey('expense-position')),
-    matching: find.text(text),
+    of: find.byKey(const ValueKey('expense-hero')),
+    matching: find.textContaining(text),
   );
 
   testWidgets('記支出、離線記帳後同步、看分開與合併結算、記還款', (tester) async {
@@ -158,7 +158,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('expense-more')));
     await settle(tester);
-    await tester.tap(find.text('結算'));
+    await tester.tap(find.byKey(const ValueKey('expense-menu-settle')));
     await settle(tester);
 
     final combined = find.byKey(const ValueKey('settle-card-combined'));

@@ -391,13 +391,19 @@ class TpRootGlassHeader extends StatelessWidget {
               tpActionsIncludeMoreMenu(config.actions)),
       'Root headers support one direct action; extra actions use More.',
     );
-    final trailing = <Widget>[
+    final actions = [
       for (var index = 0; index < config.actions.length; index++)
         KeyedSubtree(
           key: ValueKey('tp-root-header-action-$index'),
           child: config.actions[index],
         ),
+    ];
+    bool isPrimary(KeyedSubtree action) =>
+        action.child is TpToolbarPrimaryIconButton;
+    final trailing = <Widget>[
+      ...actions.where((action) => !isPrimary(action)),
       if (config.showAccount) const TpAccountAvatarButton(),
+      ...actions.where(isPrimary),
     ];
     return SizedBox(
       key: const ValueKey('tp-root-glass-header'),

@@ -202,6 +202,52 @@ void main() {
     });
   });
 
+  group('我付了與我的份', () {
+    test('依幣別加總我付的金額與我分到的份，沒有份也沒付的幣別不列', () {
+      final mine = mySpending(
+        _ledger(
+          expenses: [
+            _taxi,
+            _dinner,
+            _expense('e-4', 'JPY', 500, 'm-c', ['m-c']),
+            _expense('e-5', 'TWD', 90, 'm-b', ['m-b', 'm-c']),
+          ],
+        ),
+        'm-a',
+      );
+
+      expect(
+        [for (final m in mine) '${m.currency}:${m.paid}/${m.share}'],
+        ['JPY:3000/1000', 'TWD:0/300'],
+      );
+    });
+
+    test('不可整除時用分帳核心的分攤，不是平均數', () {
+      final mine = mySpending(
+        _ledger(
+          expenses: [
+            _expense('e-9', 'JPY', 100, 'm-b', ['m-a', 'm-b', 'm-c']),
+          ],
+        ),
+        'm-a',
+      );
+      final shares = [
+        for (final id in ['m-a', 'm-b', 'm-c'])
+          mySpending(
+            _ledger(
+              expenses: [
+                _expense('e-9', 'JPY', 100, 'm-b', ['m-a', 'm-b', 'm-c']),
+              ],
+            ),
+            id,
+          ).single.share,
+      ];
+
+      expect(shares.fold(0, (a, b) => a + b), 100);
+      expect(mine.single.share, anyOf(33, 34));
+    });
+  });
+
   group('匯率', () {
     test('大於 0、整數最多 12 位、小數最多 8 位', () {
       expect(rateValid('0.2'), isTrue);

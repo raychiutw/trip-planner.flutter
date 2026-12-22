@@ -15,8 +15,8 @@ import '../../models/expense_ledger.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_action_item.dart';
+import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_filled_button.dart';
-import '../../ui/tp_glass_surface.dart';
 import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_settings_group.dart';
@@ -88,18 +88,6 @@ class _ExpenseTripView extends ConsumerWidget {
           ),
         ),
         actions: [
-          if (canWrite)
-            TpToolbarGlassButton(
-              key: const ValueKey('expense-add'),
-              tooltip: '新增支出',
-              onPressed: () =>
-                  unawaited(showExpenseFormSheet(context, ledger: ledger!)),
-              child: Icon(
-                CupertinoIcons.add,
-                size: 22,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
           if (ledger != null)
             TpMoreMenuButton<_MoreAction>(
               key: const ValueKey('expense-more'),
@@ -146,6 +134,14 @@ class _ExpenseTripView extends ConsumerWidget {
                     icon: CupertinoIcons.money_yen_circle,
                   ),
               ],
+            ),
+          if (canWrite)
+            TpToolbarPrimaryIconButton(
+              key: const ValueKey('expense-add'),
+              label: '新增支出',
+              icon: CupertinoIcons.add,
+              onPressed: () =>
+                  unawaited(showExpenseFormSheet(context, ledger: ledger!)),
             ),
         ],
       ),
@@ -227,11 +223,19 @@ class _LedgerBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            TpSpacing.s2,
+            TpSpacing.s4,
+            0,
+          ),
+          child: ExpenseHero(ledger: ledger, currencies: currencies, me: me),
+        ),
         if (canWrite && !ledger.settings.confirmed)
           _ConfirmCurrenciesPrompt(tripId: ledger.tripId),
         if (expenses.isEmpty && ledger.repayments.isEmpty)
           TpSettingsGroup(
-            title: me != null ? '我的收支' : '這趟總花費',
             children: [
               TpStateView(
                 kind: TpStateKind.empty,
