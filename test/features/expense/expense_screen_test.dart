@@ -3,7 +3,9 @@ import 'dart:ui' show Tristate;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +28,7 @@ import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
+import 'package:tripline/ui/tp_app_bar.dart' show TpSheetHeader;
 import 'package:tripline/ui/tp_settings_group.dart';
 
 import '../../helpers/fake_oauth.dart';
@@ -891,6 +894,49 @@ void main() {
         find.descendant(of: category, matching: find.text('餐飲')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('320pt 與 2 倍字級時分攤頁的返回與標題不重疊，長按返回顯示放大提示', (tester) async {
+      await pumpExpense(tester);
+      await openForm(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-amount-field')),
+        '1000',
+      );
+      await tester.tap(find.byKey(const ValueKey('expense-split-row')));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(320, 568) * 3;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+
+      final back = find.byKey(const ValueKey('expense-split-back'));
+      final title = find.descendant(
+        of: find.byType(TpSheetHeader),
+        matching: find.text('分攤'),
+      );
+      expect(
+        tester.getRect(back).right,
+        lessThanOrEqualTo(tester.getRect(title).left),
+      );
+      expect(tester.getRect(title).right, lessThanOrEqualTo(320));
+      expect(
+        tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+        isFalse,
+      );
+
+      final gesture = await tester.startGesture(tester.getCenter(back));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('large-content-viewer')),
+          matching: find.text('新增支出'),
+        ),
+        findsOneWidget,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(back, findsNothing);
     });
 
     testWidgets('分攤推進頁：點名字排除成員、返回後摘要更新，設定保留', (tester) async {
