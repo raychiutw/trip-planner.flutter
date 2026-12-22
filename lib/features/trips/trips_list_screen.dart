@@ -301,18 +301,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
               TpMoreMenuButton<_TripsToolbarAction>(
                 key: const ValueKey('trips-sort-button'),
                 tooltip: '更多',
-                enabled: !_isImporting,
-                triggerChild: _isImporting
-                    ? SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation(
-                            theme.colorScheme.primary,
-                          ),
-                        ),
-                      )
-                    : null,
+                busy: _isImporting,
                 onSelected: _handleToolbarAction,
                 items: [
                   const TpActionItem(

@@ -14,6 +14,7 @@ import '../../models/entry.dart';
 import '../../models/poi_type.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_activity_indicator.dart';
 import '../../ui/tp_bottom_accessory.dart';
 import '../../ui/tp_glass_surface.dart';
 import '../../ui/tp_horizontal_selector.dart';
@@ -248,6 +249,68 @@ TripSummary? _findTripSummary(List<TripSummary> trips, String tripId) {
     if (trip.tripId == tripId) return trip;
   }
   return null;
+}
+
+class _MapNotice extends StatelessWidget {
+  const _MapNotice({required this.message, this.action});
+
+  final String message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = this.action;
+    return TpNavigationGlassTitleSurface(
+      padding: EdgeInsetsDirectional.only(
+        start: TpSpacing.s4,
+        end: action == null ? TpSpacing.s4 : TpSpacing.s1,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: TpSpacing.s2),
+              child: Text(
+                message,
+                textAlign: action == null ? TextAlign.center : null,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: tpBarForeground(
+                    context,
+                    onMedia: TpMediaBackdropScope.of(context),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
+class _RouteLoadingNotice extends StatelessWidget {
+  const _RouteLoadingNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = tpBarForeground(
+      context,
+      onMedia: TpMediaBackdropScope.of(context),
+    );
+    return Semantics(
+      label: '路線載入中',
+      liveRegion: true,
+      child: TpNavigationGlassTitleSurface(
+        padding: EdgeInsets.zero,
+        child: SizedBox.square(
+          dimension: TpSpacing.tapMin,
+          child: Center(child: TpActivityIndicator(color: foreground)),
+        ),
+      ),
+    );
+  }
 }
 
 /// 單一地圖停留點：無座標時仍保留在水平 POI pages。
@@ -808,6 +871,11 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     final initialCenter =
         _centerForPins(visiblePins) ?? allPins.firstOrNull?.point;
     final hasAccessory = visibleStops.isNotEmpty || _selectedGooglePoi != null;
+    final noticeTop =
+        TpRootGeometry.headerBottom(context) +
+        TpSpacing.s2 +
+        _daySelectorHeight +
+        TpSpacing.s2;
     return Stack(
       children: [
         Positioned.fill(
@@ -846,46 +914,32 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         ),
         if (_loadingRoutes)
           Positioned(
+            top: noticeTop,
             left: TpSpacing.s4,
-            top: TpRootGeometry.headerBottom(context) + TpSpacing.s3,
-            child: Semantics(
-              label: '路線載入中',
-              liveRegion: true,
-              child: SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              ),
-            ),
+            child: const _RouteLoadingNotice(),
           )
         else if (_routeError != null)
           Positioned(
-            top:
-                TpRootGeometry.headerBottom(context) +
-                TpSpacing.s2 +
-                _daySelectorHeight +
-                TpSpacing.s2,
+            top: noticeTop,
             left: TpSpacing.s4,
             right: TpSpacing.s4 + TpSpacing.tapMin + TpSpacing.s2,
             child: Semantics(
               key: const ValueKey('trip-map-route-error'),
               liveRegion: true,
               container: true,
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      _routeError!,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  TextButton(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _MapNotice(
+                  message: _routeError!,
+                  action: TextButton(
                     key: const ValueKey('trip-map-route-retry'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: tpBarForeground(context, onMedia: true),
+                    ),
                     onPressed: () => unawaited(_loadRoutes()),
                     child: const Text('重試'),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -916,11 +970,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
           ),
         ),
         Positioned(
-          top:
-              TpRootGeometry.headerBottom(context) +
-              TpSpacing.s2 +
-              _daySelectorHeight +
-              TpSpacing.s2,
+          top: noticeTop,
           right: TpSpacing.s4,
           child: TripMapLocateButton(
             key: const ValueKey('trip-map-locate-button'),
@@ -930,22 +980,13 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         ),
         if (visiblePins.isEmpty)
           Positioned(
-            top:
-                TpRootGeometry.headerBottom(context) +
-                TpSpacing.s2 +
-                _daySelectorHeight +
-                TpSpacing.s2 +
-                TpSpacing.tapMin +
-                TpSpacing.s4,
+            top: noticeTop + TpSpacing.tapMin + TpSpacing.s4,
             left: TpSpacing.s4,
             right: TpSpacing.s4,
             child: IgnorePointer(
-              child: Text(
-                '此範圍尚無地點座標',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+              child: Center(
+                heightFactor: 1,
+                child: _MapNotice(message: '此範圍尚無地點座標'),
               ),
             ),
           ),
@@ -1001,7 +1042,10 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
             child: Text(
               '此範圍尚無停留點',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: tpBarForeground(
+                  context,
+                  onMedia: TpMediaBackdropScope.of(context),
+                ),
               ),
             ),
           )
