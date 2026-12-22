@@ -266,6 +266,7 @@ void main() {
         endDate: any(named: 'endDate'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         destinations: any(named: 'destinations'),
       ),
     ).thenAnswer((_) => pending.future);
@@ -328,6 +329,7 @@ void main() {
         endDate: any(named: 'endDate'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         destinations: any(named: 'destinations'),
       ),
     ).thenAnswer((invocation) {
@@ -414,6 +416,7 @@ void main() {
         endDate: any(named: 'endDate'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         destinations: any(named: 'destinations'),
       ),
     ).thenAnswer((_) => pending.future);
@@ -537,6 +540,7 @@ void main() {
         endDate: any(named: 'endDate'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         destinations: any(named: 'destinations'),
       ),
     ).thenAnswer((invocation) async {
@@ -597,6 +601,7 @@ void main() {
           endDate: any(named: 'endDate'),
           description: any(named: 'description'),
           countries: any(named: 'countries'),
+          destinationCountries: any(named: 'destinationCountries'),
           destinations: any(named: 'destinations'),
         ),
       ).thenThrow(error);
@@ -623,6 +628,7 @@ void main() {
           endDate: any(named: 'endDate'),
           description: any(named: 'description'),
           countries: any(named: 'countries'),
+          destinationCountries: any(named: 'destinationCountries'),
           destinations: any(named: 'destinations'),
         ),
       ).thenAnswer((_) => pending.future);
@@ -667,6 +673,7 @@ void main() {
         endDate: any(named: 'endDate'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         destinations: any(named: 'destinations'),
       ),
     ).thenAnswer((_) {
@@ -722,6 +729,7 @@ void main() {
         title: any(named: 'title'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         published: any(named: 'published'),
         dataSource: any(named: 'dataSource'),
         lang: any(named: 'lang'),
@@ -749,6 +757,7 @@ void main() {
         startDate: any(named: 'startDate'),
         endDate: any(named: 'endDate'),
         countries: 'JP',
+        destinationCountries: 'JP',
         destinations: any(named: 'destinations'),
       ),
     ).called(1);
@@ -771,6 +780,7 @@ void main() {
           endDate: any(named: 'endDate'),
           description: any(named: 'description'),
           countries: any(named: 'countries'),
+          destinationCountries: any(named: 'destinationCountries'),
           destinations: any(named: 'destinations'),
         ),
       ).thenAnswer(
@@ -778,18 +788,17 @@ void main() {
       );
     }
 
-    String? sentCountries() =>
-        verify(
-              () => tripRepo.createTrip(
-                name: any(named: 'name'),
-                startDate: any(named: 'startDate'),
-                endDate: any(named: 'endDate'),
-                description: any(named: 'description'),
-                countries: captureAny(named: 'countries'),
-                destinations: any(named: 'destinations'),
-              ),
-            ).captured.single
-            as String?;
+    List<Object?> sentCountries() => verify(
+      () => tripRepo.createTrip(
+        name: any(named: 'name'),
+        startDate: any(named: 'startDate'),
+        endDate: any(named: 'endDate'),
+        description: any(named: 'description'),
+        countries: captureAny(named: 'countries'),
+        destinationCountries: captureAny(named: 'destinationCountries'),
+        destinations: any(named: 'destinations'),
+      ),
+    ).captured;
 
     Future<void> submit(WidgetTester tester) async {
       await tester.tap(find.byKey(const ValueKey('create-submit')));
@@ -832,7 +841,7 @@ void main() {
         findsOneWidget,
       );
       await submit(tester);
-      expect(sentCountries(), 'JP');
+      expect(sentCountries(), ['JP', 'JP']);
     });
 
     testWidgets('抓不到國家：提示從常去國家挑，不補 JP', (tester) async {
@@ -870,7 +879,7 @@ void main() {
 
       expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
       await submit(tester);
-      expect(sentCountries(), isNull);
+      expect(sentCountries(), [null, null]);
     });
 
     testWidgets('抓不到國家時從常去國家挑一個', (tester) async {
@@ -908,7 +917,7 @@ void main() {
 
       await tapInCountrySection(tester, find.text('日本'));
       await submit(tester);
-      expect(sentCountries(), 'JP');
+      expect(sentCountries(), ['JP', null]);
     });
 
     testWidgets('移除帶入的國家、再從常去國家加別的', (tester) async {
@@ -920,7 +929,7 @@ void main() {
       await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
       await tapInCountrySection(tester, find.text('泰國'));
       await submit(tester);
-      expect(sentCountries(), 'TH');
+      expect(sentCountries(), ['TH', null]);
     });
 
     testWidgets('熱門目的地帶有國家', (tester) async {
@@ -938,7 +947,7 @@ void main() {
       await tester.tap(find.text('大概時間'));
       await tester.pumpAndSettle();
       await submit(tester);
-      expect(sentCountries(), 'KR');
+      expect(sentCountries(), ['KR', 'KR']);
     });
   });
 
@@ -951,6 +960,7 @@ void main() {
           endDate: any(named: 'endDate'),
           description: any(named: 'description'),
           countries: any(named: 'countries'),
+          destinationCountries: any(named: 'destinationCountries'),
           destinations: any(named: 'destinations'),
         ),
       ).thenAnswer(

@@ -125,6 +125,7 @@ void main() {
         title: any(named: 'title'),
         description: any(named: 'description'),
         countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
         published: any(named: 'published'),
         dataSource: any(named: 'dataSource'),
         lang: any(named: 'lang'),
@@ -304,6 +305,7 @@ void main() {
       title: any(named: 'title'),
       description: any(named: 'description'),
       countries: any(named: 'countries'),
+      destinationCountries: any(named: 'destinationCountries'),
       published: any(named: 'published'),
       dataSource: any(named: 'dataSource'),
       lang: any(named: 'lang'),
@@ -1465,7 +1467,13 @@ void main() {
       expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
       await tapInCountrySection(tester, find.text('日本'));
 
-      verify(() => tripRepo.updateTrip('okinawa', countries: 'JP')).called(1);
+      verify(
+        () => tripRepo.updateTrip(
+          'okinawa',
+          countries: 'JP',
+          destinationCountries: '',
+        ),
+      ).called(1);
     });
 
     testWidgets('移除既有國家 → 立即儲存清空', (tester) async {
@@ -1483,7 +1491,13 @@ void main() {
 
       await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
 
-      verify(() => tripRepo.updateTrip('okinawa', countries: '')).called(1);
+      verify(
+        () => tripRepo.updateTrip(
+          'okinawa',
+          countries: '',
+          destinationCountries: '',
+        ),
+      ).called(1);
     });
   });
 
