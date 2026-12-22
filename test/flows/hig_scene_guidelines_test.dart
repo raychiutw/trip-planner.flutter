@@ -50,7 +50,6 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'share-edit-sheet': {'(無標籤) 40x40'},
   'favorites-removed-notice': {'搜尋收藏 361x36'},
   'expense-member-edit': {'(無標籤) 60x40'},
-  'ax-account-home-2x-bottom': {'Ray，2 個行程 393x36'},
 };
 
 /// 刻意在畫面上顯示對話框的場景。其餘場景若出現對話框，代表畫面被不相干的詢問蓋住
