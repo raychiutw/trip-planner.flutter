@@ -636,6 +636,7 @@ Future<void> runAppOwnedReleaseFlow(
     findsOneWidget,
   );
 
+  await _revealTripPicker(tester);
   await tester.tap(find.byKey(const ValueKey('trip-title-button')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsOneWidget);
@@ -701,6 +702,7 @@ Future<void> runAppOwnedReleaseFlow(
 
   await tester.tapAt(tester.getCenter(_rootTab('行程')));
   await tester.pumpAndSettle();
+  await _revealTripPicker(tester);
   await tester.tap(find.byKey(const ValueKey('trip-timeline-trip-picker')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('trip-picker-item-tokyo')));
@@ -713,6 +715,7 @@ Future<void> runAppOwnedReleaseFlow(
   expect(find.byKey(const ValueKey('day-pill-1')), findsOneWidget);
   expect(find.text('東京車站'), findsOneWidget);
 
+  await _revealTripPicker(tester);
   await tester.tap(find.byKey(const ValueKey('trip-timeline-trip-picker')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('trip-picker-item-okinawa')));
@@ -1414,4 +1417,14 @@ class _NoBiometricAuthenticator implements BiometricAuthenticator {
     required String reason,
     bool biometricOnly = false,
   }) async => BiometricOutcome.failed;
+}
+
+Future<void> _revealTripPicker(WidgetTester tester) async {
+  final picker = find.byKey(const ValueKey('trip-timeline-trip-picker'));
+  if (picker.evaluate().isNotEmpty) return;
+  await tester.drag(
+    find.byKey(const ValueKey('trip-timeline-scroll')),
+    const Offset(0, -600),
+  );
+  await tester.pumpAndSettle();
 }

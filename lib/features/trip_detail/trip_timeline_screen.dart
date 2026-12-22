@@ -920,7 +920,9 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
               TpSpacing.s4,
               TpSpacing.s4,
             ),
-            sliver: SliverToBoxAdapter(child: widget.hero),
+            sliver: SliverToBoxAdapter(
+              child: TpRootTitleAnchor(child: widget.hero),
+            ),
           ),
           SliverPersistentHeader(
             pinned: true,

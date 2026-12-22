@@ -254,14 +254,14 @@ class TpListIconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final subtle = scheme.brightness == Brightness.dark
-        ? TpSystemColorsDark.tintSubtle
-        : TpSystemColorsLight.tintSubtle;
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
         child: DecoratedBox(
-          decoration: BoxDecoration(color: subtle, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: scheme.tintSubtle,
+            shape: BoxShape.circle,
+          ),
           child: Center(child: Icon(icon, size: 18, color: scheme.primary)),
         ),
       ),

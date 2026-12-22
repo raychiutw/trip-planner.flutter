@@ -751,7 +751,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('trip-timeline-trip-picker')),
+        of: find.byType(TpBrandHero),
         matching: find.text('東京五日'),
       ),
       findsOneWidget,
@@ -1604,6 +1604,27 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('hero 就是頁面標題：在畫面上時標題列不重複行程名稱，捲走後才出現 inline 標題', (tester) async {
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 19, 3),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byKey(const ValueKey('tp-root-glass-header'));
+      final inlineTitle = find.descendant(
+        of: header,
+        matching: find.byKey(const ValueKey('trip-timeline-trip-picker')),
+      );
+
+      expect(find.byKey(const ValueKey('tp-root-large-title')), findsNothing);
+      expect(inlineTitle, findsNothing);
+
+      await tester.drag(scroll, const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(inlineTitle, findsOneWidget);
+    });
+
     testWidgets('已記帳顯示這趟的支出合計', (tester) async {
       final semantics = tester.ensureSemantics();
       await _pumpTimeline(
@@ -2085,7 +2106,7 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('trip-timeline-trip-picker')),
+        of: find.byType(TpBrandHero),
         matching: find.text('沖繩摘要名稱'),
       ),
       findsOneWidget,

@@ -114,6 +114,27 @@ void main() {
       );
     });
 
+    testWidgets('內容太短捲不動時只有大標題，標題列不重複', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          TpRootScaffold(
+            header: const TpRootHeaderConfig(
+              title: Text('Bot'),
+              titleMode: TpRootTitleMode.large,
+            ),
+            body: TpRootScrollView(slivers: _rows(1)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(_largeTitle, findsOneWidget);
+      expect(
+        find.descendant(of: _header, matching: find.text('Bot')),
+        findsNothing,
+      );
+    });
+
     testWidgets('大標題下方可放副標（例如切換行程）', (tester) async {
       await tester.pumpWidget(
         _app(
@@ -167,6 +188,35 @@ void main() {
       await _scroll(tester, 400);
       expect(
         find.descendant(of: _header, matching: find.text('沖繩自駕五日遊')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('錨點模式內容太短、錨點捲不到標題列底下時，標題列直接顯示 inline 標題', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          TpRootScaffold(
+            header: const TpRootHeaderConfig(
+              title: Text('東京週末'),
+              titleMode: TpRootTitleMode.anchored,
+            ),
+            body: TpRootScrollView(
+              slivers: [
+                const SliverToBoxAdapter(
+                  child: TpRootTitleAnchor(
+                    child: SizedBox(height: 150, child: Text('hero')),
+                  ),
+                ),
+                ..._rows(2),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: _header, matching: find.text('東京週末')),
         findsOneWidget,
       );
     });

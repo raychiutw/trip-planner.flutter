@@ -551,20 +551,26 @@ class TpHeaderTitle extends StatelessWidget {
   static const maxScaleFactor = 1.3;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: maxScaleFactor,
-    child: DefaultTextStyle.merge(
-      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-        color: tpBarForeground(
-          context,
-          onMedia: TpMediaBackdropScope.of(context),
+  Widget build(BuildContext context) {
+    final foreground = tpBarForeground(
+      context,
+      onMedia: TpMediaBackdropScope.of(context),
+    );
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: maxScaleFactor,
+      child: IconTheme.merge(
+        data: IconThemeData(color: foreground),
+        child: DefaultTextStyle.merge(
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(color: foreground),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: child,
         ),
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      child: child,
-    ),
-  );
+    );
+  }
 }
 
 /// 標記「目前在群組容器裡」，讓子按鈕不要再各自畫一片玻璃。
