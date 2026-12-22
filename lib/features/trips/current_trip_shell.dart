@@ -106,7 +106,6 @@ class _CurrentTripShellState extends ConsumerState<CurrentTripShell> {
               actionLabel: '新增行程',
               onAction: () => context.push('/new-trip'),
             ),
-            title: '尚無行程',
           );
         }
         if ((selectedAsync.isLoading && _pendingRouteTripId == null) ||
@@ -139,13 +138,13 @@ class _CurrentTripShellState extends ConsumerState<CurrentTripShell> {
     );
   }
 
-  Widget _rootState(BuildContext context, Widget body, {String? title}) {
+  Widget _rootState(BuildContext context, Widget body) {
     // 空 / 載入 / 錯誤狀態底下是一般 surface,不是地圖:shell 依分支宣告的
-    // 媒體背景在這裡要蓋回 false,不然 header 會用白字與暗化層畫在淺色底上。
+    // 媒體背景在這裡要蓋回 false,不然帳號鈕會用白色符號與暗化層畫在淺色底上。
     return TpMediaBackdropScope(
       onMedia: false,
       child: TpRootScaffold(
-        header: TpRootHeaderConfig(title: Text(title ?? widget.title)),
+        header: TpRootHeaderConfig(pageName: widget.title),
         body: Padding(
           padding: EdgeInsets.only(
             top: TpRootGeometry.initialContentTop(context),

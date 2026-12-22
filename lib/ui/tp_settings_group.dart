@@ -103,6 +103,7 @@ class TpSettingsRow extends StatelessWidget {
     this.subtitle,
     this.tags = const [],
     this.value,
+    this.valueColor,
     this.leading,
     this.trailing,
     this.onTap,
@@ -115,6 +116,7 @@ class TpSettingsRow extends StatelessWidget {
   final String? subtitle;
   final List<Widget> tags;
   final String? value;
+  final Color? valueColor;
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -181,7 +183,7 @@ class TpSettingsRow extends StatelessWidget {
                     Text(
                       value!,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: valueColor ?? theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -199,7 +201,7 @@ class TpSettingsRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: valueColor ?? theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),

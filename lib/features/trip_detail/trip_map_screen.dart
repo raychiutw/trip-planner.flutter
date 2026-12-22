@@ -171,6 +171,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
         onMedia: true,
         child: TpRootScaffold(
           header: TpRootHeaderConfig(
+            titleMode: TpRootTitleMode.capsule,
             title: TripTitleButton(
               key: const ValueKey('trip-map-trip-picker'),
               currentTripId: widget.tripId,
@@ -1124,12 +1125,17 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                             ),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      '${index + 1}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: current ? onDayPinColor(stop.color) : stop.color,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${index + 1}',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: current
+                              ? onDayPinColor(stop.color)
+                              : primaryColor,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ),
@@ -1145,12 +1151,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                           // 緊湊的底部 accessory：高度是依 15／12pt 校準的（_poiAccessoryHeight），
                           // 這張卡維持原字級，不隨 titleMedium／bodySmall 上移。
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: current
-                                ? tpBarSelectedForeground(
-                                    context,
-                                    onMedia: onMedia,
-                                  )
-                                : primaryColor,
+                            color: primaryColor,
                             fontWeight: current
                                 ? FontWeight.w700
                                 : FontWeight.w500,
@@ -1165,7 +1166,10 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                               TextSpan(
                                 text: categoryLabel,
                                 style: stop.point == null
-                                    ? TextStyle(color: theme.colorScheme.error)
+                                    ? TextStyle(
+                                        color: primaryColor,
+                                        fontWeight: FontWeight.w600,
+                                      )
                                     : null,
                               ),
                             ],

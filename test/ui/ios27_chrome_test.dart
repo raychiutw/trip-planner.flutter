@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
+import 'package:tripline/ui/tp_action_item.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
@@ -30,7 +32,6 @@ List<Widget> _rows(int count) => [
 ];
 
 final _inlineTitle = find.byKey(const ValueKey('tp-root-header-title'));
-final _largeTitle = find.byKey(const ValueKey('tp-root-large-title'));
 final _header = find.byKey(const ValueKey('tp-root-glass-header'));
 
 Future<void> _scroll(WidgetTester tester, double dy) async {
@@ -39,121 +40,105 @@ Future<void> _scroll(WidgetTester tester, double dy) async {
 }
 
 void main() {
-  group('主分頁大標題', () {
-    testWidgets('大標題 34pt 在捲動內容頂端，標題列此時不顯示 inline 標題', (tester) async {
+  group('頁面標題', () {
+    testWidgets('只給頁面名稱時畫面上沒有標題，捲動後也不出現，讀屏仍讀得到', (tester) async {
+      final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
           TpRootScaffold(
-            header: const TpRootHeaderConfig(
-              title: Text('收藏'),
-              titleMode: TpRootTitleMode.large,
-            ),
+            header: const TpRootHeaderConfig(pageName: '收藏'),
             body: TpRootScrollView(slivers: _rows(40)),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(_largeTitle, findsOneWidget);
-      expect(
-        find.descendant(of: _largeTitle, matching: find.text('收藏')),
-        findsOneWidget,
-      );
-      final style = tester
-          .widget<RichText>(
-            find.descendant(of: _largeTitle, matching: find.byType(RichText)),
-          )
-          .text
-          .style!;
-      expect(style.fontSize, 34);
-      expect(style.fontWeight, FontWeight.w700);
-      expect(
-        tester.getRect(_largeTitle).top,
-        greaterThanOrEqualTo(tester.getRect(_header).bottom),
-        reason: '大標題在內容層，不在標題列裡',
-      );
-      expect(
-        find.descendant(of: _header, matching: find.text('收藏')),
-        findsNothing,
-      );
-      expect(
-        tester.getSemantics(_largeTitle),
-        matchesSemantics(label: '收藏', isHeader: true),
-      );
-    });
+      void expectOnlySemanticTitle() {
+        expect(find.text('收藏'), findsNothing);
+        expect(_inlineTitle, findsNothing);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('收藏')),
+          matchesSemantics(label: '收藏', isHeader: true),
+        );
+      }
 
-    testWidgets('捲過大標題後標題列出現置中的 inline 標題，捲回來再收起', (tester) async {
-      await tester.pumpWidget(
-        _app(
-          TpRootScaffold(
-            header: const TpRootHeaderConfig(
-              title: Text('收藏'),
-              titleMode: TpRootTitleMode.large,
-            ),
-            body: TpRootScrollView(slivers: _rows(40)),
-          ),
-        ),
+      expectOnlySemanticTitle();
+      expect(
+        tester.getRect(find.text('第 1 列')).top,
+        closeTo(tester.getRect(_header).bottom + TpSpacing.s3, 1),
+        reason: '內容往上補滿，不留標題的空白',
       );
-      await tester.pumpAndSettle();
 
       await _scroll(tester, 300);
-      expect(
-        find.descendant(of: _header, matching: find.text('收藏')),
-        findsOneWidget,
-      );
-      expect(
-        tester.getCenter(_inlineTitle).dx,
-        closeTo(tester.getCenter(_header).dx, 1),
-        reason: 'inline 標題置中',
-      );
-
-      await _scroll(tester, -300);
-      expect(
-        find.descendant(of: _header, matching: find.text('收藏')),
-        findsNothing,
-      );
+      expectOnlySemanticTitle();
+      semantics.dispose();
     });
 
-    testWidgets('內容太短捲不動時只有大標題，標題列不重複', (tester) async {
+    testWidgets('膠囊標題靠左、包玻璃、捲動後仍在，長名稱截斷不壓到右側按鈕', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
           TpRootScaffold(
-            header: const TpRootHeaderConfig(
-              title: Text('Bot'),
-              titleMode: TpRootTitleMode.large,
-            ),
-            body: TpRootScrollView(slivers: _rows(1)),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(_largeTitle, findsOneWidget);
-      expect(
-        find.descendant(of: _header, matching: find.text('Bot')),
-        findsNothing,
-      );
-    });
-
-    testWidgets('大標題下方可放副標（例如切換行程）', (tester) async {
-      await tester.pumpWidget(
-        _app(
-          TpRootScaffold(
-            header: const TpRootHeaderConfig(
-              title: Text('分帳'),
-              titleMode: TpRootTitleMode.large,
-              largeTitleSubtitle: Text('沖繩自駕五日遊', key: ValueKey('subtitle')),
+            header: TpRootHeaderConfig(
+              pageName: '分帳',
+              titleMode: TpRootTitleMode.capsule,
+              title: const Text('2027圓夢之旅～滑雪藏王樹冰與銀山溫泉八日'),
+              actions: [
+                TpToolbarActionGroup(
+                  children: [
+                    TpToolbarIconButton(
+                      icon: Icons.add,
+                      tooltip: '新增',
+                      onPressed: () {},
+                    ),
+                    TpMoreMenuButton<int>(
+                      items: const [TpActionItem(value: 1, label: '結算')],
+                      onSelected: (_) {},
+                    ),
+                  ],
+                ),
+              ],
             ),
             body: TpRootScrollView(slivers: _rows(40)),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      await _scroll(tester, 300);
 
-      expect(
-        tester.getRect(find.byKey(const ValueKey('subtitle'))).top,
-        greaterThanOrEqualTo(tester.getRect(find.text('分帳')).bottom),
+      final capsule = find.ancestor(
+        of: _inlineTitle,
+        matching: find.byType(GlassContainer),
       );
+      expect(capsule, findsOneWidget);
+      final rect = tester.getRect(capsule);
+      expect(rect.left, tester.getRect(_header).left);
+      expect(rect.height, 44);
+      expect(
+        rect.right,
+        lessThanOrEqualTo(
+          tester.getRect(find.byType(TpToolbarActionGroup)).left - TpSpacing.s2,
+        ),
+      );
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(
+                of: _inlineTitle,
+                matching: find.byType(RichText),
+              ),
+            )
+            .didExceedMaxLines,
+        isTrue,
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('分帳')),
+        matchesSemantics(label: '分帳', isHeader: true),
+      );
+      semantics.dispose();
     });
 
     testWidgets('錨點模式：hero 捲到標題列底下才出現 inline 標題', (tester) async {
@@ -179,7 +164,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(_largeTitle, findsNothing, reason: 'hero 就是頁面標題，不另放大標題');
       expect(
         find.descendant(of: _header, matching: find.text('沖繩自駕五日遊')),
         findsNothing,
@@ -325,10 +309,7 @@ void main() {
       await tester.pumpWidget(
         _app(
           TpRootScaffold(
-            header: const TpRootHeaderConfig(
-              title: Text('收藏'),
-              titleMode: TpRootTitleMode.large,
-            ),
+            header: const TpRootHeaderConfig(pageName: '收藏'),
             body: TpRootScrollView(slivers: _rows(40)),
           ),
           reduceTransparency: true,

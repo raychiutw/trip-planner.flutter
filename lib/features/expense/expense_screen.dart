@@ -74,11 +74,57 @@ class _ExpenseTripView extends ConsumerWidget {
     final ledger = loadedLedger(ledgerState);
     final canWrite = canWriteLedger(ledger);
     final encodedTrip = Uri.encodeComponent(trip.tripId);
+    final more = ledger == null
+        ? null
+        : TpMoreMenuButton<_MoreAction>(
+            key: const ValueKey('expense-more'),
+            tooltip: '更多',
+            onSelected: (action) => switch (action) {
+              _MoreAction.repay => unawaited(
+                showRepaymentFormSheet(context, ledger: ledger),
+              ),
+              _MoreAction.settle => context.push(
+                expenseSettlementLocation(trip.tripId),
+              ),
+              _MoreAction.members => context.push(
+                '/expense/$encodedTrip/members',
+              ),
+              _MoreAction.currencies => context.push('/edit-trip/$encodedTrip'),
+            },
+            items: [
+              if (canWrite)
+                const TpActionItem(
+                  key: ValueKey('expense-menu-repay'),
+                  value: _MoreAction.repay,
+                  label: '記一筆還款',
+                  icon: CupertinoIcons.arrow_right_arrow_left,
+                ),
+              const TpActionItem(
+                key: ValueKey('expense-menu-settle'),
+                value: _MoreAction.settle,
+                label: '結算',
+                icon: CupertinoIcons.checkmark_seal,
+              ),
+              const TpActionItem(
+                key: ValueKey('expense-menu-members'),
+                value: _MoreAction.members,
+                label: '分帳成員',
+                icon: CupertinoIcons.person_2,
+              ),
+              if (canWrite)
+                const TpActionItem(
+                  key: ValueKey('expense-menu-currencies'),
+                  value: _MoreAction.currencies,
+                  label: '幣別與匯率',
+                  icon: CupertinoIcons.money_yen_circle,
+                ),
+            ],
+          );
     return TpRootScaffold(
       header: TpRootHeaderConfig(
-        title: const Text('分帳'),
-        titleMode: TpRootTitleMode.large,
-        largeTitleSubtitle: TripTitleButton(
+        pageName: '分帳',
+        titleMode: TpRootTitleMode.capsule,
+        title: TripTitleButton(
           key: const ValueKey('expense-trip-picker'),
           currentTripId: trip.tripId,
           currentTitle: tripDisplayTitle(summary: trip),
@@ -88,61 +134,21 @@ class _ExpenseTripView extends ConsumerWidget {
           ),
         ),
         actions: [
-          if (ledger != null)
-            TpMoreMenuButton<_MoreAction>(
-              key: const ValueKey('expense-more'),
-              tooltip: '更多',
-              onSelected: (action) => switch (action) {
-                _MoreAction.repay => unawaited(
-                  showRepaymentFormSheet(context, ledger: ledger),
+          if (more != null && canWrite)
+            TpToolbarActionGroup(
+              children: [
+                TpToolbarIconButton(
+                  key: const ValueKey('expense-add'),
+                  icon: CupertinoIcons.add,
+                  tooltip: '新增支出',
+                  onPressed: () =>
+                      unawaited(showExpenseFormSheet(context, ledger: ledger!)),
                 ),
-                _MoreAction.settle => context.push(
-                  expenseSettlementLocation(trip.tripId),
-                ),
-                _MoreAction.members => context.push(
-                  '/expense/$encodedTrip/members',
-                ),
-                _MoreAction.currencies => context.push(
-                  '/edit-trip/$encodedTrip',
-                ),
-              },
-              items: [
-                if (canWrite)
-                  const TpActionItem(
-                    key: ValueKey('expense-menu-repay'),
-                    value: _MoreAction.repay,
-                    label: '記一筆還款',
-                    icon: CupertinoIcons.arrow_right_arrow_left,
-                  ),
-                const TpActionItem(
-                  key: ValueKey('expense-menu-settle'),
-                  value: _MoreAction.settle,
-                  label: '結算',
-                  icon: CupertinoIcons.checkmark_seal,
-                ),
-                const TpActionItem(
-                  key: ValueKey('expense-menu-members'),
-                  value: _MoreAction.members,
-                  label: '分帳成員',
-                  icon: CupertinoIcons.person_2,
-                ),
-                if (canWrite)
-                  const TpActionItem(
-                    key: ValueKey('expense-menu-currencies'),
-                    value: _MoreAction.currencies,
-                    label: '幣別與匯率',
-                    icon: CupertinoIcons.money_yen_circle,
-                  ),
+                more,
               ],
-            ),
-          if (canWrite)
-            TpToolbarPrimaryIconButton(
-              key: const ValueKey('expense-add'),
-              label: '新增支出',
-              icon: CupertinoIcons.add,
-              onPressed: () =>
-                  unawaited(showExpenseFormSheet(context, ledger: ledger!)),
-            ),
+            )
+          else
+            ?more,
         ],
       ),
       body: TpRootScrollView(

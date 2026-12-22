@@ -5,7 +5,7 @@ import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
 
-/// #422:AX 字級下分段控制與大標題不得被截斷(不縮字)。
+/// #422:AX 字級下分段控制與標題列標題不得被截斷(不縮字)。
 Widget _host(Widget child, {required double scale}) => MaterialApp(
   theme: AppTheme.light(),
   builder: (context, child) => MediaQuery(
@@ -118,7 +118,7 @@ void main() {
     );
   });
 
-  testWidgets('root 大標題在 3.0 倍字級不被截成半截', (tester) async {
+  testWidgets('root 標題列標題在 3.0 倍字級不被截成半截', (tester) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

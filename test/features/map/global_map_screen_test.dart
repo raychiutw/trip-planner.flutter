@@ -377,7 +377,7 @@ void main() {
     await tester.pumpWidget(buildApp(trips: const []));
     await tester.pumpAndSettle();
 
-    expect(find.text('尚無行程'), findsNWidgets(2));
+    expect(find.text('尚無行程'), findsOneWidget);
     expect(find.byKey(const ValueKey('account-avatar-button')), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '新增行程'), findsOneWidget);
     expect(find.byKey(const ValueKey('fake-trip-map-canvas')), findsNothing);

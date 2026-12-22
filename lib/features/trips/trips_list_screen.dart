@@ -151,7 +151,6 @@ enum TripFilter {
 }
 
 enum _TripsToolbarAction {
-  create,
   importJson,
   defaultOrder,
   nameAsc,
@@ -159,8 +158,8 @@ enum _TripsToolbarAction {
   startDateAsc,
 }
 
-/// 行程清單（root tab「行程」分頁）：inline 頁首「我的行程」+ 搜尋框 + 分段篩選
-/// + 下拉更新 + 單欄卡片清單。搜尋/篩選置於大標題下方,隨內容捲動(Notes/Mail 慣例)。
+/// 行程清單（root tab「行程」分頁）：搜尋框 + 分段篩選
+/// + 下拉更新 + 單欄卡片清單。搜尋/篩選在內容最上方,隨內容捲動(Notes/Mail 慣例)。
 /// 點卡片進詳情；「⋯」與長按開同一份錨定選單（分享/共編/健檢、匯出、刪除須二次確認）。
 class TripsListScreen extends ConsumerStatefulWidget {
   const TripsListScreen({super.key});
@@ -289,59 +288,61 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
 
     return TpRootScaffold(
       header: TpRootHeaderConfig(
-        title: const Text('我的行程'),
-        titleMode: TpRootTitleMode.large,
+        pageName: '我的行程',
         actions: [
-          TpMoreMenuButton<_TripsToolbarAction>(
-            key: const ValueKey('trips-sort-button'),
-            tooltip: '更多',
-            enabled: !_isImporting,
-            triggerChild: _isImporting
-                ? SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator.adaptive(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(
-                        theme.colorScheme.primary,
-                      ),
-                    ),
-                  )
-                : null,
-            onSelected: _handleToolbarAction,
-            items: [
-              const TpActionItem(
-                key: ValueKey('trips-create-button'),
-                value: _TripsToolbarAction.create,
+          TpToolbarActionGroup(
+            children: [
+              TpToolbarIconButton(
+                key: const ValueKey('trips-create-button'),
                 icon: CupertinoIcons.add,
-                label: '新增行程',
+                tooltip: '新增行程',
+                onPressed: () => context.push('/new-trip'),
               ),
-              const TpActionItem(
-                key: ValueKey('trips-list-import-trigger'),
-                value: _TripsToolbarAction.importJson,
-                icon: CupertinoIcons.cloud_upload,
-                label: '匯入行程 JSON',
-                dividerBefore: true,
-              ),
-              _buildSortMenuAction(
-                action: _TripsToolbarAction.defaultOrder,
-                order: TripSortOrder.defaultOrder,
-                label: '預設順序',
-                dividerBefore: true,
-              ),
-              _buildSortMenuAction(
-                action: _TripsToolbarAction.nameAsc,
-                order: TripSortOrder.nameAsc,
-                label: '名稱 A→Z',
-              ),
-              _buildSortMenuAction(
-                action: _TripsToolbarAction.updatedDesc,
-                order: TripSortOrder.updatedDesc,
-                label: '最新編輯',
-              ),
-              _buildSortMenuAction(
-                action: _TripsToolbarAction.startDateAsc,
-                order: TripSortOrder.startDateAsc,
-                label: '出發日',
+              TpMoreMenuButton<_TripsToolbarAction>(
+                key: const ValueKey('trips-sort-button'),
+                tooltip: '更多',
+                enabled: !_isImporting,
+                triggerChild: _isImporting
+                    ? SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation(
+                            theme.colorScheme.primary,
+                          ),
+                        ),
+                      )
+                    : null,
+                onSelected: _handleToolbarAction,
+                items: [
+                  const TpActionItem(
+                    key: ValueKey('trips-list-import-trigger'),
+                    value: _TripsToolbarAction.importJson,
+                    icon: CupertinoIcons.cloud_upload,
+                    label: '匯入行程 JSON',
+                  ),
+                  _buildSortMenuAction(
+                    action: _TripsToolbarAction.defaultOrder,
+                    order: TripSortOrder.defaultOrder,
+                    label: '預設順序',
+                    dividerBefore: true,
+                  ),
+                  _buildSortMenuAction(
+                    action: _TripsToolbarAction.nameAsc,
+                    order: TripSortOrder.nameAsc,
+                    label: '名稱 A→Z',
+                  ),
+                  _buildSortMenuAction(
+                    action: _TripsToolbarAction.updatedDesc,
+                    order: TripSortOrder.updatedDesc,
+                    label: '最新編輯',
+                  ),
+                  _buildSortMenuAction(
+                    action: _TripsToolbarAction.startDateAsc,
+                    order: TripSortOrder.startDateAsc,
+                    label: '出發日',
+                  ),
+                ],
               ),
             ],
           ),
@@ -413,10 +414,6 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
   }
 
   void _handleToolbarAction(_TripsToolbarAction action) {
-    if (action == _TripsToolbarAction.create) {
-      context.push('/new-trip');
-      return;
-    }
     if (action == _TripsToolbarAction.importJson) {
       _importTripFromJson();
       return;
@@ -426,7 +423,6 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
       _TripsToolbarAction.nameAsc => TripSortOrder.nameAsc,
       _TripsToolbarAction.updatedDesc => TripSortOrder.updatedDesc,
       _TripsToolbarAction.startDateAsc => TripSortOrder.startDateAsc,
-      _TripsToolbarAction.create => throw StateError('Handled above'),
       _TripsToolbarAction.importJson => throw StateError('Handled above'),
     };
     setState(() => _sortOrder = order);

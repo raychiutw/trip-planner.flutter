@@ -249,7 +249,7 @@ void main() {
       }
       if (contracts.contains(_HeaderContract.root) &&
           source.contains('SliverAppBar')) {
-        violations.add('${entry.key}: root 大標題走 TpRootHeaderConfig.titleMode');
+        violations.add('${entry.key}: root 標題列走 TpRootHeaderConfig');
       }
       if (contracts.any(
             (contract) =>
@@ -257,7 +257,7 @@ void main() {
                 contract == _HeaderContract.modalForm ||
                 contract == _HeaderContract.instantSave,
           ) &&
-          (source.contains('SliverAppBar') || source.contains('largeTitle'))) {
+          source.contains('SliverAppBar')) {
         violations.add('${entry.key}: 不得使用 Large Title');
       }
     }
@@ -292,7 +292,7 @@ void main() {
       ).hasMatch(source)) {
         violations.add('${entry.key}: 缺少 detail TpAppBar');
       }
-      if (source.contains('SliverAppBar') || source.contains('largeTitle')) {
+      if (source.contains('SliverAppBar')) {
         violations.add('${entry.key}: 不得使用 Large Title');
       }
       final hasBoundedContent =

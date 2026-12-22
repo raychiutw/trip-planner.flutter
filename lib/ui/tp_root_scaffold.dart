@@ -8,38 +8,34 @@ import '../theme/tokens.dart';
 import 'tp_app_bar.dart';
 import 'tp_glass_surface.dart';
 
-enum TpRootTitleMode { inline, large, anchored }
+enum TpRootTitleMode { inline, anchored, capsule }
 
 @immutable
 class TpRootHeaderConfig {
   const TpRootHeaderConfig({
-    required this.title,
+    this.title,
+    this.pageName,
     this.leading,
     this.actions = const <Widget>[],
     this.showAccount = true,
     this.titleMode = TpRootTitleMode.inline,
-    this.largeTitleSubtitle,
-  });
+  }) : assert(title != null || pageName != null, '頁面標題至少要讓讀屏讀得到。');
 
-  final Widget title;
+  final Widget? title;
+  final String? pageName;
   final Widget? leading;
   final List<Widget> actions;
   final bool showAccount;
   final TpRootTitleMode titleMode;
-  final Widget? largeTitleSubtitle;
 }
-
-const double tpRootLargeTitleFontSize = 34;
 
 class _TpRootTitleScope extends InheritedWidget {
   const _TpRootTitleScope({
-    required this.config,
     required this.anchorPassed,
     required this.scaffoldKey,
     required super.child,
   });
 
-  final TpRootHeaderConfig config;
   final _TpRootTitleController anchorPassed;
   final GlobalKey scaffoldKey;
 
@@ -48,7 +44,6 @@ class _TpRootTitleScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_TpRootTitleScope oldWidget) =>
-      config != oldWidget.config ||
       anchorPassed != oldWidget.anchorPassed ||
       scaffoldKey != oldWidget.scaffoldKey;
 }
@@ -145,51 +140,6 @@ class _TpRootTitleAnchorState extends State<TpRootTitleAnchor> {
 
   @override
   Widget build(BuildContext context) => widget.child;
-}
-
-class _TpRootLargeTitle extends StatelessWidget {
-  const _TpRootLargeTitle({required this.title, this.subtitle});
-
-  final Widget title;
-  final Widget? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return TpRootTitleAnchor(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          TpSpacing.s5,
-          0,
-          TpSpacing.s5,
-          TpSpacing.s2,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Semantics(
-              key: const ValueKey('tp-root-large-title'),
-              header: true,
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: TpHeaderTitle.maxScaleFactor,
-                child: DefaultTextStyle.merge(
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontSize: tpRootLargeTitleFontSize,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                  child: title,
-                ),
-              ),
-            ),
-            ?subtitle,
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 abstract final class TpRootGeometry {
@@ -301,7 +251,6 @@ class _TpRootScaffoldState extends State<TpRootScaffold> {
     final keyboardOpen = View.of(context).viewInsets.bottom > 0;
     final bottomTabsVisible = TpRootBottomTabsScope.of(context);
     return _TpRootTitleScope(
-      config: header,
       anchorPassed: _anchorPassed,
       scaffoldKey: _stackKey,
       child: Scaffold(
@@ -356,7 +305,7 @@ class _TpRootScaffoldState extends State<TpRootScaffold> {
                 builder: (context, _) => TpRootGlassHeader(
                   config: header,
                   showTitle:
-                      header.titleMode == TpRootTitleMode.inline ||
+                      header.titleMode != TpRootTitleMode.anchored ||
                       (_anchorPassed.passed ?? true),
                 ),
               ),
@@ -395,8 +344,7 @@ class TpRootGlassHeader extends StatelessWidget {
     // 玻璃疊玻璃。#111 把這一條列為「本 app 與 iOS 26 觀感差距最大的結構
     // 決定」並暫時擱置，ADR-0004 決定處理。
     //
-    // 拆開後返回、動作與頭像各自一顆圓鈕，標題是 bar 上的純文字（#1885），
-    // 中間的空隙直接透出底下的內容。
+    // 拆開後返回、動作群組與頭像各自一顆玻璃，中間的空隙直接透出底下的內容。
     final actions = [
       for (var index = 0; index < config.actions.length; index++)
         KeyedSubtree(
@@ -404,43 +352,85 @@ class TpRootGlassHeader extends StatelessWidget {
           child: config.actions[index],
         ),
     ];
-    bool isPrimary(KeyedSubtree action) =>
-        action.child is TpToolbarPrimaryIconButton;
     final trailing = <Widget>[
-      ...actions.where((action) => !isPrimary(action)),
+      ...actions,
       if (config.showAccount) const TpAccountAvatarButton(),
-      ...actions.where(isPrimary),
     ];
+    final title = config.title;
+    final pageName = config.pageName;
+    final capsule = config.titleMode == TpRootTitleMode.capsule;
     return SizedBox(
       key: const ValueKey('tp-root-glass-header'),
       height: TpRootGeometry.headerHeight,
-      child: NavigationToolbar(
-        middleSpacing: TpSpacing.s2,
-        leading: config.leading == null
-            ? null
-            : Align(
-                widthFactor: 1,
-                child: SizedBox.square(
-                  key: const ValueKey('tp-root-header-leading'),
-                  dimension: TpSpacing.tapMin,
-                  child: config.leading,
-                ),
+      child: Stack(
+        children: [
+          if (pageName != null)
+            Positioned.fill(
+              child: Semantics(
+                container: true,
+                header: true,
+                label: pageName,
+                child: const SizedBox.expand(),
               ),
-        middle: showTitle
-            ? _TpRootInlineTitle(
-                fadeIn: config.titleMode != TpRootTitleMode.inline,
-                child: TpHeaderTitle(
-                  key: const ValueKey('tp-root-header-title'),
-                  child: config.title,
-                ),
-              )
-            : null,
-        trailing: trailing.isEmpty
-            ? null
-            : TpHeaderActionRow(children: trailing),
+            ),
+          NavigationToolbar(
+            centerMiddle: !capsule,
+            middleSpacing: capsule ? 0 : TpSpacing.s2,
+            leading: config.leading == null
+                ? null
+                : Align(
+                    widthFactor: 1,
+                    child: SizedBox.square(
+                      key: const ValueKey('tp-root-header-leading'),
+                      dimension: TpSpacing.tapMin,
+                      child: config.leading,
+                    ),
+                  ),
+            middle: !showTitle || title == null
+                ? null
+                : capsule
+                ? _TpRootCapsuleTitle(child: title)
+                : _TpRootInlineTitle(
+                    fadeIn: config.titleMode == TpRootTitleMode.anchored,
+                    child: TpHeaderTitle(
+                      key: const ValueKey('tp-root-header-title'),
+                      child: title,
+                    ),
+                  ),
+            trailing: trailing.isEmpty
+                ? null
+                : TpHeaderActionRow(children: trailing),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _TpRootCapsuleTitle extends StatelessWidget {
+  const _TpRootCapsuleTitle({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: TpSpacing.s2),
+    child: TpNavigationGlassTitleSurface(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TpRootGeometry.headerContentInset,
+      ),
+      child: SizedBox(
+        height: TpSpacing.tapMin,
+        child: Center(
+          widthFactor: 1,
+          child: TpHeaderTitle(
+            key: const ValueKey('tp-root-header-title'),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _TpRootInlineTitle extends StatelessWidget {
@@ -541,7 +531,6 @@ class _TpRootScrollViewState extends State<TpRootScrollView> {
 
   @override
   Widget build(BuildContext context) {
-    final header = _TpRootTitleScope.maybeOf(context)?.config;
     final scrollView = CustomScrollView(
       key: const ValueKey('tp-root-scroll-view'),
       controller: _controller,
@@ -551,13 +540,6 @@ class _TpRootScrollViewState extends State<TpRootScrollView> {
         SliverToBoxAdapter(
           child: SizedBox(height: TpRootGeometry.initialContentTop(context)),
         ),
-        if (header != null && header.titleMode == TpRootTitleMode.large)
-          SliverToBoxAdapter(
-            child: _TpRootLargeTitle(
-              title: header.title,
-              subtitle: header.largeTitleSubtitle,
-            ),
-          ),
         ...widget.slivers,
         SliverToBoxAdapter(
           child: SizedBox(

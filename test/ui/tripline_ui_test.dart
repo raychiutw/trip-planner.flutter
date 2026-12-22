@@ -207,9 +207,7 @@ void main() {
     );
   });
 
-  testWidgets('TpRootScaffold 頁首固定為 C1 單一 64pt glass 膠囊', (tester) async {
-    // 大標題吃掉 96-108pt 卻只重複 tab bar 已經講過的頁名。root 頁改為 inline，
-    // 省下的高度換成內容（同一螢幕多看到一張卡）。
+  testWidgets('TpRootScaffold 頁首固定 64pt 高', (tester) async {
     await tester.pumpWidget(
       app(
         const TpRootScaffold(
@@ -1187,7 +1185,7 @@ void main() {
     expect(glass.platformViewBackdrop, isTrue);
     expect(
       glass.settings?.glassColor,
-      Colors.black.withValues(alpha: tpMediaScrimOpacity),
+      TpSystemColorsDark.secondary.withValues(alpha: 0.7),
     );
     expect(find.byType(AnimatedContainer), findsNothing);
 
