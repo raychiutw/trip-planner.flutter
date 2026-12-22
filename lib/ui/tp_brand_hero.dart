@@ -44,8 +44,6 @@ class TpBrandHero extends StatelessWidget {
   final Widget? action;
   final Widget? titleTrailing;
 
-  static const radius = 28.0;
-
   @override
   Widget build(BuildContext context) {
     assert(stats.where((s) => s.emphasized).length <= 1, '統計格最多一格實心');
@@ -150,7 +148,7 @@ class TpBrandHeroSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(TpBrandHero.radius),
+      borderRadius: BorderRadius.circular(TpRadius.hero),
       child: DecoratedBox(
         decoration: BoxDecoration(color: scheme.surface),
         child: DecoratedBox(
@@ -203,7 +201,7 @@ class _StatCell extends StatelessWidget {
         key: ValueKey('tp-brand-hero-stat-${stat.label}'),
         decoration: BoxDecoration(
           color: background,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(TpRadius.cell),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(

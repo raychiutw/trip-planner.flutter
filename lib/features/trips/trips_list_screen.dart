@@ -700,7 +700,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
             onLongPress: isDeleting ? null : menuController.open,
             child: Material(
               type: MaterialType.transparency,
-              borderRadius: BorderRadius.circular(TpBrandHero.radius),
+              borderRadius: BorderRadius.circular(TpRadius.hero),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => _openTrip(context, trip),
@@ -741,7 +741,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
           ),
           if (isDeleting)
             Positioned.fill(
-              child: _deletingOverlay(context, trip, TpBrandHero.radius),
+              child: _deletingOverlay(context, trip, TpRadius.hero),
             ),
         ],
       ),
@@ -1003,7 +1003,7 @@ class _EmptyHero extends StatelessWidget {
         ),
         child: ClipRRect(
           key: const ValueKey('trips-empty-state'),
-          borderRadius: BorderRadius.circular(TpBrandHero.radius),
+          borderRadius: BorderRadius.circular(TpRadius.hero),
           child: DecoratedBox(
             decoration: BoxDecoration(color: scheme.surface),
             child: DecoratedBox(

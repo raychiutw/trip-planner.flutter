@@ -74,7 +74,7 @@ class DayCard extends StatelessWidget {
       key: ValueKey('day-card-${day.dayNum}'),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(TpRadius.card),
       ),
       child: Container(
         padding: const EdgeInsets.symmetric(
@@ -82,7 +82,7 @@ class DayCard extends StatelessWidget {
           vertical: 14,
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(TpRadius.card),
           gradient: tpBrandGradient(scheme),
         ),
         child: Row(
@@ -95,7 +95,7 @@ class DayCard extends StatelessWidget {
                 padding: const EdgeInsets.all(TpSpacing.s1),
                 decoration: BoxDecoration(
                   color: scheme.tintFill,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(TpRadius.xl),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -104,16 +104,13 @@ class DayCard extends StatelessWidget {
                     Text(
                       'Day',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: scheme.onPrimary,
                       ),
                     ),
                     Text(
                       '${day.dayNum}',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
+                      style: theme.textTheme.headlineMedium?.copyWith(
                         height: 1,
                         color: scheme.onPrimary,
                         fontFeatures: const [FontFeature.tabularFigures()],
