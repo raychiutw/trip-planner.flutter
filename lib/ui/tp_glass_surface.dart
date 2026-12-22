@@ -134,6 +134,11 @@ Color tpBarSecondaryForeground(BuildContext context, {required bool onMedia}) =>
     ? Colors.white.withValues(alpha: 0.65)
     : Theme.of(context).colorScheme.onSurfaceVariant;
 
+Color tpBarSelectedForeground(BuildContext context, {required bool onMedia}) =>
+    onMedia && !_usesOpaqueGlass(context)
+    ? TpSystemColorsDark.tint
+    : Theme.of(context).colorScheme.primary;
+
 /// 一般模式**不描邊**；「提高對比」才補一條明顯的實心邊。
 ///
 /// 一般模式的邊緣交給套件預設；只在提高對比時補邊界。
@@ -251,7 +256,7 @@ class _TpNavigationGlassAppearance {
                     : scheme.onSurface.withValues(alpha: 1)
               : scheme.onSurfaceVariant
         : tpBarForeground(context, onMedia: onMedia);
-    selectedForeground = darkOnMedia ? TpSystemColorsDark.tint : scheme.primary;
+    selectedForeground = tpBarSelectedForeground(context, onMedia: onMedia);
     indicatorColor = darkOnMedia
         ? TpSystemColorsDark.tertiary
         : scheme.surfaceContainerHigh;
