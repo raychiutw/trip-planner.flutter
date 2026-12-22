@@ -18,7 +18,7 @@ void main() {
     expect(_iconColor(tester, CupertinoIcons.back), Colors.white);
   });
 
-  testWidgets('媒體標題與動作群組保留暗化且無障礙各自完全遮住背景', (tester) async {
+  testWidgets('媒體上的返回鍵與動作群組保留暗化且無障礙各自完全遮住背景', (tester) async {
     for (final theme in [AppTheme.light(), AppTheme.dark()]) {
       for (final mode in ['一般', '提高對比', '降低透明度']) {
         final samples = <List<Color>>[];
@@ -49,7 +49,7 @@ void main() {
             expect(
               samples.first[index].r - samples.last[index].r,
               closeTo(.65, .02),
-              reason: '${theme.brightness.name} 的標題及群組保留既有 35% 媒體暗化',
+              reason: '${theme.brightness.name} 的返回鍵及群組保留既有 35% 媒體暗化',
             );
           } else {
             expect(samples.first[index], samples.last[index], reason: mode);
@@ -96,7 +96,6 @@ void main() {
                           header: TpRootHeaderConfig(
                             title: const Text('行程'),
                             leading: TpToolbarIconButton(
-                              plain: true,
                               tooltip: '返回',
                               icon: CupertinoIcons.back,
                               onPressed: () => calls.add('返回'),
@@ -187,7 +186,6 @@ Widget _header({
                 title: const Text('行程'),
                 actions: actions,
                 leading: TpToolbarIconButton(
-                  plain: true,
                   tooltip: '返回',
                   icon: CupertinoIcons.back,
                   onPressed: () {},
@@ -223,7 +221,7 @@ Future<List<Color>> _backgroundPixels(
   GlobalKey key,
 ) async {
   final rects = [
-    tester.getRect(find.byKey(const ValueKey('tp-glass-surface'))),
+    tester.getRect(find.byKey(const ValueKey('tp-root-header-leading'))),
     tester.getRect(find.byType(TpToolbarActionGroup)),
   ];
   return (await tester.runAsync(() async {

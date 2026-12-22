@@ -247,9 +247,12 @@ void main() {
           !source.contains('TpAppBarRole.modalInstant')) {
         violations.add('${entry.key}: 即時儲存頁缺少 modalInstant TpAppBar');
       }
+      if (contracts.contains(_HeaderContract.root) &&
+          source.contains('SliverAppBar')) {
+        violations.add('${entry.key}: root 大標題走 TpRootHeaderConfig.titleMode');
+      }
       if (contracts.any(
             (contract) =>
-                contract == _HeaderContract.root ||
                 contract == _HeaderContract.authenticatedDetail ||
                 contract == _HeaderContract.modalForm ||
                 contract == _HeaderContract.instantSave,

@@ -4,10 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/bot/my_bot_detail_screen.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/my_bot.dart';
 import 'package:tripline/models/oauth.dart';
@@ -99,6 +99,8 @@ void main() {
 
   Future<void> tapRevoke(WidgetTester tester) async {
     final revoke = find.byKey(const ValueKey('my-bot-revoke'));
+    await tester.ensureVisible(revoke);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(revoke);
     await tester.tap(revoke);
     await tester.pumpAndSettle();
@@ -240,6 +242,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MyBotDetailScreen), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 2000));
+    await tester.pumpAndSettle();
     expect(find.text('撤銷失敗，請稍後再試'), findsOneWidget);
 
     await tester.tap(find.text('重試'));
@@ -254,6 +258,8 @@ void main() {
     await pumpDetail(tester, MyBot.fromAccessToken(_museBot));
 
     final recreate = find.byKey(const ValueKey('my-bot-recreate'));
+    await tester.ensureVisible(recreate);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(recreate);
     await tester.tap(recreate);
     await tester.pumpAndSettle();

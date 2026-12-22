@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/expense_repository.dart';
@@ -20,14 +21,15 @@ import 'package:tripline/features/expense/expense_members_screen.dart';
 import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/features/expense/expense_settlement_screen.dart';
 import 'package:tripline/features/trips/current_trip_provider.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
 import '../../helpers/fake_oauth.dart';
+import '../../helpers/solid_accent.dart';
 
 class _MockExpenseRepo extends Mock implements ExpenseRepository {}
 
@@ -251,23 +253,24 @@ void main() {
     );
   });
 
-  testWidgets('成員看到「我的收支」與還沒有支出的說明', (tester) async {
+  testWidgets('成員看到我付了與還沒有支出的說明', (tester) async {
     await pumpExpense(tester);
 
-    expect(find.text('我的收支'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('tp-brand-hero-stat-我付了')),
+      findsOneWidget,
+    );
     expect(find.text('還沒有支出'), findsOneWidget);
     expect(find.text('記下第一筆支出後，這裡會顯示你目前應收或應付的金額。'), findsOneWidget);
-    expect(find.text('這趟總花費'), findsNothing);
     expect(addButton, findsOneWidget);
   });
 
-  testWidgets('不能寫的人看到「這趟總花費」與唯讀說明，沒有「＋」', (tester) async {
+  testWidgets('不能寫的人看到唯讀說明，沒有我付了也沒有「＋」', (tester) async {
     await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
 
-    expect(find.text('這趟總花費'), findsOneWidget);
     expect(find.text('還沒有支出'), findsOneWidget);
     expect(find.text('你可以查看這趟的花費與建議轉帳，但不能記帳。'), findsOneWidget);
-    expect(find.text('我的收支'), findsNothing);
+    expect(find.byKey(const ValueKey('tp-brand-hero-stat-我付了')), findsNothing);
     expect(addButton, findsNothing);
   });
 
@@ -276,7 +279,7 @@ void main() {
     await pumpExpense(tester);
 
     expect(addButton, findsNothing);
-    expect(find.text('這趟總花費'), findsOneWidget);
+    expect(find.byKey(const ValueKey('tp-brand-hero-stat-我付了')), findsNothing);
   });
 
   testWidgets('帳本還沒讀到時不給寫', (tester) async {
@@ -336,7 +339,10 @@ void main() {
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
 
-    expect(find.text('我的收支'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('tp-brand-hero-stat-我付了')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('幣別還沒確認時，提示先確認並導向行程的幣別設定', (tester) async {
@@ -376,9 +382,96 @@ void main() {
     );
     await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
 
-    expect(find.text('這趟總花費'), findsOneWidget);
-    expect(find.text('¥4,800'), findsNWidgets(2));
+    expect(find.text('總支出 ¥4,800'), findsOneWidget);
+    expect(find.text('¥4,800'), findsOneWidget);
     expect(find.byKey(const ValueKey('expense-row-more-e-1')), findsNothing);
+  });
+
+  group('結算 hero（#1889）', () {
+    final hero = find.byKey(const ValueKey('expense-hero'));
+    Finder inHero(String text) =>
+        find.descendant(of: hero, matching: find.text(text));
+
+    testWidgets('成員：hero 在捲動內容最上方，標題是應收應付，下方我付了與我的份', (tester) async {
+      ledgers['okinawa'] = () =>
+          Stream.value(ledgerOf(expenses: [_ramen, _taxi]));
+      await pumpExpense(tester);
+
+      expect(
+        find.descendant(of: find.byType(CustomScrollView), matching: hero),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('tp-root-glass-header')),
+          matching: hero,
+        ),
+        findsNothing,
+      );
+      expect(inHero('結算'), findsOneWidget);
+      expect(inHero('你應付 ¥2,400、應收 NT\$300'), findsOneWidget);
+      expect(
+        inHero('2 人 · 2 筆 · 總支出 ¥4,800 + NT\$600 · 各幣別分開計算'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('我付了 NT\$600'), findsOneWidget);
+      expect(find.bySemanticsLabel('我的份 ¥2,400 + NT\$300'), findsOneWidget);
+      final heroTop = tester.getTopLeft(hero).dy;
+      final firstRowTop = tester
+          .getTopLeft(find.byKey(const ValueKey('expense-row-e-2')))
+          .dy;
+      expect(heroTop, lessThan(firstRowTop));
+    });
+
+    testWidgets('還沒有支出時 hero 說還沒有要結算的帳', (tester) async {
+      await pumpExpense(tester);
+
+      expect(inHero('還沒有要結算的帳'), findsOneWidget);
+      expect(find.bySemanticsLabel('我付了 ¥0'), findsOneWidget);
+    });
+
+    testWidgets('viewer：hero 標題是總支出，沒有我付了與我的份', (tester) async {
+      ledgers['tokyo'] = () => Stream.value(
+        ledgerOf(
+          tripId: 'tokyo',
+          canWrite: false,
+          myMemberId: null,
+          expenses: [_ramen],
+        ),
+      );
+      await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
+
+      expect(inHero('總支出 ¥4,800'), findsOneWidget);
+      expect(inHero('2 人 · 1 筆'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('tp-brand-hero-stat-我付了')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('右上「＋」是實心柔褐圓鈕、排在「更多」之後，是畫面唯一的實心柔褐', (tester) async {
+      ledgers['okinawa'] = () =>
+          Stream.value(ledgerOf(expenses: [_ramen, _taxi]));
+      await pumpExpense(tester);
+
+      final tint = AppTheme.light().colorScheme.tintFill;
+      final solids = visibleSolidFills(tester, tint);
+      expect(solids, hasLength(1));
+      expect(
+        find.descendant(
+          of: addButton,
+          matching: find.byElementPredicate((e) => e == solids.single),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getCenter(addButton).dx,
+        greaterThan(
+          tester.getCenter(find.byKey(const ValueKey('expense-more'))).dx,
+        ),
+      );
+      expect(find.bySemanticsLabel('新增支出'), findsOneWidget);
+    });
   });
 
   group('記支出', () {
@@ -1233,8 +1326,8 @@ void main() {
 
   group('我的收支', () {
     Finder inPosition(String text) => find.descendant(
-      of: find.byKey(const ValueKey('expense-position')),
-      matching: find.text(text),
+      of: find.byKey(const ValueKey('expense-hero')),
+      matching: find.textContaining(text),
     );
 
     testWidgets('各幣別分開列出應收與應付，接著是跟你有關的轉帳', (tester) async {
@@ -1344,7 +1437,7 @@ void main() {
       );
       await pumpExpense(tester, initialLocation: '/expense?tripId=tokyo');
 
-      expect(find.text('這趟總花費'), findsOneWidget);
+      expect(find.text('總支出 ¥4,800'), findsOneWidget);
       expect(find.text('建議轉帳'), findsOneWidget);
       expect(find.text('阿明 → 小美'), findsOneWidget);
       expect(find.text('記還款'), findsNothing);
@@ -1355,7 +1448,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('expense-more')));
       await tester.pumpAndSettle();
       expect(find.text('記一筆還款'), findsOneWidget);
-      expect(find.text('結算'), findsOneWidget);
+      expect(find.byKey(const ValueKey('expense-menu-settle')), findsOneWidget);
 
       await tester.tap(find.text('記一筆還款'));
       await tester.pumpAndSettle();
@@ -1368,7 +1461,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('expense-more')));
       await tester.pumpAndSettle();
 
-      expect(find.text('結算'), findsOneWidget);
+      expect(find.byKey(const ValueKey('expense-menu-settle')), findsOneWidget);
       expect(find.text('記一筆還款'), findsNothing);
     });
   });
@@ -1380,7 +1473,7 @@ void main() {
       await pumpExpense(tester);
       await tester.tap(find.byKey(const ValueKey('expense-more')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('結算'));
+      await tester.tap(find.byKey(const ValueKey('expense-menu-settle')));
       await tester.pumpAndSettle();
 
       expect(find.byType(ExpenseSettlementScreen), findsOneWidget);

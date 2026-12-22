@@ -134,6 +134,11 @@ Color tpBarSecondaryForeground(BuildContext context, {required bool onMedia}) =>
     ? Colors.white.withValues(alpha: 0.65)
     : Theme.of(context).colorScheme.onSurfaceVariant;
 
+Color tpBarSelectedForeground(BuildContext context, {required bool onMedia}) =>
+    onMedia && !_usesOpaqueGlass(context)
+    ? TpSystemColorsDark.tint
+    : Theme.of(context).colorScheme.primary;
+
 /// 一般模式**不描邊**；「提高對比」才補一條明顯的實心邊。
 ///
 /// 一般模式的邊緣交給套件預設；只在提高對比時補邊界。
@@ -251,10 +256,7 @@ class _TpNavigationGlassAppearance {
                     : scheme.onSurface.withValues(alpha: 1)
               : scheme.onSurfaceVariant
         : tpBarForeground(context, onMedia: onMedia);
-    selectedForeground = darkOnMedia ? TpSystemColorsDark.tint : scheme.primary;
-    indicatorColor = darkOnMedia
-        ? TpSystemColorsDark.tertiary
-        : scheme.surfaceContainerHigh;
+    selectedForeground = tpBarSelectedForeground(context, onMedia: onMedia);
     backgroundColor = dateSelector
         ? onMedia
               ? tpMediaControlBackground(context)
@@ -264,6 +266,16 @@ class _TpNavigationGlassAppearance {
                   alpha: tpDateSelectorTrackOpacity,
                 )
         : null;
+    indicatorColor = darkOnMedia
+        ? Color.alphaBlend(
+            TpSystemColorsDark.tintBackground,
+            TpSystemColorsDark.secondary,
+          )
+        : !dateSelector
+        ? Color.alphaBlend(scheme.primaryContainer, scheme.surface)
+        : _usesOpaqueGlass(context)
+        ? Color.alphaBlend(scheme.primaryContainer, backgroundColor!)
+        : scheme.primaryContainer;
   }
 
   final bool onMedia;
@@ -551,20 +563,26 @@ class TpHeaderTitle extends StatelessWidget {
   static const maxScaleFactor = 1.3;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: maxScaleFactor,
-    child: DefaultTextStyle.merge(
-      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-        color: tpBarForeground(
-          context,
-          onMedia: TpMediaBackdropScope.of(context),
+  Widget build(BuildContext context) {
+    final foreground = tpBarForeground(
+      context,
+      onMedia: TpMediaBackdropScope.of(context),
+    );
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: maxScaleFactor,
+      child: IconTheme.merge(
+        data: IconThemeData(color: foreground),
+        child: DefaultTextStyle.merge(
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(color: foreground),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: child,
         ),
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      child: child,
-    ),
-  );
+    );
+  }
 }
 
 /// 標記「目前在群組容器裡」，讓子按鈕不要再各自畫一片玻璃。

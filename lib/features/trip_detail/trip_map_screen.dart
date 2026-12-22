@@ -23,7 +23,7 @@ import '../map/google_maps_external_launcher.dart';
 import '../map/map_location.dart';
 import '../map/map_style.dart';
 import '../trips/trip_title_button.dart';
-import '../trips/trips_list_screen.dart';
+import '../../app/my_trips.dart';
 import 'google_poi_accessory_card.dart';
 import 'selected_day_provider.dart';
 import 'trip_days_lookup.dart';
@@ -1145,7 +1145,12 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                           // 緊湊的底部 accessory：高度是依 15／12pt 校準的（_poiAccessoryHeight），
                           // 這張卡維持原字級，不隨 titleMedium／bodySmall 上移。
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: primaryColor,
+                            color: current
+                                ? tpBarSelectedForeground(
+                                    context,
+                                    onMedia: onMedia,
+                                  )
+                                : primaryColor,
                             fontWeight: current
                                 ? FontWeight.w700
                                 : FontWeight.w500,

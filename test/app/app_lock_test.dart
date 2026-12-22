@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/app/app_lock.dart';
+import 'package:tripline/app/clock.dart';
 import 'package:tripline/features/account/settings/app_lock_row.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/app/app_lock_host.dart';
@@ -56,7 +57,7 @@ class _Rig {
       authStateProvider.overrideWith(() => auth),
       settingsStoreProvider.overrideWithValue(store),
       biometricAuthenticatorProvider.overrideWithValue(bio),
-      appLockClockProvider.overrideWithValue(() => now),
+      clockProvider.overrideWithValue(() => now),
       appLockProvider.overrideWith(
         () => AppLockController(initialEnabled: enabledAtStart),
       ),

@@ -26,7 +26,7 @@ import '../../../ui/tp_compact_time_field.dart';
 import '../../../ui/tp_state_view.dart';
 import '../../trip_detail/trip_providers.dart';
 import '../../trips/trip_card.dart';
-import '../../trips/trips_list_screen.dart';
+import '../../../app/my_trips.dart';
 import '../explore/explore_controller.dart' show poiRepositoryProvider;
 import '../favorites_providers.dart';
 import '../../../models/display_format.dart';

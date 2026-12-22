@@ -49,7 +49,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 必須**：切換 tab 時保留各 branch 的 Navigation Stack、Day、篩選與捲動位置。
 - **Tripline 決策**：再次點擊目前 tab 時，詳情頁回到該 branch 根畫面；已在根畫面時捲回頂端。不得清除搜尋條件或重新載入資料。
 - **HIG 建議**：成功切換時使用輕量 selection haptic。
-- **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選取表面保持中性，品牌 tint 只用於前景。
+- **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選中膠囊是淡柔褐（`primaryContainer` 疊 `surface` 的不透明色；地圖媒體背景上為深色 `tintBackground` 疊 `secondary`），字符與標籤是 tint，選中標籤對底 ≥4.5（2026-12-22 owner 決定，對齊原型與 Web；ADR-0004 第 1 節修訂）。
 - **HIG 必須**：放大文字仍完整可讀且每個 tab 至少 44×44pt；必要時以公開 barHeight 增加高度，並同步 regular 頂部佔位與 compact 底部內容／accessory 留白。
 - **Tripline 決策**：標籤字級封頂 1.35 倍（T3）；字級被封頂時，長按 tab 出現放大提示（Large Content Viewer），放開時切到該 tab。
 - **Tripline 決策**：套件尚未接通的鍵盤與讀屏啟用由薄轉接保留，每次動作只切換一次；轉接區不攔截指標，不取代套件點選或拖曳。
@@ -71,17 +71,17 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 [返回／取消]      [Inline Title]      [主要動作] […] [帳號]
 ```
 
-- **Tripline 決策**：全 App 不使用 Large Title；標題一律 inline 呈現。標題由 `TpRootScaffold`／`TpAppBar` 自繪，不使用 `CupertinoNavigationBar`（見 [ADR-0001](docs/adr/0001-keep-liquid-glass-over-native-cupertino.md)）。
+- **Tripline 決策（2026-12-22 #1885，推翻「全 App 不使用 Large Title」）**：主分頁（行程一覽、分帳、收藏、Bot）在內容最上方放 34pt 大標題，捲到標題列底下後標題列才淡入置中 inline 標題；行程頁以品牌 hero 當頁面標題（anchored），hero 捲到標題列底下後才出現 inline 標題，內容太短捲不到時標題列也不重複顯示；地圖、空／載入狀態與路由畫面維持 inline。標題由 `TpRootScaffold`／`TpAppBar` 自繪，不使用 `CupertinoNavigationBar`（見 [ADR-0001](docs/adr/0001-keep-liquid-glass-over-native-cupertino.md)）。
 - **HIG 必須**：返回、關閉或取消位於 leading；頁面動作與帳號位於 trailing。
 - **Tripline 決策**：每個 App 內容頁右上角固定顯示 `person.crop.circle`，不顯示照片、姓名縮寫或自訂頭像。
-- **Tripline 決策**：媒體背景上的帳號與定位按鈕採共用 45% 黑色填色與白色符號，讓背景更通透，圖示對實際合成背景仍達 3:1。日期選擇器維持 70% `surfaceContainerLow`、未選日期採不透明 `onSurface`；日期選取仍為中性底與 tint 前景。提高對比／降低透明度各自改用不透明系統底與對應前景，標題及其他媒體控制項沿用既有配方（ADR-0004）。
+- **Tripline 決策**：媒體背景上的帳號與定位按鈕採共用 45% 黑色填色與白色符號，讓背景更通透，圖示對實際合成背景仍達 3:1。日期選擇器維持 70% `surfaceContainerLow`、未選日期採不透明 `onSurface`；選中 Day 是不透明的深色淡柔褐底（深色 `tintBackground` 疊 `secondary`）與 tint 前景（2026-12-22 owner 決定，選中文字對底 ≥4.5）。提高對比／降低透明度各自改用不透明系統底與對應前景，標題及其他媒體控制項沿用既有配方（ADR-0004）。
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作；其他動作進入 system `…` menu。
 - **Tripline 決策（2026-12-21 #1877，推翻 #1559 的「完成顯示文字」）**：表單／sheet 頂列語意是「完成」的確認動作畫成主色打勾圖示（`TpToolbarDoneButton`，44pt、讀作「完成」、停用時語意停用）；`取消`、`儲存`、`加入`、`建立`等沒有通用符號的動作維持文字。鍵盤上方工具列的「完成」是收鍵盤，維持文字。日標籤一律 `Day N`（首字大寫，不轉全大寫、不加寬字距、不補零）。（[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)，2025-12-16："Prefer simple, recognizable symbols for items instead of text, except for actions like edit that aren't well-represented by symbols."）
 - **HIG 必須**：disabled action 保留位置並降低強調，不造成 toolbar 跳動。
 - **Tripline 決策**：固定 bar 由 `GlassAppBar` 量測 leading／actions 與標題避讓；相關動作採 `GlassButtonGroup(showDividers: false)`，群組內按鈕用透明樣式，不再自算 slot、文字寬度或左右補償。
-- **Tripline 決策**：浮動 header 保留返回與任意標題 widget 共用膠囊、帳號另組及 safe area 的薄組裝；各動作採自然寬度，bar button 的手勢、鍵盤與動畫交給公開 `GlassButton`。
+- **Tripline 決策（2026-12-22 #1885）**：浮動 header 的返回自成一顆玻璃圓鈕，標題是 bar 上的純文字、不包玻璃膠囊（與捲上來的內容之間由頂部帶狀遮蔽隔開），動作與帳號各自一顆玻璃、實心主要動作排最右；各動作採自然寬度，bar button 的手勢、鍵盤與動畫交給公開 `GlassButton`（分組演變見 [ADR-0004](docs/adr/0004-neutral-selection-surface-with-tinted-foreground.md) 第 4 節）。
 - **Tripline 決策**：上下帶狀遮蔽採 `ProgressiveBlur` 與 `GlassScrollEdgeEffect` 的公開預設，取代六層 filter 與手調淡出遮罩。遮蔽位於內容與控制項之間並穿透觸控；媒體背景保留語意暗化，提高對比／降低透明度各自使用不透明區及套件羽化，不以 blur 歸零冒充降級。
 - **HIG 必須**：destructive action 使用 system destructive role，放在 menu 尾端或確認流程。
 - **Tripline 決策**：選單採 `GlassMenu` 公開面板、螢幕邊界調整與動畫；App 只轉接共同入口、立即且去重的業務回呼、Esc／系統 Back／焦點、展開狀態、停用原因與選取語意。觸發鈕是唯一具名節點，開啟時宣告 expanded、關閉即復原；系統 Back 先關選單不離頁。root host 以公開錨點連結隔離套件 route listener 的 build 階段錯誤；離頁或影響呈現的顯示設定改變時移除，鍵盤收起不移除。長標籤可換行，項目高度隨文字與粗體設定成長，不以固定大面板高度規避可及性問題（#308）。
@@ -102,6 +102,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 ```
 
 - **Tripline 決策**：收藏、編輯、POI 詳情、表單與 Account sheet 使用自己的頁面標題，不顯示行程選擇器。
+- **Tripline 決策（2026-12-22 owner 決定）**：行程時間軸的 hero 在行程名稱旁放 `chevron.down` 切換鈕（44pt），開啟同一個「切換行程」sheet、讀法與標題列選擇器相同，不必等 hero 捲走才能切換；只有一個行程時不放。hero 在畫面上時標題列不顯示選擇器，捲走後才出現。
 - **HIG 必須**：顯示目前行程名稱與 `chevron.down`，不加自訂背景；整體 tap target 至少 44pt。
 - **Tripline 決策**：點擊後開啟 system selection sheet「切換行程」。目前行程以 checkmark 標示，選取後立即關閉。
 - **HIG 建議**：行程清單較長時，selection sheet 提供搜尋；這是選擇器內搜尋，不是地圖或 Day 搜尋。
@@ -224,7 +225,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：行程 POI accessory 沒有垂直拖曳、detent 或 grabber。
 - **Tripline 決策**：行程 POI accessory 只有外層**單一玻璃表面**（圓角與 root tab bar 同心）；卡片本身完全透明，不填色（目前卡也不填底色）、不畫外框與陰影，避免玻璃內再巢狀一塊亮底（§16）。版型是精簡單行：玻璃高 68pt、編號徽章 32pt、標題下一行是「時間 · 類型」；卡片之間以 1pt、前景色 30% 的分隔線區隔（第一張前不畫；0.5pt 在玻璃上看不見），間距緊湊。accessory 浮在底部帶狀遮蔽之上（距 tab bar 16pt），否則帶狀遮蔽會在玻璃下緣壓出一條黑帶。目前卡只用前景表達：徽章變實心（白字）、標題加粗；其餘卡徽章維持 16% 填色加 1.5pt 環。Google POI 卡有兩列，仍用 88pt。設計稿見 [poi-accessory-single-glass](docs/design/poi-accessory-single-glass.html)（[預覽圖](docs/design/poi-accessory-single-glass.png)，方案 C＋分隔線）。
 - **Tripline 決策**：地圖是暗化後的媒體背景，媒體上的導覽控制項（日期選擇器、root tab 選取底與選取前景、POI 卡片文字）淺色模式也一律用深色系統色與白色前景，與深色模式外觀一致；無障礙降級（提高對比、降低透明度）仍走不透明的 system surface。
-- **Tripline 決策**：目前選取的卡使用與 root tab bar、Day selector 相同的中性選取底（品牌 tint 只上前景）；未選取的卡不畫底色、外框或分隔線，只靠間距區隔（同時最多看到目前卡與露出的下一張，分隔線不會有出現的位置）。
+- **Tripline 決策**：目前選取的卡不另畫選取底，以柔褐標題與實心徽章表達（#1889）；未選取的卡不畫底色、外框或分隔線，只靠間距區隔（同時最多看到目前卡與露出的下一張，分隔線不會有出現的位置）。
 - **Tripline 決策**：不顯示頁碼點，也不顯示 `N / M` 計數；位置資訊由「露出下一張卡」、編號徽章與 semantics（第 N 個，共 M 個）承擔。編號徽章為當日 pin 色 16% 填色加 1.5pt 圓環（地圖逐日色是既有 rainbow 例外）。
 - **Tripline 決策**：選取外部 POI 時，以外部 POI compact card 暫時取代行程 POI 列；關閉後恢復原本 Day、卡片位置與 marker 狀態。
 - **HIG 必須**：卡片需顯示名稱、時間與本地化類型；缺位置時明確顯示「尚無位置」。
@@ -369,10 +370,10 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **HIG 必須**：一般內容可換行；只有 toolbar、tab label 與短識別文字可合理截斷。
 - **HIG 必須**：POI 卡、表單、聊天訊息與設定 row 隨文字增高，不以固定高度裁切。
 - **Tripline 決策**：時間、數量與日期需要對齊時可使用 tabular figures。（[Typography](https://developer.apple.com/design/human-interface-guidelines/typography) 全頁沒有 tabular figures 的敘述，且本條本身是「可」；原標「HIG 必須」，已改標。）
-- **Tripline 決策**：不使用 Large Title。
+- **Tripline 決策（2026-12-22 #1885）**：主分頁用 34pt 大標題（見 §4.1），其餘畫面不使用 Large Title。
 - **Tripline 決策（字階，#544 A14）**：字階對照 Apple 預設（Large）字階——`displaySmall` 28（Title1）、`headlineMedium` 22（Title2）、`headlineSmall` 20（Title3）、`titleLarge`／`titleMedium`／`bodyLarge`／`labelLarge` 17（Headline、Body、按鈕）、`bodyMedium` 15（Subheadline）、`bodySmall`／`titleSmall` 13（Footnote）、`labelMedium` 12（Caption1）、`labelSmall` 11（Caption2，螢幕文字下限）。原本整組小一級（正文 15／13／12），與檢查表 B1「正文預設 17pt」不符。
-- **Tripline 決策（刻意維持較小字級的元件）**：分兩種理由。① **幾何依舊字級校準**：chip、`TpTag` 與分段控制（15pt 半粗體；17pt 時分段控制五個選項放不下一列會退成直排）、狀態橫幅（聊天與離線，13pt；橫幅區塊不限高也不可捲動，AX5 下本來就會比螢幕高，改回 15 只會更早發生，限高加捲動另案處理）、地圖底部 POI 卡與 Google POI 卡（accessory 高度固定，Google 卡扣掉 44 的開啟鈕只剩 44，兩行 17pt 剛好 44 沒有餘裕，維持 15pt）、選單快捷動作的短文字（三格並排，13pt）。② **層級選擇（跟 HIG 一致，不是遷就測試）**：設定列的副標與值用 Subheadline 15（標題 Body 17，要拉開層級）、Day 標頭下的「N 個停留點」用 Footnote 13（標題 20）。沒明寫字級的 `Text` 會吃 `Material` 預設的 `bodyMedium`（現為 15），新增 chrome 時要明寫。
-- **Tripline 決策（縮字例外）**：起訖時間（停留點卡與逐日標頭的 `09:30 - 11:00`，半形冒號與等寬數字；原 D1 定版的全形冒號因字距過寬於 0.33.0 改回半形）維持單行，AX 字級撐破卡片寬度時才以 `FittedBox.scaleDown` 等比縮小。這是全 App 唯一允許的縮字處；其餘一律換行、重排或增高，不得縮字。
+- **Tripline 決策（刻意維持較小字級的元件）**：分兩種理由。① **幾何依舊字級校準**：chip、`TpTag` 與分段控制（15pt 半粗體；17pt 時分段控制五個選項放不下一列會退成直排）、狀態橫幅（聊天與離線，13pt；橫幅區塊不限高也不可捲動，AX5 下本來就會比螢幕高，改回 15 只會更早發生，限高加捲動另案處理）、地圖底部 POI 卡與 Google POI 卡（accessory 高度固定，Google 卡扣掉 44 的開啟鈕只剩 44，兩行 17pt 剛好 44 沒有餘裕，維持 15pt）、選單快捷動作的短文字（三格並排，13pt）。② **層級選擇（跟 HIG 一致，不是遷就測試）**：設定列的副標與值用 Subheadline 15（標題 Body 17，要拉開層級）、每日色卡標題下的摘要（「N 個停留點 · N km · N 小時」）用 Footnote 13（標題 20）。沒明寫字級的 `Text` 會吃 `Material` 預設的 `bodyMedium`（現為 15），新增 chrome 時要明寫。
+- **Tripline 決策（縮字例外）**：起訖時間（停留點卡的 `09:30 - 11:00`；每日色卡已改顯示「N 小時」，不含起訖時間；半形冒號與等寬數字；原 D1 定版的全形冒號因字距過寬於 0.33.0 改回半形）維持單行，AX 字級撐破卡片寬度時才以 `FittedBox.scaleDown` 等比縮小。這是全 App 唯一允許的縮字處；其餘一律換行、重排或增高，不得縮字。
 
 ### 16.4 Icons 與 touch target
 

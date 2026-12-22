@@ -26,7 +26,7 @@ import '../../ui/tp_root_scaffold.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../trips/current_trip_provider.dart';
 import '../trips/trip_title_button.dart';
-import '../trips/trips_list_screen.dart';
+import '../../app/my_trips.dart';
 import '../trips/audit/trip_audit_screen.dart';
 import '../trips/collab/collab_screen.dart';
 import '../trips/edit/edit_trip_screen.dart';
@@ -39,7 +39,7 @@ import 'entry_mutations.dart';
 import 'trip_providers.dart';
 import 'trip_notes_screen.dart';
 import 'trip_print_screen.dart';
-import 'widgets/day_header.dart';
+import 'widgets/day_card.dart';
 import 'widgets/entry_edit_sheet.dart';
 import 'widgets/entry_map_links.dart';
 import 'widgets/note_link_text.dart';
@@ -47,6 +47,7 @@ import 'widgets/reorderable_row.dart';
 import 'widgets/timeline_entry_tile.dart';
 import 'widgets/travel_edit_sheet.dart';
 import 'widgets/travel_pill.dart';
+import 'widgets/trip_hero.dart';
 import '../../models/display_format.dart';
 
 enum _TripMoreAction {
@@ -249,16 +250,28 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     final tripTitle = tripDisplayTitle(detail: trip, summary: currentTrip);
     final fallbackDayNum = index?.days.firstOrNull?.dayNum;
 
+    void switchTrip(String selectedTripId) {
+      unawaited(
+        ref.read(currentTripIdProvider.notifier).select(selectedTripId),
+      );
+      final dayNum = _activeDayNum ?? fallbackDayNum;
+      context.go(
+        '/trips/${Uri.encodeComponent(selectedTripId)}'
+        '${dayNum == null ? '' : '?day=$dayNum'}',
+      );
+    }
+
     return TpRootScaffold(
       header: TpRootHeaderConfig(
         leading: TpToolbarIconButton(
           key: const ValueKey('trip-timeline-back'),
           icon: CupertinoIcons.back,
           tooltip: '返回行程列表',
-          // 返回鍵與行程名稱併成同一顆膠囊,所以它自己不再帶玻璃。
-          plain: true,
           onPressed: () => context.go('/trips'),
         ),
+        titleMode: isEditing
+            ? TpRootTitleMode.inline
+            : TpRootTitleMode.anchored,
         title: isEditing
             ? const Text('調整順序')
             : TripTitleButton(
@@ -266,18 +279,7 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
                 currentTripId: tripId,
                 currentTitle: tripTitle,
                 trips: trips,
-                onSelected: (selectedTripId) {
-                  unawaited(
-                    ref
-                        .read(currentTripIdProvider.notifier)
-                        .select(selectedTripId),
-                  );
-                  final dayNum = _activeDayNum ?? fallbackDayNum;
-                  context.go(
-                    '/trips/${Uri.encodeComponent(selectedTripId)}'
-                    '${dayNum == null ? '' : '?day=$dayNum'}',
-                  );
-                },
+                onSelected: switchTrip,
               ),
         actions: [
           // 與 root tab「地圖」重複的 bar button 已移除，切換交由 tab 承擔；
@@ -366,6 +368,21 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
             : _TimelineBody(
                 index: index,
                 tripId: tripId,
+                hero: TripHero(
+                  tripId: tripId,
+                  title: tripTitle,
+                  trip: trip,
+                  days: index.days,
+                  titleTrailing: trips.length > 1
+                      ? TripSwitchButton(
+                          key: const ValueKey('trip-hero-switch'),
+                          currentTripId: tripId,
+                          currentTitle: tripTitle,
+                          trips: trips,
+                          onSelected: switchTrip,
+                        )
+                      : null,
+                ),
                 initialEntryId: tripId == widget.tripId
                     ? widget.initialEntryId
                     : null,
@@ -399,6 +416,7 @@ class _TimelineBody extends ConsumerStatefulWidget {
   const _TimelineBody({
     required this.index,
     required this.tripId,
+    required this.hero,
     this.initialEntryId,
     this.initialDayNum,
     required this.isEditing,
@@ -409,6 +427,7 @@ class _TimelineBody extends ConsumerStatefulWidget {
   final TripDaysIndex index;
   List<TripDay> get days => index.days;
   final String tripId;
+  final Widget hero;
   final int? initialEntryId;
   final int? initialDayNum;
   final bool isEditing;
@@ -776,6 +795,24 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     if (focusEntryId == null && dayNum == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (focusEntryId == null && dayNum == widget.days.first.dayNum) {
+        if (!_scrollController.hasClients) return;
+        final position = _scrollController.position;
+        if (position.pixels == position.minScrollExtent) return;
+        final duration = TpMotion.resolve(context, TpMotion.normal);
+        if (duration == Duration.zero) {
+          _scrollController.jumpTo(position.minScrollExtent);
+        } else {
+          unawaited(
+            _scrollController.animateTo(
+              position.minScrollExtent,
+              duration: duration,
+              curve: TpMotion.appleEase,
+            ),
+          );
+        }
+        return;
+      }
       final targetContext = focusEntryId != null
           ? _entryKeys[focusEntryId]?.currentContext
           : _daySectionKeys[dayNum]?.currentContext;
@@ -843,10 +880,9 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     final viewport = RenderAbstractViewport.of(object);
     final reveal = viewport.getOffsetToReveal(object, 0).offset;
     final position = _scrollController.position;
-    final target =
-        (reveal - _selectorTop(targetContext) - _selectorExtent(targetContext))
-            .clamp(position.minScrollExtent, position.maxScrollExtent)
-            .toDouble();
+    final target = reveal
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
     final generation = ++_programmaticScrollGeneration;
     _programmaticDayNum = dayNum;
     setState(() => _activeDayNum = dayNum);
@@ -881,6 +917,21 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
         controller: _scrollController,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _TopInsetDelegate(_selectorTop(context)),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              0,
+              TpSpacing.s4,
+              TpSpacing.s4,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: TpRootTitleAnchor(child: widget.hero),
+            ),
+          ),
           SliverPersistentHeader(
             pinned: true,
             delegate: _DaySelectorHeaderDelegate(
@@ -975,6 +1026,29 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
       TpHorizontalSelector.preferredHeight(context) + _selectorGap;
 }
 
+class _TopInsetDelegate extends SliverPersistentHeaderDelegate {
+  const _TopInsetDelegate(this.extent);
+
+  final double extent;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => const SizedBox.expand();
+
+  @override
+  bool shouldRebuild(covariant _TopInsetDelegate oldDelegate) =>
+      oldDelegate.extent != extent;
+}
+
 class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _DaySelectorHeaderDelegate({
     required this.extent,
@@ -989,10 +1063,10 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
   final Widget child;
 
   @override
-  double get minExtent => topInset + extent;
+  double get minExtent => extent;
 
   @override
-  double get maxExtent => topInset + extent;
+  double get maxExtent => extent;
 
   @override
   Widget build(
@@ -1004,24 +1078,19 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: topInset + extent,
-          child: TpRootPinnedAccessoryBand(
-            key: const ValueKey('trip-timeline-day-selector-band'),
-            accessoryBottom: topInset + extent - featherExtent,
-            featherExtent: featherExtent,
+        if (overlapsContent)
+          Positioned(
+            top: -topInset,
+            left: 0,
+            right: 0,
+            height: topInset + extent,
+            child: TpRootPinnedAccessoryBand(
+              key: const ValueKey('trip-timeline-day-selector-band'),
+              accessoryBottom: topInset + extent - featherExtent,
+              featherExtent: featherExtent,
+            ),
           ),
-        ),
-        Positioned(
-          top: topInset,
-          left: 0,
-          right: 0,
-          height: extent,
-          child: child,
-        ),
+        Positioned.fill(child: child),
       ],
     );
   }
@@ -1138,7 +1207,7 @@ class _DaySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DayHeader(day: day, segments: segments),
+        DayCard(day: day, segments: segments),
         const SizedBox(height: TpSpacing.s3),
         if (isEditing) ...[
           for (var index = 0; index < timeline.length; index++) ...[

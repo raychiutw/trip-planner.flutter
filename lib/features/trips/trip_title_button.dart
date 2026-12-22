@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../app/adaptive.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_tap_target.dart';
 
 /// 下拉箭頭相對標題的不透明度 —— 次要提示，比標題淡一階。
 const double _chevronOpacity = 0.6;
@@ -23,18 +24,12 @@ class TripTitleButton extends StatelessWidget {
   final List<TripSummary> trips;
   final ValueChanged<String> onSelected;
 
-  Future<void> _openPicker(BuildContext context) async {
-    final selected = await showAppSelectionSheet<String>(
-      context,
-      title: '切換行程',
-      builder: (sheetContext, select) => _TripPickerSheet(
-        currentTripId: currentTripId,
-        trips: trips,
-        onSelected: select,
-      ),
-    );
-    if (selected != null && selected != currentTripId) onSelected(selected);
-  }
+  Future<void> _openPicker(BuildContext context) => _pickTrip(
+    context,
+    currentTripId: currentTripId,
+    trips: trips,
+    onSelected: onSelected,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +86,69 @@ class TripTitleButton extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _pickTrip(
+  BuildContext context, {
+  required String currentTripId,
+  required List<TripSummary> trips,
+  required ValueChanged<String> onSelected,
+}) async {
+  final selected = await showAppSelectionSheet<String>(
+    context,
+    title: '切換行程',
+    builder: (sheetContext, select) => _TripPickerSheet(
+      currentTripId: currentTripId,
+      trips: trips,
+      onSelected: select,
+    ),
+  );
+  if (selected != null && selected != currentTripId) onSelected(selected);
+}
+
+class TripSwitchButton extends StatelessWidget {
+  const TripSwitchButton({
+    super.key,
+    required this.currentTripId,
+    required this.currentTitle,
+    required this.trips,
+    required this.onSelected,
+  });
+
+  final String currentTripId;
+  final String currentTitle;
+  final List<TripSummary> trips;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    void open() => _pickTrip(
+      context,
+      currentTripId: currentTripId,
+      trips: trips,
+      onSelected: onSelected,
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      label: '目前行程',
+      value: currentTitle,
+      hint: '點兩下切換行程',
+      onTap: open,
+      excludeSemantics: true,
+      child: TpTapTarget(
+        onTap: open,
+        child: SizedBox.square(
+          dimension: TpSpacing.tapMin,
+          child: Icon(
+            CupertinoIcons.chevron_down,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );

@@ -171,12 +171,12 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 
 - Widget 取色只走 `Theme.of(context).colorScheme`。
 - **不得直接引用 `TpSystemColorsLight` / `TpSystemColorsDark`**（`lib/theme/tokens.dart:4`、`:37`）。這兩組常數只供 `AppTheme` 工廠建立 Light／Dark／High Contrast 三套主題（`lib/theme/app_theme.dart:14-16`）。
-- 柔褐 tint 是唯一品牌強調色，且**只上前景** —— 文字、字符、選取指示。不得把 tint 畫成框線或選取膠囊的底色；膠囊本身走中性語意層，tint 上在字符與標籤。
-  - **登記例外（僅此兩項，不得擴大）**：① `TpChip`（`lib/ui/tp_chip.dart`）選中態用 `primaryContainer` 填色加 `primary` 邊框，這是使用者決定保留的設計，未選用中性 `surfaceContainerHigh` 加 `outlineVariant`；其他元件的選取膠囊仍須走中性層。② `TpTapTarget`（`lib/ui/tp_tap_target.dart`）的鍵盤焦點框用 `primary` 2pt 外框，只在鍵盤操作時出現，屬焦點指示而非選取表達。
+- 柔褐 tint 是唯一品牌強調色，且**只上前景** —— 文字、字符、選取指示。除下列登記例外，不得把 tint 畫成框線或選取膠囊的底色；膠囊本身走中性語意層，tint 上在字符與標籤。
+  - **登記例外（僅此五項，不得擴大）**：① `TpChip`（`lib/ui/tp_chip.dart`）選中態用 `primaryContainer` 填色加 `primary` 邊框，這是使用者決定保留的設計，未選用中性 `surfaceContainerHigh` 加 `outlineVariant`；其他元件的選取膠囊仍須走中性層。② `TpTapTarget`（`lib/ui/tp_tap_target.dart`）的鍵盤焦點框用 `primary` 2pt 外框，只在鍵盤操作時出現，屬焦點指示而非選取表達。③ `TpBrandHero`（`lib/ui/tp_brand_hero.dart`）是內容層的品牌區塊（#1879，依 HIG Branding 2026-09：品牌色放在會捲動的內容層，不放控制項），底色用 `primaryContainer` → `tintSubtle` 漸層、狀態格用 `tintFill` 實心；#1879 的其他內容層品牌區塊（每日色卡、行程色帶卡）在此項下逐一補登：每日色卡（`lib/features/trip_detail/widgets/day_card.dart`，底色同一組漸層、Day 序號方塊用 `tintFill` 實心，#1883）、行程色帶卡（`lib/features/trips/trip_card.dart` 上半部色帶，已結束改中性 `surfaceContainerHigh`）、行程一覽空狀態卡（`lib/features/trips/trips_list_screen.dart`）用同一組漸層；標題列、tab bar、列表列不得比照。④ 日期選擇器（`TpHorizontalSelector`，行程頁 Day 列與地圖 Day 列共用，`lib/ui/tp_glass_surface.dart` 的 date selector 配對）選中底用淡柔褐：一般 `primaryContainer`、提高對比／降低透明度改為 `primaryContainer` 疊在軌道色上的不透明色、地圖媒體背景上為深色 `tintBackground` 疊 `secondary` 的不透明色，前景維持柔褐（owner 2026-12-22 決定，對齊原型 A2-map 與 Web）；root tab bar（`TpNavigationGlassTabBar`，同檔）選中膠囊同樣是淡柔褐：一般、提高對比與降低透明度都是 `primaryContainer` 疊 `surface` 的不透明色、地圖媒體背景上同日期選擇器，字符與標籤柔褐、選中標籤對底 ≥4.5（owner 2026-12-22）；其他選取膠囊仍走中性層。⑤ 行程時間軸 rail（`lib/features/trip_detail/widgets/timeline_entry_tile.dart`）：連接線用 `primaryContainer`、節點空心（`surface` 底＋`tintFill` 2pt 外框，序號 `onPrimaryContainer`），整條 rail 不讀出，屬內容層的品牌結構線（owner 確認併入 #1883）；停留點卡、列表列與其他卡片不得比照畫柔褐框線。
 - sheet 子樹的 `colorScheme` 由 `lib/app/adaptive.dart` 的兩個共用 host（compact `GlassModalSheetScaffold`、regular `GlassContainer`）各換成一次 `AppTheme.elevated(...)`（深色 palette 三階上移一階、淺色不變，`lib/theme/app_theme.dart`）。sheet 內的畫面照常取 `colorScheme.surface`／`surfaceContainerLow`，**不得**自己再算 elevated 色、再包一層 `AppTheme.elevated` 或寫死 `#1C1C1E`；sheet 以外的畫面不得引用 `AppTheme.elevated`。
 - 唯一的 rainbow 例外是地圖逐日 pin／route 的 `kDayPinPalette`（`lib/features/map/map_style.dart:16`），取色一律經 `dayPinColor(dayNum)`（同檔 `:34`），不得自行 index。這是資料視覺化，不是 UI 分類色 —— 停留點卡片、收藏、設定列都不得靠彩色分類。
 - 顏色不得是唯一資訊來源。階層用字重、留白與 separator 建立。
-- 無 gradient 裝飾、無 emoji icon。
+- 無 gradient 裝飾（例外 ③ 的內容層品牌漸層除外，一律用 `tpBrandGradient`）、無 emoji icon。
 
 ### 版面與寬度
 
@@ -212,7 +212,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 
 - 不指定 `fontFamily`，沿用平台系統字、Theme 的 HIG 字階與 Dynamic Type。
 - **不得以縮小字級處理溢位**。改用截行、換行或重排版面。
-- 中文 `letterSpacing` 固定 `0`。全 App 不提供 Large Title。
+- 中文 `letterSpacing` 固定 `0`。主分頁（行程一覽、分帳、收藏、Bot）用 34pt 大標題，其餘畫面不使用 Large Title（`DESIGN.md` §4.1、§16.3）。
 
 ### 路由與測試
 
@@ -245,7 +245,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - `platformViewBackdrop` 只表示「底下是平台視圖」的相容合成路徑（`lib/ui/tp_glass_surface.dart:241`、`:262`、`:282`），它決定 backdrop 怎麼合成與要不要上暗化層 —— **不代表「內容是不是文字」**，也不是可讀性的開關。判準是底層 widget，不是內容型別：由 `TpMediaBackdropScope`（`lib/ui/tp_glass_surface.dart`）宣告一次 —— root shell 依目前分支是不是 `/map`、行程地圖畫面自己宣告 `true`、root 地圖的空／載入／錯誤狀態蓋回 `false` —— header、帶狀遮蔽、bottom accessory、root tab bar 各自讀 scope，不手傳 bool、不用 tab 索引猜（守門測試在 `test/ui/shared_ui_usage_test.dart`）。
 - 玻璃上的字符與文字走 `tpBarForeground(context, onMedia:)`（`lib/ui/tp_glass_surface.dart:121`），**不得用 app 的明暗模式判斷** —— 地圖圖磚在深色模式下仍是亮的。
   導覽玻璃語意組裝靠 `IconTheme`／`DefaultTextStyle` 往下傳前景，但 theme 的 `textTheme` 每個字階都自帶 `onSurface`：玻璃上的 `Text` 一旦指定 `textTheme.xxx` 作 style，就會蓋掉媒體前景（#319 淺色地圖標題黑字）。要用字階就明確帶回 bar 前景（`IconTheme.of(context).color`，`lib/features/trips/trip_title_button.dart`）。行程標題仍是目前行程資訊，單一行程停用的只是切換，不可讓它的資訊前景跟著按鈕停用態降淡；一般停用動作照常降階。可讀性回歸檢查最終渲染的文字色，不只讀 widget 或按鈕 style（現行手法是讀 `RenderParagraph` 的有效 style，`test/ui/tp_map_controls_legibility_test.dart`）。
-  媒體上的日期選擇器依 ADR-0004 可讀性更正，維持 `tpMediaControlBackground` 的 70% 中性底配不透明 `onSurface`。帳號與定位依後續透明度更正，使用共用 `tpMediaIconGlassSettings` 的 45% 黑色填色配 `tpBarForeground`，圖示須對實際合成背景達 3:1；兩者均保留獨立不透明降級。這些是產品色彩策略，不改其他媒體表面的 35% 暗化或 shader 光學參數。
+  媒體上的日期選擇器依 ADR-0004 可讀性更正，軌道維持 `tpMediaControlBackground` 的 70% 中性底配不透明 `onSurface`（選中 Day 的淡柔褐底見「取色」例外 ④）。帳號與定位依後續透明度更正，使用共用 `tpMediaIconGlassSettings` 的 45% 黑色填色配 `tpBarForeground`，圖示須對實際合成背景達 3:1；兩者均保留獨立不透明降級。這些是產品色彩策略，不改其他媒體表面的 35% 暗化或 shader 光學參數。
 - 玻璃只用於功能層：root tab bar、浮動 header、bottom accessory、sheet、選單。內容層一律實色 grouped surface。停留點卡、備選 POI 卡、設定 group 不套 glass。不得 glass 內巢狀 glass。
 
 ### 鍵盤
@@ -330,7 +330,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 ### Provider override
 
 - 資料 provider 是 **`StreamProvider`**，override 要回 `Stream`，不是 `Future`：
-  - `myTripsProvider`（`lib/features/trips/trips_list_screen.dart:157`）→ `myTripsProvider.overrideWith((ref) => Stream.value(fakeTrips))`（用例：`test/features/trips/trips_list_screen_test.dart:150`）。
+  - `myTripsProvider`（`lib/app/my_trips.dart`）→ `myTripsProvider.overrideWith((ref) => Stream.value(fakeTrips))`（用例：`test/features/trips/trips_list_screen_test.dart:150`）。
   - `tripDetailProvider` / `tripDaysProvider` / `tripNotesProvider` 是 `StreamProvider.family`（`lib/features/trip_detail/trip_providers.dart:16,32,49`）→ `tripDaysProvider.overrideWith((ref, tripId) => Stream.value(fakeDays))` 一次覆寫所有 key。
 - 驗證行程清單或日期重試時，override `tripRepositoryProvider` 並控制 `watchMyTrips()`／`watchDays(tripId)` 的來源串流，保留正式 `myTripsProvider` → `myTripsRetryProvider`、`tripDaysProvider(tripId)` → `tripDaysRetryProvider(tripId)` 追蹤鏈。直接 override 資料 provider 會繞過 `StreamRetryCoordinator.track()`，使重試 Future 無法隨來源 error／done／取消完成；一般只驗證資料呈現的測試仍可直接 override 資料 provider。
 - flutter_riverpod 3.x 未匯出 `Override` 型別 —— overrides 直接在 `ProviderScope` / `ProviderContainer` 建構處以 list literal 傳入，不要宣告 `List<Override>` 變數。

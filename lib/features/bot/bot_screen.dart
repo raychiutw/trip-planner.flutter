@@ -5,7 +5,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +14,7 @@ import '../../app/adaptive_content.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../models/my_bot.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_filled_button.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_settings_group.dart';
@@ -54,6 +54,7 @@ class _BotScreenState extends ConsumerState<BotScreen> {
     return TpRootScaffold(
       header: TpRootHeaderConfig(
         title: const Text('Bot'),
+        titleMode: TpRootTitleMode.large,
         showAccount: loggedIn,
       ),
       body: TpRootScrollView(
@@ -65,42 +66,28 @@ class _BotScreenState extends ConsumerState<BotScreen> {
               contentKey: const ValueKey('bot-content'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: loggedIn
-                    ? [
-                        _MyBotsSection(
-                          hiddenKeys: _revokedKeys,
-                          onOpen: (bot) => unawaited(_openDetail(bot)),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            TpSpacing.s4,
-                            0,
-                            TpSpacing.s4,
-                            TpSpacing.s2,
-                          ),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: TpFilledButton(
-                              key: const ValueKey('bot-connect-new'),
-                              label: '接上新的 Bot',
-                              onPressed: _connectNew,
+                children: [
+                  _IntroHero(
+                    action: loggedIn
+                        ? TpFilledButton(
+                            key: const ValueKey('bot-connect-new'),
+                            label: '接上新的 Bot',
+                            onPressed: _connectNew,
+                          )
+                        : TpFilledButton(
+                            key: const ValueKey('bot-login'),
+                            label: '登入',
+                            onPressed: () => context.go(
+                              '/welcome?redirect_after=${Uri.encodeComponent('/bot')}',
                             ),
                           ),
-                        ),
-                      ]
-                    : [
-                        _IntroCard(
-                          actions: [
-                            TpFilledButton(
-                              key: const ValueKey('bot-login'),
-                              label: '登入',
-                              onPressed: () => context.go(
-                                '/welcome?redirect_after=${Uri.encodeComponent('/bot')}',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                  ),
+                  if (loggedIn)
+                    _MyBotsSection(
+                      hiddenKeys: _revokedKeys,
+                      onOpen: (bot) => unawaited(_openDetail(bot)),
+                    ),
+                ],
               ),
             ),
           ),
@@ -185,64 +172,29 @@ class _MyBotRow extends StatelessWidget {
   }
 }
 
-class _IntroCard extends StatelessWidget {
-  const _IntroCard({required this.actions});
+class _IntroHero extends StatelessWidget {
+  const _IntroHero({required this.action});
 
-  final List<Widget> actions;
+  final Widget action;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
         TpSpacing.s2,
         TpSpacing.s4,
-        TpSpacing.s2,
+        0,
       ),
-      child: TpGroupedSurface(
-        key: const ValueKey('bot-intro-card'),
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(TpSpacing.s4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      CupertinoIcons.sparkles,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: TpSpacing.s2),
-                    Expanded(
-                      child: Text(
-                        '讓你的 Bot 管理行程',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: TpSpacing.s2),
-                Text(
-                  'Tripline 不內建 AI。用 Tripline 帳號登入或存取權杖把你的 Bot（例如 Claude、MuseBot）接上 Tripline，'
-                  '它就能以你的身分查看與編輯行程、做健檢、整理筆記，改動立即生效。',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: TpSpacing.s4),
-                Wrap(
-                  spacing: TpSpacing.s2,
-                  runSpacing: TpSpacing.s2,
-                  children: actions,
-                ),
-              ],
-            ),
-          ),
-        ],
+      child: TpBrandHero(
+        key: const ValueKey('bot-intro'),
+        eyebrow: 'Bot 連線',
+        eyebrowIcon: Icons.smart_toy,
+        title: '讓你的 Bot 管理行程',
+        subtitle:
+            'Tripline 不內建 AI。用 Tripline 帳號登入或存取權杖把你的 Bot（例如 Claude、MuseBot）接上 Tripline，'
+            '它就能以你的身分查看與編輯行程、做健檢、整理筆記，改動立即生效。',
+        action: action,
       ),
     );
   }

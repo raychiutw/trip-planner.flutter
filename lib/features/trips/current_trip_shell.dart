@@ -14,7 +14,7 @@ import '../../ui/tp_glass_surface.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_state_view.dart';
 import 'current_trip_provider.dart';
-import 'trips_list_screen.dart';
+import '../../app/my_trips.dart';
 
 class CurrentTripShell extends ConsumerStatefulWidget {
   const CurrentTripShell({

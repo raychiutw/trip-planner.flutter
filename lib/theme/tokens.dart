@@ -78,6 +78,12 @@ extension TpTintFill on ColorScheme {
       brightness == Brightness.light ? TpSystemColorsLight.tint : primary;
 }
 
+extension TpTintSubtle on ColorScheme {
+  Color get tintSubtle => brightness == Brightness.light
+      ? TpSystemColorsLight.tintSubtle
+      : TpSystemColorsDark.tintSubtle;
+}
+
 /// 圓角 token；md 8 為卡片/按鈕主力。
 abstract final class TpRadius {
   static const xs = 4.0;
@@ -85,6 +91,10 @@ abstract final class TpRadius {
   static const md = 8.0;
   static const lg = 12.0;
   static const xl = 16.0;
+  static const cell = 14.0;
+  static const card = 24.0;
+  static const grouped = 26.0;
+  static const hero = 28.0;
 
   /// 膠囊(半徑大於任何高度,等同完全圓角)。
   static const pill = 999.0;

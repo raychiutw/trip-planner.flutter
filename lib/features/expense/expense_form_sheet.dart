@@ -20,7 +20,7 @@ import '../../ui/tp_action_item.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
-import '../trips/trips_list_screen.dart' show myTripsProvider;
+import '../../app/my_trips.dart';
 import 'expense_date_calendar.dart';
 import 'expense_providers.dart';
 import 'thousands_formatter.dart';

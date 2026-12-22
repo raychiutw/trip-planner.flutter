@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/app/my_trips.dart';
+import 'package:tripline/app/clock.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
@@ -15,13 +17,15 @@ import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache_read_policy.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/features/expense/expense_providers.dart';
 import 'package:tripline/features/trip_detail/selected_day_provider.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/features/trip_detail/trip_timeline_screen.dart';
 import 'package:tripline/features/trip_detail/widgets/travel_pill.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/models/expense_ledger.dart';
+import 'package:tripline/models/split_core.dart';
 import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/notes.dart';
@@ -30,6 +34,7 @@ import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/swipe_to_delete.dart';
+import 'package:tripline/ui/tp_brand_hero.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 
@@ -247,6 +252,9 @@ Future<void> _pumpTimeline(
   SelectedTripDay? initialSelectedDay,
   ValueListenable<bool>? branchActive,
   bool signedIn = false,
+  DateTime? now,
+  ExpenseLedger? ledger,
+  Stream<ExpenseLedger>? ledgerStream,
 }) async {
   final router = GoRouter(
     initialLocation: '/trips/$tripId',
@@ -345,6 +353,15 @@ Future<void> _pumpTimeline(
           myTripsProvider.overrideWith((ref) => Stream.value(trips)),
         if (repo != null) tripRepositoryProvider.overrideWithValue(repo),
         if (signedIn) authStateProvider.overrideWith(_FakeSignedInUser.new),
+        if (now != null) clockProvider.overrideWithValue(() => now),
+        if (ledger != null || ledgerStream != null) ...[
+          expenseLedgerProvider(
+            tripId,
+          ).overrideWith((ref) => ledgerStream ?? Stream.value(ledger!)),
+          expenseCurrenciesProvider.overrideWithValue(const [
+            Currency(code: 'JPY', decimals: 0, countries: ['JP']),
+          ]),
+        ],
         if (initialSelectedDay != null)
           selectedDayProvider.overrideWith(
             () => SeededSelectedDayController(initialSelectedDay),
@@ -363,6 +380,22 @@ Future<void> _pumpTimeline(
       ),
     ),
   );
+  await tester.pump();
+}
+
+Future<void> _scrollPastHero(WidgetTester tester) async {
+  final hero = tester.getSize(find.byType(TpBrandHero)).height;
+  tester
+      .state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('trip-timeline-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      )
+      .position
+      .jumpTo(hero + TpSpacing.s4);
   await tester.pump();
 }
 
@@ -427,7 +460,7 @@ Color _entryDotColor(WidgetTester tester, int entryId) {
   final dotContainer = tester.widget<Container>(
     find.byKey(ValueKey('entry-dot-$entryId')),
   );
-  return (dotContainer.decoration! as BoxDecoration).color!;
+  return (dotContainer.decoration! as BoxDecoration).border!.top.color;
 }
 
 Future<void> _pumpMenuClose(WidgetTester tester) => tester.pumpAndSettle();
@@ -478,7 +511,13 @@ void main() {
     expect(find.byKey(const ValueKey('trip-title-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
     expect(find.byKey(const ValueKey('tp-app-bar-close')), findsNothing);
-    expect(find.text('沖繩自駕五日'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('trip-timeline-trip-picker')),
+        matching: find.text('沖繩自駕五日'),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('trip-timeline-trip-picker')),
       findsOneWidget,
@@ -512,10 +551,8 @@ void main() {
     final headerRect = tester.getRect(
       find.byKey(const ValueKey('tp-root-glass-header')),
     );
-    final selectorRect = tester.getRect(
-      find.byKey(const ValueKey('trip-timeline-view-day-selector')),
-    );
-    expect(selectorRect.top - headerRect.bottom, closeTo(TpSpacing.s2, 1));
+    final heroRect = tester.getRect(find.byType(TpBrandHero));
+    expect(heroRect.top - headerRect.bottom, closeTo(TpSpacing.s2, 1));
 
     await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
     await tester.pumpAndSettle();
@@ -545,13 +582,8 @@ void main() {
     final selector = tester.getRect(
       find.byKey(const ValueKey('trip-timeline-view-day-selector')),
     );
-    final dayHeaderTime = tester.getRect(
-      find.byKey(const ValueKey('day-time-scale')).first,
-    );
-    expect(
-      dayHeaderTime.top - selector.bottom,
-      greaterThanOrEqualTo(TpSpacing.s4),
-    );
+    final dayCard = tester.getRect(find.byKey(const ValueKey('day-card-1')));
+    expect(dayCard.top - selector.bottom, greaterThanOrEqualTo(TpSpacing.s4));
   });
 
   testWidgets('前景分支：目前 DAY 寫入共用選取日', (tester) async {
@@ -714,7 +746,13 @@ void main() {
 
     activeTripId.value = otherTripId;
     await tester.pumpAndSettle();
-    expect(find.text('東京五日'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TpBrandHero),
+        matching: find.text('東京五日'),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<TpHorizontalSelector<int>>(
@@ -1073,21 +1111,43 @@ void main() {
     );
   });
 
-  testWidgets('渲染 2 天 day headers（eyebrow + displayTitle）與 day pills', (
-    tester,
-  ) async {
+  testWidgets('每一天開頭都有每日色卡（序號方塊＋日期），Day 列各一顆', (tester) async {
     await _pumpTimeline(tester);
 
-    // 一次只顯示一天:selector 的 pill 與內容 eyebrow 共用 dayLabel,各一份。
-    expect(find.text('Day 1'), findsNWidgets(2));
+    expect(find.text('Day 1'), findsOneWidget);
     expect(find.text('Day 2'), findsOneWidget);
-    expect(find.text('2026-04-23（四）'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-section-1')),
+        matching: find.byKey(const ValueKey('day-card-1')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-card-1')),
+        matching: find.text('4/23（四）'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('day-pill-2')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Day 2'), findsNWidgets(2));
-    expect(find.text('2026-04-24（五）'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-section-2')),
+        matching: find.byKey(const ValueKey('day-card-2')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-card-2')),
+        matching: find.text('4/24（五）'),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<TpHorizontalSelector<int>>(
@@ -1101,13 +1161,13 @@ void main() {
   testWidgets('entry tile 不因 master.type 恢復三色圓點', (tester) async {
     await _pumpTimeline(tester);
 
-    expect(_entryDotColor(tester, 11), TpSystemColorsLight.tintDeep);
-    expect(_entryDotColor(tester, 12), TpSystemColorsLight.tintDeep);
+    expect(_entryDotColor(tester, 11), TpSystemColorsLight.tint);
+    expect(_entryDotColor(tester, 12), TpSystemColorsLight.tint);
 
     await tester.tap(find.byKey(const ValueKey('day-pill-2')));
     await tester.pumpAndSettle();
 
-    expect(_entryDotColor(tester, 21), TpSystemColorsLight.tintDeep);
+    expect(_entryDotColor(tester, 21), TpSystemColorsLight.tint);
   });
 
   testWidgets('travel pill 使用出發 entry 的 travel 顯示各相鄰路段', (tester) async {
@@ -1502,10 +1562,331 @@ void main() {
     final selector = find.byKey(
       const ValueKey('trip-timeline-view-day-selector'),
     );
-    final topBefore = tester.getTopLeft(selector).dy;
     await tester.drag(timelineScroll, const Offset(0, -500));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(selector).dy, closeTo(topBefore, 0.5));
+    final pinnedTop = tester.getTopLeft(selector).dy;
+    await tester.drag(timelineScroll, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(selector).dy, closeTo(pinnedTop, 0.5));
+  });
+
+  group('品牌 hero（#1881）', () {
+    const heroTrip = Trip(
+      id: _tripId,
+      name: '沖繩自駕 2026',
+      title: '沖繩自駕五日',
+      countries: 'JP',
+      startDate: '2026-07-01',
+      endDate: '2026-07-05',
+      memberCount: 4,
+      destinations: [TripDestination(name: '沖繩')],
+    );
+    final hero = find.byType(TpBrandHero);
+    final selector = find.byKey(
+      const ValueKey('trip-timeline-view-day-selector'),
+    );
+    final scroll = find.byKey(const ValueKey('trip-timeline-scroll'));
+
+    testWidgets('行程頁最上方是 hero：目的地、行程名稱、日期與旅伴、三個統計，Day 列接在下方', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 19, 3),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.descendant(of: scroll, matching: hero), findsOneWidget);
+      expect(
+        find.descendant(of: hero, matching: find.text('沖繩 · 日本')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hero, matching: find.text('沖繩自駕五日')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hero, matching: find.text('7/1（三）– 7/5（日）· 4 位旅伴')),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('停留點 6'), findsOneWidget);
+      expect(find.bySemanticsLabel('已記帳 —'), findsOneWidget);
+      expect(find.bySemanticsLabel('出發倒數 12 天'), findsOneWidget);
+      expect(
+        tester.getRect(hero).top,
+        greaterThanOrEqualTo(TpRootGeometry.headerBottom(tester.element(hero))),
+      );
+      expect(
+        tester.getRect(hero).bottom,
+        lessThanOrEqualTo(tester.getRect(selector).top),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('hero 就是頁面標題：在畫面上時標題列不重複行程名稱，捲走後才出現 inline 標題', (tester) async {
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 19, 3),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byKey(const ValueKey('tp-root-glass-header'));
+      final inlineTitle = find.descendant(
+        of: header,
+        matching: find.byKey(const ValueKey('trip-timeline-trip-picker')),
+      );
+
+      expect(find.byKey(const ValueKey('tp-root-large-title')), findsNothing);
+      expect(inlineTitle, findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('trip-timeline-back')),
+          matching: find.byType(GlassButton),
+        ),
+        findsOneWidget,
+        reason: '返回 chevron 自成一組玻璃',
+      );
+
+      await tester.drag(scroll, const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(inlineTitle, findsOneWidget);
+    });
+
+    final heroSwitch = find.descendant(
+      of: hero,
+      matching: find.byKey(const ValueKey('trip-hero-switch')),
+    );
+    const twoTrips = [
+      TripSummary(tripId: _tripId, name: 'okinawa', title: '沖繩自駕五日'),
+      TripSummary(tripId: 'tokyo', name: 'tokyo', title: '東京週末'),
+    ];
+
+    testWidgets('hero 行程名稱旁有切換行程鈕：不用捲走 hero 就能切換行程', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        trips: twoTrips,
+        now: DateTime.utc(2026, 6, 19, 3),
+      );
+      await tester.pumpAndSettle();
+
+      expect(heroSwitch, findsOneWidget);
+      final title = find.descendant(of: hero, matching: find.text('沖繩自駕五日'));
+      expect(
+        tester.getCenter(heroSwitch).dy,
+        closeTo(tester.getCenter(title).dy, 8),
+      );
+      expect(
+        tester.getRect(heroSwitch).left,
+        greaterThanOrEqualTo(tester.getRect(title).right),
+      );
+      expect(tester.getSize(heroSwitch).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(heroSwitch).height, greaterThanOrEqualTo(44));
+      final node = tester.getSemantics(heroSwitch);
+      expect(node.label, '目前行程');
+      expect(node.value, '沖繩自駕五日');
+      expect(node.hint, '點兩下切換行程');
+      expect(node.flagsCollection.isButton, isTrue);
+
+      await tester.tap(heroSwitch);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('trip-picker-sheet')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('trip-picker-item-tokyo')));
+      await tester.pumpAndSettle();
+      expect(
+        GoRouter.of(
+          tester.element(find.byType(TripTimelineScreen)),
+        ).routerDelegate.currentConfiguration.uri.path,
+        '/trips/tokyo',
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('每天的停留點數只在每日色卡出現一次，時間軸上方不重複', (tester) async {
+      await _pumpTimeline(tester, fetchTrip: () => heroTrip);
+      await tester.pumpAndSettle();
+
+      final dayOne = find.byKey(const ValueKey('day-section-1'));
+      expect(
+        find.descendant(of: dayOne, matching: find.textContaining('個停留點')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('day-card-1')),
+          matching: find.textContaining('4 個停留點'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('只有一個行程時 hero 不放切換行程鈕', (tester) async {
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        trips: twoTrips.take(1).toList(),
+        now: DateTime.utc(2026, 6, 19, 3),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: hero, matching: find.text('沖繩自駕五日')),
+        findsOneWidget,
+      );
+      expect(heroSwitch, findsNothing);
+    });
+
+    testWidgets('短行程捲不到 hero 以下時，標題列也不重複行程名稱與切換鈕', (tester) async {
+      tester.view.physicalSize = const Size(390, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        fetchDays: () => [
+          TripDay(
+            id: 1,
+            dayNum: 1,
+            date: '2026-07-01',
+            version: 1,
+            timeline: _fakeDays.first.timeline.take(1).toList(),
+          ),
+        ],
+        trips: twoTrips,
+        now: DateTime.utc(2026, 6, 19, 3),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(scroll, const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(hero).bottom,
+        greaterThan(
+          tester
+              .getRect(find.byKey(const ValueKey('tp-root-glass-header')))
+              .bottom,
+        ),
+        reason: '內容短到 hero 捲不到標題列底下',
+      );
+
+      final header = find.byKey(const ValueKey('tp-root-glass-header'));
+      expect(
+        find.descendant(
+          of: header,
+          matching: find.byKey(const ValueKey('trip-timeline-trip-picker')),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: header, matching: find.text('沖繩自駕五日')),
+        findsNothing,
+      );
+      expect(heroSwitch.hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('已記帳顯示這趟的支出合計', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 19, 3),
+        ledger: ExpenseLedger.fromJson({
+          'tripId': _tripId,
+          'settings': {
+            'tripId': _tripId,
+            'homeCurrency': 'TWD',
+            'travelCurrencies': ['JPY'],
+          },
+          'expenses': [
+            {'id': 'a', 'currency': 'JPY', 'amount': 40000, 'payerId': 'm1'},
+            {'id': 'b', 'currency': 'JPY', 'amount': 2300, 'payerId': 'm1'},
+          ],
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('已記帳 ¥42,300'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('帳本載入中已記帳顯示 —，不先顯示 0', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 19, 3),
+        ledgerStream: const Stream.empty(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('已記帳 —'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('倒數依行程時區：台北 6/30 深夜在東京已是出發當天', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 6, 30, 15, 30),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('行程中 第 1 天'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('行程結束後顯示已結束，不是負數', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        now: DateTime.utc(2026, 7, 10),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('行程 已結束'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('行程頁 Day 列選中是淡柔褐底加柔褐前景（對齊原型與 Web）', (tester) async {
+      await _pumpTimeline(tester, fetchTrip: () => heroTrip);
+      await tester.pumpAndSettle();
+      final control = tester.widget<GlassSegmentedControl>(
+        find.descendant(
+          of: selector,
+          matching: find.byType(GlassSegmentedControl),
+        ),
+      );
+      final scheme = AppTheme.light().colorScheme;
+      expect(control.indicatorColor, scheme.primaryContainer);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: selector, matching: find.text('Day 1')),
+            )
+            .style
+            ?.color,
+        scheme.primary,
+      );
+    });
+
+    testWidgets('往下捲 hero 捲走，Day 列置頂在標題列下方', (tester) async {
+      await _pumpTimeline(
+        tester,
+        fetchTrip: () => heroTrip,
+        fetchDays: _scrollSpyDays,
+        now: DateTime.utc(2026, 6, 19, 3),
+      );
+      await tester.pumpAndSettle();
+      final headerBottom = TpRootGeometry.headerBottom(tester.element(scroll));
+      await tester.drag(scroll, const Offset(0, -800));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getTopLeft(selector).dy,
+        closeTo(headerBottom + TpSpacing.s2, 0.5),
+      );
+      final heroRect = hero.evaluate().isEmpty ? null : tester.getRect(hero);
+      expect(heroRect == null || heroRect.bottom <= headerBottom, isTrue);
+    });
   });
 
   testWidgets('Day selector 後方以 hard 遮蔽帶蓋到 selector 下緣，捲過的卡片不與 Day 字樣疊字', (
@@ -1602,6 +1983,57 @@ void main() {
       );
     },
   );
+
+  testWidgets('捲到 Day 2 時 Day 列選中與螢幕閱讀器的「已選取」跟著切換', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpTimeline(tester, fetchDays: _scrollSpyDays);
+    await tester.pumpAndSettle();
+    bool selected(int day) =>
+        tester
+            .getSemantics(find.bySemanticsLabel('第 $day 天，共 2 天'))
+            .flagsCollection
+            .isSelected ==
+        Tristate.isTrue;
+    expect(selected(1), isTrue);
+    expect(selected(2), isFalse);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('day-card-2')),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('trip-timeline-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.drag(
+      find.byKey(const ValueKey('trip-timeline-scroll')),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+
+    expect(selected(1), isFalse);
+    expect(selected(2), isTrue);
+    semantics.dispose();
+  });
+
+  testWidgets('點 Day 跳到該天，色卡頂端接在 Day 列下緣、不被遮住', (tester) async {
+    await _pumpTimeline(tester, fetchDays: _scrollSpyDays);
+    await tester.pumpAndSettle();
+    final selector = find.byKey(
+      const ValueKey('trip-timeline-view-day-selector'),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('day-pill-2')));
+    await tester.pumpAndSettle();
+
+    final card = tester.getRect(find.byKey(const ValueKey('day-card-2')));
+    final selectorBottom = tester.getRect(selector).bottom;
+    expect(card.top, greaterThanOrEqualTo(selectorBottom - 0.5));
+    expect(card.top, lessThanOrEqualTo(selectorBottom + TpSpacing.s4 + 0.5));
+    expect(tester.widget<TpHorizontalSelector<int>>(selector).value, 2);
+  });
 
   testWidgets('再次點選目前 Day 會從日內中段回到當日開頭', (tester) async {
     await _pumpTimeline(tester, fetchDays: _scrollSpyDays);
@@ -1899,7 +2331,13 @@ void main() {
       ],
     );
 
-    expect(find.text('沖繩摘要名稱'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('trip-timeline-trip-picker')),
+        matching: find.text('沖繩摘要名稱'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('detail 沒有 title 時不以 slug 覆蓋摘要顯示名稱', (tester) async {
@@ -1912,7 +2350,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('沖繩摘要名稱'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TpBrandHero),
+        matching: find.text('沖繩摘要名稱'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('okinawa'), findsNothing);
   });
 
@@ -1942,7 +2386,7 @@ void main() {
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
 
-    expect(find.text('2026-04-23（四）'), findsOneWidget);
+    expect(find.text('4/23（四）'), findsOneWidget);
     expect(fetchDaysAttempts, 2);
   });
 
@@ -2857,6 +3301,7 @@ void main() {
       ),
     ).thenAnswer((_) async => const RecomputeTravelStats());
     await _pumpTimeline(tester, repo: repo);
+    await _scrollPastHero(tester);
     await _enableTimelineEditing(tester);
 
     final gesture = await tester.startGesture(
@@ -3095,6 +3540,7 @@ void main() {
         ),
       ],
     );
+    await _scrollPastHero(tester);
     // segments 改 StreamProvider 後，day section 內的 tripSegmentsProvider 訂閱在
     // days 渲染後才建立，需再 settle 一輪讓 stream 值傳達、travel pill 才會出現。
     await tester.pumpAndSettle();
@@ -3157,6 +3603,7 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
+    await _scrollPastHero(tester);
 
     await tester.tap(find.byKey(const ValueKey('travel-edit-50')));
     await tester.pumpAndSettle();
@@ -3230,6 +3677,7 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
+    await _scrollPastHero(tester);
 
     await tester.tap(find.byKey(const ValueKey('travel-edit-50')));
     await tester.pumpAndSettle();
@@ -3287,6 +3735,7 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
+    await _scrollPastHero(tester);
 
     await tester.tap(find.byKey(const ValueKey('travel-edit-50')));
     await tester.pumpAndSettle();
@@ -3349,6 +3798,7 @@ void main() {
     );
     await _pumpTimeline(tester, repo: repo);
     await tester.pumpAndSettle();
+    await _scrollPastHero(tester);
 
     await tester.tap(find.byKey(const ValueKey('travel-create-11-12')));
     await tester.pumpAndSettle();

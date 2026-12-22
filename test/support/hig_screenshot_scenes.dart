@@ -1509,7 +1509,7 @@ List<HigScene> higScenes() => [
     'expense',
     '#1853',
     location: '/expense?tripId=okinawa',
-    proof: () => find.text('我的收支'),
+    proof: () => find.byKey(const ValueKey('tp-brand-hero-stat-我付了')),
   ),
   HigScene(
     'expense-empty',
@@ -1547,7 +1547,7 @@ List<HigScene> higScenes() => [
         (_) => Stream.value(fixtureLedger('okinawa', canWrite: false)),
       );
     },
-    proof: () => find.text('這趟總花費'),
+    proof: () => find.byKey(const ValueKey('expense-hero')),
   ),
   // ── #1855：本機帳本、記支出、支出明細、分帳成員 ──
   HigScene(

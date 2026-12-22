@@ -4,17 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/bot/bot_screen.dart';
 import 'package:tripline/features/bot/connect/bot_connect_screen.dart';
 import 'package:tripline/features/bot/my_bot_detail_screen.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/oauth.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
+
+import '../../helpers/solid_accent.dart';
 
 class _MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -137,6 +140,63 @@ void main() {
       );
     }
   }
+
+  group('介紹 hero（#1889）', () {
+    final hero = find.byKey(const ValueKey('bot-intro'));
+
+    void expectOnlySolid(WidgetTester tester, Finder button) {
+      final solids = visibleSolidFills(
+        tester,
+        AppTheme.light().colorScheme.tintFill,
+      );
+      expect(solids, hasLength(1));
+      expect(
+        find.descendant(
+          of: button,
+          matching: find.byElementPredicate((e) => e == solids.single),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    testWidgets('已登入：hero 在捲動內容最上方，唯一實心是 hero 裡的「接上新的 Bot」', (tester) async {
+      await pumpBot(tester, user: _user);
+
+      expect(
+        find.descendant(of: find.byType(CustomScrollView), matching: hero),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hero, matching: find.text('Bot 連線')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hero, matching: find.text('讓你的 Bot 管理行程')),
+        findsOneWidget,
+      );
+      final connect = find.descendant(
+        of: hero,
+        matching: find.byKey(const ValueKey('bot-connect-new')),
+      );
+      expect(connect, findsOneWidget);
+      expect(
+        tester.getBottomLeft(hero).dy,
+        lessThan(tester.getTopLeft(find.text('我的 Bot')).dy),
+      );
+      expectOnlySolid(tester, connect);
+    });
+
+    testWidgets('未登入：hero 裡是唯一實心的「登入」', (tester) async {
+      await pumpBot(tester);
+
+      final login = find.descendant(
+        of: hero,
+        matching: find.byKey(const ValueKey('bot-login')),
+      );
+      expect(login, findsOneWidget);
+      expectOnlySolid(tester, login);
+    });
+  });
 
   group('已登入', () {
     testWidgets('最上方是我的 Bot：存取權杖與登入授權同一張，各列有類型、權限摘要、行程範圍與時間', (tester) async {
@@ -352,6 +412,8 @@ void main() {
         await tester.tap(find.text('個人筆記同步'));
         await tester.pumpAndSettle();
         final recreate = find.byKey(const ValueKey('my-bot-recreate'));
+        await tester.ensureVisible(recreate);
+        await tester.pumpAndSettle();
         await tester.ensureVisible(recreate);
         await tester.tap(recreate);
         await tester.pumpAndSettle();

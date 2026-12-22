@@ -17,7 +17,10 @@ import 'package:tripline/features/favorites/poi_favorite_card.dart';
 import 'package:tripline/models/add_to_trip.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
+
+import '../../helpers/solid_accent.dart';
 
 class MockFavoritesRepository extends Mock implements FavoritesRepository {}
 
@@ -69,6 +72,11 @@ Widget buildApp({TextScaler textScaler = TextScaler.noScaling}) => MaterialApp(
     child: child!,
   ),
   home: const FavoritesScreen(),
+);
+
+Finder _sectionCount(String text) => find.descendant(
+  of: find.byKey(const ValueKey('favorites-section-header')),
+  matching: find.text(text),
 );
 
 Future<void> _openFavoritesFilter(WidgetTester tester) async {
@@ -244,7 +252,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('最近收藏'), findsOneWidget);
-      expect(find.text('2 個地點'), findsOneWidget);
+      expect(_sectionCount('2 個地點'), findsOneWidget);
       expect(
         tester
             .widgetList<PoiFavoriteCard>(find.byType(PoiFavoriteCard))
@@ -275,6 +283,78 @@ void main() {
         find.byKey(const ValueKey('account-avatar-button')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('數量 hero（#1889）：搜尋框下方、清單上方，總數與各地分布，沒有實心柔褐', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            favoritesProvider.overrideWith(
+              (ref) => Stream.value([
+                ..._favorites,
+                const PoiFavorite(
+                  id: 9,
+                  userId: 'u-1',
+                  poiId: 503,
+                  favoritedAt: '2026-06-03T10:00:00Z',
+                  poiName: '古宇利島',
+                  poiAddress: '沖繩縣國頭郡今歸仁村古宇利',
+                  poiType: 'attraction',
+                ),
+              ]),
+            ),
+          ],
+          child: buildApp(),
+        ),
+      );
+      await tester.pump();
+
+      final hero = find.byKey(const ValueKey('favorites-hero'));
+      Finder inHero(String text) =>
+          find.descendant(of: hero, matching: find.text(text));
+      expect(
+        find.descendant(of: find.byType(CustomScrollView), matching: hero),
+        findsOneWidget,
+      );
+      expect(inHero('我的收藏'), findsOneWidget);
+      expect(inHero('3 個地點'), findsOneWidget);
+      expect(inHero('沖繩 2 · 其他 1'), findsOneWidget);
+      expect(
+        tester.getTopLeft(hero).dy,
+        greaterThan(
+          tester
+              .getBottomLeft(
+                find.byKey(const ValueKey('favorites-search-input')),
+              )
+              .dy,
+        ),
+      );
+      expect(
+        tester.getBottomLeft(hero).dy,
+        lessThan(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('favorites-grouped-list')))
+              .dy,
+        ),
+      );
+      expect(
+        visibleSolidFills(tester, AppTheme.light().colorScheme.tintFill),
+        isEmpty,
+      );
+    });
+
+    testWidgets('沒有收藏時不顯示數量 hero', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            favoritesProvider.overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: buildApp(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey('favorites-hero')), findsNothing);
     });
 
     testWidgets('320pt / 200% 字級將新增收進更多選單且 Header 不溢位', (tester) async {
@@ -347,7 +427,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('搜尋結果'), findsOneWidget);
-      expect(find.text('1 個地點'), findsOneWidget);
+      expect(_sectionCount('1 個地點'), findsOneWidget);
       expect(find.byType(PoiFavoriteCard), findsOneWidget);
       expect(find.text('暖暮拉麵'), findsOneWidget);
       expect(find.text('美麗海水族館'), findsNothing);
@@ -521,6 +601,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('favorites-region-東京')));
       await tester.tap(find.byKey(const ValueKey('favorites-filter-apply')));
       await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
+        find.text('已篩選：東京'),
+        find.byType(CustomScrollView),
+        const Offset(0, -200),
+      );
       expect(find.text('已篩選：東京'), findsOneWidget);
       expect(find.text('地點 東京'), findsOneWidget);
 
@@ -1433,14 +1518,14 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.text('200 個地點'), findsOneWidget);
+        expect(_sectionCount('200 個地點'), findsOneWidget);
         await tester.enterText(
           find.byKey(const ValueKey('favorites-search-input')),
           '收藏地點 200',
         );
         await tester.pump();
 
-        final resultCount = find.text('1 個地點');
+        final resultCount = _sectionCount('1 個地點');
         expect(resultCount, findsOneWidget);
         expect(
           tester.getSemantics(resultCount).flagsCollection.isLiveRegion,
@@ -1451,7 +1536,7 @@ void main() {
           '',
         );
         await tester.pump();
-        expect(find.text('200 個地點'), findsOneWidget);
+        expect(_sectionCount('200 個地點'), findsOneWidget);
         expect(
           tester
               .getSemantics(
@@ -1488,6 +1573,10 @@ void main() {
         }
         final summary = find.byKey(const ValueKey('favorites-page-summary'));
         expect(tester.getSemantics(summary).label, contains('第 1 / 9 頁'));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('favorites-page-next')),
+        );
+        await tester.pump();
         await tester.tap(find.byKey(const ValueKey('favorites-page-next')));
         await tester.pump();
         // 翻頁後回到頂端,要再捲回分頁列才讀得到摘要。
@@ -1531,6 +1620,10 @@ void main() {
           tester.state<ScrollableState>(find.byType(Scrollable).first).position;
       expect(position().pixels, greaterThan(0));
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('favorites-page-next')),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('favorites-page-next')));
       await tester.pumpAndSettle();
 
@@ -1597,6 +1690,10 @@ void main() {
       expect(find.text('1-24 / 200'), findsOneWidget);
       expect(find.text('第 1 / 9 頁'), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('favorites-page-next')),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('favorites-page-next')));
       await tester.pump();
       for (var i = 0; i < 8 && pagination.evaluate().isEmpty; i++) {

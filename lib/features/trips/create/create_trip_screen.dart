@@ -17,7 +17,7 @@ import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_segmented_control.dart';
 import '../../offline/offline_sync.dart';
 import '../trip_currencies.dart';
-import '../trips_list_screen.dart';
+import '../../../app/my_trips.dart';
 import '../widgets/destination_picker.dart';
 import '../widgets/trip_country_section.dart';
 import '../widgets/trip_currency_section.dart';

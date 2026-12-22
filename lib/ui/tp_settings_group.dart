@@ -71,7 +71,7 @@ class TpGroupedSurface extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: color ?? theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(TpRadius.lg),
+      borderRadius: BorderRadius.circular(TpRadius.grouped),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -92,6 +92,8 @@ class TpGroupedSurface extends StatelessWidget {
 }
 
 class TpSettingsRow extends StatelessWidget {
+  static const minHeight = 60.0;
+
   /// 互斥選項列的勾選欄寬度,未選中時同寬留白讓各列標題欄一致。
   static const _checkmarkSlot = 24.0;
 
@@ -129,7 +131,7 @@ class TpSettingsRow extends StatelessWidget {
     // AX 字級下標題與 value 各佔一半寬只會互相截斷;value 改疊到標題下方。
     final stackValue = value != null && isLargeTextScale(context);
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+      constraints: const BoxConstraints(minHeight: minHeight),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: TpSpacing.s4,

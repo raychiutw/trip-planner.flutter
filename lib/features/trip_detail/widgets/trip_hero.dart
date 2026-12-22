@@ -1,0 +1,93 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/clock.dart';
+
+import '../../../models/day.dart';
+import '../../../models/display_format.dart';
+import '../../../models/expense_settlement.dart' show tripSpentText;
+import '../../../models/trip.dart';
+import '../../../models/trip_countdown.dart';
+import '../../../models/trip_countries.dart';
+import '../../../ui/tp_brand_hero.dart';
+import '../../expense/expense_providers.dart';
+
+class TripHero extends ConsumerWidget {
+  const TripHero({
+    super.key,
+    required this.tripId,
+    required this.title,
+    required this.trip,
+    required this.days,
+    this.titleTrailing,
+  });
+
+  final String tripId;
+  final String title;
+  final Trip? trip;
+  final List<TripDay> days;
+  final Widget? titleTrailing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final trip = this.trip;
+    final now = ref.watch(clockProvider)();
+    final countdown = tripCountdownAt(
+      now,
+      tripId: tripId,
+      startDate: trip?.startDate,
+      endDate: trip?.endDate,
+      countries: trip?.countries,
+    );
+    final countdownStat = countdown == null
+        ? null
+        : tripCountdownStat(countdown);
+    final currencies = ref.watch(expenseCurrenciesProvider);
+    final spent = ref
+        .watch(expenseLedgerProvider(tripId))
+        .when(
+          data: (ledger) => tripSpentText(ledger, currencies),
+          loading: () => '—',
+          error: (_, _) => '—',
+        );
+    return TpBrandHero(
+      eyebrowIcon: CupertinoIcons.location_solid,
+      eyebrow: _eyebrow(trip),
+      title: title,
+      titleTrailing: titleTrailing,
+      subtitle: trip == null
+          ? null
+          : formatTripDatesWithCompanions(
+              trip.startDate,
+              trip.endDate,
+              trip.memberCount,
+            ),
+      stats: [
+        TpBrandHeroStat(
+          label: '停留點',
+          value: '${days.fold(0, (sum, day) => sum + day.timeline.length)}',
+        ),
+        TpBrandHeroStat(label: '已記帳', value: spent),
+        if (countdownStat != null)
+          TpBrandHeroStat(
+            label: countdownStat.label,
+            value: countdownStat.value,
+            emphasized: true,
+          ),
+      ],
+    );
+  }
+
+  static String? _eyebrow(Trip? trip) {
+    if (trip == null) return null;
+    final parts = [
+      ...{
+        for (final d in trip.destinations)
+          if (d.name.trim().isNotEmpty) d.name.trim(),
+      }.take(2),
+      ...parseTripCountries(trip.countries).map(countryName),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+}

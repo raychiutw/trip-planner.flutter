@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +13,6 @@ import 'package:go_router/go_router.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/features/trip_detail/trip_map_screen.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -181,7 +181,9 @@ void main() {
     }
   });
   for (final brightness in Brightness.values) {
-    testWidgets('$brightness 媒體亮暗背景的日期與帳號均可讀且保留 tint 選取', (tester) async {
+    testWidgets('$brightness 媒體亮暗背景的日期與帳號均可讀，選中 Day 是淡柔褐底與 tint 前景', (
+      tester,
+    ) async {
       for (final background in [Colors.white, Colors.black]) {
         final scene = await _pumpControls(
           tester,
@@ -212,7 +214,23 @@ void main() {
           tester.widget<Text>(find.text('Day 1')).style!.color,
           TpSystemColorsDark.tint,
         );
-        expect(raster.backing(selectedRect), TpSystemColorsDark.tertiary);
+        final selectedBacking = raster.backing(selectedRect);
+        final expectedSelected = Color.alphaBlend(
+          TpSystemColorsDark.tintBackground,
+          TpSystemColorsDark.secondary,
+        );
+        for (final channel in [
+          (selectedBacking.r, expectedSelected.r),
+          (selectedBacking.g, expectedSelected.g),
+          (selectedBacking.b, expectedSelected.b),
+        ]) {
+          expect(channel.$1, closeTo(channel.$2, 1 / 255));
+        }
+        expect(
+          raster.contrast(selectedRect),
+          greaterThanOrEqualTo(4.5),
+          reason: '地圖上選中 Day 文字對淡柔褐底',
+        );
       }
     });
     for (final reduceTransparency in [false, true]) {

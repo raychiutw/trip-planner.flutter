@@ -62,7 +62,7 @@ const _states = [
   _HigState(brightness: Brightness.dark, reduceTransparency: true),
 ];
 
-/// 公開中性表面設定；另外以像素確認選取表面確實繪製。
+/// 公開選取表面設定；另外以像素確認選取表面確實繪製。
 Color _selectedPillColor(WidgetTester tester) => tester
     .widget<GlassTabBar>(
       find.descendant(
@@ -415,7 +415,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('日期選擇器中性選取底實際移動且可操作 ${state.name}', (tester) async {
+    testWidgets('日期選擇器淡柔褐選取底實際移動且可操作 ${state.name}', (tester) async {
       final boundaryKey = GlobalKey();
       final theme = state.brightness == Brightness.light
           ? AppTheme.light()
@@ -500,7 +500,20 @@ void main() {
       await tester.pumpAndSettle();
       final fill = await sample(1);
       final track = await sample(2);
-      expect(fill, theme.colorScheme.surfaceContainerHigh);
+      if (state.increasedContrast || state.reduceTransparency) {
+        final expected = Color.alphaBlend(
+          theme.colorScheme.primaryContainer,
+          theme.colorScheme.surfaceContainerLow,
+        );
+        for (final (actual, want) in [
+          (fill.r, expected.r),
+          (fill.g, expected.g),
+          (fill.b, expected.b),
+        ]) {
+          expect(actual, closeTo(want, 1 / 255));
+        }
+      }
+      expect(fill.r - fill.b, greaterThan(0.03), reason: '選取底是淡柔褐，不是中性灰');
       expect(track, isNot(fill));
       await tester.tap(find.byKey(const ValueKey('pixel-day-2')));
       await tester.pump(const Duration(milliseconds: 200));
@@ -616,11 +629,21 @@ void main() {
       );
       final firstSelection = await pixel('行程');
       final unselected = await pixel('地圖');
-      expect(
-        firstSelection,
-        theme.colorScheme.surfaceContainerHigh,
-        reason: '中性選取底必須真正畫出，不只設定參數',
+      final expectedFill = Color.alphaBlend(
+        theme.colorScheme.primaryContainer,
+        theme.colorScheme.surface,
       );
+      for (final (actual, expected) in [
+        (firstSelection.r, expectedFill.r),
+        (firstSelection.g, expectedFill.g),
+        (firstSelection.b, expectedFill.b),
+      ]) {
+        expect(
+          actual,
+          closeTo(expected, 1.5 / 255),
+          reason: '淡柔褐選取底必須真正畫出，不只設定參數',
+        );
+      }
       expect(firstSelection, isNot(unselected));
       await tester.tapAt(tester.getCenter(find.bySemanticsLabel('地圖')));
       await tester.pumpAndSettle();
@@ -803,10 +826,10 @@ void main() {
         Tristate.isTrue,
       );
 
-      final headerGlass = tester.widget<GlassContainer>(
+      final headerGlass = tester.widget<GlassButton>(
         find.descendant(
-          of: find.byKey(const ValueKey('tp-root-glass-header')),
-          matching: find.byType(GlassContainer),
+          of: find.byKey(const ValueKey('tp-root-header-action-0')),
+          matching: find.byType(GlassButton),
         ),
       );
       final expectsOpaqueGlass =
@@ -831,7 +854,16 @@ void main() {
         find.byType(GlassSegmentedControl),
       );
       final selectedDayFill = selector.indicatorColor!;
-      expect(selectedDayFill, scheme.surfaceContainerHigh);
+      expect(
+        selectedDayFill,
+        expectsOpaqueGlass
+            ? Color.alphaBlend(
+                scheme.primaryContainer,
+                selector.backgroundColor!,
+              )
+            : scheme.primaryContainer,
+        reason: 'Day 選取底是淡柔褐（#1879 owner 決定，對齊原型 A2-map）',
+      );
       expect(
         tester.getSize(find.byKey(const ValueKey('day-2-option'))).height,
         greaterThanOrEqualTo(44),
@@ -848,19 +880,12 @@ void main() {
       if (expectsOpaqueGlass) {
         expect(
           _selectedPillColor(tester),
-          scheme.surfaceContainerHigh.withValues(alpha: 1),
-          reason: '無障礙 fallback 仍收斂為中性不透明，避免大面積品牌色',
+          Color.alphaBlend(scheme.primaryContainer, scheme.surface),
+          reason: '無障礙 fallback 的淡柔褐選取底是不透明色',
         );
       } else {
-        expect(
-          rgb(selectedDayFill),
-          isNot(rgb(scheme.primary)),
-          reason: '品牌柔褐不得鋪成選取膠囊的背景',
-        );
-
-        // 選取指示一律「中性底 + tint 前景」。iOS 26 電話 app 實測:選取膠囊
-        // 是 #363636 中性灰(比容器亮約 20 階),系統藍在字符與標籤上 ——
-        // 強調色在前景,不在背景(ADR-0004 取代 ADR-0003)。
+        // root tab 選取底是淡柔褐、前景是柔褐（owner 2026-12-22，ADR-0004 第 1 節修訂）；
+        // 實心柔褐仍不得鋪成選取膠囊的背景。
         expect(
           rgb(_selectedPillColor(tester)),
           isNot(rgb(scheme.primary)),
@@ -1091,10 +1116,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final mediaGlass = tester.widget<GlassContainer>(
+      final mediaGlass = tester.widget<GlassButton>(
         find.descendant(
-          of: find.byKey(const ValueKey('tp-root-glass-header')),
-          matching: find.byType(GlassContainer),
+          of: find.byKey(const ValueKey('tp-root-header-action-0')),
+          matching: find.byType(GlassButton),
         ),
       );
       if (expectsOpaqueGlass) {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/app/provider_retry.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
@@ -25,8 +26,6 @@ import 'package:tripline/models/destination_input.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart'
-    show myTripsProvider;
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_settings_group.dart';

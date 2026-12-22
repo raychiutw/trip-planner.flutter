@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/map_repository.dart';
 import 'package:tripline/api/providers.dart';
@@ -22,7 +23,6 @@ import 'package:tripline/features/trip_detail/selected_day_provider.dart';
 import 'package:tripline/features/trip_detail/trip_map_screen.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
-import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/trip.dart';
@@ -598,6 +598,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('選中狀態用柔褐（#1889）：選中卡標題與選中 Day 同一個柔褐，其他卡維持白字', (tester) async {
+    TripMapCanvasConfig? mapConfig;
+    await tester.pumpWidget(
+      _buildScreen(
+        [_dayOne, _dayTwo],
+        initialDayNum: 1,
+        initialEntryId: 11,
+        onMapConfig: (config) => mapConfig = config,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      mapConfig!.markers.singleWhere((m) => m.id == 'map-pin-11').zIndex,
+      1000,
+    );
+
+    Color? titleColor(int id) => tester
+        .widget<Text>(find.byKey(ValueKey('entry-card-title-$id')))
+        .style
+        ?.color;
+    expect(find.byKey(const ValueKey('active-entry-card-11')), findsOneWidget);
+    expect(titleColor(11), TpSystemColorsDark.tint);
+    expect(titleColor(12), Colors.white);
+
+    final selector = tester.widget<GlassSegmentedControl>(
+      find.descendant(
+        of: find.byKey(const ValueKey('trip-map-day-selector')),
+        matching: find.byType(GlassSegmentedControl),
+      ),
+    );
+    expect(
+      selector.indicatorColor,
+      Color.alphaBlend(
+        TpSystemColorsDark.tintBackground,
+        TpSystemColorsDark.secondary,
+      ),
+      reason: '地圖選中 Day 是淡柔褐底（原型 A2-map）',
+    );
+  });
+
   testWidgets('同一畫面收到明確 deep link 更新時依新 Day 和 entry 聚焦', (tester) async {
     TripMapCanvasConfig? mapConfig;
     await tester.pumpWidget(
@@ -994,7 +1035,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final title = tester.widget<Text>(
-      find.byKey(const ValueKey('entry-card-title-11')),
+      find.byKey(const ValueKey('entry-card-title-12')),
     );
     expect(title.style!.color, Colors.white);
     final meta = tester.widget<Text>(

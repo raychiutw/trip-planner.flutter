@@ -2,6 +2,7 @@
 /// 建議轉帳與這趟總花費的呈現資料。
 library;
 
+import 'expense_draft.dart' show formatMoney;
 import 'expense_ledger.dart';
 import 'expense_settings.dart';
 import 'split_core.dart';
@@ -136,6 +137,51 @@ List<CurrencyAmount> totalSpend(ExpenseLedger ledger) {
       return byRank != 0 ? byRank : a.compareTo(b);
     });
   return [for (final code in codes) CurrencyAmount(code, totals[code]!)];
+}
+
+String tripSpentText(ExpenseLedger ledger, List<Currency> currencies) {
+  final totals = totalSpend(ledger);
+  if (totals.isEmpty) {
+    return formatMoney(0, ledger.settings.homeCurrency, currencies);
+  }
+  final first = formatMoney(
+    totals.first.amount,
+    totals.first.currency,
+    currencies,
+  );
+  return totals.length == 1 ? first : '$first 等';
+}
+
+class MySpending {
+  const MySpending(this.currency, {required this.paid, required this.share});
+
+  final String currency;
+  final int paid;
+  final int share;
+}
+
+List<MySpending> mySpending(ExpenseLedger ledger, String memberId) {
+  final paid = <String, int>{};
+  final share = <String, int>{};
+  for (final e in ledger.expenses) {
+    final mine = e.payerId == memberId ? e.amount : 0;
+    final part =
+        apportion(
+          e.core,
+        ).where((s) => s.memberId == memberId).firstOrNull?.amount ??
+        0;
+    if (mine == 0 && part == 0) continue;
+    paid.update(e.currency, (v) => v + mine, ifAbsent: () => mine);
+    share.update(e.currency, (v) => v + part, ifAbsent: () => part);
+  }
+  final order = [
+    for (final t in totalSpend(ledger))
+      if (paid.containsKey(t.currency)) t.currency,
+  ];
+  return [
+    for (final code in order)
+      MySpending(code, paid: paid[code]!, share: share[code]!),
+  ];
 }
 
 final RegExp _rate = RegExp(r'^(0|[1-9]\d{0,11})(?:\.(\d{1,8}))?$');

@@ -92,7 +92,6 @@ void main() {
           header: TpRootHeaderConfig(
             leading: TpToolbarIconButton(
               key: const ValueKey('root-leading'),
-              plain: true,
               icon: Icons.chevron_left,
               tooltip: '返回',
               onPressed: () {},
@@ -109,38 +108,27 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('root-leading'))),
       const Size(44, 44),
     );
-    // 返回鍵與行程名稱是**同一組**,包在同一顆膠囊裡 —— 對照 iOS 26
-    // 「訊息」app 的 `‹ 121`:返回與它所屬的內容是一組,不是兩顆各自浮著。
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('tp-glass-surface')),
-        matching: find.byKey(const ValueKey('tp-root-header-leading')),
-      ),
-      findsOneWidget,
-      reason: '返回鍵要與標題同一顆膠囊',
-    );
-    // 群組內的返回鍵不得再自帶玻璃 —— 那就是 #162 消滅掉的玻璃疊玻璃。
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('tp-root-header-leading')),
         matching: find.byKey(const ValueKey('tp-toolbar-glass-button')),
       ),
-      findsNothing,
-      reason: '群組內的返回鍵不該有自己的玻璃底',
+      findsOneWidget,
+      reason: '返回鍵自成一組玻璃',
     );
-    // 返回鍵與標題之間要有間距,不能擠在一起。
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('tp-root-header-title')),
+        matching: find.byType(TpGlassSurface),
+      ),
+      findsNothing,
+      reason: '標題直接放在透明 bar 上，不包玻璃',
+    );
     expect(
       tester.getTopLeft(find.byKey(const ValueKey('tp-root-header-title'))).dx -
           tester.getRect(find.byKey(const ValueKey('root-leading'))).right,
       greaterThanOrEqualTo(TpSpacing.s1),
       reason: '返回鍵與標題之間要留間距',
-    );
-    // 標題排在返回鍵右邊(同一顆膠囊內)。
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('tp-root-header-title'))).dx,
-      greaterThanOrEqualTo(
-        tester.getRect(find.byKey(const ValueKey('root-leading'))).right,
-      ),
     );
   });
 
@@ -230,59 +218,25 @@ void main() {
     );
   });
 
-  testWidgets('root header 是各自獨立的膠囊，不是一整片玻璃板', (tester) async {
-    // iOS 26 的頂部只有按鈕群是玻璃，標題與背景之間沒有玻璃板
-    // （WWDC25 明講玻璃不取樣玻璃）。標題自己包一顆膠囊，動作與頭像
-    // 各包一顆，中間的空隙直接透出內容。依據見 ADR-0004。
+  testWidgets('root header 只有按鈕群組是玻璃，標題不包膠囊', (tester) async {
     await tester.pumpWidget(_app(_root(actionCount: 2)));
 
     final header = find.byKey(const ValueKey('tp-root-glass-header'));
-    final titleCapsule = find.byKey(const ValueKey('tp-root-header-title'));
-    expect(find.descendant(of: header, matching: titleCapsule), findsOneWidget);
-    // 標題自己坐在一顆玻璃膠囊裡。
+    final title = find.byKey(const ValueKey('tp-root-header-title'));
+    expect(find.descendant(of: header, matching: title), findsOneWidget);
     expect(
-      find.ancestor(of: titleCapsule, matching: find.byType(TpGlassSurface)),
-      findsOneWidget,
-      reason: '標題要有自己的膠囊',
-    );
-    // **玻璃不疊玻璃**：頭像與動作本身就是玻璃圓鈕，不得再落在玻璃板裡。
-    expect(
-      find.ancestor(
-        of: find.byType(TpAccountAvatarButton),
-        matching: find.byType(TpGlassSurface),
-      ),
+      find.descendant(of: header, matching: find.byType(TpGlassSurface)),
       findsNothing,
-      reason: '頭像不得包在玻璃板裡（玻璃不取樣玻璃）',
+      reason: '標題與背景之間沒有玻璃板',
     );
-    expect(
-      find.ancestor(
-        of: find.byKey(const ValueKey('tp-root-header-action-0')),
-        matching: find.byType(TpGlassSurface),
-      ),
-      findsNothing,
-      reason: '動作不得包在玻璃板裡',
-    );
-    // 同一列的膠囊要等高。真機實測標題膠囊 63.7pt、三顆圓鈕都是 44pt ——
-    // 拆膠囊時標題只給了內距、讓 `headlineSmall` 自己撐高度。
-    final titleHeight = tester
-        .getRect(find.byKey(const ValueKey('tp-glass-surface')))
-        .height;
     for (final key in ['tp-root-header-action-0', 'account-avatar-button']) {
-      expect(
-        tester.getRect(find.byKey(ValueKey(key))).height,
-        closeTo(titleHeight, 0.5),
-        reason: '$key 與標題膠囊不等高',
-      );
+      expect(tester.getRect(find.byKey(ValueKey(key))).height, 44, reason: key);
     }
-
-    // 標題膠囊與頭像之間要留出空隙 —— 那是內容透出來的地方。
-    final titleRight = tester.getRect(titleCapsule).right;
-    final avatarLeft = tester.getRect(find.byType(TpAccountAvatarButton)).left;
-    expect(avatarLeft, greaterThan(titleRight), reason: '膠囊之間要有空隙');
-    expect(
-      find.byKey(const ValueKey('tp-root-header-action-0')),
-      findsOneWidget,
-    );
+    final titleRight = tester.getRect(title).right;
+    final firstActionLeft = tester
+        .getRect(find.byKey(const ValueKey('tp-root-header-action-0')))
+        .left;
+    expect(firstActionLeft, greaterThan(titleRight), reason: '標題不壓到按鈕');
     expect(
       find.byKey(const ValueKey('tp-root-header-action-1')),
       findsOneWidget,

@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/expense/expense_providers.dart';
 import '../features/favorites/favorites_providers.dart';
 import '../features/trip_detail/trip_providers.dart';
-import '../features/trips/trips_list_screen.dart';
+import 'my_trips.dart';
 
 /// 讓所有伺服器資料重新讀取；沒有人在看的會等下次被讀到時才抓。
 void refreshServerData(WidgetRef ref) {

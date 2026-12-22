@@ -93,11 +93,34 @@ class TpToolbarDoneButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
+  Widget build(BuildContext context) => TpToolbarPrimaryIconButton(
+    label: kToolbarDoneLabel,
+    icon: CupertinoIcons.checkmark_alt,
+    iconSize: 20,
+    onPressed: onPressed,
+  );
+}
+
+class TpToolbarPrimaryIconButton extends StatelessWidget {
+  const TpToolbarPrimaryIconButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.iconSize = 22,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final double iconSize;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       container: true,
-      label: kToolbarDoneLabel,
+      label: label,
       button: true,
       enabled: onPressed != null,
       excludeSemantics: true,
@@ -114,7 +137,7 @@ class TpToolbarDoneButton extends StatelessWidget {
             shape: const CircleBorder(),
           ),
           onPressed: onPressed,
-          icon: const Icon(CupertinoIcons.checkmark_alt, size: 20),
+          icon: Icon(icon, size: iconSize),
         ),
       ),
     );
