@@ -628,6 +628,7 @@ class TpToolbarGlassButton extends StatelessWidget {
     required this.onPressed,
     required this.child,
     this.busy = false,
+    this.busyLabel,
   }) : _appearance = null,
        _borderRadius = 22;
 
@@ -638,13 +639,15 @@ class TpToolbarGlassButton extends StatelessWidget {
     required this.busy,
     required _TpNavigationGlassAppearance appearance,
     required double borderRadius,
-  }) : _appearance = appearance,
+  }) : busyLabel = null,
+       _appearance = appearance,
        _borderRadius = borderRadius;
 
   final String tooltip;
   final VoidCallback? onPressed;
   final Widget child;
   final bool busy;
+  final String? busyLabel;
   final _TpNavigationGlassAppearance? _appearance;
   final double _borderRadius;
 
@@ -655,7 +658,13 @@ class TpToolbarGlassButton extends StatelessWidget {
     if (busy) {
       final indicator = SizedBox.square(
         dimension: TpSpacing.tapMin,
-        child: Center(child: TpActivityIndicator(color: appearance.foreground)),
+        child: Center(
+          child: Semantics(
+            liveRegion: busyLabel != null,
+            label: busyLabel,
+            child: TpActivityIndicator(color: appearance.foreground),
+          ),
+        ),
       );
       return Tooltip(
         message: tooltip,

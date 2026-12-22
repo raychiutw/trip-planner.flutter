@@ -15,7 +15,11 @@ import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/features/map/map_location.dart';
 import 'package:tripline/features/offline/offline_status_banner.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
+import 'package:tripline/features/trip_detail/trip_pdf_service.dart';
+import 'package:tripline/features/trip_detail/trip_print_data.dart';
+import 'package:tripline/features/trip_detail/trip_print_screen.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
+import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
@@ -29,6 +33,14 @@ class _FakePicker implements TripImportFilePicker {
     length: 31,
     content: '{"schemaVersion":1,"meta":{}}',
   );
+}
+
+class _PendingPrintActions implements TripPrintActions {
+  @override
+  Future<bool> print(TripPrintData data) => Completer<bool>().future;
+
+  @override
+  Future<bool> sharePdf(TripPrintData data) => Completer<bool>().future;
 }
 
 class _SyncingController extends OfflineSyncController {
@@ -90,6 +102,57 @@ void main() {
           child: const Scaffold(body: OfflineStatusBanner()),
         );
       }, variant: variant);
+
+      for (final (name, button, busyLabel) in [
+        ('列印', '列印', '正在送出列印'),
+        ('匯出 PDF', '更多', '正在建立 PDF'),
+      ]) {
+        testWidgets('$scene：$name的進度圈達 3:1 且讀屏宣告進度', (tester) async {
+          final semantics = tester.ensureSemantics();
+          final trips = _MockTripRepository();
+          when(
+            () => trips.fetchNotes(any()),
+          ).thenAnswer((_) async => const TripNotes());
+          await _expectIndicatorReadable(
+            tester,
+            '$scene-$name',
+            brightness: brightness,
+            overrides: [
+              tripRepositoryProvider.overrideWithValue(trips),
+              tripPrintDataProvider.overrideWith(
+                (ref, tripId) => const TripPrintData(
+                  trip: Trip(id: 'trip-1', name: 'okinawa', title: '沖繩'),
+                  days: [],
+                  notes: TripNotes(),
+                ),
+              ),
+              tripPrintActionsProvider.overrideWithValue(
+                _PendingPrintActions(),
+              ),
+            ],
+            child: const TripPrintScreen(tripId: 'trip-1'),
+            act: () async {
+              if (name == '列印') {
+                await tester.tap(find.byKey(const ValueKey('trip-print-do')));
+                return;
+              }
+              await tester.tap(find.byKey(const ValueKey('trip-print-more')));
+              await tester.pumpAndSettle();
+              await tester.tap(find.byKey(const ValueKey('trip-print-pdf')));
+            },
+          );
+          final progress = tester
+              .getSemantics(find.bySemanticsLabel(RegExp(busyLabel)))
+              .getSemanticsData();
+          expect(progress.flagsCollection.isLiveRegion, isTrue);
+          final trigger = tester
+              .getSemantics(find.bySemanticsLabel(RegExp('^$button(\n|\$)')))
+              .getSemanticsData();
+          expect(trigger.flagsCollection.isButton, isTrue);
+          expect(trigger.flagsCollection.isEnabled, ui.Tristate.isFalse);
+          semantics.dispose();
+        }, variant: variant);
+      }
 
       testWidgets('$scene：匯入行程中的進度圈達 3:1', (tester) async {
         final trips = _MockTripRepository();

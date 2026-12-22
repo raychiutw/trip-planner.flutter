@@ -66,6 +66,7 @@ class TpMoreMenuButton<T> extends StatefulWidget {
     this.quickActions = const [],
     this.enabled = true,
     this.busy = false,
+    this.busyLabel,
     this.tooltip = '更多',
     this.plain = false,
     this.triggerChild,
@@ -81,6 +82,7 @@ class TpMoreMenuButton<T> extends StatefulWidget {
   final ValueChanged<T> onSelected;
   final bool enabled;
   final bool busy;
+  final String? busyLabel;
   final String tooltip;
 
   /// 已坐在內容表面（卡片列）時設 true：「⋯」不套玻璃、一般態無可見外框，
@@ -426,6 +428,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
       tooltip: widget.tooltip,
       onPressed: onPressed,
       busy: widget.busy,
+      busyLabel: widget.busyLabel,
       child:
           widget.triggerChild ??
           Icon(
