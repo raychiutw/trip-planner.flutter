@@ -2,6 +2,7 @@
 /// 建議轉帳與這趟總花費的呈現資料。
 library;
 
+import 'expense_draft.dart' show formatMoney;
 import 'expense_ledger.dart';
 import 'expense_settings.dart';
 import 'split_core.dart';
@@ -136,6 +137,19 @@ List<CurrencyAmount> totalSpend(ExpenseLedger ledger) {
       return byRank != 0 ? byRank : a.compareTo(b);
     });
   return [for (final code in codes) CurrencyAmount(code, totals[code]!)];
+}
+
+String tripSpentText(ExpenseLedger ledger, List<Currency> currencies) {
+  final totals = totalSpend(ledger);
+  if (totals.isEmpty) {
+    return formatMoney(0, ledger.settings.homeCurrency, currencies);
+  }
+  final first = formatMoney(
+    totals.first.amount,
+    totals.first.currency,
+    currencies,
+  );
+  return totals.length == 1 ? first : '$first 等';
 }
 
 class MySpending {

@@ -6,8 +6,7 @@ import '../../../app/clock.dart';
 
 import '../../../models/day.dart';
 import '../../../models/display_format.dart';
-import '../../../models/expense_draft.dart' show formatMoney;
-import '../../../models/expense_settlement.dart' show totalSpend;
+import '../../../models/expense_settlement.dart' show tripSpentText;
 import '../../../models/trip.dart';
 import '../../../models/trip_countdown.dart';
 import '../../../models/trip_countries.dart';
@@ -49,18 +48,7 @@ class TripHero extends ConsumerWidget {
     final spent = ref
         .watch(expenseLedgerProvider(tripId))
         .when(
-          data: (ledger) {
-            final totals = totalSpend(ledger);
-            if (totals.isEmpty) {
-              return formatMoney(0, ledger.settings.homeCurrency, currencies);
-            }
-            final first = formatMoney(
-              totals.first.amount,
-              totals.first.currency,
-              currencies,
-            );
-            return totals.length == 1 ? first : '$first 等';
-          },
+          data: (ledger) => tripSpentText(ledger, currencies),
           loading: () => '—',
           error: (_, _) => '—',
         );

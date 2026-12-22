@@ -284,4 +284,32 @@ void main() {
       );
     });
   });
+
+  group('已記帳（對齊 Web tripSpentText）', () {
+    test('沒有支出時是本國幣別 0', () {
+      expect(tripSpentText(_ledger(), _currencies), 'NT\$0');
+    });
+
+    test('單一幣別顯示合計', () {
+      expect(
+        tripSpentText(
+          _ledger(
+            expenses: [
+              _dinner,
+              _expense('e-3', 'JPY', 1500, 'm-b', ['m-a']),
+            ],
+          ),
+          _currencies,
+        ),
+        '¥4,500',
+      );
+    });
+
+    test('多幣別只顯示第一個幣別（旅行幣別優先）加「等」', () {
+      expect(
+        tripSpentText(_ledger(expenses: [_taxi, _dinner]), _currencies),
+        '¥3,000 等',
+      );
+    });
+  });
 }
