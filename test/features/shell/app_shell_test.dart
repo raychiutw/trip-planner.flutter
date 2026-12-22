@@ -89,7 +89,7 @@ GoRouter buildSplitShellRouter() => rootTabProbeRouter(
   },
 );
 
-/// 中性表面的公開設定；HIG 矩陣另驗實際繪製與操作。
+/// 選取表面的公開設定；HIG 矩陣另驗實際繪製與操作。
 Color _selectedPillColor(WidgetTester tester, String label) => tester
     .widget<GlassTabBar>(
       find.descendant(
@@ -702,7 +702,10 @@ void main() {
       expect(glass.platformViewBackdrop, isTrue);
       expect(
         _selectedPillColor(tester, '地圖'),
-        AppTheme.dark().colorScheme.surfaceContainerHigh,
+        Color.alphaBlend(
+          TpSystemColorsDark.tintBackground,
+          TpSystemColorsDark.secondary,
+        ),
       );
       expect(glass.selectedIconColor, AppTheme.dark().colorScheme.primary);
     });
@@ -763,7 +766,13 @@ void main() {
         map.indicatorSettings?.refractiveIndex,
         map.settings?.refractiveIndex,
       );
-      expect(_selectedPillColor(tester, '地圖'), TpSystemColorsDark.tertiary);
+      expect(
+        _selectedPillColor(tester, '地圖'),
+        Color.alphaBlend(
+          TpSystemColorsDark.tintBackground,
+          TpSystemColorsDark.secondary,
+        ),
+      );
     });
 
     testWidgets('Reduce Transparency 使用不透明且無模糊的 root tab 選取底色', (tester) async {
@@ -980,7 +989,7 @@ void main() {
       expect(find.bySemanticsLabel('帳號'), findsNothing);
       final bar = find.byKey(const ValueKey('apple-root-tab-bar'));
       // 兩態同字符後，選取層與底層會各渲染一次；精確的字符契約由
-      //「root tab bar 選取態是中性膠囊加品牌 tint 前景」那支負責。
+      //「root tab bar 選取態是淡柔褐膠囊加品牌柔褐字符」那支負責。
       expect(
         find.descendant(
           of: bar,
@@ -1052,12 +1061,15 @@ void main() {
       expect(glass.platformViewBackdrop, isFalse);
       expect(
         _selectedPillColor(tester, 'Bot'),
-        AppTheme.light().colorScheme.surfaceContainerHigh,
+        Color.alphaBlend(
+          AppTheme.light().colorScheme.primaryContainer,
+          AppTheme.light().colorScheme.surface,
+        ),
       );
       // 新版材質數值由套件決定；幾何、選取及前景語意維持 App 契約。
     });
 
-    testWidgets('root tab bar 選取態是中性膠囊加品牌柔褐字符，Bot 選中時換實心機器人', (tester) async {
+    testWidgets('root tab bar 選取態是淡柔褐膠囊加品牌柔褐字符，Bot 選中時換實心機器人', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -1077,13 +1089,13 @@ void main() {
       );
       (double, double, double) rgb(Color c) => (c.r, c.g, c.b);
 
-      // 中性選取表面與品牌前景各自保留。
+      // 淡柔褐選取表面與品牌前景各自保留。
       final pillColor = _selectedPillColor(tester, 'Bot');
       expect(rgb(pillColor), isNot(rgb(scheme.primary)));
       expect(
-        rgb(pillColor),
-        rgb(scheme.surfaceContainerHigh),
-        reason: '選取底是中性語意層',
+        pillColor,
+        Color.alphaBlend(scheme.primaryContainer, scheme.surface),
+        reason: '選取底是淡柔褐（owner 2026-12-22，對齊原型與 Web）',
       );
 
       // 品牌色只出現在前景：字符與標籤。
@@ -1105,7 +1117,7 @@ void main() {
       }
     });
 
-    testWidgets('深色 root tab 使用中性黑玻璃與中性選取膠囊', (tester) async {
+    testWidgets('深色 root tab 使用中性黑玻璃與淡柔褐選取膠囊', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -1122,7 +1134,10 @@ void main() {
       );
       expect(
         _selectedPillColor(tester, 'Bot'),
-        AppTheme.dark().colorScheme.surfaceContainerHigh,
+        Color.alphaBlend(
+          AppTheme.dark().colorScheme.primaryContainer,
+          AppTheme.dark().colorScheme.surface,
+        ),
       );
       expect(glass.selectedIconColor, AppTheme.dark().colorScheme.primary);
       expect(glass.settings!.glassColor.a, lessThan(1));

@@ -62,7 +62,7 @@ const _states = [
   _HigState(brightness: Brightness.dark, reduceTransparency: true),
 ];
 
-/// 公開中性表面設定；另外以像素確認選取表面確實繪製。
+/// 公開選取表面設定；另外以像素確認選取表面確實繪製。
 Color _selectedPillColor(WidgetTester tester) => tester
     .widget<GlassTabBar>(
       find.descendant(
@@ -629,11 +629,21 @@ void main() {
       );
       final firstSelection = await pixel('行程');
       final unselected = await pixel('地圖');
-      expect(
-        firstSelection,
-        theme.colorScheme.surfaceContainerHigh,
-        reason: '中性選取底必須真正畫出，不只設定參數',
+      final expectedFill = Color.alphaBlend(
+        theme.colorScheme.primaryContainer,
+        theme.colorScheme.surface,
       );
+      for (final (actual, expected) in [
+        (firstSelection.r, expectedFill.r),
+        (firstSelection.g, expectedFill.g),
+        (firstSelection.b, expectedFill.b),
+      ]) {
+        expect(
+          actual,
+          closeTo(expected, 1.5 / 255),
+          reason: '淡柔褐選取底必須真正畫出，不只設定參數',
+        );
+      }
       expect(firstSelection, isNot(unselected));
       await tester.tapAt(tester.getCenter(find.bySemanticsLabel('地圖')));
       await tester.pumpAndSettle();
@@ -870,13 +880,12 @@ void main() {
       if (expectsOpaqueGlass) {
         expect(
           _selectedPillColor(tester),
-          scheme.surfaceContainerHigh.withValues(alpha: 1),
-          reason: '無障礙 fallback 仍收斂為中性不透明，避免大面積品牌色',
+          Color.alphaBlend(scheme.primaryContainer, scheme.surface),
+          reason: '無障礙 fallback 的淡柔褐選取底是不透明色',
         );
       } else {
-        // 選取指示一律「中性底 + tint 前景」。iOS 26 電話 app 實測:選取膠囊
-        // 是 #363636 中性灰(比容器亮約 20 階),系統藍在字符與標籤上 ——
-        // 強調色在前景,不在背景(ADR-0004 取代 ADR-0003)。
+        // root tab 選取底是淡柔褐、前景是柔褐（owner 2026-12-22，ADR-0004 第 1 節修訂）；
+        // 實心柔褐仍不得鋪成選取膠囊的背景。
         expect(
           rgb(_selectedPillColor(tester)),
           isNot(rgb(scheme.primary)),

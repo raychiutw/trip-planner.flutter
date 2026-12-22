@@ -27,6 +27,12 @@ supersedes: 0003-brand-tint-for-root-tab-selection.md
 > `secondary` 的不透明色。前景仍是柔褐，選中文字對底 ≥4.5。root tab bar 與其他選取指示仍是
 > 中性底＋tint 前景；登記為 `CODING_STANDARDS.md`「取色」例外 ④。
 
+> **2026-12-22，第 1 節再修訂（trip-planner#1879 owner 決定，root tab 那半）**：root tab bar 的選中膠囊
+> 也改為淡柔褐，對齊原型與 Web：一般、提高對比與降低透明度都是 `primaryContainer` 疊 `surface` 的不透明色
+> （深色玻璃上半透明的淡柔褐只有 4.4:1，不透明才讓選中標籤 ≥4.5）；地圖媒體背景上為深色 `tintBackground`
+> 疊 `secondary` 的不透明色。字符與標籤仍是柔褐，選中不只靠底色。實心柔褐仍不得鋪成選取膠囊的底；
+> 其他選取指示（chip 以外）維持中性底＋tint 前景。同列於 `CODING_STANDARDS.md`「取色」例外 ④。
+
 
 ## 為什麼推翻 ADR-0003
 
@@ -58,7 +64,7 @@ ADR-0003 關於「HIG 沒有規定選取指示的形狀或配色」的觀察仍�
 
 ### 1. 選取指示:中性底 + tint 前景
 
-適用於 root tab bar 與所有選取指示（日期選擇器除外，見文首 2026-12-22 修訂）。膠囊本身走中性語意層,品牌柔褐上在字符與標籤。
+適用於所有選取指示（日期選擇器與 root tab bar 除外，見文首兩則 2026-12-22 修訂）。膠囊本身走中性語意層,品牌柔褐上在字符與標籤。
 
 `GLOSSARY.md` 的「tint 只用於前景」因此**回到沒有例外**的狀態。
 

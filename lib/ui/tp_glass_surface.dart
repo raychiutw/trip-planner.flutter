@@ -266,18 +266,16 @@ class _TpNavigationGlassAppearance {
                   alpha: tpDateSelectorTrackOpacity,
                 )
         : null;
-    indicatorColor = dateSelector
-        ? darkOnMedia
-              ? Color.alphaBlend(
-                  TpSystemColorsDark.tintBackground,
-                  TpSystemColorsDark.secondary,
-                )
-              : _usesOpaqueGlass(context)
-              ? Color.alphaBlend(scheme.primaryContainer, backgroundColor!)
-              : scheme.primaryContainer
-        : darkOnMedia
-        ? TpSystemColorsDark.tertiary
-        : scheme.surfaceContainerHigh;
+    indicatorColor = darkOnMedia
+        ? Color.alphaBlend(
+            TpSystemColorsDark.tintBackground,
+            TpSystemColorsDark.secondary,
+          )
+        : !dateSelector
+        ? Color.alphaBlend(scheme.primaryContainer, scheme.surface)
+        : _usesOpaqueGlass(context)
+        ? Color.alphaBlend(scheme.primaryContainer, backgroundColor!)
+        : scheme.primaryContainer;
   }
 
   final bool onMedia;
