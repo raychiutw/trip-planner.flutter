@@ -7,12 +7,15 @@ import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/expense_repository.dart';
 import 'package:tripline/api/providers.dart';
+import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/features/expense/expense_form_sheet.dart';
 import 'package:tripline/features/expense/expense_members_screen.dart';
+import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/features/expense/expense_settlement_screen.dart';
 import 'package:tripline/features/expense/repayment_form_sheet.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
+import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
@@ -84,6 +87,11 @@ Future<void> _pump(
         unstubbedApiClientOverride,
         cacheStoreProvider.overrideWithValue(InMemoryCacheStore()),
         expenseRepositoryProvider.overrideWithValue(repo),
+        myTripsProvider.overrideWith(
+          (ref) => Stream.value(const [
+            TripSummary(tripId: 'okinawa', name: '沖繩', title: '沖繩五日'),
+          ]),
+        ),
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
@@ -431,5 +439,117 @@ void main() {
           .left,
       closeTo(left, 0.1),
     );
+  });
+
+  group('分帳主頁', () {
+    Future<void> openHome(WidgetTester tester, (Size, double) variant) => _pump(
+      tester,
+      variant,
+      (_) => const ExpenseScreen(initialTripId: 'okinawa'),
+    );
+
+    Finder inRow(String text) => find.descendant(
+      of: find.byKey(const ValueKey('expense-row-e-1')),
+      matching: find.text(text),
+    );
+    final more = find.byKey(const ValueKey('expense-row-more-e-1'));
+
+    void expectReadable(WidgetTester tester, Finder card, List<Finder> parts) {
+      final bounds = tester.getRect(card);
+      final rects = [for (final part in parts) tester.getRect(part)];
+      for (final (i, rect) in rects.indexed) {
+        expect(rect.left, greaterThanOrEqualTo(bounds.left));
+        expect(rect.right, lessThanOrEqualTo(bounds.right));
+        expect(rect.top, greaterThanOrEqualTo(bounds.top));
+        expect(rect.bottom, lessThanOrEqualTo(bounds.bottom));
+        for (final other in rects.skip(i + 1)) {
+          expect(rect.overlaps(other), isFalse, reason: '$rect 與 $other 重疊');
+        }
+      }
+    }
+
+    testWidgets('320pt 與最大字級時帳目列的文字各用整列寬度', (tester) async {
+      await openHome(tester, _largest);
+      expect(tester.takeException(), isNull);
+      final texts = [
+        inRow('一蘭拉麵'),
+        inRow('小美付 · 2 人均分'),
+        inRow('¥4,800'),
+        inRow('你的份 ¥2,400'),
+      ];
+      final card = _cardOf(more);
+      expectReadable(tester, card, [...texts, more]);
+      for (final text in texts) {
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        expect(paragraph.constraints.maxWidth, closeTo(256, 0.1));
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(tester.getRect(text).left, closeTo(32, 0.1));
+      }
+      expect(tester.getSize(more).shortestSide, greaterThanOrEqualTo(44));
+    });
+
+    testWidgets('320pt 與最大字級時「記還款」排在轉帳說明下方', (tester) async {
+      await openHome(tester, _largest);
+      final repay = find.byKey(
+        const ValueKey('expense-transfer-repay-JPY-m-a-m-b'),
+      );
+      final title = find.text('阿明（你） → 小美');
+      final amount = find.descendant(
+        of: _cardOf(repay),
+        matching: find.text('¥2,400'),
+      );
+      expectReadable(tester, _cardOf(repay), [title, amount, repay]);
+      for (final text in [title, amount]) {
+        expect(
+          tester.renderObject<RenderParagraph>(text).constraints.maxWidth,
+          closeTo(256, 0.1),
+        );
+      }
+      expect(
+        tester.getRect(repay).top,
+        greaterThanOrEqualTo(tester.getRect(amount).bottom),
+      );
+      expect(
+        tester.getRect(_cardOf(repay)).bottom - tester.getRect(repay).bottom,
+        closeTo(12, 0.1),
+      );
+      await Scrollable.ensureVisible(tester.element(repay), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(repay);
+      await tester.pumpAndSettle();
+      expect(find.text('新增還款'), findsOneWidget);
+    });
+
+    testWidgets('320pt 與最大字級時結算 hero 的統計格上下排', (tester) async {
+      await openHome(tester, _largest);
+      final paid = tester.getRect(
+        find.byKey(const ValueKey('tp-brand-hero-stat-我付了')),
+      );
+      final share = tester.getRect(
+        find.byKey(const ValueKey('tp-brand-hero-stat-我的份')),
+      );
+      for (final rect in [paid, share]) {
+        expect(rect.left, closeTo(36, 0.1));
+        expect(rect.right, closeTo(284, 0.1));
+      }
+      expect(share.top - paid.bottom, closeTo(8, 0.1));
+    });
+
+    testWidgets('一般字級時帳目列、轉帳與統計格的位置不變', (tester) async {
+      await openHome(tester, _normal);
+      void at(Finder finder, Rect expected) => expect(
+        tester.getRect(finder),
+        rectMoreOrLessEquals(expected, epsilon: 0.1),
+        reason: '$finder',
+      );
+      at(find.text('我付了'), const Rect.fromLTRB(48, 238, 81, 251));
+      at(find.text('我的份'), const Rect.fromLTRB(211, 238, 244, 251));
+      at(find.text('阿明（你） → 小美'), const Rect.fromLTRB(32, 356, 202, 378));
+      at(find.text('記還款'), const Rect.fromLTRB(293, 371.5, 338, 386.5));
+      at(inRow('一蘭拉麵'), const Rect.fromLTRB(80, 480, 148, 502));
+      at(inRow('小美付 · 2 人均分'), const Rect.fromLTRB(80, 502, 184, 538));
+      at(inRow('¥4,800'), const Rect.fromLTRB(220, 489, 322, 511));
+      at(inRow('你的份 ¥2,400'), const Rect.fromLTRB(192, 511, 322, 529));
+    });
   });
 }

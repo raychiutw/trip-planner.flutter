@@ -9,6 +9,7 @@ import '../../models/expense_ledger.dart';
 import '../../models/expense_settlement.dart';
 import '../../models/split_core.dart';
 import '../../theme/tokens.dart';
+import '../../ui/dynamic_type.dart';
 import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_filled_button.dart';
 import '../../ui/tp_settings_group.dart';
@@ -54,29 +55,44 @@ class ExpenseTransferList extends StatelessWidget {
         ],
       );
     }
+    final large = isLargeTextScale(context);
     return TpGroupedSurface(
+      children: [for (final t in transfers) _transferRow(t, large: large)],
+    );
+  }
+
+  Widget _transferRow(CurrencyTransfer t, {required bool large}) {
+    final id = '${t.currency}-${t.fromId}-${t.toId}';
+    final repay = onRepay == null
+        ? null
+        : TpFilledButton(
+            key: ValueKey('expense-transfer-repay-$id'),
+            label: '記還款',
+            tonal: true,
+            onPressed: () => onRepay!(t),
+          );
+    final row = TpSettingsRow(
+      key: ValueKey('expense-transfer-$id'),
+      title:
+          '${memberNameWithMe(ledger, t.fromId)} → '
+          '${memberNameWithMe(ledger, t.toId)}',
+      subtitle: formatMoney(t.amount, t.currency, currencies),
+      trailing: large ? null : repay,
+    );
+    if (!large || repay == null) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final t in transfers)
-          TpSettingsRow(
-            key: ValueKey(
-              'expense-transfer-${t.currency}-${t.fromId}-${t.toId}',
-            ),
-            title:
-                '${memberNameWithMe(ledger, t.fromId)} → '
-                '${memberNameWithMe(ledger, t.toId)}',
-            subtitle: formatMoney(t.amount, t.currency, currencies),
-            trailing: onRepay == null
-                ? null
-                : TpFilledButton(
-                    key: ValueKey(
-                      'expense-transfer-repay-'
-                      '${t.currency}-${t.fromId}-${t.toId}',
-                    ),
-                    label: '記還款',
-                    tonal: true,
-                    onPressed: () => onRepay!(t),
-                  ),
+        row,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            0,
+            TpSpacing.s4,
+            TpSpacing.s3,
           ),
+          child: repay,
+        ),
       ],
     );
   }
@@ -193,6 +209,7 @@ class ExpenseHero extends StatelessWidget {
       eyebrowIcon: CupertinoIcons.arrow_right_arrow_left_circle_fill,
       title: title,
       subtitle: subtitle,
+      stackStatsAtLargeText: true,
       stats: [
         TpBrandHeroStat(label: '我付了', value: sum((s) => s.paid)),
         TpBrandHeroStat(label: '我的份', value: sum((s) => s.share)),
