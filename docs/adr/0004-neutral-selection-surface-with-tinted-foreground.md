@@ -16,6 +16,11 @@ supersedes: 0003-brand-tint-for-root-tab-selection.md
 > 日期選擇器已由 #306 改用 `GlassSegmentedControl.scrollable`，移除自畫膠囊及手算欄寬／中心。
 > 下方 #169 的自畫選取填色理由僅保留歷史脈絡，不再是目前實作要求。
 
+> **2026-12-22，#1885 修訂第 4 節**（trip-planner#1879 iOS 27 外框）：返回 chevron 自成一顆玻璃，
+> 標題不再包在玻璃膠囊裡；主分頁改用大標題，行程頁以 hero 當頁面標題（anchored）。
+> 第 4 節原本「返回與標題共用一顆膠囊」的分組已被取代，原文保留於該節「舊決定」供追溯。
+> 選取指示的中性底＋tint 前景（第 1～3 節）不受影響。
+
 
 ## 為什麼推翻 ADR-0003
 
@@ -88,7 +93,29 @@ root tab 移除 70% 自畫膠囊、activeIcon 疊層、負 indicatorExpansion、
 比自己的欄位還寬(實測欄寬 275px、膠囊 341px = **124%**),溢出到左右鄰居。
 Apple 約 70%。
 
-### 4. 導覽 chrome:每個控制項各自成膠囊
+### 4. 導覽 chrome：控制項各自成玻璃，標題不包膠囊（#1885 修訂）
+
+2026-12-22，#1885 依 trip-planner#1879 的 iOS 27 外框原型修訂本節的分組：
+
+- **返回自成一顆玻璃**：`config.leading` 是獨立的 44pt 玻璃圓鈕（`TpToolbarIconButton`，不再傳
+  `plain: true`），不再與標題共用膠囊。
+- **標題不在膠囊裡**：inline 標題直接畫在頂部帶狀遮蔽上（`tp-root-header-title`），root header
+  不再有 `TpGlassSurface` 標題膠囊。釘住的標題與捲上來的內容之間，改由帶狀遮蔽（`ProgressiveBlur`
+  ＋不透明區）隔開，不再靠膠囊。
+- **標題模式**（`TpRootHeaderConfig.titleMode`）：
+  - `large`：主分頁（行程一覽、分帳、收藏、Bot）在內容最上方放 34pt 大標題，捲到標題列底下後
+    標題列才淡入置中 inline 標題。
+  - `anchored`：頁面自己的標題區塊（行程頁的品牌 hero）包在 `TpRootTitleAnchor` 裡，捲到標題列
+    底下後才出現 inline 標題；hero 在畫面上時標題列不重複頁面標題。內容太短、hero 捲不到標題列
+    底下時，標題列也不顯示 inline 標題（不做 fallback），行程頁的「切換行程」入口改放在 hero
+    行程名稱旁的 chevron 鈕，所以不需要等 hero 捲走（owner 決定，2026-12-22）。
+  - `inline`：標題一直顯示（地圖、空／載入狀態、行程頁編輯順序）。
+- 動作與帳號維持各自一顆玻璃圓鈕；實心柔褐的主要動作（`TpToolbarPrimaryIconButton`）排在最右。
+
+依據：iOS 27 系統 app 的返回 chevron 是獨立玻璃鈕、標題是 bar 上的純文字，大標題頁捲動後才縮成
+inline（HIG Toolbars／Navigation bars；研究文件見 trip-planner `docs/research/2026-12-21-ios-liquid-glass-buttons-sheets-accent-color.md`）。
+
+#### 舊決定（已被 #1885 取代）
 
 Header 從「一顆 64pt 玻璃膠囊包住標題 + 切換 + `⋯` + 頭像」改成**每個控制項各包一顆**
 —— 返回、標題(含 chevron)、`⋯`、頭像各自獨立,中間的空隙直接透出內容。
@@ -170,6 +197,9 @@ LiquidGlass 的材質邊緣光**。
 - **無障礙 fallback 不變**:提高對比／降低透明度時仍收斂為中性不透明,本來就是中性,
   這次改動反而讓一般模式與 fallback 的語意一致了。
 - Header 拆成多顆膠囊會動到 6 個 root 畫面與路由畫面的版面,是這批改動裡最大的一塊。
+- 2026-12-22 #1885：返回改獨立玻璃、標題拿掉膠囊並加入大標題／anchored 模式後，原本「標題膠囊
+  隔開捲上來的內容」改由頂部帶狀遮蔽承擔；下方各遷移節與量測中提到的「標題膠囊」是當時的元件，
+  不再存在於 root header。
 - 日期選擇器的軌**已於 #169 改回玻璃**,與其餘 chrome 用同一組材質參數(原文寫「不受
   影響:它在 v0.12.0 已改成 `BackdropFilter` + 填色」—— 那次換掉的理由同樣是模擬器
   的假象)。選取膠囊維持自畫的中性填色,巢狀在玻璃層裡的子玻璃顏色會被母層吃掉。
