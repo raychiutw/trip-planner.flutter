@@ -12,6 +12,8 @@ flutter pub get
 flutter test         # 全綠才算環境就緒;數量以當次輸出為準
 ```
 
+Android release 建置（`flutter build appbundle`）要用 JDK 21 以上：AGP 9.3 的 lint 用到 JDK 21 的 API，JDK 17 會在 `lintVitalAnalyzeRelease` 失敗。Flutter 依序取 `flutter config --jdk-dir`、Android Studio 內附 JDK、`JAVA_HOME`。
+
 PDF 測試會讀取真正的輸出檔案：macOS 使用 Xcode Command Line Tools 的 Swift 與 PDFKit；Linux／Ubuntu 需先安裝 `poppler-utils`（`sudo apt-get install poppler-utils`），提供 `pdftotext` 與 `pdfinfo`。測試使用 repository 的固定中文字型，不連線下載；來源、授權及解析器說明見 [PDF 字型驗證素材](test/fixtures/fonts/noto-sans-tc/README.md)。
 
 ### 指向本機後端
