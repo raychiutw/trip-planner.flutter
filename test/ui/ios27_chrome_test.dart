@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
@@ -74,6 +75,9 @@ void main() {
     });
 
     testWidgets('膠囊標題靠左、包玻璃、捲動後仍在，長名稱截斷不壓到右側按鈕', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         _app(
@@ -118,6 +122,17 @@ void main() {
         lessThanOrEqualTo(
           tester.getRect(find.byType(TpToolbarActionGroup)).left - TpSpacing.s2,
         ),
+      );
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(
+                of: _inlineTitle,
+                matching: find.byType(RichText),
+              ),
+            )
+            .didExceedMaxLines,
+        isTrue,
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('分帳')),
