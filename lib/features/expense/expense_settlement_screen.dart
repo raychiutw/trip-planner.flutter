@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -487,7 +488,16 @@ class _RatesFormState extends ConsumerState<_RatesForm> {
         ),
         for (final code in _needed)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+            padding: EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              math.max(
+                0,
+                MediaQuery.textScalerOf(context).scale(TpSpacing.s3) -
+                    TpSpacing.s3,
+              ),
+              TpSpacing.s4,
+              0,
+            ),
             child: TextField(
               key: ValueKey('settle-rate-$code'),
               controller: _controller(code),

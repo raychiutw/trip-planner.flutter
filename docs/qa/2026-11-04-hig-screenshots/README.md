@@ -37,6 +37,10 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 - 截圖只含 App 畫面，沒有系統狀態列與鍵盤；`expense-add` 與 `expense-add-currency-load-failed` 下半部的空白是鍵盤的位置。
 - 缺字原因：標題列與橫幅的文字按鈕沒有指定 `fontFamily`，`flutter test` 會改用沒有中文字的內建測試字型，只替系統字族載入 Noto Sans TC 蓋不到它。日後截圖以模擬器為準；不得已用主機渲染時，要另外處理這些文字並逐張確認沒有缺字方塊。
 
+## 分帳版面修正（#719）
+
+重拍 `expense-member-edit`（「名稱」標籤不再被卡片裁切）、`expense-settlement-combined`、`expense-settlement-missing-rates`（「儲存匯率」留內距）3 個場景，淺深共 6 張，做法與裝置同 #715（iOS 26.3 模擬器），逐張看過。`expense-add` 與 `expense-add-currency-load-failed` 也重拍比對，與現有的圖逐像素相同，沒有替換。
+
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
 淺色：`entry-edit`、`global-map`、`account-logout-confirm`、`auth-reset-password-success`、`collab`、`trip-health-findings`。

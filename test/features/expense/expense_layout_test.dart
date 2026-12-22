@@ -10,6 +10,8 @@ import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/expense/expense_form_sheet.dart';
 import 'package:tripline/features/expense/expense_members_screen.dart';
 import 'package:tripline/features/expense/expense_settlement_screen.dart';
+import 'package:tripline/features/expense/expense_widgets.dart'
+    show ExpensePopRow;
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -288,4 +290,47 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('320pt 與最大字級時匯率欄的標籤不疊到結算幣別', (tester) async {
+    await _pump(
+      tester,
+      _largest,
+      (_) => const ExpenseSettlementScreen(tripId: 'okinawa'),
+    );
+    await tester.tap(find.text('合併'));
+    await tester.pumpAndSettle();
+    final label = find.text('1 日圓 =');
+    await tester.scrollUntilVisible(
+      label,
+      50,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(label).top,
+      greaterThanOrEqualTo(
+        tester
+            .getRect(find.byKey(const ValueKey('settle-target-button')))
+            .bottom,
+      ),
+    );
+  });
+
+  testWidgets('一般字級時匯率欄緊接結算幣別，位置不變', (tester) async {
+    await _pump(
+      tester,
+      _normal,
+      (_) => const ExpenseSettlementScreen(tripId: 'okinawa'),
+    );
+    await tester.tap(find.text('合併'));
+    await tester.pumpAndSettle();
+    final field = tester.getRect(find.byKey(const ValueKey('settle-rate-JPY')));
+    final row = tester.getRect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('settle-target-button')),
+        matching: find.byType(ExpensePopRow),
+      ),
+    );
+    expect(field.top - row.bottom, closeTo(1, 0.1));
+  });
 }
