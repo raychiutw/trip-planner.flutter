@@ -43,8 +43,85 @@ class TpBrandHero extends StatelessWidget {
     final eyebrow = this.eyebrow;
     final subtitle = this.subtitle;
     final action = this.action;
+    return TpBrandHeroSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (eyebrow != null)
+            Row(
+              children: [
+                if (eyebrowIcon != null) ...[
+                  ExcludeSemantics(
+                    child: Icon(
+                      eyebrowIcon,
+                      size: 16,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    eyebrow,
+                    style: text.titleSmall?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          Padding(
+            padding: EdgeInsets.only(top: eyebrow == null ? 0 : 6, bottom: 2),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: text.displaySmall?.copyWith(color: scheme.onSurface),
+              ),
+            ),
+          ),
+          if (subtitle != null)
+            Text(
+              subtitle,
+              style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          if (stats.isNotEmpty)
+            Padding(
+              key: const ValueKey('tp-brand-hero-stats'),
+              padding: const EdgeInsets.only(top: TpSpacing.s4),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, stat) in stats.indexed) ...[
+                      if (i > 0) const SizedBox(width: TpSpacing.s2),
+                      Expanded(child: _StatCell(stat: stat)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          if (action != null)
+            Padding(
+              padding: const EdgeInsets.only(top: TpSpacing.s4),
+              child: action,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class TpBrandHeroSurface extends StatelessWidget {
+  const TpBrandHeroSurface({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: BorderRadius.circular(TpBrandHero.radius),
       child: DecoratedBox(
         decoration: BoxDecoration(color: scheme.surface),
         child: DecoratedBox(
@@ -70,77 +147,7 @@ class TpBrandHero extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.all(TpSpacing.s5),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (eyebrow != null)
-                      Row(
-                        children: [
-                          if (eyebrowIcon != null) ...[
-                            ExcludeSemantics(
-                              child: Icon(
-                                eyebrowIcon,
-                                size: 16,
-                                color: scheme.onPrimaryContainer,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              eyebrow,
-                              style: text.titleSmall?.copyWith(
-                                color: scheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: eyebrow == null ? 0 : 6,
-                        bottom: 2,
-                      ),
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          style: text.displaySmall?.copyWith(
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle,
-                        style: text.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    if (stats.isNotEmpty)
-                      Padding(
-                        key: const ValueKey('tp-brand-hero-stats'),
-                        padding: const EdgeInsets.only(top: TpSpacing.s4),
-                        child: IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final (i, stat) in stats.indexed) ...[
-                                if (i > 0) const SizedBox(width: TpSpacing.s2),
-                                Expanded(child: _StatCell(stat: stat)),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (action != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: TpSpacing.s4),
-                        child: action,
-                      ),
-                  ],
-                ),
+                child: child,
               ),
             ],
           ),

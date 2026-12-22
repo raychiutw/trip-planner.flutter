@@ -18,10 +18,13 @@ import 'package:tripline/app/app_version.dart';
 import 'package:tripline/features/account/account_sheet.dart';
 import 'package:tripline/features/account/account_screen.dart';
 import 'package:tripline/models/user.dart';
+import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 
 import '../../helpers/fake_biometric.dart';
 import '../../helpers/fake_oauth.dart';
+import '../../helpers/solid_accent.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
@@ -474,6 +477,68 @@ void main() {
     expect(find.text('帳號'), findsOneWidget);
   });
 
+  group('個人 hero（#1889）', () {
+    final hero = find.byKey(const ValueKey('account-hero'));
+
+    testWidgets('頭像是畫面唯一的實心柔褐，名字在 hero 裡且點了進個人資料，登出維持紅色', (tester) async {
+      await pumpAccountScreen(tester);
+
+      expect(
+        find.descendant(of: hero, matching: find.text('Ray')),
+        findsOneWidget,
+      );
+      final solids = visibleSolidFills(
+        tester,
+        AppTheme.light().colorScheme.tintFill,
+      );
+      expect(solids, hasLength(1));
+      expect(
+        find.descendant(
+          of: find.byElementPredicate((e) => e == solids.single),
+          matching: find.text('R'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hero,
+          matching: find.byKey(const ValueKey('account-sheet-profile')),
+        ),
+        findsOneWidget,
+      );
+      final logout = tester.widget<Text>(find.text('登出'));
+      expect(
+        logout.style?.color ??
+            DefaultTextStyle.of(tester.element(find.text('登出'))).style.color,
+        AppTheme.light().colorScheme.error,
+      );
+    });
+
+    testWidgets('有行程與加入時間時副標是行程數與加入年份', (tester) async {
+      when(() => mockTripRepository.watchMyTrips()).thenAnswer(
+        (_) => Stream.value(const [
+          TripSummary(tripId: 'a', name: 'a', title: 'A'),
+          TripSummary(tripId: 'b', name: 'b', title: 'B'),
+        ]),
+      );
+      await pumpAccountScreen(
+        tester,
+        user: const UserInfo(
+          id: 'user-1',
+          email: 'ray@example.com',
+          emailVerified: true,
+          displayName: 'Ray',
+          createdAt: '2024-03-01T08:00:00.000Z',
+        ),
+      );
+
+      expect(
+        find.descendant(of: hero, matching: find.text('2 個行程 · 加入 2024 年')),
+        findsOneWidget,
+      );
+    });
+  });
+
   testWidgets('Account root 顯示 displayName 與 avatar 首字母，不含舊統計', (tester) async {
     await pumpAccountScreen(tester);
 
@@ -525,7 +590,7 @@ void main() {
     );
     expect(find.text('通知'), findsOneWidget);
 
-    expect(find.byType(TpSettingsGroup), findsNWidgets(5));
+    expect(find.byType(TpSettingsGroup), findsNWidgets(4));
     final notificationsTile = tester.widget<TpSettingsRow>(
       find.byKey(const ValueKey('settings-notifications')),
     );

@@ -19,7 +19,10 @@ import '../../app/app_version.dart';
 import '../../app/external_links.dart';
 import '../../models/user.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_settings_group.dart';
+import '../../ui/tp_tap_target.dart';
+import '../trips/trips_list_screen.dart' show myTripsProvider;
 import 'account_sessions_screen.dart';
 import 'developer_apps_screen.dart';
 import 'settings/app_lock_row.dart';
@@ -54,32 +57,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           padding: EdgeInsets.zero,
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              TpSettingsGroup(
-                children: [
-                  TpSettingsRow(
-                    key: const ValueKey('account-sheet-profile'),
-                    leading: CircleAvatar(
-                      radius: 24,
-                      backgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.primaryContainer,
-                      child: Text(
-                        _resolveDisplayName(
-                          currentUser,
-                        ).characters.first.toUpperCase(),
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    title: _resolveDisplayName(currentUser),
-                    subtitle: '帳號資訊與個人資料',
-                    onTap: () =>
-                        _openSheetPage(context, const ProfileEditScreen()),
-                  ),
-                ],
+              _ProfileHero(
+                user: currentUser,
+                onTap: () => _openSheetPage(context, const ProfileEditScreen()),
               ),
               const _SettingsGroup(),
               _PrivacyAndAccountGroup(
@@ -188,6 +168,88 @@ class _VersionFooter extends ConsumerWidget {
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileHero extends ConsumerWidget {
+  const _ProfileHero({required this.user, required this.onTap});
+
+  final UserInfo user;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final name = _resolveDisplayName(user);
+    final tripCount = ref.watch(myTripsProvider).value?.length;
+    final joined = DateTime.tryParse(user.createdAt ?? '')?.toLocal().year;
+    final facts = [
+      if (tripCount != null) '$tripCount 個行程',
+      if (joined != null) '加入 $joined 年',
+    ];
+    final subtitle = facts.isEmpty ? '帳號資訊與個人資料' : facts.join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        TpSpacing.s2,
+        TpSpacing.s4,
+        0,
+      ),
+      child: TpBrandHeroSurface(
+        key: const ValueKey('account-hero'),
+        child: TpTapTarget(
+          key: const ValueKey('account-sheet-profile'),
+          onTap: onTap,
+          button: true,
+          label: '$name，$subtitle',
+          child: Row(
+            children: [
+              ExcludeSemantics(
+                child: CircleAvatar(
+                  radius: 32,
+                  backgroundColor: scheme.tintFill,
+                  child: Text(
+                    name.characters.first.toUpperCase(),
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: scheme.onPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: TpSpacing.s4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ExcludeSemantics(
+                child: Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
