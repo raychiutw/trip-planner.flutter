@@ -117,7 +117,7 @@ class TimelineEntryTile extends StatelessWidget {
                   number: number,
                   isFirst: isFirst,
                   color: theme.colorScheme.onPrimaryContainer,
-                  lineColor: theme.colorScheme.outlineVariant,
+                  lineColor: theme.colorScheme.primaryContainer,
                 ),
                 const SizedBox(width: 10),
                 Expanded(child: card),
@@ -133,8 +133,8 @@ class TimelineEntryTile extends StatelessWidget {
                   child: Center(
                     child: Container(
                       key: ValueKey('entry-rail-gap-${entry.id}'),
-                      width: 1,
-                      color: theme.colorScheme.outlineVariant,
+                      width: 2,
+                      color: theme.colorScheme.primaryContainer,
                     ),
                   ),
                 ),
@@ -157,8 +157,8 @@ class TimelineEntryTile extends StatelessWidget {
                           width: timelineRailWidth(context),
                           child: Center(
                             child: Container(
-                              width: 1,
-                              color: theme.colorScheme.outlineVariant,
+                              width: 2,
+                              color: theme.colorScheme.primaryContainer,
                             ),
                           ),
                         ),
@@ -214,42 +214,49 @@ class _TimelineRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: timelineRailWidth(context),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                heightFactor: isFirst ? 0.5 : 1,
-                child: Container(
-                  key: ValueKey('entry-rail-line-$entryId'),
-                  width: 1,
-                  color: lineColor,
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: timelineRailWidth(context),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: isFirst ? 0.5 : 1,
+                  child: Container(
+                    key: ValueKey('entry-rail-line-$entryId'),
+                    width: 2,
+                    color: lineColor,
+                  ),
                 ),
               ),
             ),
-          ),
-          Container(
-            key: ValueKey('entry-dot-$entryId'),
-            width: _timelineDotSize(context),
-            height: _timelineDotSize(context),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            child: Text(
-              '$number',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).colorScheme.onPrimary,
-                height: 1,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            Container(
+              key: ValueKey('entry-dot-$entryId'),
+              width: _timelineDotSize(context),
+              height: _timelineDotSize(context),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.tintFill, width: 2),
+              ),
+              child: Text(
+                '$number',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                  height: 1,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -395,7 +402,8 @@ class _EntryCard extends StatelessWidget {
                           categoryLabel!,
                           key: ValueKey('entry-category-${entry.id}'),
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: muted,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onPrimaryContainer,
                           ),
                         ),
                       if (master?.rating != null)

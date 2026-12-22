@@ -107,11 +107,19 @@ Future<void> dismissMenu(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Color dotColor(WidgetTester tester, int entryId) {
+BoxDecoration dotDecoration(WidgetTester tester, int entryId) {
   final container = tester.widget<Container>(
     find.byKey(ValueKey('entry-dot-$entryId')),
   );
-  return (container.decoration! as BoxDecoration).color!;
+  return container.decoration! as BoxDecoration;
+}
+
+void expectBrandNode(WidgetTester tester, int entryId) {
+  final colors = AppTheme.light().colorScheme;
+  final decoration = dotDecoration(tester, entryId);
+  expect(decoration.color, colors.surface);
+  expect(decoration.border!.top.color, TpSystemColorsLight.tint);
+  expect(decoration.border!.top.width, 2);
 }
 
 /// 七個欄位(行程描述、地點描述、行程備註、地點備註、價格、營業時間、訂位)全滿的停留點。
@@ -452,7 +460,7 @@ void main() {
       expect(find.text('景點'), findsNothing);
     });
 
-    testWidgets('所有 POI 類型共用 Tripline accent 圓點', (tester) async {
+    testWidgets('所有 POI 類型共用柔褐空心節點', (tester) async {
       await pumpTile(
         tester,
         const TimelineEntry(
@@ -463,7 +471,7 @@ void main() {
           master: EntryPoiInfo(poiId: 1, type: 'restaurant'),
         ),
       );
-      expect(dotColor(tester, 2), TpSystemColorsLight.tintDeep);
+      expectBrandNode(tester, 2);
     });
 
     testWidgets('POI 類型不改變中性卡片 surface 與邊框', (tester) async {
@@ -503,7 +511,7 @@ void main() {
           title: '自由活動',
         ),
       );
-      expect(dotColor(tester, 3), TpSystemColorsLight.tintDeep);
+      expectBrandNode(tester, 3);
       expect(find.text('14:00'), findsOneWidget);
     });
 
@@ -518,6 +526,72 @@ void main() {
       expect(
         find.descendant(of: badge, matching: find.text('3')),
         findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.text('3')).style?.color,
+        TpSystemColorsLight.tintDeep,
+      );
+    });
+
+    testWidgets('時間軸節點與連接線是柔褐裝飾，螢幕閱讀器略過', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpTile(
+        tester,
+        number: 3,
+        const TimelineEntry(id: 8, sortOrder: 0, version: 0, title: '首里城'),
+      );
+      final colors = AppTheme.light().colorScheme;
+      for (final key in ['entry-rail-line-8', 'entry-rail-gap-8']) {
+        final line = tester.widget<Container>(find.byKey(ValueKey(key)));
+        expect(line.color, colors.primaryContainer, reason: key);
+        expect(tester.getSize(find.byKey(ValueKey(key))).width, 2, reason: key);
+      }
+      expect(
+        find.descendant(
+          of: find.byType(ExcludeSemantics),
+          matching: find.byKey(const ValueKey('entry-dot-8')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('3'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('類型小標用柔褐深階，其他內文維持中性', (tester) async {
+      await pumpTile(
+        tester,
+        const TimelineEntry(
+          id: 9,
+          sortOrder: 0,
+          version: 0,
+          startTime: '12:00',
+          endTime: '12:45',
+          title: '一蘭拉麵',
+          master: EntryPoiInfo(
+            poiId: 501,
+            type: 'restaurant',
+            category: 'ramen_restaurant',
+          ),
+        ),
+      );
+      final colors = AppTheme.light().colorScheme;
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('entry-category-9')))
+            .style
+            ?.color,
+        TpSystemColorsLight.tintDeep,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('entry-duration-9')))
+            .style
+            ?.color,
+        colors.onSurfaceVariant,
+      );
+      expect(
+        tester.widget<Text>(find.text('一蘭拉麵')).style?.color,
+        isNot(TpSystemColorsLight.tintDeep),
       );
     });
 
@@ -744,7 +818,7 @@ void main() {
       );
       expect(
         tester.getSize(find.byKey(const ValueKey('entry-rail-line-45'))).width,
-        1,
+        2,
       );
     });
 
