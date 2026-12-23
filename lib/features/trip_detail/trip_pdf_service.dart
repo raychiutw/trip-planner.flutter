@@ -168,10 +168,7 @@ Iterable<pw.Widget> _dayWidgets(TripDay day) sync* {
         if (rows.isEmpty)
           pw.Text('尚無停留點', style: const pw.TextStyle(fontSize: 10))
         else
-          _dayTable(
-            rows.take(1),
-            closed: rows.length == 1 || rows[1].startsEntry,
-          ),
+          _dayTable(rows.take(1), closed: rows.first.endsEntry),
       ],
     ),
   );
@@ -199,7 +196,11 @@ pw.Widget _dayTable(Iterable<_PdfRow> rows, {required bool closed}) {
           decoration: row.startsEntry
               ? const pw.BoxDecoration(border: pw.Border(top: _gridLine))
               : null,
-          children: [_cell(row.time), _cell(row.content), _cell(row.travel)],
+          children: [
+            _cell(row.time, row),
+            _cell(row.content, row),
+            _cell(row.travel, row),
+          ],
         ),
     ],
   );
@@ -209,6 +210,7 @@ typedef _PdfText = ({String text, pw.TextStyle style});
 
 typedef _PdfRow = ({
   bool startsEntry,
+  bool endsEntry,
   List<_PdfText> time,
   List<_PdfText> content,
   List<_PdfText> travel,
@@ -223,22 +225,29 @@ Iterable<_PdfRow> _entryRows(TimelineEntry entry) sync* {
       .map((poi) => poi.name ?? '')
       .where((name) => name.isNotEmpty)
       .toList();
-  final content = _splitByHeight([
+  final contentTexts = _measure([
     (text: entry.title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
     (text: entry.description?.trim() ?? '', style: _bodyStyle),
     (text: entry.note?.trim() ?? '', style: _bodyStyle),
     if (alternates.isNotEmpty)
       (text: '備選：${alternates.join(' · ')}', style: _mutedStyle),
   ], charsPerLine: 20);
-  final travel = _splitByHeight([
+  final travelTexts = _measure([
     for (final line in formatTravelLines(entry.travel))
       (text: line, style: _bodyStyle),
   ], charsPerLine: 8);
+  final fitsOneRow =
+      max(_lineCount(contentTexts), _lineCount(travelTexts)) <= _maxRowLines;
+  final maxLines = fitsOneRow ? _maxRowLines : _splitRowLines;
+  final content = _splitRows(contentTexts, maxLines);
+  final travel = _splitRows(travelTexts, maxLines);
+  final rowCount = max(1, max(content.length, travel.length));
   final time = formatEntryTime(entry.startTime, entry.endTime, entry.time);
   const dash = [(text: '—', style: _bodyStyle)];
-  for (var i = 0; i < max(1, max(content.length, travel.length)); i++) {
+  for (var i = 0; i < rowCount; i++) {
     yield (
       startsEntry: i == 0,
+      endsEntry: i == rowCount - 1,
       time: i > 0
           ? const []
           : time.isEmpty
@@ -250,40 +259,59 @@ Iterable<_PdfRow> _entryRows(TimelineEntry entry) sync* {
   }
 }
 
-List<List<_PdfText>> _splitByHeight(
+const _maxRowLines = 26;
+const _splitRowLines = 5;
+
+typedef _MeasuredText = ({_PdfText item, int lines});
+
+List<_MeasuredText> _measure(
   Iterable<_PdfText> blocks, {
   required int charsPerLine,
 }) {
-  const maxLines = 26;
-  final chunks = <List<_PdfText>>[];
-  var usedLines = maxLines;
+  final result = <_MeasuredText>[];
   for (final block in blocks.where((block) => block.text.isNotEmpty)) {
     for (final paragraph in block.text.split('\n')) {
       final runes = paragraph.runes.toList();
       var start = 0;
       do {
-        final end = min(start + charsPerLine * maxLines, runes.length);
-        final lines = max(1, ((end - start) / charsPerLine).ceil());
-        if (usedLines + lines > maxLines) {
-          chunks.add([]);
-          usedLines = 0;
-        }
+        final end = min(start + charsPerLine * _maxRowLines, runes.length);
         final piece = String.fromCharCodes(runes, start, end);
-        chunks.last.add((
-          text: piece.trim().isEmpty ? ' ' : piece,
-          style: block.style,
+        result.add((
+          item: (text: piece.trim().isEmpty ? ' ' : piece, style: block.style),
+          lines: max(1, ((end - start) / charsPerLine).ceil()),
         ));
-        usedLines += lines;
         start = end;
       } while (start < runes.length);
     }
   }
-  return chunks;
+  return result;
 }
 
-pw.Widget _cell(List<_PdfText> texts) {
+int _lineCount(List<_MeasuredText> texts) =>
+    texts.fold(0, (sum, text) => sum + text.lines);
+
+List<List<_PdfText>> _splitRows(List<_MeasuredText> texts, int maxLines) {
+  final rows = <List<_PdfText>>[];
+  var usedLines = maxLines;
+  for (final text in texts) {
+    if (usedLines + text.lines > maxLines) {
+      rows.add([]);
+      usedLines = 0;
+    }
+    rows.last.add(text.item);
+    usedLines += text.lines;
+  }
+  return rows;
+}
+
+pw.Widget _cell(List<_PdfText> texts, _PdfRow row) {
   return pw.Padding(
-    padding: const pw.EdgeInsets.all(6),
+    padding: pw.EdgeInsets.fromLTRB(
+      6,
+      row.startsEntry ? 6 : 0,
+      6,
+      row.endsEntry ? 6 : 0,
+    ),
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
