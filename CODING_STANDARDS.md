@@ -86,7 +86,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 ### origin 常數
 
 - `kTriplineOrigin` 是 `String.fromEnvironment('TRIPLINE_API_ORIGIN', defaultValue: <新 api 正式站>)`（`lib/api/api_client.dart` 的 `kTriplineOrigin`；網頁版網域是另一個常數 `kTriplineWebOrigin`，不可混用）。不得改回字面常數，本機後端靠 `--dart-define` 覆寫。
-- origin 決定 base URL（`'$origin/api'`）；換後端只改這個設定值（認證也要一併對應，見 CLAUDE.md「認證」）。
+- origin 決定 base URL（`'$origin/api'`）；換後端只改這個設定值（認證也要一併對應，見 ADR-0014、ADR-0015）。
 - origin 必須是純 origin：不含 `/api` 路徑、無結尾斜線（有測試守：`test/api/api_client_test.dart:430`）。
 
 

@@ -68,7 +68,6 @@ void main() {
       '.gitignore',
       'README.md',
       'CONTRIBUTING.md',
-      'CLAUDE.md',
       'AGENTS.md',
       'CODING_STANDARDS.md',
       'DESIGN.md',
