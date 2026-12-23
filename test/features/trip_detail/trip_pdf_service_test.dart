@@ -70,6 +70,18 @@ Future<Map<String, dynamic>> readPdf(TripPrintData data, String name) async {
   };
 }
 
+TimelineEntry stop(int id, String title, {String? note, String? travelDesc}) =>
+    TimelineEntry(
+      id: id,
+      sortOrder: id,
+      title: title,
+      note: note,
+      version: 1,
+      travel: travelDesc == null
+          ? null
+          : Travel(type: 'driving', min: 18, desc: travelDesc),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late PdfBaseCache original;
@@ -223,6 +235,70 @@ void main() {
       counts.add(pages);
     }
     expect(counts, [1, 1, 1, 1, 1, 2, 2, 2, 2]);
+  });
+
+  test('當天標題與第一個停留點留在同一頁', () async {
+    for (final count in [14, 15, 16, 17]) {
+      final document = await readPdf(
+        TripPrintData(
+          trip: const Trip(id: 'pdf-heading', name: '標題驗收'),
+          days: [
+            TripDay(
+              id: 1,
+              dayNum: 1,
+              version: 1,
+              timeline: [for (var i = 1; i <= count; i++) stop(i, '前一天$i')],
+            ),
+            TripDay(
+              id: 2,
+              dayNum: 2,
+              version: 1,
+              label: '第二天標題',
+              timeline: [stop(99, '第二天首站', travelDesc: '月台' * 100)],
+            ),
+          ],
+          notes: const TripNotes(),
+        ),
+        'heading-$count',
+      );
+      final page = (document['pages'] as List).singleWhere(
+        (page) => (page as String).contains('第二天標題'),
+      );
+      expect(page, contains('第二天首站'), reason: '前一天 $count 個停留點');
+    }
+  });
+
+  test('單一停留點的內容超過一頁時，跨頁完整輸出', () async {
+    final lines = [for (var i = 1; i <= 120; i++) '備註第$i行結束'];
+    final document = await readPdf(
+      TripPrintData(
+        trip: const Trip(id: 'pdf-long', name: '長備註驗收'),
+        days: [
+          TripDay(
+            id: 1,
+            dayNum: 1,
+            version: 1,
+            timeline: [
+              stop(1, '首站', note: lines.join('\n'), travelDesc: '班次\n' * 60),
+              stop(2, '次站', note: '${'連續文字' * 900}全文結尾'),
+              stop(3, '末站'),
+            ],
+          ),
+        ],
+        notes: const TripNotes(),
+      ),
+      'long-stop',
+    );
+    final pages = document['pages'] as List;
+    final text = pages.join('\n').replaceAll(RegExp(r'\s'), '');
+    expect(pages.length, inInclusiveRange(4, 7));
+    for (final line in lines) {
+      expect(line.allMatches(text), hasLength(1), reason: line);
+    }
+    expect('班次'.allMatches(text), hasLength(60));
+    expect('連續文字'.allMatches(text), hasLength(900));
+    expect(text, contains('全文結尾'));
+    expect(text, contains('末站'));
   });
 
   test('真實 PDF 顯示完整交通說明，不輸出舊回應的每日住宿', () async {
