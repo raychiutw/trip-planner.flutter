@@ -6,14 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// 舊入口已退役，預設 API origin 是新 api（`kTriplineOrigin`）；網頁版網域
 /// `trip-planner-dby.pages.dev` 仍存在，但那是 `kTriplineWebOrigin`，不是 API。
-/// 只守四份現行指引文件；有日期的 ADR／研究／QA 文件是歷史紀錄，不在範圍。
+/// 只守三份現行指引文件；有日期的 ADR／研究／QA 文件是歷史紀錄，不在範圍。
 void main() {
-  const docs = [
-    'CLAUDE.md',
-    'AGENTS.md',
-    'CODING_STANDARDS.md',
-    'CONTRIBUTING.md',
-  ];
+  const docs = ['AGENTS.md', 'CODING_STANDARDS.md', 'CONTRIBUTING.md'];
   final forbidden = <String, RegExp>{
     '把網頁網域當 API 入口（dby.pages.dev/api）': RegExp(r'dby\.pages\.dev/api'),
     '宣稱後端是 Pages Functions API': RegExp(r'共用[^\n]{0,12}Pages Functions API'),

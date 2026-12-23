@@ -30,7 +30,7 @@ void main() {
     for (final doc in [
       'README.md',
       'CONTRIBUTING.md',
-      'CLAUDE.md',
+      'AGENTS.md',
       'CODING_STANDARDS.md',
       'DESIGN.md',
       'GLOSSARY.md',
