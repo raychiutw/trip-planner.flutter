@@ -112,6 +112,17 @@ abstract final class AppTheme {
     );
   }
 
+  /// sheet 用的主題：[elevated] 配色，連同建立主題時就寫死底色的 `Card`。
+  static ThemeData elevatedTheme(ThemeData theme) {
+    final colorScheme = elevated(theme.colorScheme);
+    return theme.copyWith(
+      colorScheme: colorScheme,
+      cardTheme: theme.cardTheme.copyWith(
+        color: colorScheme.surfaceContainerLow,
+      ),
+    );
+  }
+
   /// iOS `CupertinoSwitch` 關閉狀態的軌道填色（secondarySystemFill）。
   static Color _iosSwitchOffTrack(Brightness brightness) =>
       brightness == Brightness.dark

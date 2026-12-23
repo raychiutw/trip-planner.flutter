@@ -18,9 +18,11 @@ import '../../../models/trip.dart';
 import '../../../models/trip_health.dart';
 import '../../../models/trip_poi_health.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/tp_tag.dart';
-import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_inline_banner.dart';
+import '../../../ui/tp_progress_bar.dart';
+import '../../../ui/tp_settings_group.dart';
+import '../../../ui/tp_state_view.dart';
 import '../../bot/ask_your_bot_card.dart';
 import '../../bot/bot_source_label.dart';
 import '../../../app/my_trips.dart';
@@ -120,6 +122,10 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
         .firstOrNull
         ?.role;
     final canAskBot = role != 'viewer';
+    final askBot = AskYourBotCard(
+      command: '幫我健檢『$tripTitle』',
+      description: '把這句話貼給你的 Bot，它會讀取行程、檢查時間衝突、距離與餐飲空窗，再把報告寫回這裡。',
+    );
     return Scaffold(
       appBar: TpAppBar(
         role: TpAppBarRole.detail,
@@ -173,36 +179,38 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
                             ),
                             const SizedBox(height: TpSpacing.s3),
                           ],
-                          _Header(
-                            title: tripTitle,
-                            entryCount: _entryCount,
-                            report: report,
-                          ),
-                          const SizedBox(height: TpSpacing.s4),
+                          _Header(title: tripTitle, report: report),
+                          const SizedBox(height: TpSpacing.s5),
                           if (_error != null) ...[
-                            _InlineError(message: _error!),
-                            const SizedBox(height: TpSpacing.s4),
-                          ],
-                          if (_entryCount == 0) ...[
-                            const _EmptyTripGuard(),
-                            const SizedBox(height: TpSpacing.s4),
-                          ],
-                          if (canAskBot) ...[
-                            AskYourBotCard(
-                              command: '幫我健檢『$tripTitle』',
-                              description:
-                                  '把這句話貼給你的 Bot，它會讀取行程、檢查時間衝突、距離與餐飲空窗，再把報告寫回這裡。',
+                            TpInlineBanner(
+                              key: const ValueKey('trip-health-error'),
+                              message: _error!,
                             ),
-                            const SizedBox(height: TpSpacing.s4),
+                            const SizedBox(height: TpSpacing.s5),
                           ],
-                          if (_poiHealth != null)
-                            _PoiHealthCard(report: _poiHealth!),
-                          const SizedBox(height: TpSpacing.s4),
-                          _ReportSection(
-                            report: report,
-                            tripId: widget.tripId,
-                            canAskBot: canAskBot,
-                          ),
+                          if (report != null)
+                            _ReportSection(
+                              report: report,
+                              tripId: widget.tripId,
+                            )
+                          else if (_entryCount > 0)
+                            _EmptyReport(canAskBot: canAskBot),
+                          if (_entryCount == 0)
+                            const TpStateView(
+                              key: ValueKey('trip-health-empty-trip'),
+                              kind: TpStateKind.empty,
+                              title: '此行程尚無停留點',
+                              message: '先加入停留點，再請你的 Bot 健檢。',
+                            )
+                          else ...[
+                            if (report == null && canAskBot) ...[
+                              askBot,
+                              const SizedBox(height: TpSpacing.s6),
+                            ],
+                            if (_poiHealth case final poiHealth?)
+                              _PoiHealthSection(report: poiHealth),
+                            if (report != null && canAskBot) askBot,
+                          ],
                         ],
                       ),
                     ),
@@ -215,140 +223,164 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.title,
-    required this.entryCount,
-    required this.report,
-  });
+  const _Header({required this.title, required this.report});
 
   final String title;
-  final int entryCount;
   final TripHealthReport? report;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final report = this.report;
+    final count = report?.findings.length ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: textTheme.headlineSmall),
-        const SizedBox(height: TpSpacing.s2),
-        Wrap(
-          spacing: TpSpacing.s2,
-          runSpacing: TpSpacing.s2,
-          children: [
-            TpTag(label: report == null ? '尚未健檢' : '已有報告'),
-            TpTag(label: '$entryCount 個停留點'),
-          ],
-        ),
-        if (report case final report?) ...[
-          const SizedBox(height: TpSpacing.s2),
-          Text(
-            botSourceLabel(
-              botName: report.sourceBotName,
-              at: report.generatedAt ?? report.completedAt ?? report.createdAt,
-            ),
-            key: const ValueKey('trip-health-source'),
-            style: textTheme.bodySmall,
+        Text(title, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: TpSpacing.s1),
+        Text(
+          report == null
+              ? '尚未有健檢報告'
+              : [
+                  botSourceLabel(
+                    botName: report.sourceBotName,
+                    at:
+                        report.generatedAt ??
+                        report.completedAt ??
+                        report.createdAt,
+                  ),
+                  if (count > 0) '共 $count 項建議',
+                ].join(' · '),
+          key: const ValueKey('trip-health-source'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-        ],
+        ),
       ],
     );
   }
 }
 
-class _PoiHealthCard extends StatelessWidget {
-  const _PoiHealthCard({required this.report});
+class _Section extends StatelessWidget {
+  const _Section({
+    super.key,
+    required this.title,
+    required this.children,
+    this.icon,
+    this.iconColor,
+    this.detail,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final IconData? icon;
+  final Color? iconColor;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: TpSpacing.s6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              0,
+              TpSpacing.s4,
+              TpSpacing.s2,
+            ),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: iconColor),
+                  const SizedBox(width: TpSpacing.s2),
+                ],
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(title, style: theme.textTheme.titleSmall),
+                  ),
+                ),
+                if (detail case final detail?)
+                  Text(
+                    detail,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          TpGroupedSurface(children: children),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({
+    super.key,
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.message,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => TpSettingsRow(
+    leading: Icon(icon, color: iconColor),
+    title: title,
+    subtitle: message,
+  );
+}
+
+class _PoiHealthSection extends StatelessWidget {
+  const _PoiHealthSection({required this.report});
 
   final TripPoiHealthReport report;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Card(
+    return _Section(
       key: const ValueKey('trip-health-poi-card'),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(CupertinoIcons.location, color: colorScheme.primary),
-                const SizedBox(width: TpSpacing.s2),
-                Text('景點狀態', style: Theme.of(context).textTheme.titleMedium),
-              ],
+      title: '景點狀態',
+      detail: report.hasIssues
+          ? [
+              if (report.closed > 0) '已歇業 ${report.closed}',
+              if (report.missing > 0) '缺少資料 ${report.missing}',
+            ].join(' · ')
+          : null,
+      children: [
+        if (!report.hasIssues)
+          _StatusRow(
+            icon: CupertinoIcons.checkmark_circle_fill,
+            iconColor: _successColor(context),
+            title: '景點狀態看起來正常',
+          )
+        else
+          for (final item in report.items)
+            _StatusRow(
+              icon: item.status == TripPoiHealthStatus.closed
+                  ? CupertinoIcons.nosign
+                  : CupertinoIcons.question_circle,
+              iconColor: item.status == TripPoiHealthStatus.closed
+                  ? colorScheme.error
+                  : colorScheme.onSurfaceVariant,
+              title: item.poiName,
+              message: _poiReasonLabel(item),
             ),
-            const SizedBox(height: TpSpacing.s3),
-            if (!report.hasIssues)
-              const Text('景點狀態看起來正常。')
-            else ...[
-              Text('已歇業 ${report.closed} · 缺少資料 ${report.missing}'),
-              const SizedBox(height: TpSpacing.s3),
-              for (final item in report.items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: TpSpacing.s2),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        item.status == TripPoiHealthStatus.closed
-                            ? CupertinoIcons.nosign
-                            : CupertinoIcons.question_circle,
-                        size: 18,
-                        color: colorScheme.error,
-                      ),
-                      const SizedBox(width: TpSpacing.s2),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.poiName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (_poiReasonLabel(item) case final reason?)
-                              Text(
-                                reason,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
+      ],
     );
-  }
-}
-
-class _ReportSection extends StatelessWidget {
-  const _ReportSection({
-    required this.report,
-    required this.tripId,
-    required this.canAskBot,
-  });
-
-  final TripHealthReport? report;
-  final String tripId;
-  final bool canAskBot;
-
-  @override
-  Widget build(BuildContext context) {
-    final report = this.report;
-    if (report == null) return _EmptyReport(canAskBot: canAskBot);
-    return report.findings.isEmpty
-        ? const _NoIssuesReport()
-        : _FindingsList(report: report, tripId: tripId);
   }
 }
 
@@ -358,248 +390,185 @@ class _EmptyReport extends StatelessWidget {
   final bool canAskBot;
 
   @override
-  Widget build(BuildContext context) {
-    if (!canAskBot) {
-      return const _StatePanel(
-        key: ValueKey('trip-health-empty'),
-        icon: CupertinoIcons.doc_text_search,
-        title: '尚未有健檢報告',
-      );
-    }
-    return const _StatePanel(
-      key: ValueKey('trip-health-empty'),
-      icon: CupertinoIcons.doc_text_search,
-      title: '尚未健檢過此行程',
-      message: '請你的 Bot 檢視時間衝突、距離過遠、餐飲空窗與漏排行程，報告會顯示在這裡。',
-    );
-  }
+  Widget build(BuildContext context) => TpStateView(
+    key: const ValueKey('trip-health-empty'),
+    kind: TpStateKind.empty,
+    title: canAskBot ? '尚未健檢過此行程' : '尚未有健檢報告',
+    message: canAskBot ? '請你的 Bot 檢視時間衝突、距離過遠、餐飲空窗與漏排行程，報告會顯示在這裡。' : null,
+  );
 }
 
-class _NoIssuesReport extends StatelessWidget {
-  const _NoIssuesReport();
-
-  @override
-  Widget build(BuildContext context) {
-    return const _StatePanel(
-      key: ValueKey('trip-health-no-issues'),
-      icon: CupertinoIcons.check_mark_circled,
-      title: '看起來沒有問題',
-      message: '沒有找到需要修正的地方。行程安排良好。',
-    );
-  }
-}
-
-class _FindingsList extends StatelessWidget {
-  const _FindingsList({required this.report, required this.tripId});
+class _ReportSection extends StatelessWidget {
+  const _ReportSection({required this.report, required this.tripId});
 
   final TripHealthReport report;
   final String tripId;
 
   @override
   Widget build(BuildContext context) {
-    final findings = [...report.findings]
-      ..sort((a, b) => _severityRank(a.severity) - _severityRank(b.severity));
+    if (report.findings.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: TpSpacing.s6),
+        child: TpGroupedSurface(
+          children: [
+            _StatusRow(
+              key: const ValueKey('trip-health-no-issues'),
+              icon: CupertinoIcons.checkmark_circle_fill,
+              iconColor: _successColor(context),
+              title: '看起來沒有問題',
+              message: '沒有找到需要修正的地方。行程安排良好。',
+            ),
+          ],
+        ),
+      );
+    }
     return Column(
       key: const ValueKey('trip-health-results'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('健檢建議', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: TpSpacing.s3),
-        for (final finding in findings) ...[
-          _FindingCard(finding: finding, tripId: tripId),
-          const SizedBox(height: TpSpacing.s3),
-        ],
+        for (final severity in TripHealthSeverity.values)
+          if (report.findings.where((f) => f.severity == severity).toList()
+              case final findings when findings.isNotEmpty)
+            _Section(
+              key: ValueKey('trip-health-group-${severity.name}'),
+              icon: _severityIcon(severity),
+              iconColor: _severityColor(context, severity),
+              title: _severityLabel(severity),
+              detail: '${findings.length} 項',
+              children: [
+                for (final finding in findings)
+                  _FindingRow(finding: finding, tripId: tripId),
+              ],
+            ),
       ],
     );
   }
 }
 
-class _FindingCard extends StatelessWidget {
-  const _FindingCard({required this.finding, required this.tripId});
+class _FindingRow extends StatelessWidget {
+  const _FindingRow({required this.finding, required this.tripId});
+
+  static const _barWidth = 4.0;
 
   final TripHealthFinding finding;
   final String tripId;
 
+  void _open(BuildContext context, TripHealthActionTarget target) {
+    final encodedTripId = Uri.encodeComponent(tripId);
+    if (target.entryId case final entryId?) {
+      context.push('/trips/$encodedTripId/entries/$entryId/edit');
+      return;
+    }
+    context.go(
+      Uri(
+        path: '/trips/$encodedTripId',
+        queryParameters: {'day': target.day.toString()},
+      ).toString(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final target = finding.actionTarget;
-    // 外層 Column 是 crossAxisAlignment.start，Card 會依內容縮寬；撐滿才讓每張卡同寬。
-    return SizedBox(
-      width: double.infinity,
-      child: Card(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(TpRadius.md),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(TpSpacing.s4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: TpSpacing.s2,
-                runSpacing: TpSpacing.s2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _SeverityChip(severity: finding.severity),
-                  if (finding.dimension != null)
-                    TpTag(label: _dimensionLabel(finding.dimension!)),
+    final secondary = theme.textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final row = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        TpSpacing.s4 + _barWidth + TpSpacing.s3,
+        TpSpacing.s4,
+        TpSpacing.s4,
+        TpSpacing.s4,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (finding.dimension case final dimension?)
+                  Text(
+                    _dimensionLabel(dimension),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                Text(finding.title, style: theme.textTheme.titleMedium),
+                if (finding.description.isNotEmpty) ...[
+                  const SizedBox(height: TpSpacing.s1),
+                  Text(finding.description, style: secondary),
                 ],
-              ),
-              const SizedBox(height: TpSpacing.s2),
-              Text(
-                finding.title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: TpSpacing.s2),
-              Text(finding.description),
-              if (finding.suggestion != null) ...[
-                const SizedBox(height: TpSpacing.s3),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(TpSpacing.s3),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(TpRadius.md),
+                if (finding.suggestion case final suggestion?) ...[
+                  const SizedBox(height: TpSpacing.s2),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '建議：',
+                          style: TextStyle(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        TextSpan(text: suggestion),
+                      ],
+                    ),
+                    style: theme.textTheme.bodyMedium,
                   ),
-                  child: Text('建議：${finding.suggestion}'),
-                ),
-              ],
-              if (target?.entryId != null || target?.day != null) ...[
-                const SizedBox(height: TpSpacing.s3),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      final entryId = target?.entryId;
-                      if (entryId != null) {
-                        final encodedTripId = Uri.encodeComponent(tripId);
-                        context.push(
-                          '/trips/$encodedTripId/entries/$entryId/edit',
-                        );
-                        return;
-                      }
-                      final day = target?.day;
-                      final encodedTripId = Uri.encodeComponent(tripId);
-                      context.go(
-                        Uri(
-                          path: '/trips/$encodedTripId',
-                          queryParameters: day == null
-                              ? null
-                              : {'day': day.toString()},
-                        ).toString(),
-                      );
-                    },
-                    icon: const Icon(CupertinoIcons.arrow_right),
-                    label: Text(_entryTargetLabel(target)),
+                ],
+                if (target != null) ...[
+                  const SizedBox(height: TpSpacing.s2),
+                  Text(
+                    _entryTargetLabel(target),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
+          ),
+          if (target != null) ...[
+            const SizedBox(width: TpSpacing.s2),
+            Icon(
+              CupertinoIcons.chevron_forward,
+              size: 16,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ],
+      ),
+    );
+    final content = Stack(
+      children: [
+        row,
+        PositionedDirectional(
+          start: TpSpacing.s4,
+          top: TpSpacing.s4,
+          bottom: TpSpacing.s4,
+          width: _barWidth,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _severityColor(context, finding.severity),
+              borderRadius: BorderRadius.circular(TpRadius.pill),
+            ),
           ),
         ),
-      ),
+      ],
     );
-  }
-}
-
-class _SeverityChip extends StatelessWidget {
-  const _SeverityChip({required this.severity});
-
-  final TripHealthSeverity severity;
-
-  @override
-  Widget build(BuildContext context) => TpTag(
-    label: _severityLabel(severity),
-    emphasized: severity == TripHealthSeverity.high,
-  );
-}
-
-class _StatePanel extends StatelessWidget {
-  const _StatePanel({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(TpSpacing.s5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: colorScheme.primary),
-            const SizedBox(height: TpSpacing.s3),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            if (message case final message?) ...[
-              const SizedBox(height: TpSpacing.s2),
-              Text(message),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyTripGuard extends StatelessWidget {
-  const _EmptyTripGuard();
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      key: const ValueKey('trip-health-empty-trip'),
-      padding: const EdgeInsets.all(TpSpacing.s4),
-      decoration: BoxDecoration(
-        color: colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Text(
-        '此行程尚無停留點，請先加入停留點再執行健檢。',
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: colorScheme.onErrorContainer),
-      ),
-    );
-  }
-}
-
-class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Semantics(
-      key: const ValueKey('trip-health-error'),
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        decoration: BoxDecoration(
-          color: colorScheme.errorContainer,
-          borderRadius: BorderRadius.circular(TpRadius.md),
-        ),
-        child: Text(
-          message,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: colorScheme.onErrorContainer),
-        ),
-      ),
+    return MergeSemantics(
+      child: target == null
+          ? content
+          : Semantics(
+              button: true,
+              child: InkWell(
+                onTap: () => _open(context, target),
+                child: content,
+              ),
+            ),
     );
   }
 }
@@ -611,50 +580,57 @@ class _ErrorState extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      key: const ValueKey('trip-health-load-error'),
-      liveRegion: true,
-      container: true,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(TpSpacing.s6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(message),
-              const SizedBox(height: TpSpacing.s4),
-              FilledButton(onPressed: onRetry, child: const Text('重試')),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    key: const ValueKey('trip-health-load-error'),
+    liveRegion: true,
+    container: true,
+    child: TpStateView(
+      kind: TpStateKind.error,
+      title: message,
+      actionLabel: '重試',
+      onAction: onRetry,
+    ),
+  );
 }
 
-String _severityLabel(TripHealthSeverity severity) => switch (severity) {
-  TripHealthSeverity.high => '高風險',
-  TripHealthSeverity.medium => '中風險',
-  TripHealthSeverity.low => '低風險',
+bool _isDark(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark;
+
+Color _successColor(BuildContext context) =>
+    _isDark(context) ? TpSystemColorsDark.success : TpSystemColorsLight.success;
+
+Color _severityColor(BuildContext context, TripHealthSeverity severity) =>
+    switch (severity) {
+      TripHealthSeverity.high => Theme.of(context).colorScheme.error,
+      TripHealthSeverity.medium =>
+        _isDark(context)
+            ? TpSystemColorsDark.warning
+            : TpSystemColorsLight.warning,
+      TripHealthSeverity.low => _successColor(context),
+    };
+
+IconData _severityIcon(TripHealthSeverity severity) => switch (severity) {
+  TripHealthSeverity.high => CupertinoIcons.exclamationmark_triangle_fill,
+  TripHealthSeverity.medium => CupertinoIcons.exclamationmark_circle_fill,
+  TripHealthSeverity.low => CupertinoIcons.info_circle_fill,
 };
 
-int _severityRank(TripHealthSeverity severity) => switch (severity) {
-  TripHealthSeverity.high => 0,
-  TripHealthSeverity.medium => 1,
-  TripHealthSeverity.low => 2,
+String _severityLabel(TripHealthSeverity severity) => switch (severity) {
+  TripHealthSeverity.high => '高優先',
+  TripHealthSeverity.medium => '中等',
+  TripHealthSeverity.low => '低',
 };
 
 String _dimensionLabel(TripHealthDimension dimension) => switch (dimension) {
   TripHealthDimension.timing => '時間',
-  TripHealthDimension.distance => '距離',
+  TripHealthDimension.distance => '移動',
   TripHealthDimension.meals => '餐飲',
   TripHealthDimension.sights => '景點',
   TripHealthDimension.hotel => '住宿',
 };
 
-String _entryTargetLabel(TripHealthActionTarget? target) =>
-    target?.entryId != null ? '前往停留點' : '前往第 ${target?.day ?? ''} 天';
+String _entryTargetLabel(TripHealthActionTarget target) =>
+    target.entryId != null ? '前往停留點' : '前往第 ${target.day} 天';
 
 String _healthErrorMessage(Object error, String fallback) {
   if (error is ApiError) {

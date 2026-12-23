@@ -16,6 +16,7 @@ import 'package:tripline/models/trip_health.dart';
 import 'package:tripline/models/trip_poi_health.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_chip.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 import 'package:tripline/ui/tp_tag.dart';
 
 class MockTripRepository extends Mock implements TripRepository {}
@@ -180,48 +181,124 @@ void main() {
     expect(find.textContaining('刪減一個停留點。'), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-health-poi-card')), findsOneWidget);
     expect(find.text('已歇業餐廳'), findsOneWidget);
-    // 狀態、數量、嚴重度、面向都是唯讀資訊,不得用按鈕語意的 TpChip。
+    expect(find.text('高優先'), findsOneWidget);
+    expect(find.textContaining('共 1 項建議'), findsOneWidget);
     expect(find.byType(TpChip), findsNothing);
-    expect(find.byType(TpTag), findsAtLeastNWidgets(4));
+    expect(find.byType(TpTag), findsNothing);
+    expect(find.byType(Card), findsOneWidget, reason: '只有請 Bot 處理是卡片');
   });
 
-  testWidgets('建議卡一律撐滿內容寬，不隨內容長短縮成不同寬度（#544 A7）', (tester) async {
-    when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
-      (_) async => const TripHealthReport(
-        tripId: 'trip-1',
-        userId: 'user-1',
-        status: TripHealthStatus.completed,
-        createdAt: '2026-07-09T10:00:00Z',
-        findings: [
-          // 第一張有建議區塊（寬度撐滿），第二張只有短文字：舊行為下第二張會縮成一半寬。
-          TripHealthFinding(
-            severity: TripHealthSeverity.high,
-            title: '第一天行程過滿',
-            description: '10:00 到 21:00 之間沒有休息時間。',
-            suggestion: '把其中一個景點移到第二天。',
-          ),
-          TripHealthFinding(
-            severity: TripHealthSeverity.low,
-            title: '午餐尚未安排',
-            description: '第二天沒有用餐停留點。',
-          ),
-        ],
-        completedAt: '2026-07-09T10:01:00Z',
+  const groupedReport = TripHealthReport(
+    tripId: 'trip-1',
+    userId: 'user-1',
+    status: TripHealthStatus.completed,
+    createdAt: '2026-07-09T10:00:00Z',
+    findings: [
+      TripHealthFinding(
+        severity: TripHealthSeverity.low,
+        title: '午餐尚未安排',
+        description: '第二天沒有用餐停留點。',
+        dimension: TripHealthDimension.meals,
       ),
-    );
+      TripHealthFinding(
+        severity: TripHealthSeverity.high,
+        title: '第一天行程過滿',
+        description: '10:00 到 21:00 之間沒有休息時間。',
+        dimension: TripHealthDimension.distance,
+        suggestion: '把其中一個景點移到第二天。',
+        actionTarget: TripHealthActionTarget(day: 1),
+      ),
+      TripHealthFinding(
+        severity: TripHealthSeverity.high,
+        title: '轉車時間不足',
+        description: '只有 5 分鐘。',
+      ),
+    ],
+  );
 
+  testWidgets('建議依嚴重度分組，同組在同一個分組清單、寬度一致', (tester) async {
+    when(
+      () => repository.fetchHealthReport('trip-1'),
+    ).thenAnswer((_) async => groupedReport);
     await pumpScreen(tester);
 
-    final cards = find.descendant(
-      of: find.byKey(const ValueKey('trip-health-results')),
-      matching: find.byType(Card),
-    );
-    expect(cards, findsNWidgets(2));
+    final high = find.byKey(const ValueKey('trip-health-group-high'));
+    final low = find.byKey(const ValueKey('trip-health-group-low'));
     expect(
-      tester.getSize(cards.at(1)).width,
-      tester.getSize(cards.at(0)).width,
-      reason: '兩張建議卡寬度要一致',
+      find.byKey(const ValueKey('trip-health-group-medium')),
+      findsNothing,
     );
+    expect(tester.getTopLeft(high).dy, lessThan(tester.getTopLeft(low).dy));
+    expect(
+      find.descendant(of: high, matching: find.text('2 項')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: high, matching: find.text('轉車時間不足')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: high, matching: find.byType(TpGroupedSurface)),
+      findsOneWidget,
+    );
+    expect(tester.getSize(low).width, tester.getSize(high).width);
+    expect(find.text('移動'), findsOneWidget);
+    expect(find.text('距離'), findsNothing);
+  });
+
+  testWidgets('點建議整列就會前往；沒有目的地的列不能點', (tester) async {
+    when(
+      () => repository.fetchHealthReport('trip-1'),
+    ).thenAnswer((_) async => groupedReport);
+    await pumpScreenWithRouter(tester);
+
+    expect(
+      find.ancestor(of: find.text('轉車時間不足'), matching: find.byType(InkWell)),
+      findsNothing,
+    );
+    await tester.tap(find.text('10:00 到 21:00 之間沒有休息時間。'));
+    await tester.pumpAndSettle();
+    expect(find.text('trip trip-1 day 1'), findsOneWidget);
+  });
+
+  testWidgets('有報告時建議排在請 Bot 處理之前；沒有報告時接在空狀態後面', (tester) async {
+    await pumpScreen(tester);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    final bot = find.byKey(const ValueKey('ask-bot-card'));
+    expect(
+      top(find.byKey(const ValueKey('trip-health-empty'))),
+      lessThan(top(bot)),
+    );
+
+    when(
+      () => repository.fetchHealthReport('trip-1'),
+    ).thenAnswer((_) async => groupedReport);
+    await tester.tap(find.byKey(const ValueKey('trip-health-refresh-button')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      bot,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      top(find.byKey(const ValueKey('trip-health-results'))),
+      lessThan(top(bot)),
+    );
+  });
+
+  testWidgets('窄螢幕、深色與最大文字下的建議不溢位', (tester) async {
+    tester.view.physicalSize = const Size(320, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    when(
+      () => repository.fetchHealthReport('trip-1'),
+    ).thenAnswer((_) async => groupedReport);
+    await pumpScreen(
+      tester,
+      theme: AppTheme.dark(),
+      textScaler: const TextScaler.linear(3),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('用詞人話化:不外洩 POI／Day／原始代碼', (tester) async {
@@ -339,6 +416,7 @@ void main() {
       find.byKey(const ValueKey('trip-health-empty-trip')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('ask-bot-card')), findsNothing);
   });
 
   testWidgets('請你的 Bot 處理：顯示含行程名稱的指令，可複製', (tester) async {
