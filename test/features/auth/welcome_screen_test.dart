@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/features/auth/welcome_screen.dart';
@@ -329,5 +331,30 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(bottom);
     expect(loginCount, 1);
+  });
+
+  testWidgets('首圖對話泡泡的兩行字上下留白一致', (tester) async {
+    await pumpWelcome(tester, onLogin: () {});
+    final art = tester.widget<CustomPaint>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('welcome-hero-art')),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+    );
+    final canvas = TestRecordingCanvas();
+    art.painter!.paint(canvas, const Size(440, 330));
+
+    Iterable<Invocation> calls(Symbol name) => canvas.invocations
+        .map((call) => call.invocation)
+        .where((invocation) => invocation.memberName == name);
+    final bubble = calls(#drawRRect).single.positionalArguments.first as RRect;
+    final text = calls(#drawParagraph).last.positionalArguments;
+    final top = (text[1] as Offset).dy;
+    final bottom = top + (text[0] as ui.Paragraph).height;
+
+    expect(top - bubble.top, greaterThan(0));
+    expect(bubble.bottom - bottom, moreOrLessEquals(top - bubble.top));
   });
 }

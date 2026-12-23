@@ -29,6 +29,7 @@ import 'package:tripline/api/oauth/oauth_login_service.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/api/share_repository.dart';
+import 'package:tripline/app/app_feedback.dart' show showAppError;
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/app/app_version.dart';
 import 'package:tripline/app/router.dart';
@@ -506,6 +507,20 @@ Future<void> higSettle(WidgetTester tester, {bool settle = true}) async {
   }
 }
 
+Future<void> _resetErrorBanner(WidgetTester tester) async {
+  final page = GlobalKey();
+  await tester.pumpWidget(
+    MaterialApp(
+      key: UniqueKey(),
+      home: Scaffold(key: page),
+    ),
+  );
+  final context = page.currentContext!;
+  showAppError(context, '');
+  ScaffoldMessenger.of(context).removeCurrentMaterialBanner();
+  await tester.pump();
+}
+
 /// 以 [mode] 把 [scene] 跑到定位並呼叫 [capture]。
 Future<void> runHigScene(
   WidgetTester tester,
@@ -514,6 +529,7 @@ Future<void> runHigScene(
   HigCapture capture, {
   bool highContrast = false,
 }) async {
+  await _resetErrorBanner(tester);
   final f = HigFakes.create(mode: mode, loggedIn: scene.loggedIn);
   addTearDown(f.fixture.dispose);
   await scene.stub?.call(f);
@@ -2534,6 +2550,7 @@ Future<void> runHigComponentsScene(
   double textScale = 1.0,
 }) async {
   final theme = mode == ThemeMode.dark ? AppTheme.dark() : AppTheme.light();
+  await _resetErrorBanner(tester);
   await tester.pumpWidget(
     MaterialApp(
       key: UniqueKey(),

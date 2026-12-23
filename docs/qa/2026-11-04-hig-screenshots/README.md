@@ -3,7 +3,7 @@
 iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測試 `integration_test/hig_screenshots_test.dart` 產生，全程走 mock repository，不碰 prod。
 現有 163 個場景 × 淺／深 = 326 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 330 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 161 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
 
-**#664 的八個 `bot-*` 場景是主機渲染**：本機沒有 iOS 26 模擬器 runtime（Xcode SDK 23C57 只接受 26.x），整合測試建不起來。改在 `flutter test`（flutter_tester）以同一批 `higScenes()` 場景、393×852 pt @3x 渲染根圖層存成 PNG，中文字與系統字一律用 `test/fixtures/fonts/noto-sans-tc` 的 Noto Sans TC，圖示載入 CupertinoIcons 與 MaterialIcons 字型，再縮到寬 603。字型、陰影與玻璃 shader 的細節與模擬器不同；有模擬器時應以整合測試重拍。
+**#664 的八個 `bot-*` 場景是主機渲染**：本機沒有 iOS 26 模擬器 runtime（Xcode SDK 23C57 只接受 26.x），整合測試建不起來。改在 `flutter test`（flutter_tester）以同一批 `higScenes()` 場景、393×852 pt @3x 渲染根圖層存成 PNG，中文字與系統字一律用 `test/fixtures/fonts/noto-sans-tc` 的 Noto Sans TC，圖示載入 CupertinoIcons 與 MaterialIcons 字型，再縮到寬 603。字型、陰影與玻璃 shader 的細節與模擬器不同；有模擬器時應以整合測試重拍。（已由 #731、#740 以模擬器重拍取代。）
 
 截圖產生器（`integration_test/hig_screenshots_test.dart`）已隨整合測試移除（#673），這批截圖無法再以腳本重跑；之後的截圖改為手動拍攝。
 
@@ -11,7 +11,7 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 ## 接上新的 Bot（flutter#665）
 
-`bot-connect-*` 10 個場景不是模擬器拍的：本機 Xcode 26.3 缺 iOS 26.2 模擬器平台，建置不了。改用 `flutter test` 渲染同一組 `higScenes()`（字型以 `test/fixtures/fonts/noto-sans-tc` 代替系統字，393×852 pt @3x），再縮到 603×1311。版面與文字可對照，字型、玻璃材質與真機不同。
+`bot-connect-*` 10 個場景不是模擬器拍的：本機 Xcode 26.3 缺 iOS 26.2 模擬器平台，建置不了。改用 `flutter test` 渲染同一組 `higScenes()`（字型以 `test/fixtures/fonts/noto-sans-tc` 代替系統字，393×852 pt @3x），再縮到 603×1311。版面與文字可對照，字型、玻璃材質與真機不同。已由 #740 以模擬器重拍取代。
 
 ## 分帳 tab 外殼（trip-planner#1853）
 
@@ -56,6 +56,29 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 收藏清單大字級（#739）
 
 重拍 `ax-favorites-2x`，淺深共 2 張，做法與裝置同 #731（iOS 26.3 模擬器），逐張看過。`favorites` 也重拍比對，與現有的圖逐像素相同，沒有替換。3.2 倍字級的收藏清單與行程一覽「下一趟」hero 另以臨時場景在同一台模擬器分段捲動看過，圖沒有收錄。
+
+## 全部場景重拍（#740）
+
+先修截圖場景：`runHigScene` 與元件展示頁開始前都會清掉前一個場景留下的錯誤橫幅狀態，由 `test/flows/hig_scene_banner_state_test.dart` 守住，不必再逐場景另外拍。
+
+再用 0.52.2 的程式碼在 iOS 26.3 模擬器（iPhone 17，402×874 pt @3x）把 163 個場景與兩張 `-hc` 變體一次拍完，做法同 #715，縮到寬 603 後與現有的圖逐像素比對：
+
+- **替換 113 個場景**，淺深共 226 張，逐張看過。過期的原因是分頁列改為五個、標題列與玻璃鈕邊框、連結文字顏色、sheet 背後的標題列、帳號 hero、歡迎頁、行程表單與 Bot 連線流程改版。先前主機渲染的 `bot-*` 場景現在也都是模擬器拍的。
+- **逐像素相同，沒有替換**：38 個場景與兩張 `-hc`，都是五個主分頁、時間軸與分帳的場景。
+- **只有肉眼看不出的渲染差異，沒有替換**：`app-lock-locked`、`app-lock-locked-ax-2x`、`components`、`ax-components-2x`、`expense-add-currency-load-failed`、`sync-conflict-expense`、`sync-conflict-sheet`、`sync-conflict-sheet-many`。前四張仍是11 月 4 日那一輪的圖。
+- **只差當天日期，沒有替換**：`expense-add`、`expense-repayment-add`、`bot-my-bots`、`bot-my-bots-expiring`。
+
+## 重拍時發現的 App 問題（#744）
+
+修正 #740 重拍時看到的版面與文字問題後，用修正後的程式碼在同一台 iOS 26.3 模擬器把全部場景重拍一次，做法同 #740，逐像素比對後替換 24 個場景，淺深共 48 張，逐張看過：
+
+- **歡迎頁**：`auth-welcome`、`auth-login`、`auth-login-error`、`ax-login-2x`、`ax-welcome-2x`。對話泡泡的兩行字置中；登入失敗的橫幅下方不再多一段狀態列高度的空白。
+- **Bot 連線**：`bot-connect-trip-range` 列出行程標題；`bot-connect-name-expiry`、`bot-connect-limit-reached` 的名稱欄上下留 12pt。
+- **日期與時間選擇器**：`create-trip-date-picker`、`note-edit-date-picker`、`note-edit-time-picker`。星期列緊接月份列；「取消」與打勾鈕離左右緣都是 20pt。日期顯示拍攝當天所在的月份。
+- **行程標題與 Email**：`trip-audit-load-failed` 顯示行程標題；`ax-account-home-2x` 的 Email 從 @ 前換行。
+- **半形逗號改全形**：`ax-share-manage-2x`、`collab-load-failed`、`share-create-failed`、`share-created-card`、`share-custom-expiry-missing`、`share-list-load-failed`、`share-manage`、`share-revoke-confirm`、`trip-edit-delete-day-confirm`、`trip-edit-finish-blocked-confirm`、`trip-edit-save-failed`。
+
+其餘場景沒有替換：127 個場景逐像素相同；8 個只有肉眼看不出的渲染差異、4 個只差當天日期，名單與 #740 相同。
 
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 

@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,10 +118,9 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(390, 844),
     TextScaler textScaler = TextScaler.noScaling,
+    UserInfo user = verifiedUser,
   }) async {
-    when(
-      () => mockAuthRepository.currentUser(),
-    ).thenAnswer((_) async => verifiedUser);
+    when(() => mockAuthRepository.currentUser()).thenAnswer((_) async => user);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -514,6 +514,63 @@ void main() {
         AppTheme.light().colorScheme.error,
       );
     });
+
+    List<String> emailLines(WidgetTester tester) {
+      final paragraph = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(of: hero, matching: find.byType(RichText)),
+          )
+          .singleWhere((p) => p.text.toPlainText().contains('@'));
+      final text = paragraph.text.toPlainText();
+      final lines = <double, String>{};
+      for (var i = 0; i < text.length; i++) {
+        if (text[i] == '\n') continue;
+        final top = paragraph
+            .getBoxesForSelection(
+              TextSelection(baseOffset: i, extentOffset: i + 1),
+            )
+            .single
+            .top;
+        lines[top] = '${lines[top] ?? ''}${text[i]}';
+      }
+      return lines.values.toList();
+    }
+
+    for (final (size, scale, email) in [
+      (const Size(402, 874), 1.0, 'ray@example.com'),
+      (const Size(402, 874), 2.0, 'ray@example.com'),
+      (const Size(402, 874), 2.0, 'ray@example.com.tw'),
+      (const Size(320, 568), 3.2, 'ray@example.com'),
+    ]) {
+      testWidgets('$scale 倍字級的 $email 不會只剩一個字母獨自一行', (tester) async {
+        await pumpAccountEntry(
+          tester,
+          size: size,
+          textScaler: TextScaler.linear(scale),
+          user: UserInfo(
+            id: 'user-1',
+            email: email,
+            emailVerified: true,
+            displayName: 'Ray',
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('account-avatar-button')));
+        await tester.pumpAndSettle();
+
+        final lines = emailLines(tester);
+        expect(lines.join(), email);
+        if (scale == 1) {
+          expect(lines, hasLength(1));
+        } else {
+          expect(lines, contains('ray'));
+          expect(
+            lines.map((line) => line.length),
+            everyElement(greaterThan(1)),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     const joinedUser = UserInfo(
       id: 'user-1',

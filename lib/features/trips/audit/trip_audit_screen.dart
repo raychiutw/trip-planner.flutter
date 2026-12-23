@@ -10,6 +10,7 @@ import '../../../api/providers.dart';
 import '../../../app/adaptive_content.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../app/error_message.dart';
+import '../../../app/my_trips.dart';
 import '../../../models/display_format.dart';
 import '../../../models/trip.dart';
 import '../../../models/trip_audit.dart';
@@ -17,6 +18,7 @@ import '../../../theme/tokens.dart';
 import '../../../ui/tp_tag.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../trip_card.dart';
 
 const _auditLimit = 50;
 
@@ -62,20 +64,24 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
       _error = null;
     });
 
+    Trip? trip;
     try {
       final repository = ref.read(tripRepositoryProvider);
       final results = await Future.wait<Object?>([
-        repository.fetchTrip(tripId),
+        repository.fetchTrip(tripId).then((value) => trip = value),
         repository.fetchAuditLog(tripId, limit: _auditLimit),
       ]);
       if (!_isCurrent(generation, tripId)) return;
       setState(() {
-        _trip = results[0] as Trip;
+        _trip = trip;
         _rows = results[1] as List<TripAuditRow>;
       });
     } on Exception catch (error) {
       if (!_isCurrent(generation, tripId)) return;
-      setState(() => _error = _auditErrorMessage(error));
+      setState(() {
+        _trip = trip ?? _trip;
+        _error = _auditErrorMessage(error);
+      });
     } finally {
       if (_isCurrent(generation, tripId)) {
         setState(() => _loading = false);
@@ -86,9 +92,23 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
   bool _isCurrent(int generation, String tripId) =>
       mounted && generation == _generation && widget.tripId == tripId;
 
+  String _tripTitle() {
+    final trip = _trip;
+    if (trip != null) {
+      final title = trip.title?.trim() ?? '';
+      return title.isEmpty ? trip.name : title;
+    }
+    if (_error == null) return widget.tripId;
+    final trips = ref.watch(myTripsProvider).value ?? const [];
+    for (final summary in trips) {
+      if (summary.tripId == widget.tripId) return summary.displayTitle;
+    }
+    return widget.tripId;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tripTitle = _trip?.title ?? _trip?.name ?? widget.tripId;
+    final tripTitle = _tripTitle();
     return Scaffold(
       appBar: TpAppBar(
         role: TpAppBarRole.detail,

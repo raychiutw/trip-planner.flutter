@@ -71,26 +71,18 @@ Future<DateTime?> showAppDatePicker(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s2),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      child: const Text('取消'),
-                    ),
-                    TpToolbarDoneButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(selected),
-                    ),
-                  ],
-                ),
+              _PickerToolbar(
+                onDone: () => Navigator.of(sheetContext).pop(selected),
               ),
-              CalendarDatePicker(
-                initialDate: initialDate,
-                firstDate: firstDate,
-                lastDate: lastDate,
-                onDateChanged: (value) => selected = value,
+              MediaQuery.removePadding(
+                context: sheetContext,
+                removeTop: true,
+                child: CalendarDatePicker(
+                  initialDate: initialDate,
+                  firstDate: firstDate,
+                  lastDate: lastDate,
+                  onDateChanged: (value) => selected = value,
+                ),
               ),
             ],
           ),
@@ -137,20 +129,8 @@ Future<TimeOfDay?> showAppTimePicker(
           height: 300,
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s2),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      child: const Text('取消'),
-                    ),
-                    TpToolbarDoneButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(selected),
-                    ),
-                  ],
-                ),
+              _PickerToolbar(
+                onDone: () => Navigator.of(sheetContext).pop(selected),
               ),
               Expanded(
                 child: CupertinoDatePicker(
@@ -174,6 +154,33 @@ Future<TimeOfDay?> showAppTimePicker(
           ),
         ),
       ),
+    ),
+  );
+}
+
+class _PickerToolbar extends StatelessWidget {
+  const _PickerToolbar({required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s5),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        TextButton(
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size.square(TpSpacing.tapMin),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            alignment: AlignmentDirectional.centerStart,
+          ),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TpToolbarDoneButton(onPressed: onDone),
+      ],
     ),
   );
 }

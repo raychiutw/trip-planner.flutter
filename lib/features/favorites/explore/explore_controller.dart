@@ -120,7 +120,7 @@ class ExploreState {
 //（find-or-create 命中既有 POI 時 type 不重算）→ 用名稱單一來源避免取消收藏失效。
 String _savedKey(PoiSearchResult poi) => poi.name.trim();
 
-const _searchFailed = '搜尋失敗,請稍後再試';
+const _searchFailed = '搜尋失敗，請稍後再試';
 
 class ExploreController extends Notifier<ExploreState> {
   int _requestSeq = 0;
@@ -222,7 +222,7 @@ class ExploreController extends Notifier<ExploreState> {
       state = state.copyWith(savedMap: _buildSavedMap(favorites));
       ref.invalidate(favoritesProvider);
     } on Exception {
-      state = state.copyWith(errorMessage: '收藏操作失敗,請稍後再試');
+      state = state.copyWith(errorMessage: '收藏操作失敗，請稍後再試');
     } finally {
       state = state.copyWith(
         savingPlaceIds: {...state.savingPlaceIds}..remove(poi.placeId),

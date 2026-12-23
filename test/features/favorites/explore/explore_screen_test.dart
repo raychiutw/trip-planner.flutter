@@ -552,7 +552,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 10));
 
-    expect(find.text('搜尋失敗,請稍後再試'), findsOneWidget);
+    expect(find.text('搜尋失敗，請稍後再試'), findsOneWidget);
     expect(find.text('重試'), findsOneWidget);
     expect(find.textContaining('沒有找到'), findsNothing);
 
@@ -567,7 +567,7 @@ void main() {
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
 
-    expect(find.text('搜尋失敗,請稍後再試'), findsNothing);
+    expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
     expect(find.text('沒有找到「東京」的結果。換個關鍵字試試?'), findsOneWidget);
   });
 

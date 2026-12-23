@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_action_item.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
 
 void main() {
   Widget host(TargetPlatform platform, void Function(BuildContext) onTap) {
@@ -1068,5 +1069,80 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 300));
     expect(changes, isEmpty);
+  });
+
+  group('選擇器頂列與月曆（#744）', () {
+    void useStatusBar(WidgetTester tester) {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+      addTearDown(tester.view.reset);
+    }
+
+    Future<void> open(
+      WidgetTester tester,
+      void Function(BuildContext) onTap,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light().copyWith(platform: TargetPlatform.iOS),
+          home: Scaffold(
+            body: Center(
+              child: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => onTap(context),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    void openDate(BuildContext context) => unawaited(
+      showAppDatePicker(
+        context,
+        initialDate: DateTime(2026, 11, 15),
+        firstDate: DateTime(2026, 1, 1),
+        lastDate: DateTime(2026, 12, 31),
+      ),
+    );
+
+    testWidgets('有狀態列時，星期列仍緊接在月份列下方', (tester) async {
+      useStatusBar(tester);
+      await open(tester, openDate);
+
+      final month = tester.getRect(find.text('November 2026'));
+      final weekday = tester.getRect(find.text('W'));
+      expect(weekday.top, greaterThan(month.bottom));
+      expect(weekday.top - month.bottom, lessThan(44));
+    });
+
+    for (final (name, onTap) in <(String, void Function(BuildContext))>[
+      ('日期', openDate),
+      (
+        '時間',
+        (context) => unawaited(
+          showAppTimePicker(
+            context,
+            initialTime: const TimeOfDay(hour: 10, minute: 0),
+          ),
+        ),
+      ),
+    ]) {
+      testWidgets('$name選擇器的「取消」與打勾鈕離左右緣一樣遠', (tester) async {
+        useStatusBar(tester);
+        await open(tester, onTap);
+
+        final cancel = tester.getRect(find.text('取消'));
+        final done = tester.getRect(find.byType(TpToolbarDoneButton));
+        expect(cancel.left, greaterThanOrEqualTo(16));
+        expect(402 - done.right, moreOrLessEquals(cancel.left));
+      });
+    }
   });
 }
