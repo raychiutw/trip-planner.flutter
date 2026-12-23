@@ -750,8 +750,8 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
     // sheet 疊在內容之上，深色走 iOS elevated 層級（#319 真機對照參考影片）；
     // 只在 host 套一次，content／selection／form sheet 共用同一層級。
     final theme = Theme.of(context);
-    final elevatedScheme = AppTheme.elevated(theme.colorScheme);
-    final elevatedSurface = elevatedScheme.surface;
+    final elevatedTheme = AppTheme.elevatedTheme(theme);
+    final elevatedSurface = elevatedTheme.colorScheme.surface;
     final settings = quality == GlassQuality.minimal
         ? tpResolveGlassSettings(
             context,
@@ -768,10 +768,7 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
         child: GlassModalSheetScaffold(
           controller: widget.controller,
           body: const SizedBox.expand(),
-          sheet: Theme(
-            data: theme.copyWith(colorScheme: elevatedScheme),
-            child: _sheet!,
-          ),
+          sheet: Theme(data: elevatedTheme, child: _sheet!),
           initialState: widget.initialState,
           fullSize: appSheetLargeHeight(context),
           // 固定 sheet 只提供一個 detent；同位置的 medium/large 會讓 1.x
@@ -973,11 +970,7 @@ class _RegularAppContentSheetState<T>
                 settings: tpNavigationGlassSettings(context),
                 quality: tpGlassQuality(context),
                 child: Theme(
-                  data: Theme.of(context).copyWith(
-                    colorScheme: AppTheme.elevated(
-                      Theme.of(context).colorScheme,
-                    ),
-                  ),
+                  data: AppTheme.elevatedTheme(Theme.of(context)),
                   child: _AppContentSheet<T>(
                     title: widget.title,
                     contentBuilder: widget.contentBuilder,

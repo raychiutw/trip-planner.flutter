@@ -24,7 +24,7 @@ class AskYourBotCard extends StatelessWidget {
       key: const ValueKey('ask-bot-card'),
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(TpRadius.md),
+        borderRadius: BorderRadius.circular(TpRadius.grouped),
       ),
       child: Padding(
         padding: const EdgeInsets.all(TpSpacing.s4),
