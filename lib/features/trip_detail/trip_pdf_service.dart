@@ -89,7 +89,10 @@ Future<Uint8List> buildTripPdf(
         if (data.days.isEmpty)
           pw.Center(child: pw.Text('尚無行程'))
         else
-          for (final day in data.days) ..._dayWidgets(day),
+          for (final (index, day) in data.days.indexed) ...[
+            if (index > 0) pw.SizedBox(height: 12),
+            ..._dayWidgets(day),
+          ],
         if (notes.isNotEmpty) ...[
           pw.SizedBox(height: 14),
           ..._noteWidgets(notes),
@@ -180,7 +183,6 @@ Iterable<pw.Widget> _dayWidgets(TripDay day) sync* {
       ],
     );
   }
-  yield pw.SizedBox(height: 12);
 }
 
 pw.Widget _entryCell(TimelineEntry entry) {

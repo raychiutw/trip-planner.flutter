@@ -192,6 +192,39 @@ void main() {
     expect(text, isNot(contains('住宿')));
   });
 
+  test('最後一天剛好填滿一頁時，不多出空白頁', () async {
+    final counts = <int>[];
+    for (var count = 18; count <= 26; count++) {
+      final bytes = await buildTripPdf(
+        TripPrintData(
+          trip: const Trip(id: 'pdf-tail', name: '尾頁'),
+          days: [
+            TripDay(
+              id: 1,
+              dayNum: 1,
+              version: 1,
+              timeline: [
+                for (var i = 1; i <= count; i++)
+                  TimelineEntry(
+                    id: i,
+                    sortOrder: i,
+                    title: '停留點$i',
+                    version: 1,
+                  ),
+              ],
+            ),
+          ],
+          notes: const TripNotes(),
+        ),
+      );
+      final pages = RegExp(
+        r'/Type\s*/Page\b',
+      ).allMatches(latin1.decode(bytes)).length;
+      counts.add(pages);
+    }
+    expect(counts, [1, 1, 1, 1, 1, 2, 2, 2, 2]);
+  });
+
   test('真實 PDF 顯示完整交通說明，不輸出舊回應的每日住宿', () async {
     final description = '${'特急列車月台' * 15}${'Platform' * 12}說明結尾';
     final document = await readPdf(

@@ -40,7 +40,6 @@ class TripSegment {
   /// 此相鄰地點不需計算路程。
   final bool noTravel;
 
-  /// 交通說明，例如「10:05 特急」。
   final String? description;
 
   /// true when backend returned computedAt: null, meaning travel is being recomputed.

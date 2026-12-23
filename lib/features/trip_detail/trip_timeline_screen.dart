@@ -1104,7 +1104,7 @@ class _DaySelectorHeaderDelegate extends SliverPersistentHeaderDelegate {
   }
 }
 
-/// 單日 section：day header → hotel 卡 → entries（拖曳排序 + 左滑刪除 + 點擊編輯）→ 新增鈕。
+/// 單日 section：day header → entries（拖曳排序 + 左滑刪除 + 點擊編輯）→ 新增鈕。
 class _DaySection extends ConsumerWidget {
   const _DaySection({
     super.key,
