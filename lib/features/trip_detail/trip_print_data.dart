@@ -26,6 +26,12 @@ String formatTravelLine(Travel? travel) {
   return parts.join(' · ');
 }
 
+/// 列印、PDF 與公開分享共用的交通摘要與交通說明，略過空值。
+List<String> formatTravelLines(Travel? travel) => [
+  formatTravelLine(travel),
+  travel?.desc?.trim() ?? '',
+].where((line) => line.isNotEmpty).toList();
+
 String _legacyTravelModeLabel(String value) {
   return switch (value) {
     'driving' || 'car' || 'drive' => '開車',

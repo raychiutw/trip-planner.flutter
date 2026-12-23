@@ -15,6 +15,7 @@ class TripSegment {
     this.computedAt,
     this.updatedAt,
     this.noTravel = false,
+    this.description,
     this.isStale = false,
     required this.version,
   });
@@ -39,6 +40,9 @@ class TripSegment {
   /// 此相鄰地點不需計算路程。
   final bool noTravel;
 
+  /// 交通說明，例如「10:05 特急」。
+  final String? description;
+
   /// true when backend returned computedAt: null, meaning travel is being recomputed.
   final bool isStale;
 
@@ -62,6 +66,7 @@ class TripSegment {
       computedAt: (rawComputedAt as num?)?.toInt(),
       updatedAt: ((json['updatedAt'] ?? json['updated_at']) as num?)?.toInt(),
       noTravel: _jsonBool(json['noTravel'] ?? json['no_travel']),
+      description: json['description'] as String?,
       isStale: hasComputedAt && rawComputedAt == null,
       version: (json['version'] as num?)?.toInt() ?? 0,
     );

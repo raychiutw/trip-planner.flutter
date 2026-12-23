@@ -16,6 +16,7 @@ void main() {
         'computedAt': 1783904400000,
         'updatedAt': 1783904460000,
         'noTravel': true,
+        'description': '10:05 特急',
         'version': 3,
       });
       expect(seg.id, 5);
@@ -29,6 +30,7 @@ void main() {
       expect(seg.computedAt, 1783904400000);
       expect(seg.updatedAt, 1783904460000);
       expect(seg.noTravel, isTrue);
+      expect(seg.description, '10:05 特急');
       expect(seg.isStale, isFalse);
       expect(seg.version, 3);
     });
@@ -38,6 +40,7 @@ void main() {
       expect(seg.fromEntryId, isNull);
       expect(seg.toEntryId, isNull);
       expect(seg.submode, isNull);
+      expect(seg.description, isNull);
       expect(seg.min, isNull);
       expect(seg.distanceM, isNull);
       expect(seg.source, isNull);

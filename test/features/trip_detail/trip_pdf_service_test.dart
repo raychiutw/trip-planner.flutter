@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:printing/printing.dart';
 import 'package:tripline/features/trip_detail/trip_pdf_service.dart';
 import 'package:tripline/features/trip_detail/trip_print_data.dart';
+import 'package:tripline/models/day.dart';
+import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/share.dart';
@@ -187,6 +189,48 @@ void main() {
     expect(text, contains('公開提醒'));
     expect(text, isNot(contains('PRIVATE-SECRET-385')));
     expect(text, isNot(contains('緊急聯絡')));
+    expect(text, isNot(contains('住宿')));
+  });
+
+  test('真實 PDF 顯示完整交通說明，不輸出舊回應的每日住宿', () async {
+    final description = '${'特急列車月台' * 15}${'Platform' * 12}說明結尾';
+    final document = await readPdf(
+      TripPrintData(
+        trip: const Trip(id: 'trip-1', name: '交通說明驗收'),
+        days: [
+          TripDay(
+            id: 1,
+            dayNum: 1,
+            version: 1,
+            timeline: [
+              for (var index = 0; index < 6; index++)
+                TimelineEntry(
+                  id: index,
+                  sortOrder: index,
+                  title: '停留點$index',
+                  version: 1,
+                  travel: Travel(type: 'driving', min: 18, desc: description),
+                ),
+            ],
+          ),
+          TripDay.fromJson(const {
+            'id': 2,
+            'dayNum': 2,
+            'version': 1,
+            'hotel': {'id': 9, 'name': '海濱飯店', 'checkout': '11:00'},
+          }),
+        ],
+        notes: const TripNotes(),
+      ),
+      'travel-description',
+    );
+    final text = (document['pages'] as List)
+        .join('\n')
+        .replaceAll(RegExp(r'\s'), '');
+    expect(description.allMatches(text), hasLength(6));
+    expect(text, contains('停留點5'));
+    expect(text, contains('尚無停留點'));
+    expect(text, isNot(contains('海濱飯店')));
     expect(text, isNot(contains('住宿')));
   });
 }

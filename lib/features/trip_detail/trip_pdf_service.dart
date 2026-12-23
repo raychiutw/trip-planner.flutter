@@ -89,7 +89,7 @@ Future<Uint8List> buildTripPdf(
         if (data.days.isEmpty)
           pw.Center(child: pw.Text('尚無行程'))
         else
-          for (final day in data.days) _PdfDaySection(day: day),
+          for (final day in data.days) ..._dayWidgets(day),
         if (notes.isNotEmpty) ...[
           pw.SizedBox(height: 14),
           ..._noteWidgets(notes),
@@ -133,84 +133,54 @@ class _PdfHeader extends pw.StatelessWidget {
   }
 }
 
-class _PdfDaySection extends pw.StatelessWidget {
-  _PdfDaySection({required this.day});
-
-  final TripDay day;
-
-  @override
-  pw.Widget build(pw.Context context) {
-    final dateLine = [
-      day.date,
-      day.dayOfWeek == null ? null : '（${day.dayOfWeek}）',
-      day.label,
-    ].whereType<String>().where((part) => part.isNotEmpty).join(' ');
-    return pw.Container(
-      margin: const pw.EdgeInsets.only(bottom: 12),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Row(
+Iterable<pw.Widget> _dayWidgets(TripDay day) sync* {
+  final dateLine = [
+    day.date,
+    day.dayOfWeek == null ? null : '（${day.dayOfWeek}）',
+    day.label,
+  ].whereType<String>().where((part) => part.isNotEmpty).join(' ');
+  yield pw.NewPage(freeSpace: 80);
+  yield pw.Row(
+    children: [
+      pw.Text(
+        dayLabel(day.dayNum),
+        style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+      ),
+      if (dateLine.isNotEmpty) ...[
+        pw.SizedBox(width: 8),
+        pw.Text(
+          dateLine,
+          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+        ),
+      ],
+    ],
+  );
+  yield pw.SizedBox(height: 6);
+  if (day.timeline.isEmpty) {
+    yield pw.Text('尚無停留點', style: const pw.TextStyle(fontSize: 10));
+  } else {
+    yield pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+      columnWidths: const {
+        0: pw.FixedColumnWidth(58),
+        1: pw.FlexColumnWidth(),
+        2: pw.FixedColumnWidth(92),
+      },
+      children: [
+        for (final entry in day.timeline)
+          pw.TableRow(
             children: [
-              pw.Text(
-                dayLabel(day.dayNum),
-                style: pw.TextStyle(
-                  fontSize: 14,
-                  fontWeight: pw.FontWeight.bold,
-                ),
+              _cell(
+                formatEntryTime(entry.startTime, entry.endTime, entry.time),
               ),
-              if (dateLine.isNotEmpty) ...[
-                pw.SizedBox(width: 8),
-                pw.Text(
-                  dateLine,
-                  style: const pw.TextStyle(
-                    fontSize: 10,
-                    color: PdfColors.grey700,
-                  ),
-                ),
-              ],
+              _entryCell(entry),
+              _cell(formatTravelLines(entry.travel).join('\n')),
             ],
           ),
-          pw.SizedBox(height: 6),
-          if (day.timeline.isEmpty && day.hotel == null)
-            pw.Text('尚無停留點', style: const pw.TextStyle(fontSize: 10))
-          else
-            pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-              columnWidths: const {
-                0: pw.FixedColumnWidth(58),
-                1: pw.FlexColumnWidth(),
-                2: pw.FixedColumnWidth(92),
-              },
-              children: [
-                for (final entry in day.timeline)
-                  pw.TableRow(
-                    children: [
-                      _cell(
-                        formatEntryTime(
-                          entry.startTime,
-                          entry.endTime,
-                          entry.time,
-                        ),
-                      ),
-                      _entryCell(entry),
-                      _cell(formatTravelLine(entry.travel)),
-                    ],
-                  ),
-                if (day.hotel != null)
-                  pw.TableRow(
-                    children: [
-                      _cell('住宿'),
-                      _cell(day.hotel!.name, bold: true),
-                      _cell(day.hotel!.checkout ?? ''),
-                    ],
-                  ),
-              ],
-            ),
-        ],
-      ),
+      ],
     );
   }
+  yield pw.SizedBox(height: 12);
 }
 
 pw.Widget _entryCell(TimelineEntry entry) {
@@ -244,15 +214,12 @@ pw.Widget _entryCell(TimelineEntry entry) {
   );
 }
 
-pw.Widget _cell(String text, {bool bold = false}) {
+pw.Widget _cell(String text) {
   return pw.Padding(
     padding: const pw.EdgeInsets.all(6),
     child: pw.Text(
       text.isEmpty ? '—' : text,
-      style: pw.TextStyle(
-        fontSize: 9,
-        fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-      ),
+      style: const pw.TextStyle(fontSize: 9),
     ),
   );
 }

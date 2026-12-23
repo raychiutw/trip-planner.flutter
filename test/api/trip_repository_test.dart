@@ -249,6 +249,7 @@ void main() {
           {
             'id': 1,
             'dayNum': 1,
+            'hotel': {'id': 99, 'name': '那霸飯店'},
             'timeline': [
               {'id': 11, 'title': 'A'},
               {'id': 12, 'title': 'B'},
@@ -269,6 +270,7 @@ void main() {
             'distanceM': 1200,
             'source': 'manual',
             'no_travel': 1,
+            'description': '10:05 特急',
           },
         ]),
       );
@@ -296,6 +298,11 @@ void main() {
       expect((segments.single as Map<String, dynamic>)['toEntryIdx'], 1);
       expect((segments.single as Map<String, dynamic>)['submode'], 'hsr');
       expect((segments.single as Map<String, dynamic>)['noTravel'], 1);
+      expect(
+        (segments.single as Map<String, dynamic>)['description'],
+        '10:05 特急',
+      );
+      expect(days.single as Map<String, dynamic>, isNot(contains('hotel')));
     },
   );
 
@@ -311,13 +318,6 @@ void main() {
           'label': 'Day 1',
           'title': '抵達那霸',
           'version': 2,
-          'hotel': {
-            'id': 99,
-            'name': '那霸海濱飯店',
-            'checkout': '11:00',
-            'note': null,
-            'location': {'name': '那霸', 'lat': 26.21, 'lng': 127.68},
-          },
           'timeline': [
             {
               'id': 101,
@@ -383,8 +383,6 @@ void main() {
     final firstDay = tripDays.single;
     expect(firstDay.dayNum, 1);
     expect(firstDay.displayTitle, '2026-04-23（四）');
-    expect(firstDay.hotel!.name, '那霸海濱飯店');
-    expect(firstDay.hotel!.location!.lat, 26.21);
     expect(firstDay.timeline, hasLength(2));
 
     final shuriCastleEntry = firstDay.timeline.first;
@@ -479,7 +477,6 @@ void main() {
         'date': '2026-04-23',
         'dayOfWeek': '四',
         'label': 'Day 1',
-        'hotel': {'name': '那霸飯店'},
         'timeline': [
           {'name': '首里城', 'description': '世界遺產'},
         ],
@@ -493,7 +490,6 @@ void main() {
       date: '2026-04-23',
       dayOfWeek: '四',
       label: 'Day 1',
-      hotel: {'name': '那霸飯店'},
       timeline: [
         {'name': '首里城', 'description': '世界遺產'},
       ],

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/entry.dart';
 import '../../../models/segment.dart';
+import '../../../theme/tokens.dart';
 import '../../../ui/tp_transit_icon.dart';
 
 /// 站間移動 pill：中性描邊、Tripline accent icon + 分鐘數（tabular）。
@@ -70,6 +71,28 @@ class TravelPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pill = _buildPill(context);
+    final description =
+        (segment == null ? travel?.desc : segment!.description)?.trim() ?? '';
+    if (description.isEmpty) return pill;
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        pill,
+        const SizedBox(height: TpSpacing.s1),
+        Text(
+          description,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPill(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final noTravel = segment?.noTravel ?? travel?.sameplace ?? false;
 
@@ -113,7 +136,6 @@ class TravelPill extends StatelessWidget {
     final distanceM = hasStatus || isStale
         ? null
         : segment?.distanceM ?? travel?.distanceM;
-    final desc = travel?.desc;
     final method = travelMethodLabel(mode, submode);
     final showMethod = mode == 'transit' && submode?.isNotEmpty == true;
     final hasMin = min != null;
@@ -132,11 +154,11 @@ class TravelPill extends StatelessWidget {
     } else if (isStale) {
       label = showMethod ? '$method · 車程待更新' : '車程待更新';
     } else if (showMethod) {
-      label = desc?.trim().isNotEmpty == true ? '$method · $desc' : method;
+      label = method;
     } else if (missing) {
       label = '尚未設定交通';
     } else {
-      label = desc ?? '移動';
+      label = '移動';
     }
 
     return Container(
