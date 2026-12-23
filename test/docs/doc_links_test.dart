@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// 守住「repo 內每一條 markdown 相對連結都指向存在的路徑」。
 ///
-/// 刪除文件時最容易留下的殘骸就是懸空連結：README 的文件索引、`CLAUDE.md` 與
+/// 刪除文件時最容易留下的殘骸就是懸空連結：README 的文件索引、
 /// `AGENTS.md` 的指標、ADR 之間的交叉引用，全都會指向已經不在的檔。人工檢查
 /// 撐不住一次刪掉數十份文件的規模，所以交給測試。
 ///
