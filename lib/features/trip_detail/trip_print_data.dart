@@ -26,6 +26,11 @@ String formatTravelLine(Travel? travel) {
   return parts.join(' · ');
 }
 
+List<String> formatTravelLines(Travel? travel) => [
+  formatTravelLine(travel),
+  travel?.desc?.trim() ?? '',
+].where((line) => line.isNotEmpty).toList();
+
 String _legacyTravelModeLabel(String value) {
   return switch (value) {
     'driving' || 'car' || 'drive' => '開車',

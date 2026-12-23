@@ -865,4 +865,52 @@ void main() {
     expect(find.byKey(const ValueKey('account-avatar-button')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('舊回應的每日住宿不顯示，空的一天仍顯示尚無停留點', (tester) async {
+    final day = TripDay.fromJson({
+      'id': 10,
+      'dayNum': 1,
+      'version': 1,
+      'hotel': {'id': 9, 'name': '海濱飯店', 'checkout': '11:00'},
+    });
+    when(() => repository.fetchDays('trip-1')).thenAnswer((_) async => [day]);
+    await pumpScreen(tester);
+
+    expect(find.text('海濱飯店'), findsNothing);
+    expect(find.text('尚無停留點'), findsOneWidget);
+  });
+
+  testWidgets('交通說明顯示在交通摘要下，窄寬大字級不溢出', (tester) async {
+    final description = '特急' * 50 + 'Platform' * 12;
+    final day = TripDay(
+      id: 10,
+      dayNum: 1,
+      version: 1,
+      timeline: [
+        TimelineEntry(
+          id: 101,
+          sortOrder: 0,
+          title: '首里城公園',
+          version: 1,
+          travel: Travel(type: 'driving', min: 18, desc: description),
+        ),
+      ],
+    );
+    when(() => repository.fetchDays('trip-1')).thenAnswer((_) async => [day]);
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpScreen(tester, textScaler: const TextScaler.linear(2));
+
+    await tester.scrollUntilVisible(
+      find.text(description),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('開車 · 18 分'), findsOneWidget);
+    expect(
+      tester.getRect(find.text(description)).right,
+      lessThanOrEqualTo(320),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

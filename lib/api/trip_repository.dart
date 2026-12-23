@@ -244,7 +244,6 @@ class TripRepository {
     required String dayOfWeek,
     required String label,
     required List<Map<String, dynamic>> timeline,
-    Map<String, dynamic>? hotel,
     int? expectedDayVersion,
   }) async {
     final body = await _client.put(
@@ -253,7 +252,6 @@ class TripRepository {
         'date': date,
         'dayOfWeek': dayOfWeek,
         'label': label,
-        'hotel': ?hotel,
         'timeline': timeline,
         'expectedDayVersion': ?expectedDayVersion,
       },
@@ -949,7 +947,7 @@ Map<String, dynamic> _buildTripExportJson({
   final entryIdToPosition = <int, int>{};
   var entryPosition = 0;
   final exportDays = days.map((day) {
-    final dayCopy = Map<String, dynamic>.from(day);
+    final dayCopy = Map<String, dynamic>.from(day)..remove('hotel');
     final timeline = _asRecordList(dayCopy['timeline']).map((entry) {
       final entryCopy = Map<String, dynamic>.from(entry);
       final id = _intOrNull(entryCopy['id']);
@@ -983,6 +981,7 @@ Map<String, dynamic> _buildTripExportJson({
       'min': _numberOrNull(segment['min']),
       'distanceM': _numberFromAnyKey(segment, 'distanceM', 'distance_m'),
       'source': _stringOrNull(segment['source']),
+      'description': _stringOrNull(segment['description']),
       'noTravel':
           segment['noTravel'] == 1 ||
               segment['noTravel'] == true ||

@@ -82,7 +82,7 @@ class _FakeSignedInUser extends AuthNotifier {
 
 const _fakeTrip = Trip(id: _tripId, name: '沖繩自駕 2026', title: '沖繩自駕五日');
 
-/// 假 2 天行程：day 1 含 hotel + 三色 entries + travel；day 2 含 sage（transport）entry。
+/// 假 2 天行程：day 1 含三色 entries + travel；day 2 含 sage（transport）entry。
 const _fakeDays = [
   TripDay(
     id: 1,
@@ -91,7 +91,6 @@ const _fakeDays = [
     dayOfWeek: '四',
     title: '北部海岸線',
     version: 1,
-    hotel: DayHotel(id: 9, name: '美國村海濱飯店', checkout: '10:00'),
     timeline: [
       TimelineEntry(
         id: 11,
@@ -1528,13 +1527,6 @@ void main() {
         day: any(named: 'day'),
       ),
     );
-  });
-
-  testWidgets('行程每日不再顯示飯店摘要卡', (tester) async {
-    await _pumpTimeline(tester);
-
-    expect(find.text('美國村海濱飯店'), findsNothing);
-    expect(find.byKey(const ValueKey('hotel-card-9')), findsNothing);
   });
 
   testWidgets('行程每日不顯示天氣內容', (tester) async {
@@ -3580,6 +3572,55 @@ void main() {
     expect(data.hint, '編輯交通方式');
     expect(data.hasAction(SemanticsAction.tap), isTrue);
     handle.dispose();
+  });
+
+  testWidgets('車程段顯示交通說明，小螢幕 200% 字級完整換行', (tester) async {
+    tester.view.physicalSize = const Size(320, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final description = '特急' * 50 + 'Platform' * 12;
+    await _pumpTimeline(
+      tester,
+      textScaler: const TextScaler.linear(2),
+      segments: [
+        TripSegment(
+          id: 50,
+          fromEntryId: 11,
+          toEntryId: 12,
+          mode: 'driving',
+          min: 15,
+          description: description,
+          version: 1,
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(description),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('trip-timeline-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+    final rect = tester.getRect(find.text(description));
+    expect(rect.right, lessThanOrEqualTo(320));
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(description),
+              matching: find.byType(RichText),
+            ),
+          )
+          .didExceedMaxLines,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('點 travel pill → 大眾運輸填分鐘 → updateSegment', (tester) async {

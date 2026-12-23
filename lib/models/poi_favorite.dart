@@ -1,7 +1,7 @@
 /// 收藏 models（`GET /api/poi-favorites`，跨 trip 收藏池）。
 library;
 
-/// POI 收藏在某行程的使用紀錄（反查 hotel_poi_id ∪ trip_entry_pois）。
+/// POI 收藏在某行程的使用紀錄（反查 trip_entry_pois）。
 class PoiFavoriteUsage {
   const PoiFavoriteUsage({
     required this.tripId,

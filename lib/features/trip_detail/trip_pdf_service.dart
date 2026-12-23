@@ -1,6 +1,7 @@
 /// PDF generation and native print/share actions for trip print documents.
 library;
 
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,7 +90,10 @@ Future<Uint8List> buildTripPdf(
         if (data.days.isEmpty)
           pw.Center(child: pw.Text('尚無行程'))
         else
-          for (final day in data.days) _PdfDaySection(day: day),
+          for (final (index, day) in data.days.indexed) ...[
+            if (index > 0) pw.SizedBox(height: 12),
+            ..._dayWidgets(day),
+          ],
         if (notes.isNotEmpty) ...[
           pw.SizedBox(height: 14),
           ..._noteWidgets(notes),
@@ -133,126 +137,186 @@ class _PdfHeader extends pw.StatelessWidget {
   }
 }
 
-class _PdfDaySection extends pw.StatelessWidget {
-  _PdfDaySection({required this.day});
-
-  final TripDay day;
-
-  @override
-  pw.Widget build(pw.Context context) {
-    final dateLine = [
-      day.date,
-      day.dayOfWeek == null ? null : '（${day.dayOfWeek}）',
-      day.label,
-    ].whereType<String>().where((part) => part.isNotEmpty).join(' ');
-    return pw.Container(
-      margin: const pw.EdgeInsets.only(bottom: 12),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Row(
-            children: [
-              pw.Text(
-                dayLabel(day.dayNum),
-                style: pw.TextStyle(
-                  fontSize: 14,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              if (dateLine.isNotEmpty) ...[
-                pw.SizedBox(width: 8),
-                pw.Text(
-                  dateLine,
-                  style: const pw.TextStyle(
-                    fontSize: 10,
-                    color: PdfColors.grey700,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          pw.SizedBox(height: 6),
-          if (day.timeline.isEmpty && day.hotel == null)
-            pw.Text('尚無停留點', style: const pw.TextStyle(fontSize: 10))
-          else
-            pw.Table(
-              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-              columnWidths: const {
-                0: pw.FixedColumnWidth(58),
-                1: pw.FlexColumnWidth(),
-                2: pw.FixedColumnWidth(92),
-              },
-              children: [
-                for (final entry in day.timeline)
-                  pw.TableRow(
-                    children: [
-                      _cell(
-                        formatEntryTime(
-                          entry.startTime,
-                          entry.endTime,
-                          entry.time,
-                        ),
-                      ),
-                      _entryCell(entry),
-                      _cell(formatTravelLine(entry.travel)),
-                    ],
-                  ),
-                if (day.hotel != null)
-                  pw.TableRow(
-                    children: [
-                      _cell('住宿'),
-                      _cell(day.hotel!.name, bold: true),
-                      _cell(day.hotel!.checkout ?? ''),
-                    ],
-                  ),
-              ],
-            ),
-        ],
+Iterable<pw.Widget> _dayWidgets(TripDay day) sync* {
+  final dateLine = [
+    day.date,
+    day.dayOfWeek == null ? null : '（${day.dayOfWeek}）',
+    day.label,
+  ].whereType<String>().where((part) => part.isNotEmpty).join(' ');
+  final heading = pw.Row(
+    children: [
+      pw.Text(
+        dayLabel(day.dayNum),
+        style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
       ),
-    );
-  }
+      if (dateLine.isNotEmpty) ...[
+        pw.SizedBox(width: 8),
+        pw.Text(
+          dateLine,
+          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+        ),
+      ],
+    ],
+  );
+  final rows = day.timeline.expand(_entryRows).toList();
+  yield pw.Inseparable(
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        heading,
+        pw.SizedBox(height: 6),
+        if (rows.isEmpty)
+          pw.Text('尚無停留點', style: const pw.TextStyle(fontSize: 10))
+        else
+          _dayTable(rows.take(1), closed: rows.first.endsEntry),
+      ],
+    ),
+  );
+  if (rows.length > 1) yield _dayTable(rows.skip(1), closed: true);
 }
 
-pw.Widget _entryCell(TimelineEntry entry) {
+const _gridLine = pw.BorderSide(color: PdfColors.grey300, width: 0.5);
+
+pw.Widget _dayTable(Iterable<_PdfRow> rows, {required bool closed}) {
+  return pw.Table(
+    border: pw.TableBorder(
+      left: _gridLine,
+      right: _gridLine,
+      verticalInside: _gridLine,
+      bottom: closed ? _gridLine : pw.BorderSide.none,
+    ),
+    columnWidths: const {
+      0: pw.FixedColumnWidth(58),
+      1: pw.FlexColumnWidth(),
+      2: pw.FixedColumnWidth(92),
+    },
+    children: [
+      for (final row in rows)
+        pw.TableRow(
+          decoration: row.startsEntry
+              ? const pw.BoxDecoration(border: pw.Border(top: _gridLine))
+              : null,
+          children: [
+            _cell(row.time, row),
+            _cell(row.content, row),
+            _cell(row.travel, row),
+          ],
+        ),
+    ],
+  );
+}
+
+typedef _PdfText = ({String text, pw.TextStyle style});
+
+typedef _PdfRow = ({
+  bool startsEntry,
+  bool endsEntry,
+  List<_PdfText> time,
+  List<_PdfText> content,
+  List<_PdfText> travel,
+});
+
+const _bodyStyle = pw.TextStyle(fontSize: 9);
+const _mutedStyle = pw.TextStyle(fontSize: 9, color: PdfColors.grey700);
+
+/// 表格的一列不能跨頁，內容過長時拆成多列。
+Iterable<_PdfRow> _entryRows(TimelineEntry entry) sync* {
   final alternates = entry.alternates
       .map((poi) => poi.name ?? '')
       .where((name) => name.isNotEmpty)
       .toList();
+  final contentTexts = _measure([
+    (text: entry.title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+    (text: entry.description?.trim() ?? '', style: _bodyStyle),
+    (text: entry.note?.trim() ?? '', style: _bodyStyle),
+    if (alternates.isNotEmpty)
+      (text: '備選：${alternates.join(' · ')}', style: _mutedStyle),
+  ], charsPerLine: 20);
+  final travelTexts = _measure([
+    for (final line in formatTravelLines(entry.travel))
+      (text: line, style: _bodyStyle),
+  ], charsPerLine: 8);
+  final fitsOneRow =
+      max(_lineCount(contentTexts), _lineCount(travelTexts)) <= _maxRowLines;
+  final maxLines = fitsOneRow ? _maxRowLines : _splitRowLines;
+  final content = _splitRows(contentTexts, maxLines);
+  final travel = _splitRows(travelTexts, maxLines);
+  final rowCount = max(1, max(content.length, travel.length));
+  final time = formatEntryTime(entry.startTime, entry.endTime, entry.time);
+  const dash = [(text: '—', style: _bodyStyle)];
+  for (var i = 0; i < rowCount; i++) {
+    yield (
+      startsEntry: i == 0,
+      endsEntry: i == rowCount - 1,
+      time: i > 0
+          ? const []
+          : time.isEmpty
+          ? dash
+          : [(text: time, style: _bodyStyle)],
+      content: content.elementAtOrNull(i) ?? const [],
+      travel: travel.elementAtOrNull(i) ?? (i == 0 ? dash : const []),
+    );
+  }
+}
+
+const _maxRowLines = 26;
+const _splitRowLines = 5;
+
+typedef _MeasuredText = ({_PdfText item, int lines});
+
+List<_MeasuredText> _measure(
+  Iterable<_PdfText> blocks, {
+  required int charsPerLine,
+}) {
+  final result = <_MeasuredText>[];
+  for (final block in blocks.where((block) => block.text.isNotEmpty)) {
+    for (final paragraph in block.text.split('\n')) {
+      final runes = paragraph.runes.toList();
+      var start = 0;
+      do {
+        final end = min(start + charsPerLine * _maxRowLines, runes.length);
+        final piece = String.fromCharCodes(runes, start, end);
+        result.add((
+          item: (text: piece.trim().isEmpty ? ' ' : piece, style: block.style),
+          lines: max(1, ((end - start) / charsPerLine).ceil()),
+        ));
+        start = end;
+      } while (start < runes.length);
+    }
+  }
+  return result;
+}
+
+int _lineCount(List<_MeasuredText> texts) =>
+    texts.fold(0, (sum, text) => sum + text.lines);
+
+List<List<_PdfText>> _splitRows(List<_MeasuredText> texts, int maxLines) {
+  final rows = <List<_PdfText>>[];
+  var usedLines = maxLines;
+  for (final text in texts) {
+    if (usedLines + text.lines > maxLines) {
+      rows.add([]);
+      usedLines = 0;
+    }
+    rows.last.add(text.item);
+    usedLines += text.lines;
+  }
+  return rows;
+}
+
+pw.Widget _cell(List<_PdfText> texts, _PdfRow row) {
   return pw.Padding(
-    padding: const pw.EdgeInsets.all(6),
+    padding: pw.EdgeInsets.fromLTRB(
+      6,
+      row.startsEntry ? 6 : 0,
+      6,
+      row.endsEntry ? 6 : 0,
+    ),
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Text(
-          entry.title,
-          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-        ),
-        if (entry.description?.trim().isNotEmpty == true)
-          pw.Text(
-            entry.description!.trim(),
-            style: const pw.TextStyle(fontSize: 9),
-          ),
-        if (entry.note?.trim().isNotEmpty == true)
-          pw.Text(entry.note!.trim(), style: const pw.TextStyle(fontSize: 9)),
-        if (alternates.isNotEmpty)
-          pw.Text(
-            '備選：${alternates.join(' · ')}',
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
-          ),
+        for (final item in texts) pw.Text(item.text, style: item.style),
       ],
-    ),
-  );
-}
-
-pw.Widget _cell(String text, {bool bold = false}) {
-  return pw.Padding(
-    padding: const pw.EdgeInsets.all(6),
-    child: pw.Text(
-      text.isEmpty ? '—' : text,
-      style: pw.TextStyle(
-        fontSize: 9,
-        fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-      ),
     ),
   );
 }

@@ -404,15 +404,7 @@ class _DaySection extends StatelessWidget {
                       color: theme.colorScheme.outlineVariant,
                     ),
                 ],
-                if (day.hotel != null) ...[
-                  if (day.timeline.isNotEmpty)
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: theme.colorScheme.outlineVariant,
-                    ),
-                  _HotelRow(hotel: day.hotel!),
-                ],
+                if (day.timeline.isEmpty) const ListTile(title: Text('尚無停留點')),
               ],
             ),
           ),
@@ -430,7 +422,6 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final travelLine = formatTravelLine(entry.travel);
     final timeLine = _timeLine(context, entry);
     return ListTile(
       title: Text(entry.title),
@@ -445,37 +436,15 @@ class _EntryRow extends StatelessWidget {
             Text(
               '備選：${entry.alternates.map((poi) => poi.name ?? '').where((name) => name.isNotEmpty).join(' · ')}',
             ),
-          if (travelLine.isNotEmpty)
+          for (final line in formatTravelLines(entry.travel))
             Text(
-              travelLine,
+              line,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
         ],
       ),
-    );
-  }
-}
-
-class _HotelRow extends StatelessWidget {
-  const _HotelRow({required this.hotel});
-
-  final DayHotel hotel;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: const Icon(CupertinoIcons.bed_double),
-      title: Text(hotel.name),
-      subtitle: hotel.note == null && hotel.checkout == null
-          ? null
-          : Text(
-              [hotel.checkout, hotel.note]
-                  .whereType<String>()
-                  .where((part) => part.isNotEmpty)
-                  .join(' · '),
-            ),
     );
   }
 }

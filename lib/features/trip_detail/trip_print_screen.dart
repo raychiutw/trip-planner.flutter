@@ -318,23 +318,7 @@ class _PrintDaySection extends StatelessWidget {
                       color: theme.colorScheme.outlineVariant,
                     ),
                 ],
-                if (day.hotel != null) ...[
-                  if (day.timeline.isNotEmpty)
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: theme.colorScheme.outlineVariant,
-                    ),
-                  ListTile(
-                    leading: const Icon(CupertinoIcons.bed_double),
-                    title: Text(day.hotel!.name),
-                    subtitle: day.hotel!.checkout == null
-                        ? null
-                        : Text(day.hotel!.checkout!),
-                  ),
-                ],
-                if (day.timeline.isEmpty && day.hotel == null)
-                  const ListTile(title: Text('尚無停留點')),
+                if (day.timeline.isEmpty) const ListTile(title: Text('尚無停留點')),
               ],
             ),
           ),
@@ -352,7 +336,6 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final travelLine = formatTravelLine(entry.travel);
     return ListTile(
       title: Text(entry.title),
       subtitle: Column(
@@ -371,9 +354,9 @@ class _EntryRow extends StatelessWidget {
             Text(
               '備選：${entry.alternates.map((poi) => poi.name ?? '').where((name) => name.isNotEmpty).join(' · ')}',
             ),
-          if (travelLine.isNotEmpty)
+          for (final line in formatTravelLines(entry.travel))
             Text(
-              travelLine,
+              line,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

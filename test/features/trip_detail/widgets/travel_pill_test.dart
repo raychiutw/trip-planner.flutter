@@ -72,7 +72,7 @@ void main() {
       expect(tester.widget<Text>(find.text('12 分鐘')).style?.fontSize, 13);
     });
 
-    testWidgets('無 min 有 desc → desc', (tester) async {
+    testWidgets('無 min 有 desc → 顯示 desc', (tester) async {
       await pumpPill(tester, const Travel(type: 'train', desc: '搭單軌到首里'));
       expect(find.text('搭單軌到首里'), findsOneWidget);
     });
@@ -101,9 +101,7 @@ void main() {
       expect(find.text('350 m'), findsOneWidget);
     });
 
-    testWidgets('min 與 distanceM 皆無、有 desc → desc（fallback 不變）', (
-      tester,
-    ) async {
+    testWidgets('min 與 distanceM 皆無、有 desc → 顯示 desc', (tester) async {
       await pumpPill(tester, const Travel(type: 'train', desc: '接駁車'));
       expect(find.text('接駁車'), findsOneWidget);
     });
@@ -211,6 +209,73 @@ void main() {
 
       expect(find.text('車程重新計算中'), findsOneWidget);
       expect(find.text('20 分鐘 · 11 km'), findsNothing);
+    });
+
+    testWidgets('交通說明與分鐘、不需計算路程、重算狀態並存', (tester) async {
+      for (final (travel, status, label) in [
+        (
+          const Travel(type: 'train', min: 12, desc: ' 10:05 特急 '),
+          null,
+          '12 分鐘',
+        ),
+        (
+          const Travel(type: 'transit', sameplace: true, desc: '10:05 特急'),
+          null,
+          '不需計算路程',
+        ),
+        (
+          const Travel(type: 'car', min: 12, desc: '10:05 特急'),
+          '車程重新計算中',
+          '車程重新計算中',
+        ),
+      ]) {
+        await pumpPill(tester, travel, statusLabel: status);
+        expect(find.text(label), findsOneWidget);
+        expect(find.text('10:05 特急'), findsOneWidget);
+      }
+    });
+
+    testWidgets('空白交通說明不佔位', (tester) async {
+      await pumpPill(tester, const Travel(type: 'car', min: 12));
+      final height = tester.getSize(find.byType(TravelPill)).height;
+      for (final desc in ['', '   ']) {
+        await pumpPill(tester, Travel(type: 'car', min: 12, desc: desc));
+        expect(tester.getSize(find.byType(TravelPill)).height, height);
+        expect(
+          find.descendant(
+            of: find.byType(TravelPill),
+            matching: find.byType(Text),
+          ),
+          findsOneWidget,
+        );
+      }
+    });
+
+    testWidgets('segment 的交通說明優先，清空後不顯示舊說明', (tester) async {
+      for (final description in ['11:20 普通車', null]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: TravelPill(
+                travel: const Travel(type: 'car', min: 5, desc: '10:05 特急'),
+                segment: TripSegment(
+                  id: 1,
+                  mode: 'transit',
+                  min: 20,
+                  description: description,
+                  version: 1,
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('10:05 特急'), findsNothing);
+        expect(
+          find.text('11:20 普通車'),
+          description == null ? findsNothing : findsOneWidget,
+        );
+      }
     });
 
     testWidgets('390pt 與 200% 文字可完整換行最長交通狀態', (tester) async {
