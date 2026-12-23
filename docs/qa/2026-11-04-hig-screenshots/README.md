@@ -68,6 +68,18 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 - **只有肉眼看不出的渲染差異，沒有替換**：`app-lock-locked`、`app-lock-locked-ax-2x`、`components`、`ax-components-2x`、`expense-add-currency-load-failed`、`sync-conflict-expense`、`sync-conflict-sheet`、`sync-conflict-sheet-many`。前四張仍是11 月 4 日那一輪的圖。
 - **只差當天日期，沒有替換**：`expense-add`、`expense-repayment-add`、`bot-my-bots`、`bot-my-bots-expiring`。
 
+## 重拍時發現的 App 問題（#744）
+
+修正 #740 重拍時看到的版面與文字問題後，用修正後的程式碼在同一台 iOS 26.3 模擬器把全部場景重拍一次，做法同 #740，逐像素比對後替換 24 個場景，淺深共 48 張，逐張看過：
+
+- **歡迎頁**：`auth-welcome`、`auth-login`、`auth-login-error`、`ax-login-2x`、`ax-welcome-2x`。對話泡泡的兩行字置中；登入失敗的橫幅下方不再多一段狀態列高度的空白。
+- **Bot 連線**：`bot-connect-trip-range` 列出行程標題；`bot-connect-name-expiry`、`bot-connect-limit-reached` 的名稱欄上下留 12pt。
+- **日期與時間選擇器**：`create-trip-date-picker`、`note-edit-date-picker`、`note-edit-time-picker`。星期列緊接月份列；「取消」與打勾鈕離左右緣都是 20pt。日期顯示拍攝當天所在的月份。
+- **行程標題與 Email**：`trip-audit-load-failed` 顯示行程標題；`ax-account-home-2x` 的 Email 從 @ 前換行。
+- **半形逗號改全形**：`ax-share-manage-2x`、`collab-load-failed`、`share-create-failed`、`share-created-card`、`share-custom-expiry-missing`、`share-list-load-failed`、`share-manage`、`share-revoke-confirm`、`trip-edit-delete-day-confirm`、`trip-edit-finish-blocked-confirm`、`trip-edit-save-failed`。
+
+其餘場景沒有替換：127 個場景逐像素相同；8 個只有肉眼看不出的渲染差異、4 個只差當天日期，名單與 #740 相同。
+
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
 淺色：`entry-edit`、`global-map`、`account-logout-confirm`、`auth-reset-password-success`、`collab`、`trip-health-findings`。
