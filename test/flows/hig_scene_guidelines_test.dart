@@ -83,6 +83,30 @@ Set<String> tapTargetViolations(
   double viewportHeight,
 ) {
   final found = <String>{};
+  Rect globalBounds(SemanticsNode node) {
+    var bounds = node.rect;
+    for (SemanticsNode? n = node; n != null; n = n.parent) {
+      final Matrix4? t = n.transform;
+      if (t != null) bounds = MatrixUtils.transformRect(t, bounds);
+    }
+    return bounds;
+  }
+
+  bool clippedByScrollArea(SemanticsNode node, Rect bounds) {
+    for (var n = node.parent; n != null; n = n.parent) {
+      final data = n.getSemanticsData();
+      if (!data.hasAction(SemanticsAction.scrollUp) &&
+          !data.hasAction(SemanticsAction.scrollDown)) {
+        continue;
+      }
+      final area = globalBounds(n);
+      if (bounds.top <= area.top + 0.5 || bounds.bottom >= area.bottom - 0.5) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void visit(SemanticsNode node) {
     final data = node.getSemanticsData();
     final tappable =
@@ -90,18 +114,16 @@ Set<String> tapTargetViolations(
         data.hasAction(SemanticsAction.longPress);
     final hidden = data.flagsCollection.isHidden;
     if (tappable && !hidden && !node.isInvisible) {
-      var bounds = node.rect;
-      for (SemanticsNode? n = node; n != null; n = n.parent) {
-        final Matrix4? t = n.transform;
-        if (t != null) bounds = MatrixUtils.transformRect(t, bounds);
-      }
+      final bounds = globalBounds(node);
       final w = bounds.width / devicePixelRatio;
       final h = bounds.height / devicePixelRatio;
       // 語意樹的 rect 已被捲動區／螢幕邊緣裁切；貼著視窗上下緣的節點只露出一截，
       // 量到的是被裁掉的尺寸，不是控制項本身，略過以免誤報。
       final clippedByViewport =
           bounds.top <= 0.5 || bounds.bottom >= viewportHeight - 0.5;
-      if (!clippedByViewport && (w < _minTapTarget || h < _minTapTarget)) {
+      if (!clippedByViewport &&
+          (w < _minTapTarget || h < _minTapTarget) &&
+          !clippedByScrollArea(node, bounds)) {
         final label = data.label.isEmpty
             ? '(無標籤)'
             : data.label.split('\n').first;

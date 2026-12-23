@@ -2,7 +2,7 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
-## [0.53.1] - 2026-12-23
+## [0.53.2] - 2026-12-23
 
 ### 變更
 
