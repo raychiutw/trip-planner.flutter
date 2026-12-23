@@ -2,7 +2,7 @@
 
 > 狀態：Accepted
 >
-> 更新：2026-09-11
+> 更新：2026-12-24
 >
 > 適用：iOS、Android、iPhone、iPad 與 Android tablet
 > 決策背景：[ADR-0009 全平台採用 iOS HIG，導覽配置由可用寬度決定](docs/adr/0009-universal-ios-hig-width-driven-layout.md)
@@ -21,8 +21,8 @@ HIG 是設計指引，不是逐像素的認證規格。本文件使用「HIG 必
 
 ## 2. 平台與相容基準
 
-- **Tripline 決策**：iOS 與 Android 使用同一套 iOS 26 system-app 視覺與互動，不另外建立 Material 版本。
-- **Tripline 決策**：最低 iOS 版本維持 16.0。iOS 16–25 與 Android 使用共用 Flutter 元件模擬 iOS 26 的層級、材質與降級行為。
+- **Tripline 決策**：iOS 與 Android 使用同一套 iOS 27 system-app 視覺與互動，不另外建立 Material 版本。
+- **Tripline 決策**：最低 iOS 版本維持 16.0。iOS 16–25 與 Android 使用共用 Flutter 元件模擬 iOS 27 的層級、材質與降級行為。
 - **HIG 必須**：layout 依 compact／regular width 自適應，不把 iPhone 畫面等比例拉寬成 tablet 畫面。
 - **HIG 必須**：支援直向、橫向、safe area、鍵盤、pointer、外接鍵盤與 iPad multitasking。
 - **HIG 必須**：使用系統字體、Dynamic Type、動態系統色與系統 accessibility 設定。
@@ -81,7 +81,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作，與 system `…` menu 收在同一顆膠囊；其他動作進入 `…` menu。
-- **Tripline 決策（2026-12-21 #1877，推翻 #1559 的「完成顯示文字」）**：表單／sheet 頂列語意是「完成」的確認動作畫成主色打勾圖示（`TpToolbarDoneButton`，44pt、讀作「完成」、停用時語意停用）；`取消`、`儲存`、`加入`、`建立`等沒有通用符號的動作維持文字。鍵盤上方工具列的「完成」是收鍵盤，維持文字。日標籤一律 `Day N`（首字大寫，不轉全大寫、不加寬字距、不補零）。（[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)，2025-12-16："Prefer simple, recognizable symbols for items instead of text, except for actions like edit that aren't well-represented by symbols."）
+- **Tripline 決策（2026-12-21 #1877，推翻 #1559 的「完成顯示文字」）**：表單／sheet 頂列語意是「完成」的確認動作畫成主色打勾圖示（`TpToolbarDoneButton`，44pt、讀作「完成」、停用時語意停用）；`取消`、`儲存`、`加入`、`建立`改用 ✕ 與 ✓（2026-12-24，§4.3）；`移動`、`複製`等沒有通用符號的動作維持文字。鍵盤上方工具列的「完成」是收鍵盤，維持文字。日標籤一律 `Day N`（首字大寫，不轉全大寫、不加寬字距、不補零）。（[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)，2025-12-16："Prefer simple, recognizable symbols for items instead of text, except for actions like edit that aren't well-represented by symbols."）
 - **Tripline 決策（#692）**：標題列的文字按鈕與底部分頁共用字級封頂 1.35 倍（T3，`TpCappedLabel`）；字級被封頂時，長按標題列按鈕出現同一個放大提示（`TpLargeContentViewer`），在按鈕範圍內放開才執行。sheet 標題夾在兩側按鈕之間，放不下時以省略號截斷，不得與按鈕重疊。
 - **HIG 必須**：disabled action 保留位置並降低強調，不造成 toolbar 跳動。
 - **Tripline 決策**：固定 bar 由 `GlassAppBar` 量測 leading／actions 與標題避讓；相關動作採 `GlassButtonGroup(showDividers: false)`，群組內按鈕用透明樣式，不再自算 slot、文字寬度或左右補償。
@@ -90,10 +90,10 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 必須**：destructive action 使用 system destructive role，放在 menu 尾端或確認流程。
 - **Tripline 決策**：選單採 `GlassMenu` 公開面板、螢幕邊界調整與動畫；App 只轉接共同入口、立即且去重的業務回呼、Esc／系統 Back／焦點、展開狀態、停用原因與選取語意。觸發鈕是唯一具名節點，開啟時宣告 expanded、關閉即復原；系統 Back 先關選單不離頁。root host 以公開錨點連結隔離套件 route listener 的 build 階段錯誤；離頁或影響呈現的顯示設定改變時移除，鍵盤收起不移除。長標籤可換行，項目高度隨文字與粗體設定成長，不以固定大面板高度規避可及性問題（#308）。
 - **Tripline 決策**：一般動作選單可在清單上方放一排快捷動作（字符在上、短文字在下，最多三格並排，對應 HIG medium 選單）；下方清單以分隔線分組，破壞性項目獨立成組置於尾端。每格短文字要單行放得下才並排；任一格放不下（放大文字或極窄寬度）整排改為同順序直列，文字與動作一個不少。快捷格的焦點／按壓底色取 `onSurface` 透明度，不寫死白色；短文字的完整名稱由可及性 label 補齊（「共編」讀作「共編設定」）。行程卡的三格固定為分享／共編／AI 健檢，其他選單不為湊滿三格加入無權限的動作（#315）。
-- **Tripline 決策**：內容卡上的「⋯」入口不套玻璃、一般態無可見外框（`TpMoreMenuButton(plain: true)`），保留 44×44pt、tooltip 與可及性名稱；提高對比才補實心邊界。點擊「⋯」與長按同一對象開同一份錨定選單，不再使用底部純文字動作表；破壞性動作選取後仍進入既有確認流程。#319 真機已確認一般態無白框；選單面板材質見 §16.2 的 #319 決策。
-- **Tripline 決策**：全 App 一般動作選單只有一套呈現（#316）。入口分三類：內容卡／內容列上的「⋯」一律 plain（行程卡、收藏卡、停留點卡、共編成員列、分享連結列、可交還 Bot 的筆記列）；浮動 header 與固定 bar 上的 bar button 走玻璃（行程清單、收藏排序篩選、時間軸、列印）；內容裡的文字入口（探索地區、新增停留點地區、探索「更多」分類 chip）沿內容自然寬度，選單仍從觸發點附近展開。長按與「⋯」開同一份選單；沒有動作的對象（純人工建立的筆記列）不留可聚焦的空按鈕。
+- **Tripline 決策**：內容卡上的「⋯」入口不套玻璃、一般態無可見外框（`TpMoreMenuButton(plain: true)`），保留 44×44pt、tooltip 與可及性名稱；提高對比才補實心邊界。點擊「⋯」與長按都開錨定選單（項目範圍見 §4.3），不再使用底部純文字動作表；破壞性動作選取後仍進入既有確認流程。#319 真機已確認一般態無白框；選單面板材質見 §16.2 的 #319 決策。
+- **Tripline 決策**：全 App 一般動作選單只有一套呈現（#316）。入口分三類：內容卡／內容列上的「⋯」一律 plain（行程卡、收藏卡、停留點卡、共編成員列、分享連結列、可交還 Bot 的筆記列）；浮動 header 與固定 bar 上的 bar button 走玻璃（行程清單、收藏排序篩選、時間軸、列印）；內容裡的文字入口（探索地區、新增停留點地區、探索「更多」分類 chip）沿內容自然寬度，選單仍從觸發點附近展開。長按是「⋯」的常用子集（2026-12-24，§4.3）；沒有動作的對象（純人工建立的筆記列）不留可聚焦的空按鈕。
 - **Tripline 決策**：行程清單分段篩選為「全部／我的／共編／已歸檔」（GLOSSARY「行程歸檔」）。前三者只算未歸檔，「已歸檔」列出所有角色的已歸檔行程；分段標籤不顯示數量。選單的「歸檔行程／取消歸檔」只給擁有者（行程卡「⋯」與時間軸詳情選單），旅伴不出現；項目與刪除同組、置於刪除之前。歸檔不是破壞性動作：確認用一般 alert、確認鈕不用 destructive 紅；從詳情歸檔後詳情保持開啟、不導航。歸檔線上限定、不進離線佇列，離線與其他錯誤顯示「更新歸檔狀態失敗，請再試一次。」（403 為「只有行程擁有者能變更歸檔狀態。」）。
-- **Tripline 決策**：值選項（地區、分類、排序、成員角色這類互斥的「目前值」）只以勾選標示目前值，不為每個值配圖示；一般動作配語意明確的 SF Symbol，且同一動作全 App 同一字符：分享 `share`、共編 `person_2`、AI 相關 `sparkles`、匯出 `square_arrow_down`、異動紀錄 `clock`、刪除 `delete`、移除 `person_badge_minus`。刪除／移除獨立成組置於尾端。標籤不重複字符已表達的意思（「自訂地區…」不再前綴「+」）。不強迫每個選單湊三個快捷動作。
+- **Tripline 決策**：值選項（地區、分類、排序、成員角色這類互斥的「目前值」）只以勾選標示目前值，不為每個值配圖示；一般動作以組為單位配 SF Symbol（整組有或整組沒有，§4.3），且同一動作全 App 同一字符：分享 `share`、共編 `person_2`、AI 相關 `sparkles`、匯出 `square_arrow_down`、異動紀錄 `clock`、刪除 `delete`、移除 `person_badge_minus`。刪除／移除獨立成組置於尾端。標籤不重複字符已表達的意思（「自訂地區…」不再前綴「+」）。不強迫每個選單湊三個快捷動作。
 
 參考：[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)、[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)、[Menus](https://developer.apple.com/design/human-interface-guidelines/menus)。
 
@@ -116,6 +116,62 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策**：只有一個行程時隱藏 chevron 並停用切換；標題仍是目前行程資訊，文字維持所在 bar 的完整前景（媒體背景上為白色），不隨停用降淡。沒有行程時顯示「尚無行程」與建立入口。
 - **Tripline 決策**：切換後維持目前 section。原 Day 在新行程存在時保留，否則選 Day 1；舊 POI 選取與 sheet 必須關閉。
 - **Tripline 決策**：聊天草稿屬於行程；切換行程後保存舊草稿，切回時恢復，避免把內容送到錯誤行程。
+
+### 4.3 對齊 Apple 內建 App（iOS 27）
+
+**Tripline 決策（2026-12-24）**：依 [raychiutw/trip-planner#1908](https://github.com/raychiutw/trip-planner/issues/1908) 實作，與 Web 同一套規則。取捨見 [Web ADR-0021](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0021-form-chrome-follows-apple-built-in-apps.md)，參考畫面與尺寸見[研究](https://github.com/raychiutw/trip-planner/blob/master/docs/research/2026-12-24-apple-app-conventions-iphone-ipad.md)。
+
+**標題列按鈕**
+
+| 情況 | 左 | 右 | Apple 的例子 |
+|---|---|---|---|
+| 一般子頁 | ‹ | 無，或「…」 | 設定、檔案 |
+| 填表後才送出 | ✕（讀作「取消」） | ✓（讀作「儲存」「加入」或「建立」） | 行事曆新增、聯絡人編輯 |
+| 沒有清楚符號的動作 | ✕ | 文字膠囊：「移動」「複製」 | 聯絡人的「編輯」 |
+| 自動儲存，從右側推進的頁 | ‹ | 無 | 設定 |
+| 自動儲存，由下而上的頁或視窗 | 無 | ✓（讀作「完成」） | 股市的觀察名單 |
+| 只供檢視的視窗 | 無，或分享 | ✕（讀作「關閉」） | 地圖的地點卡 |
+
+- 每顆看得到的外形都是 44×44pt。‹、✕、「…」是中性玻璃；✓ 與主要文字膠囊是柔褐實底。
+- ‹、✕、✓ 不三顆並存，左右各最多一顆主要按鈕。
+- ✓ 在必填未完成時維持原位並變灰；送出中換成進度圈，✕ 同時停用。
+- 按 ✕ 時有未存內容，從按鈕位置展開確認，只列紅字「捨棄變更」。點旁邊回到編輯。沒有改動就直接關閉。
+- 標題：視窗與手機子頁置中；iPad 整頁靠左。主分頁沒有可見標題（§4.1）。
+- 標題列透明、沒有分隔線。捲動時頂部遮蔽要讓標題清楚可讀，寧可偏不透明。
+
+**搜尋**
+
+- 放在標題列下方：灰底膠囊，高 44pt，左側放大鏡，有文字才出現清除鈕。放在標題列裡才用玻璃。
+- 聚焦後右側出現 44pt 的 ✕ 圓鈕，用來離開搜尋；此時篩選鈕讓位。清除只清文字，離開才結束搜尋。
+- 用鍵盤送出，不放搜尋按鈕。能即時篩選的清單就邊打邊篩。
+- 篩選套用時，清單上方寫出條件並可清除。
+- iPad：行程過濾放側欄頂部；探索放內容頂部。
+
+**選單**
+
+- 上排最多三項快捷，下面依用途分組，刪除單獨在最後並用紅字。
+- 圖示以組為單位：整組有，或整組沒有。排序、上移下移這類沒有清楚符號的組不放圖示。
+- 「…」放完整項目。長按只放最常用的，以三組為目標，每一項都能在「…」找到。
+- 沒有權限的項目不出現；暫時不能用的項目變淡。
+
+**點選後怎麼開**
+
+| 工作 | 手機 | iPad |
+|---|---|---|
+| 編輯停留點、移動、複製 | 接近全高的底部視窗 | 置中視窗 |
+| 交通方式、筆記項目、記支出 | 底部視窗 | 置中視窗 |
+| 新增行程、新增停留點 | 由下而上的整頁，✕ 與 ✓ | 整頁 |
+| 編輯行程（自動儲存） | 由下而上的整頁，只有 ✓ | 整頁 |
+| 地點卡 | 可拉高的面板 | 側邊浮動面板 |
+
+- 編輯停留點的儲存方式由 [#1909](https://github.com/raychiutw/trip-planner/issues/1909) 決定。在那之前，App 按 ✓ 才儲存，用 ✕ 與 ✓；Web 自動儲存，只放 ✓。
+- 可以調整高度的視窗才放拖曳把手；固定高度的不放，仍可下拉關閉。
+- 日期與時間：點欄位後，在那一列下方展開月曆或滾輪，不再疊一層視窗。
+
+**表單版面**
+
+- 欄位依主題分組，每組一張圓角卡片。名稱在左，目前值在右。
+- 刪除放在最下方，自成一組，紅字，按了要確認。
 
 ## 5. Account 與 Settings
 
@@ -157,7 +213,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 
 ## 6. Search
 
-- **Tripline 決策**：行程列表與收藏列表使用內容頂部的 inline search field。
+- **Tripline 決策**：行程列表與收藏列表使用內容頂部的 inline search field，外形與離開方式見 §4.3。
 - **Tripline 決策**：地圖、Day／行程時間軸、聊天與 Account 不提供頁面搜尋。
 - **Tripline 決策**：新增行程 POI 的 scoped task 可保留自己的搜尋；它不等於地圖頁搜尋。
 - **HIG 必須**：placeholder 明確描述範圍，例如「搜尋行程」或「搜尋收藏」。
@@ -248,7 +304,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **HIG 必須**：年月日順序、每週首日、月份與星期文字跟隨裝置 locale。
 - **HIG 必須**：欄位顯示本地化完整日期；資料層仍使用既定 date-only 格式。
 - **HIG 必須**：停用不合法日期，例如結束日早於開始日或超出業務允許範圍。
-- **HIG 必須**：取消不改值；使用者確認後才寫回表單。
+- **Tripline 決策（2026-12-24）**：月曆與時間滾輪在欄位下方展開（§4.3），選了就更新這張表單；表單按 ✕ 時一併放棄。
 - **HIG 必須**：VoiceOver 讀出完整日期與選取狀態。
 
 ### 10.2 單獨時間
@@ -256,7 +312,6 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **HIG 必須**：只選擇時與分時使用 system time picker，不混入日期或秒。
 - **Tripline 決策**：分鐘間隔固定為 5 分鐘。
 - **HIG 必須**：12／24 小時顯示跟隨系統 locale 與偏好，不強制 24 小時制。
-- **HIG 必須**：取消不改值；確認後才寫回。
 - **HIG 必須**：起訖時間分開選擇，錯誤顯示在相關欄位附近；不得靜默改寫使用者選擇。
 - **HIG 必須**：VoiceOver 讀出本地化時間，例如「下午三點二十五分」。
 
@@ -268,7 +323,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：regular Account 保留置中、最多 560×720 的 form sheet 與同一個 Navigator，表面改用公開 `GlassContainer` 預設材質與圓角。這是 App 的版面契約，不套用手機的底部 detent，也不反推套件內部留白。
 - **HIG 必須**：材質與拖曳交給套件，關閉權限留在 App。外點、拖曳與系統返回都不得繞過送出中鎖定或子頁的未儲存保護；拒絕後 sheet 復位。降低動態效果時取消 route 進出位移、放手後的吸附彈性、裝飾縮放與伸縮；旋轉後依新尺寸定位，保留草稿與關閉保護。提高對比與降低透明度各自保留不透明降級。
 - **HIG 建議**：短而單一任務的新增／編輯使用 system sheet；較長、多步驟或需要完整上下文的流程使用 push navigation。
-- **HIG 必須**：sheet 左側使用「取消」，右側使用確認動作；「完成」為打勾圖示，「儲存／加入」等維持文字按鈕（#1877）。
+- **Tripline 決策（2026-12-24，取代 #1877 的文字部分）**：表單 sheet 左側 ✕（讀作「取消」）、右側 ✓（讀作實際動作）；自動儲存與只供檢視的 sheet 只留一顆，見 §4.3。
 - **HIG 必須**：沒有變更時可直接關閉；有未儲存內容時，返回、取消或拖曳關閉都先詢問是否捨棄。
 - **HIG 必須**：儲存期間阻止重複提交並顯示 progress；成功後才關閉。
 - **HIG 必須**：儲存失敗時保留全部輸入，錯誤顯示在相關欄位或持續性頁面狀態。
