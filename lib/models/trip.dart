@@ -53,6 +53,12 @@ class TripSummary {
 
   bool get isArchived => archivedAt != null;
 
+  /// 與後端同一條規則：檢視成員以外都能編輯。
+  bool get canEdit => role != 'viewer';
+
+  bool isOwnedBy(String? userId) =>
+      role == 'owner' || (userId != null && ownerUserId == userId);
+
   factory TripSummary.fromJson(Map<String, dynamic> json) {
     return TripSummary(
       tripId: json['tripId'] as String,

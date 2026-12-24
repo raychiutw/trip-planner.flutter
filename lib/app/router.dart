@@ -280,6 +280,7 @@ GoRoute _rootTabRoute(
             initialEntryId: entryFocusFromQuery(state.uri),
             initialDayNum: dayFocusFromQuery(state.uri),
             paneRequest: tripPaneFromQuery(state.uri),
+            startSorting: tripSortFromQuery(state.uri),
           ),
         ),
         routes: [
