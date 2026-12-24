@@ -1887,11 +1887,14 @@ void main() {
     expect(prominentButtons.length, 1);
     expect(prominentButtons.single.label, '儲存');
 
-    // 取消是次要動作，維持純文字。
+    // 取消是次要動作：同樣大小的灰底膠囊，不著色。
     final cancel = tester.widget<TextButton>(
       find.ancestor(of: find.text('取消'), matching: find.byType(TextButton)),
     );
-    expect(cancel.style?.backgroundColor?.resolve(resting), isNull);
+    expect(
+      cancel.style?.backgroundColor?.resolve(resting),
+      scheme.surfaceContainerHigh,
+    );
   });
 
   testWidgets('群組容器包住更多選單時，header 的動作額度判斷仍成立', (tester) async {
@@ -2377,8 +2380,8 @@ void main() {
     );
   });
 
-  // 使用者的深色參考圖以 root tab bar 為材質基準：選單不另加偏白的 veil，
-  // 但文字面板仍保留較重模糊，避免卡片標題字形穿透。淺色維持既有配方。
+  // 選單與 root tab bar 同一底色，不另加偏白的 veil；
+  // 文字面板保留較重模糊，避免卡片標題字形穿透。
   for (final theme in [AppTheme.light(), AppTheme.dark()]) {
     testWidgets('${theme.brightness.name} 選單底色對齊參考並保留文字背景模糊', (tester) async {
       LiquidGlassSettings? navigation;
@@ -2404,20 +2407,12 @@ void main() {
       final panel = tester.widget<GlassMenu>(find.byType(GlassMenu)).settings!;
       expect(panel.blur, 24, reason: '面板模糊要蓋掉後方文字形狀');
       expect(panel.blur, greaterThan(navigation!.blur));
-      if (theme.brightness == Brightness.dark) {
-        expect(
-          panel.glassColor,
-          navigation!.glassColor,
-          reason: '深色選單與 root tab bar 使用同一底色，避免額外白膜',
-        );
-      } else {
-        expect(panel.glassColor.a, closeTo(0.72, 0.01));
-      }
       expect(
         panel.glassColor.withValues(alpha: 1),
-        Colors.white,
-        reason: '煙燻填色是白色 veil，與品牌 tint 無關',
+        navigation!.glassColor.withValues(alpha: 1),
+        reason: '選單與導覽玻璃同一底色，不額外加白膜',
       );
+      expect(panel.glassColor.a, greaterThan(navigation!.glassColor.a));
       expect(panel.glassColor.a, lessThan(1), reason: '一般態仍是半透明玻璃');
     });
   }
@@ -2453,8 +2448,9 @@ void main() {
       expect(panel.blur, 0);
       expect(panel.glassColor.a, 1);
       // 真機提高對比：黑面板落在黑頁面上沒有邊界，改用高一階容器色區隔。
-      expect(panel.glassColor, scheme.surfaceContainerHigh);
-      expect(panel.backerColor, scheme.surfaceContainerHigh);
+      expect(panel.glassColor, scheme.surfaceContainerLow);
+      expect(panel.backerColor, scheme.surfaceContainerLow);
+      expect(panel.glassColor, isNot(scheme.surface));
     });
   }
 

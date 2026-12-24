@@ -364,7 +364,7 @@ class _PoiHealthSection extends StatelessWidget {
         if (!report.hasIssues)
           _StatusRow(
             icon: CupertinoIcons.checkmark_circle_fill,
-            iconColor: _successColor(context),
+            iconColor: colorScheme.primary,
             title: '景點狀態看起來正常',
           )
         else
@@ -374,7 +374,7 @@ class _PoiHealthSection extends StatelessWidget {
                   ? CupertinoIcons.nosign
                   : CupertinoIcons.question_circle,
               iconColor: item.status == TripPoiHealthStatus.closed
-                  ? colorScheme.error
+                  ? colorScheme.tone(TpTone.caramel).foreground
                   : colorScheme.onSurfaceVariant,
               title: item.poiName,
               message: _poiReasonLabel(item),
@@ -414,7 +414,7 @@ class _ReportSection extends StatelessWidget {
             _StatusRow(
               key: const ValueKey('trip-health-no-issues'),
               icon: CupertinoIcons.checkmark_circle_fill,
-              iconColor: _successColor(context),
+              iconColor: Theme.of(context).colorScheme.primary,
               title: '看起來沒有問題',
               message: '沒有找到需要修正的地方。行程安排良好。',
             ),
@@ -448,8 +448,6 @@ class _ReportSection extends StatelessWidget {
 class _FindingRow extends StatelessWidget {
   const _FindingRow({required this.finding, required this.tripId});
 
-  static const _barWidth = 4.0;
-
   final TripHealthFinding finding;
   final String tripId;
 
@@ -477,7 +475,7 @@ class _FindingRow extends StatelessWidget {
     );
     final row = Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
-        TpSpacing.s4 + _barWidth + TpSpacing.s3,
+        TpSpacing.s4,
         TpSpacing.s4,
         TpSpacing.s4,
         TpSpacing.s4,
@@ -542,32 +540,12 @@ class _FindingRow extends StatelessWidget {
         ],
       ),
     );
-    final content = Stack(
-      children: [
-        row,
-        PositionedDirectional(
-          start: TpSpacing.s4,
-          top: TpSpacing.s4,
-          bottom: TpSpacing.s4,
-          width: _barWidth,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: _severityColor(context, finding.severity),
-              borderRadius: BorderRadius.circular(TpRadius.pill),
-            ),
-          ),
-        ),
-      ],
-    );
     return MergeSemantics(
       child: target == null
-          ? content
+          ? row
           : Semantics(
               button: true,
-              child: InkWell(
-                onTap: () => _open(context, target),
-                child: content,
-              ),
+              child: InkWell(onTap: () => _open(context, target), child: row),
             ),
     );
   }
@@ -593,21 +571,14 @@ class _ErrorState extends StatelessWidget {
   );
 }
 
-bool _isDark(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark;
-
-Color _successColor(BuildContext context) =>
-    _isDark(context) ? TpSystemColorsDark.success : TpSystemColorsLight.success;
-
-Color _severityColor(BuildContext context, TripHealthSeverity severity) =>
-    switch (severity) {
-      TripHealthSeverity.high => Theme.of(context).colorScheme.error,
-      TripHealthSeverity.medium =>
-        _isDark(context)
-            ? TpSystemColorsDark.warning
-            : TpSystemColorsLight.warning,
-      TripHealthSeverity.low => _successColor(context),
-    };
+Color _severityColor(BuildContext context, TripHealthSeverity severity) {
+  final scheme = Theme.of(context).colorScheme;
+  return switch (severity) {
+    TripHealthSeverity.high => scheme.tone(TpTone.cocoa).foreground,
+    TripHealthSeverity.medium => scheme.tone(TpTone.caramel).foreground,
+    TripHealthSeverity.low => scheme.onSurfaceVariant,
+  };
+}
 
 IconData _severityIcon(TripHealthSeverity severity) => switch (severity) {
   TripHealthSeverity.high => CupertinoIcons.exclamationmark_triangle_fill,

@@ -1,0 +1,210 @@
+/// 以 mock 場景逐畫面檢查 App 與 Web 共用的外觀（`DESIGN.md` §4.3「色彩」「按鈕」）。
+///
+/// 產生截圖：
+/// `flutter test test/flows/hig_scene_look_test.dart --dart-define=HIG_SHOTS=<資料夾>`
+/// 可再加 `--dart-define=HIG_SCENES=trips-list,trip-timeline`（省略＝本檔的代表場景，
+/// `all`＝全部）與 `--dart-define=HIG_PAD=true`。截圖模式只輸出圖檔與違規，不下斷言。
+library;
+
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/theme/app_theme.dart';
+
+import '../support/hig_screenshot_scenes.dart';
+import '../support/look_audit.dart';
+
+const _shotsDir = String.fromEnvironment('HIG_SHOTS');
+const _sceneNames = String.fromEnvironment('HIG_SCENES');
+const _pad = bool.fromEnvironment('HIG_PAD');
+
+const _scenes = [
+  'auth-welcome',
+  'auth-login-error',
+  'trips-list',
+  'trips-list-load-failed',
+  'trip-timeline',
+  'trip-map',
+  'trip-map-route-failed',
+  'trip-notes',
+  'trip-create',
+  'trip-edit',
+  'entry-add',
+  'entry-edit',
+  'favorites',
+  'explore',
+  'expense',
+  'expense-add',
+  'expense-settlement',
+  'bot-my-bots',
+  'bot-detail-token',
+  'account-home',
+  'account-sessions',
+  'share-manage',
+  'collab',
+  'trip-health-findings',
+  'invite-signed-in',
+  'public-share',
+  'offline-banner-pending',
+  'sync-conflict-sheet',
+];
+
+const _axScenes = [
+  'ax-login-2x',
+  'ax-trips-list-3x',
+  'ax-trip-timeline-2x',
+  'ax-trip-map-2x',
+  'ax-favorites-2x',
+  'ax-trip-create-2x',
+];
+
+typedef _Mode = ({
+  String name,
+  ThemeMode theme,
+  bool highContrast,
+  bool reduceTransparency,
+});
+
+const _light = (
+  name: '淺色',
+  theme: ThemeMode.light,
+  highContrast: false,
+  reduceTransparency: false,
+);
+const _dark = (
+  name: '深色',
+  theme: ThemeMode.dark,
+  highContrast: false,
+  reduceTransparency: false,
+);
+const _accessible = [
+  (
+    name: '淺色提高對比',
+    theme: ThemeMode.light,
+    highContrast: true,
+    reduceTransparency: false,
+  ),
+  (
+    name: '深色降低透明度',
+    theme: ThemeMode.dark,
+    highContrast: false,
+    reduceTransparency: true,
+  ),
+];
+
+/// 紅字只能是錯誤、刪除類動作與緊急聯絡。
+final _redAllowed = RegExp('刪除|移除|撤銷|登出|停用|放棄|失敗|無法|無效|過期|緊急|衝突|不正確');
+
+ColorScheme _schemeOf(_Mode mode) =>
+    (mode.theme == ThemeMode.dark
+            ? AppTheme.dark(highContrast: mode.highContrast)
+            : AppTheme.light(highContrast: mode.highContrast))
+        .colorScheme;
+
+Future<void> _loadShotFonts(WidgetTester tester) => tester.runAsync(() async {
+  Future<ByteData> file(String path) async =>
+      ByteData.sublistView(File(path).readAsBytesSync());
+  for (final family in ['Roboto', 'CupertinoSystemText', 'FlutterTest']) {
+    final loader = FontLoader(family);
+    for (final weight in ['Regular', 'Bold']) {
+      loader.addFont(
+        file('test/fixtures/fonts/noto-sans-tc/NotoSansTC-$weight.ttf'),
+      );
+    }
+    await loader.load();
+  }
+  await (FontLoader('packages/cupertino_icons/CupertinoIcons')..addFont(
+        rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
+      ))
+      .load();
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+});
+
+Future<void> _shoot(WidgetTester tester, String name) async {
+  final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+  final size = tester.view.physicalSize;
+  await tester.runAsync(() async {
+    final image = await layer.toImage(Offset.zero & size);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    File('$_shotsDir/$name.png')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
+void main() {
+  final byName = {for (final scene in higScenes()) scene.name: scene};
+  final selected = _sceneNames == 'all'
+      ? byName.keys.toList()
+      : _sceneNames.isNotEmpty
+      ? _sceneNames.split(',')
+      : null;
+
+  void check(String sceneName, _Mode mode) {
+    testWidgets('$sceneName（${mode.name}）符合共用外觀', (tester) async {
+      tester.view.physicalSize = _pad
+          ? const Size(2048, 1536)
+          : const Size(786, 1704);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      if (_shotsDir.isNotEmpty) await _loadShotFonts(tester);
+      final scheme = _schemeOf(mode);
+      late List<String> violations;
+      late Set<String> reds;
+      await runHigScene(
+        tester,
+        byName[sceneName]!,
+        mode.theme,
+        (_) async {
+          violations = lookViolations(
+            tester,
+            scheme: scheme,
+            checkButtonHeights: byName[sceneName]!.textScale == 1,
+          );
+          reds = redTexts(tester, scheme);
+          if (_shotsDir.isNotEmpty) {
+            await _shoot(
+              tester,
+              '$sceneName-${_pad ? 'pad' : 'phone'}-${mode.name}',
+            );
+          }
+        },
+        highContrast: mode.highContrast,
+        reduceTransparency: mode.reduceTransparency,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      if (_shotsDir.isNotEmpty) {
+        debugPrint('LOOK\t$sceneName\t${mode.name}\t$violations\t$reds');
+        return;
+      }
+      expect(violations, isEmpty);
+      expect(
+        reds.where((t) => !_redAllowed.hasMatch(t)),
+        isEmpty,
+        reason: '紅色只用於錯誤、刪除與緊急聯絡',
+      );
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  for (final name in selected ?? _scenes) {
+    check(name, _light);
+    check(name, _dark);
+  }
+  if (selected != null) return;
+  for (final name in ['trips-list', 'trip-timeline', 'trip-map']) {
+    for (final mode in _accessible) {
+      check(name, mode);
+    }
+  }
+  for (final name in _axScenes) {
+    check(name, _light);
+    check(name, _dark);
+  }
+}

@@ -126,6 +126,10 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
             ),
             const SizedBox(width: TpSpacing.s2),
             IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.tintFill,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
+              ),
               key: const ValueKey('dest-poi-search-btn'),
               tooltip: '搜尋地點',
               onPressed: widget.enabled ? _run : null,

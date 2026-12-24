@@ -598,7 +598,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('選中 Day 是淡柔褐底；目前卡以粗體白字區分，不用柔褐文字（#716）', (tester) async {
+  testWidgets('選中 Day 是淡柔褐底；目前卡以粗體區分，不用柔褐文字（#716）', (tester) async {
     TripMapCanvasConfig? mapConfig;
     await tester.pumpWidget(
       _buildScreen(
@@ -619,8 +619,11 @@ void main() {
         .widget<Text>(find.byKey(ValueKey('entry-card-title-$id')))
         .style!;
     expect(find.byKey(const ValueKey('active-entry-card-11')), findsOneWidget);
-    expect(titleStyle(11).color, Colors.white);
-    expect(titleStyle(12).color, Colors.white);
+    final scheme = Theme.of(
+      tester.element(find.byKey(const ValueKey('entry-card-title-11'))),
+    ).colorScheme;
+    expect(titleStyle(11).color, scheme.onSurface);
+    expect(titleStyle(12).color, scheme.onSurface);
     expect(titleStyle(11).fontWeight, FontWeight.w700);
     expect(titleStyle(12).fontWeight, FontWeight.w500);
 
@@ -632,10 +635,7 @@ void main() {
     );
     expect(
       selector.indicatorColor,
-      Color.alphaBlend(
-        TpSystemColorsDark.tintBackground,
-        TpSystemColorsDark.secondary,
-      ),
+      scheme.primaryContainer,
       reason: '地圖選中 Day 是淡柔褐底（原型 A2-map）',
     );
   });
@@ -1031,19 +1031,19 @@ void main() {
     expect(fill.color.a, greaterThanOrEqualTo(0.3));
   });
 
-  testWidgets('淺色模式下卡片文字也用媒體上的白色前景（與深色對齊）', (tester) async {
+  testWidgets('淺色模式下卡片文字用淺色的主文字與次文字色', (tester) async {
     await tester.pumpWidget(_buildScreen([_dayOne], theme: AppTheme.light()));
     await tester.pumpAndSettle();
 
     final title = tester.widget<Text>(
       find.byKey(const ValueKey('entry-card-title-12')),
     );
-    expect(title.style!.color, Colors.white);
+    final scheme = AppTheme.light().colorScheme;
+    expect(title.style!.color, scheme.onSurface);
     final meta = tester.widget<Text>(
       find.byKey(const ValueKey('entry-card-meta-11')),
     );
-    expect(meta.style!.color!.a, greaterThanOrEqualTo(0.6));
-    expect(meta.style!.color!.r, 1);
+    expect(meta.style!.color, scheme.onSurfaceVariant);
   });
 
   testWidgets('卡片之間有分隔線，第一張卡前面沒有', (tester) async {

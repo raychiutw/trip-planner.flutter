@@ -20,7 +20,7 @@ import '../../models/expense_settlement.dart';
 import '../../models/split_core.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
-import '../../ui/tp_filled_button.dart';
+import '../../ui/tp_button.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_state_view.dart';
@@ -180,7 +180,6 @@ class _SettlementBodyState extends ConsumerState<_SettlementBody> {
           intro(
             '還缺 ${missing.map((c) => currencyLabel(c, options)).join('、')} '
             '的匯率，補上後才能合併結算。',
-            color: theme.colorScheme.error,
           ),
         );
       }
@@ -520,7 +519,7 @@ class _RatesFormState extends ConsumerState<_RatesForm> {
                 ),
               Align(
                 alignment: Alignment.centerRight,
-                child: TpFilledButton(
+                child: TpButton(
                   key: const ValueKey('settle-rates-save'),
                   label: _saving ? '儲存中…' : '儲存匯率',
                   onPressed: invalid.isEmpty && !_saving ? _save : null,

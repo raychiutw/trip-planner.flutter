@@ -519,8 +519,13 @@ class _FakeTripMapCanvasState extends State<_FakeTripMapCanvas> {
     ),
     child: ColoredBox(
       key: const ValueKey('fake-trip-map-canvas'),
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: const Center(child: Text('Google Map fixture')),
+      color: const Color(0xFFDDE8EC),
+      child: const Center(
+        child: Text(
+          'Google Map fixture',
+          style: TextStyle(color: Color(0xFF2A1F18)),
+        ),
+      ),
     ),
   );
 }

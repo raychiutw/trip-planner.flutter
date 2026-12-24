@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/providers.dart';
 import '../theme/tokens.dart';
-import '../ui/tp_filled_button.dart';
+import '../ui/tp_button.dart';
 import 'adaptive.dart';
 import 'app_lock.dart';
 import 'clock.dart';
@@ -299,15 +299,13 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: TpSpacing.s6),
-                      TpFilledButton(label: '使用 $label 解鎖', onPressed: _unlock),
+                      TpButton(label: '使用 $label 解鎖', onPressed: _unlock),
                       const SizedBox(height: TpSpacing.s2),
-                      CupertinoButton(
-                        minimumSize: const Size.square(TpSpacing.tapMin),
+                      TpButton(
+                        label: '登出',
                         onPressed: () => unawaited(_askLogout()),
-                        child: Text(
-                          '登出',
-                          style: TextStyle(color: theme.colorScheme.error),
-                        ),
+                        size: TpButtonSize.inline,
+                        role: TpButtonRole.destructive,
                       ),
                     ],
                   ),

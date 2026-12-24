@@ -64,7 +64,6 @@ class _TripMapWebFallbackState extends State<TripMapWebFallback> {
         children: [
           const Text('請使用 Google 地圖查看完整地圖'),
           TextButton.icon(
-            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
             onPressed: _opening ? null : _open,
             icon: const Icon(CupertinoIcons.arrow_up_right_square),
             label: const Text('在 Google 地圖開啟'),

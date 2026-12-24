@@ -25,6 +25,7 @@ import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
+import 'package:tripline/ui/tp_button.dart';
 
 class _MockTripRepo extends Mock implements TripRepository {}
 
@@ -477,7 +478,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final key in ['create-date-start', 'create-date-end']) {
       expect(
-        tester.widget<OutlinedButton>(find.byKey(ValueKey(key))).onPressed,
+        tester.widget<TpButton>(find.byKey(ValueKey(key))).onPressed,
         isNull,
       );
     }

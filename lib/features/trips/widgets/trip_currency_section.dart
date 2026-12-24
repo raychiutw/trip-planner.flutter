@@ -9,7 +9,7 @@ import '../../../app/adaptive.dart';
 import '../../../models/expense_settings.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_action_item.dart';
-import '../../../ui/tp_filled_button.dart';
+import '../../../ui/tp_button.dart';
 import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_settings_group.dart';
 
@@ -203,7 +203,7 @@ class _TripCurrencySectionState extends State<TripCurrencySection> {
         Text('匯率與合併結算在「分帳 › 幣別與匯率」設定。', style: muted),
         if (widget.onConfirm != null) ...[
           const SizedBox(height: TpSpacing.s3),
-          TpFilledButton(
+          TpButton(
             key: const ValueKey('trip-currency-confirm'),
             label: '確認幣別',
             onPressed: widget.enabled ? widget.onConfirm : null,

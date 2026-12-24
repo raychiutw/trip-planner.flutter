@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../theme/button_styles.dart';
 import '../theme/tokens.dart';
 import 'tp_glass_surface.dart';
 import 'tp_large_content_viewer.dart';
@@ -58,7 +59,6 @@ class TpToolbarTextButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return TpLargeContentViewer(
       label: label,
       onActivate: onPressed,
@@ -68,15 +68,10 @@ class TpToolbarTextButton extends StatelessWidget {
           minHeight: TpSpacing.tapMin,
         ),
         child: TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            backgroundColor: prominent ? scheme.tintFill : null,
-            foregroundColor: prominent ? scheme.onPrimary : null,
-            disabledBackgroundColor: prominent
-                ? scheme.onSurface.withValues(alpha: 0.12)
-                : null,
-            shape: prominent ? const StadiumBorder() : null,
+          style: tpButtonStyle(
+            Theme.of(context),
+            size: TpButtonSize.capsule,
+            role: prominent ? TpButtonRole.primary : TpButtonRole.secondary,
           ),
           onPressed: onPressed,
           child: Text(label, maxLines: 1),
@@ -120,7 +115,8 @@ class TpToolbarDoneButton extends StatelessWidget {
               minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
               backgroundColor: scheme.tintFill,
               foregroundColor: scheme.onPrimary,
-              disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
+              disabledBackgroundColor: scheme.surfaceContainerHigh,
+              disabledForegroundColor: scheme.onSurfaceVariant,
               shape: const CircleBorder(),
             ),
             onPressed: onPressed,

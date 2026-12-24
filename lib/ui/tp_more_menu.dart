@@ -430,12 +430,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
       busy: widget.busy,
       busyLabel: widget.busyLabel,
       child:
-          widget.triggerChild ??
-          Icon(
-            CupertinoIcons.ellipsis,
-            size: 22,
-            color: Theme.of(context).colorScheme.primary,
-          ),
+          widget.triggerChild ?? const Icon(CupertinoIcons.ellipsis, size: 22),
     );
   }
 

@@ -28,13 +28,13 @@ void main() {
           : AppTheme.dark();
       final card = theme.colorScheme.surfaceContainerLow;
 
-      // iOS 基準：CupertinoSwitch 預設的關閉軌道與白色滑塊。
+      // iOS 基準：CupertinoSwitch 預設的關閉軌道，滑塊兩個平台都用米白（不用純白）。
       const iosFill = CupertinoColors.secondarySystemFill;
       final iosTrack = Color.alphaBlend(
         brightness == Brightness.dark ? iosFill.darkColor : iosFill.color,
         card,
       );
-      const iosThumb = CupertinoColors.white;
+      const iosThumb = Color(0xFFFDF9F2);
 
       final track = theme.switchTheme.trackColor?.resolve({});
       final thumb = theme.switchTheme.thumbColor?.resolve({});

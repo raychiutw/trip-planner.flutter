@@ -13,7 +13,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
 import '../ui/tp_action_item.dart';
 import '../ui/tp_app_bar.dart';
@@ -169,15 +168,9 @@ class _PickerToolbar extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        TextButton(
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: const Size.square(TpSpacing.tapMin),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            alignment: AlignmentDirectional.centerStart,
-          ),
+        TpToolbarTextButton(
+          label: '取消',
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
         ),
         TpToolbarDoneButton(onPressed: onDone),
       ],
@@ -747,18 +740,7 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
       sheet: const SizedBox.shrink(),
     );
     final quality = tpGlassQuality(context);
-    // sheet 疊在內容之上，深色走 iOS elevated 層級（#319 真機對照參考影片）；
-    // 只在 host 套一次，content／selection／form sheet 共用同一層級。
-    final theme = Theme.of(context);
-    final elevatedTheme = AppTheme.elevatedTheme(theme);
-    final elevatedSurface = elevatedTheme.colorScheme.surface;
-    final settings = quality == GlassQuality.minimal
-        ? tpResolveGlassSettings(
-            context,
-            const LiquidGlassSettings(),
-            opaqueColor: elevatedSurface,
-          )
-        : null;
+    final surface = Theme.of(context).colorScheme.surface;
     return _withEscapeDismiss(
       PopScope<T>(
         canPop: _isClosing,
@@ -768,7 +750,7 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
         child: GlassModalSheetScaffold(
           controller: widget.controller,
           body: const SizedBox.expand(),
-          sheet: Theme(data: elevatedTheme, child: _sheet!),
+          sheet: _sheet!,
           initialState: widget.initialState,
           fullSize: appSheetLargeHeight(context),
           // 固定 sheet 只提供一個 detent；同位置的 medium/large 會讓 1.x
@@ -776,8 +758,8 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
           detents: widget.resizable
               ? const {GlassSheetDetent.medium, GlassSheetDetent.large}
               : const {GlassSheetDetent.large},
-          settings: settings,
-          expandedColor: elevatedSurface,
+          settings: tpSheetGlassSettings(context),
+          expandedColor: surface,
           quality: quality,
           padding: EdgeInsets.zero,
           interactionScale: _reduceMotion
@@ -967,17 +949,14 @@ class _RegularAppContentSheetState<T>
               child: GlassContainer(
                 useOwnLayer: true,
                 clipBehavior: Clip.antiAlias,
-                settings: tpNavigationGlassSettings(context),
+                settings: tpSheetGlassSettings(context),
                 quality: tpGlassQuality(context),
-                child: Theme(
-                  data: AppTheme.elevatedTheme(Theme.of(context)),
-                  child: _AppContentSheet<T>(
-                    title: widget.title,
-                    contentBuilder: widget.contentBuilder,
-                    onClose: _close,
-                    navigatorKey: widget.navigatorKey,
-                    dismissible: widget.dismissible,
-                  ),
+                child: _AppContentSheet<T>(
+                  title: widget.title,
+                  contentBuilder: widget.contentBuilder,
+                  onClose: _close,
+                  navigatorKey: widget.navigatorKey,
+                  dismissible: widget.dismissible,
                 ),
               ),
             ),
@@ -1266,6 +1245,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final field = CupertinoSearchTextField(
       key: widget.fieldKey,
       controller: widget.controller,
@@ -1277,7 +1257,12 @@ class _AppSearchFieldState extends State<AppSearchField> {
       onSubmitted: _submitted,
       autofocus: widget.autofocus,
       enabled: widget.enabled,
-      backgroundColor: widget.embedded ? Colors.transparent : null,
+      backgroundColor: widget.embedded
+          ? Colors.transparent
+          : scheme.surfaceContainerHigh,
+      style: TextStyle(color: scheme.onSurface),
+      placeholderStyle: TextStyle(color: scheme.onSurfaceVariant),
+      itemColor: scheme.onSurfaceVariant,
     );
     final label = widget.semanticLabel;
     // 有些版面下，CupertinoSearchTextField 外層的可點擊節點沒有名稱（探索頁實測：

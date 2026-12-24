@@ -13,6 +13,7 @@ import 'package:tripline/models/oauth.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_button.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -268,7 +269,7 @@ void main() {
     );
     expect(find.text('登出裝置失敗，請稍後再試'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '重試'), findsOneWidget);
-    expect(tester.widget<FilledButton>(revokeFinder).onPressed, isNotNull);
+    expect(tester.widget<TpButton>(revokeFinder).onPressed, isNotNull);
   });
 
   testWidgets('不提供死按鈕的批次登出，逐一登出失敗仍可重試', (tester) async {

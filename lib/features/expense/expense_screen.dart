@@ -16,7 +16,7 @@ import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
-import '../../ui/tp_filled_button.dart';
+import '../../ui/tp_button.dart';
 import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_settings_group.dart';
@@ -345,10 +345,10 @@ class _ConfirmCurrenciesPrompt extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: TpSpacing.s3),
-                  TpFilledButton(
+                  TpButton(
                     key: const ValueKey('expense-confirm-currencies'),
                     label: '確認幣別',
-                    tonal: true,
+                    role: TpButtonRole.secondary,
                     onPressed: () => context.push(
                       '/edit-trip/${Uri.encodeComponent(tripId)}',
                     ),

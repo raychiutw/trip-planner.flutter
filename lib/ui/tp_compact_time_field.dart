@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart'
         CupertinoTheme;
 import 'package:flutter/material.dart';
 
+import '../theme/button_styles.dart';
 import '../theme/tokens.dart';
 
 /// 輪盤的分鐘間隔 —— 維持 5 分鐘。
@@ -215,18 +216,10 @@ class _TpCompactTimeFieldState extends State<TpCompactTimeField> {
         TextButton(
           key: widget.buttonKey,
           onPressed: widget.enabled ? _toggle : null,
-          style: TextButton.styleFrom(
-            backgroundColor: scheme.primaryContainer,
-            foregroundColor: scheme.onPrimaryContainer,
-            disabledBackgroundColor: scheme.surfaceContainerHigh,
-            disabledForegroundColor: scheme.onSurfaceVariant,
-            shape: const StadiumBorder(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: TpSpacing.s3,
-              vertical: TpSpacing.s2,
-            ),
-            minimumSize: const Size(0, TpSpacing.tapMin),
-            textStyle: theme.textTheme.bodyLarge,
+          style: tpButtonStyle(
+            theme,
+            size: TpButtonSize.value,
+            role: TpButtonRole.secondary,
           ),
           child: Semantics(
             hint: expanded ? '點兩下收合時間選擇' : '點兩下展開時間選擇',

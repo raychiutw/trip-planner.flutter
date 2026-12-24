@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_glass_surface.dart';
 import '../map/map_adapter.dart';
+import '../../theme/button_styles.dart';
 
 class GooglePoiAccessoryCard extends StatelessWidget {
   const GooglePoiAccessoryCard({
@@ -20,10 +21,7 @@ class GooglePoiAccessoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final foreground = tpBarForeground(
-      context,
-      onMedia: TpMediaBackdropScope.of(context),
-    );
+    final foreground = tpBarForeground(context);
     final name = selection.name.trim().isEmpty
         ? 'Google 地圖地點'
         : selection.name.trim();
@@ -76,10 +74,14 @@ class GooglePoiAccessoryCard extends StatelessWidget {
                 excludeSemantics: true,
                 child: TextButton.icon(
                   key: const ValueKey('google-poi-open'),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-                    foregroundColor: foreground,
-                  ),
+                  style:
+                      tpButtonStyle(
+                        Theme.of(context),
+                        size: TpButtonSize.inline,
+                        role: TpButtonRole.plain,
+                      ).copyWith(
+                        foregroundColor: WidgetStatePropertyAll(foreground),
+                      ),
                   onPressed: onOpen,
                   icon: const Icon(CupertinoIcons.arrow_up_right, size: 18),
                   label: const Text('在 Google 地圖開啟'),

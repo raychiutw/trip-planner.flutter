@@ -44,7 +44,7 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'share-create-failed': {'(無標籤) 40x40'},
   'share-list-load-failed': {'(無標籤) 40x40'},
   'offline-banner-network': {'搜尋行程 361x36'},
-  'offline-banner-pending': {'搜尋行程 361x36', '立即重試 100x40'},
+  'offline-banner-pending': {'搜尋行程 361x36'},
   // 通知橫幅場景的底下是收藏頁，搜尋欄同 'favorites'。
   // 「匿名分享」勾選框 40x40，與分享頁建立表單同一個元件（'share-manage'）。
   'share-edit-sheet': {'(無標籤) 40x40'},

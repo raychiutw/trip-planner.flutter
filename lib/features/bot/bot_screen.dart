@@ -15,7 +15,7 @@ import '../../app/app_loading_skeleton.dart';
 import '../../models/my_bot.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_brand_hero.dart';
-import '../../ui/tp_filled_button.dart';
+import '../../ui/tp_button.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_tag.dart';
@@ -65,12 +65,12 @@ class _BotScreenState extends ConsumerState<BotScreen> {
                 children: [
                   _IntroHero(
                     action: loggedIn
-                        ? TpFilledButton(
+                        ? TpButton(
                             key: const ValueKey('bot-connect-new'),
                             label: '接上新的 Bot',
                             onPressed: _connectNew,
                           )
-                        : TpFilledButton(
+                        : TpButton(
                             key: const ValueKey('bot-login'),
                             label: '登入',
                             onPressed: () => context.go(

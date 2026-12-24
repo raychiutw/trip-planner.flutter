@@ -27,7 +27,7 @@ class _FakeTripMapCanvasState extends State<_FakeTripMapCanvas> {
   Widget build(BuildContext context) {
     return ColoredBox(
       key: const ValueKey('fake-trip-map-canvas'),
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      color: const Color(0xFFDDE8EC),
       child: Stack(
         children: [
           Text(

@@ -55,13 +55,7 @@ class WelcomeScreen extends StatelessWidget {
                 TextButton(
                   key: const ValueKey('welcome-login-top'),
                   onPressed: onLogin,
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.primary,
-                    minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: TpSpacing.s4,
-                    ),
-                  ),
+
                   child: const Text('登入'),
                 ),
                 SizedBox(width: TpSpacing.s1 + inset.right),
@@ -145,14 +139,6 @@ class _Hero extends StatelessWidget {
   }
 }
 
-/// 文字連結的文字左緣要跟標題、主按鈕的內容左緣對齊：去掉 TextButton 預設的
-/// 水平內距，點擊區仍保持 44pt 高。
-final _flushLinkStyle = TextButton.styleFrom(
-  padding: EdgeInsets.zero,
-  minimumSize: const Size(0, 44),
-  alignment: AlignmentDirectional.centerStart,
-);
-
 class _HeroCopy extends StatelessWidget {
   const _HeroCopy({
     required this.onLogin,
@@ -209,7 +195,6 @@ class _HeroCopy extends StatelessWidget {
           TextButton(
             key: const ValueKey('welcome-signup'),
             onPressed: onSignup,
-            style: _flushLinkStyle,
             child: const Text('沒有帳號，建立帳號'),
           ),
       ],
@@ -224,9 +209,7 @@ class _VerifiedBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final successColor = theme.brightness == Brightness.dark
-        ? TpSystemColorsDark.success
-        : TpSystemColorsLight.success;
+    final tone = theme.colorScheme.tone(TpTone.brown);
     return Semantics(
       key: const ValueKey('welcome-verified-banner'),
       container: true,
@@ -239,7 +222,7 @@ class _VerifiedBanner extends StatelessWidget {
           vertical: TpSpacing.s3,
         ),
         decoration: BoxDecoration(
-          color: successColor.withValues(alpha: 0.12),
+          color: tone.container,
           borderRadius: BorderRadius.circular(TpRadius.md),
           border: MediaQuery.highContrastOf(context)
               ? Border.all(color: theme.colorScheme.onSurface)
@@ -247,7 +230,10 @@ class _VerifiedBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(CupertinoIcons.check_mark_circled_solid, color: successColor),
+            Icon(
+              CupertinoIcons.check_mark_circled_solid,
+              color: tone.foreground,
+            ),
             const SizedBox(width: TpSpacing.s2),
             Expanded(
               child: Text(
@@ -493,16 +479,7 @@ class _LoginButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 52),
-        padding: const EdgeInsets.symmetric(horizontal: 26),
-        shape: const StadiumBorder(),
-        textStyle: Theme.of(context).textTheme.titleMedium,
-      ),
-      child: const Text('登入後開始使用'),
-    );
+    return FilledButton(onPressed: onPressed, child: const Text('登入後開始使用'));
   }
 }
 
@@ -562,9 +539,6 @@ class _LandingArt extends StatelessWidget {
             painter: _LandingArtPainter(
               kind: kind,
               scheme: Theme.of(context).colorScheme,
-              successColor: Theme.of(context).brightness == Brightness.dark
-                  ? TpSystemColorsDark.success
-                  : TpSystemColorsLight.success,
             ),
           ),
         ),
@@ -574,15 +548,10 @@ class _LandingArt extends StatelessWidget {
 }
 
 class _LandingArtPainter extends CustomPainter {
-  const _LandingArtPainter({
-    required this.kind,
-    required this.scheme,
-    required this.successColor,
-  });
+  const _LandingArtPainter({required this.kind, required this.scheme});
 
   final _LandingArtKind kind;
   final ColorScheme scheme;
-  final Color successColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -627,7 +596,14 @@ class _LandingArtPainter extends CustomPainter {
     ];
     for (final (point, color, label) in stops) {
       canvas.drawCircle(point, 15, Paint()..color = color);
-      _drawText(canvas, label, point, Colors.white, 13, FontWeight.w800);
+      _drawText(
+        canvas,
+        label,
+        point,
+        TpSystemColorsLight.onTint,
+        13,
+        FontWeight.w800,
+      );
     }
 
     final bubble = RRect.fromRectAndRadius(
@@ -781,9 +757,7 @@ class _LandingArtPainter extends CustomPainter {
           const Radius.circular(7),
         ),
         Paint()
-          ..color = healthy
-              ? successColor
-              : scheme.error.withValues(alpha: 0.8),
+          ..color = healthy ? scheme.tintFill : scheme.tone(TpTone.cocoa).fill,
       );
     }
     canvas.restore();
@@ -832,8 +806,6 @@ class _LandingArtPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LandingArtPainter oldDelegate) {
-    return oldDelegate.kind != kind ||
-        oldDelegate.scheme != scheme ||
-        oldDelegate.successColor != successColor;
+    return oldDelegate.kind != kind || oldDelegate.scheme != scheme;
   }
 }

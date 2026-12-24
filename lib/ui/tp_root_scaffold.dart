@@ -175,6 +175,9 @@ abstract final class TpRootBandMaterial {
   static const double maxSigma = 24;
   static const double falloff = 0.6;
   static const double fadeExtension = TpSpacing.s4;
+
+  /// 地圖上的帶用頁面色的半透明層，讓狀態列文字在淺色圖磚上可讀，又看得到地圖。
+  static const double mediaVeilOpacity = 0.6;
 }
 
 /// 釘選在 header 下方的控制列（如 Day selector）後方的遮蔽帶：
@@ -619,7 +622,7 @@ class _TpRootBand extends StatelessWidget {
       );
     }
     final fadeColor = onMedia
-        ? Colors.black.withValues(alpha: tpMediaScrimOpacity)
+        ? background.withValues(alpha: TpRootBandMaterial.mediaVeilOpacity)
         : background;
     final blur = ProgressiveBlur(
       maxSigma: TpRootBandMaterial.maxSigma,

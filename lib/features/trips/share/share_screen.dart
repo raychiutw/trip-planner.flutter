@@ -27,6 +27,7 @@ import '../../../ui/tp_action_item.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_segmented_control.dart';
 import 'share_controller.dart';
+import '../../../ui/tp_button.dart';
 
 const _shareSectionOrder = [
   'flights',
@@ -431,14 +432,13 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                           ),
                           if (_expiryKey == 'custom') ...[
                             const SizedBox(height: TpSpacing.s2),
-                            OutlinedButton.icon(
+                            TpButton(
                               key: const ValueKey('share-custom-expiry-date'),
+                              label: _customExpiryLabel(context),
                               onPressed: _pickCustomExpiryDate,
-                              icon: const Icon(
-                                CupertinoIcons.calendar,
-                                size: 18,
-                              ),
-                              label: Text(_customExpiryLabel(context)),
+                              icon: CupertinoIcons.calendar,
+                              size: TpButtonSize.value,
+                              role: TpButtonRole.secondary,
                             ),
                             if (_customDateMissing)
                               Padding(
@@ -530,27 +530,15 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                                 ),
                               ),
                             ),
-                          FilledButton(
+                          TpButton(
                             key: const ValueKey('share-create'),
+                            label: '建立分享連結',
                             onPressed: state.creating || _customDateMissing
                                 ? null
                                 : _createShare,
-                            child: state.creating
-                                ? Semantics(
-                                    key: const ValueKey(
-                                      'share-create-progress',
-                                    ),
-                                    liveRegion: true,
-                                    label: '正在建立分享連結',
-                                    child: const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator.adaptive(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                  )
-                                : const Text('建立分享連結'),
+                            size: TpButtonSize.wide,
+                            busy: state.creating,
+                            busyLabel: '正在建立分享連結',
                           ),
                         ],
                       ),
@@ -691,7 +679,6 @@ class _CreatedCardState extends State<_CreatedCard> {
       container: true,
       label: '分享連結已建立，連結只顯示這一次',
       child: Card(
-        color: theme.colorScheme.secondaryContainer,
         child: Padding(
           padding: const EdgeInsets.all(TpSpacing.s3),
           child: Column(
@@ -706,28 +693,31 @@ class _CreatedCardState extends State<_CreatedCard> {
                 spacing: TpSpacing.s1,
                 runSpacing: TpSpacing.s1,
                 children: [
-                  OutlinedButton.icon(
+                  TpButton(
                     key: const ValueKey('share-qr-toggle'),
+                    label: _showQr ? '隱藏 QR' : '顯示 QR',
                     onPressed: () => setState(() => _showQr = !_showQr),
-                    icon: Icon(
-                      _showQr
-                          ? CupertinoIcons.eye_slash
-                          : CupertinoIcons.qrcode,
-                      size: 18,
-                    ),
-                    label: Text(_showQr ? '隱藏 QR' : '顯示 QR'),
+                    icon: _showQr
+                        ? CupertinoIcons.eye_slash
+                        : CupertinoIcons.qrcode,
+                    size: TpButtonSize.inline,
+                    role: TpButtonRole.secondary,
                   ),
-                  OutlinedButton.icon(
+                  TpButton(
                     key: const ValueKey('share-native'),
+                    label: '分享',
                     onPressed: () => widget.onShare(widget.url),
-                    icon: const Icon(CupertinoIcons.share, size: 18),
-                    label: const Text('分享'),
+                    icon: CupertinoIcons.share,
+                    size: TpButtonSize.inline,
+                    role: TpButtonRole.secondary,
                   ),
-                  FilledButton.tonalIcon(
+                  TpButton(
                     key: const ValueKey('share-copy'),
+                    label: '複製連結',
                     onPressed: () => widget.onCopy(widget.url),
-                    icon: const Icon(CupertinoIcons.doc_on_doc, size: 18),
-                    label: const Text('複製連結'),
+                    icon: CupertinoIcons.doc_on_doc,
+                    size: TpButtonSize.inline,
+                    role: TpButtonRole.primary,
                   ),
                 ],
               ),
@@ -1064,11 +1054,13 @@ class _EditShareFormState extends State<_EditShareForm> {
         ),
         if (_expiryKey == 'custom') ...[
           const SizedBox(height: TpSpacing.s2),
-          OutlinedButton.icon(
+          TpButton(
             key: const ValueKey('share-edit-custom-expiry-date'),
+            label: _customExpiryLabel(context),
             onPressed: _pickCustomExpiryDate,
-            icon: const Icon(CupertinoIcons.calendar, size: 18),
-            label: Text(_customExpiryLabel(context)),
+            icon: CupertinoIcons.calendar,
+            size: TpButtonSize.value,
+            role: TpButtonRole.secondary,
           ),
         ],
         CheckboxListTile(

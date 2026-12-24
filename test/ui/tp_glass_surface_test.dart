@@ -10,34 +10,33 @@ import 'package:tripline/ui/tp_glass_surface.dart';
 /// 與模擬器截圖的量法一致：`pixelRatio: 3` 對齊 iPhone 的 @3x，1pt 的細邊在
 /// 實體像素上是 3px，取最左側 8px 內偏離內部填色最遠的那一點。
 void main() {
-  testWidgets('navigation glass separates text and visual backdrops', (
-    tester,
-  ) async {
-    LiquidGlassSettings? textBackdrop;
-    LiquidGlassSettings? visualBackdrop;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) {
-            textBackdrop = tpNavigationGlassSettings(context);
-            visualBackdrop = tpNavigationGlassSettings(
-              context,
-              recipe: TpNavigationGlassRecipe.platformView,
-            );
-            return const SizedBox();
-          },
-        ),
-      ),
-    );
-
-    expect(textBackdrop!.glassColor.a, lessThan(1));
-    expect(textBackdrop!.backerColor, isNull);
-    // 媒體背景仍需獨立暗化；一般態的透明度交由套件預設。
-    expect(
-      visualBackdrop!.glassColor,
-      Colors.black.withValues(alpha: tpMediaScrimOpacity),
-    );
-    expect(visualBackdrop!.backerColor, isNull);
+  testWidgets('地圖上的導覽玻璃與一般頁面同一組底色，都跟著 App 深淺', (tester) async {
+    for (final (theme, expected) in [
+      (AppTheme.light(), const Color(0xE6FDF9F2)),
+      (AppTheme.dark(), const Color(0xED372C23)),
+    ]) {
+      for (final onMedia in [false, true]) {
+        late LiquidGlassSettings settings;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: TpMediaBackdropScope(
+              onMedia: onMedia,
+              child: Builder(
+                builder: (context) {
+                  settings = tpNavigationGlassSettings(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(settings.glassColor, expected);
+        expect(settings.platformViewFallbackColor, expected);
+        expect(settings.backerColor, isNull);
+      }
+    }
   });
 
   testWidgets('navigation glass becomes opaque when contrast is increased', (
@@ -154,11 +153,12 @@ void main() {
     });
   }
 
-  // 媒體背景不分明暗模式都套同一層暗化 —— 地圖圖磚恆為亮色，
-  // `tripMapColorScheme()` 丟棄了 brightness 參數。
+  // 地圖圖磚恆為亮色，控制項則跟著 App 深淺，不另外暗化。
   for (final brightness in [Brightness.light, Brightness.dark]) {
-    final expectedTint = Colors.black.withValues(alpha: tpMediaScrimOpacity);
-    testWidgets('PlatformView ${brightness.name} glass 用清透玻璃加暗化層', (
+    final expectedTint = brightness == Brightness.dark
+        ? const Color(0xED372C23)
+        : const Color(0xE6FDF9F2);
+    testWidgets('PlatformView ${brightness.name} glass 跟著 App 深淺', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -193,7 +193,6 @@ void main() {
       tester,
     ) async {
       LiquidGlassSettings? regular;
-      LiquidGlassSettings? media;
       LiquidGlassSettings? packageDefaults;
       await tester.pumpWidget(
         MaterialApp(
@@ -201,10 +200,6 @@ void main() {
           home: Builder(
             builder: (context) {
               regular = tpNavigationGlassSettings(context);
-              media = tpNavigationGlassSettings(
-                context,
-                recipe: TpNavigationGlassRecipe.platformView,
-              );
               packageDefaults = GlassThemeData.of(
                 context,
               ).settingsFor(context)?.applyTo(const LiquidGlassSettings());
@@ -222,11 +217,9 @@ void main() {
           ? packageDefaults!.fresnelStrength
           : 0.5;
       expect(regular!.fresnelStrength, expectedFresnel);
-      expect(media!.fresnelStrength, expectedFresnel);
       expect(regular!.fresnelStrength, lessThanOrEqualTo(0.5));
       final expectedLightIntensity = packageDefaults!.lightIntensity * 0.35;
       expect(regular!.lightIntensity, closeTo(expectedLightIntensity, 1e-9));
-      expect(media!.lightIntensity, closeTo(expectedLightIntensity, 1e-9));
       expect(
         regular!.lightIntensity,
         lessThanOrEqualTo(packageDefaults!.lightIntensity),
@@ -238,12 +231,10 @@ void main() {
           ? 0.3
           : packageDefaults!.edgeAbsorption;
       expect(regular!.edgeAbsorption, closeTo(expectedEdgeAbsorption, 1e-9));
-      expect(media!.edgeAbsorption, closeTo(expectedEdgeAbsorption, 1e-9));
       expect(regular!.ambientStrength, packageDefaults!.ambientStrength);
       expect(regular!.ambientRim, packageDefaults!.ambientRim);
       expect(regular!.refractiveIndex, packageDefaults!.refractiveIndex);
       expect(regular!.blur, tpNavigationGlassBlur);
-      expect(media!.blur, tpNavigationGlassBlur);
       expect(tpNavigationGlassBlur, 10);
     });
   }

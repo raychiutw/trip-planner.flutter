@@ -675,7 +675,13 @@ void main() {
       await tester.tap(lastTrip);
       await tester.pumpAndSettle();
       final dayPicker = find.byKey(const ValueKey('add-to-trip-day'));
+      await tester.scrollUntilVisible(
+        dayPicker,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.ensureVisible(dayPicker);
+      await tester.pumpAndSettle();
       await tester.tap(dayPicker);
       await tester.pumpAndSettle();
       final lastDay = find.text('Day 2 · 2026-09-26');
@@ -1026,11 +1032,8 @@ void main() {
       );
       expect(
         tester
-            .widget<OutlinedButton>(
-              find.descendant(
-                of: selector,
-                matching: find.byType(OutlinedButton),
-              ),
+            .widget<TextButton>(
+              find.descendant(of: selector, matching: find.byType(TextButton)),
             )
             .onPressed,
         isNull,

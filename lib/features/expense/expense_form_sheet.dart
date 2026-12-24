@@ -26,6 +26,7 @@ import 'expense_date_calendar.dart';
 import 'expense_providers.dart';
 import 'thousands_formatter.dart';
 import 'expense_widgets.dart';
+import '../../theme/button_styles.dart';
 
 /// [expense] 有值是編輯；[copyFrom] 有值是以那筆為底新增一筆；[correction] 是被拒絕的
 /// 支出（id 與送出內容），套在 [expense]（沒有就是新增）上修正，成功後呼叫 [onSubmitted]。
@@ -365,10 +366,16 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
         onActivate: _closeSplit,
         child: TextButton.icon(
           key: const ValueKey('expense-split-back'),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-            padding: const EdgeInsets.only(right: TpSpacing.s2),
-          ),
+          style:
+              tpButtonStyle(
+                Theme.of(context),
+                size: TpButtonSize.capsule,
+                role: TpButtonRole.plain,
+              ).copyWith(
+                padding: const WidgetStatePropertyAll(
+                  EdgeInsets.only(right: TpSpacing.s2),
+                ),
+              ),
           onPressed: _closeSplit,
           icon: const Icon(CupertinoIcons.chevron_back, size: 20),
           label: Text(_sheetTitle, maxLines: 1),

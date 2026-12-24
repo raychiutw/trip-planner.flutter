@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../models/entry.dart';
 import '../../../theme/tokens.dart';
 import '../../map/google_maps_external_launcher.dart';
+import '../../../theme/button_styles.dart';
 
 typedef EntryMapUrlLaunch = Future<bool> Function(Uri uri, {LaunchMode mode});
 
@@ -106,9 +107,10 @@ class _MapLinkButton extends StatelessWidget {
         onTap: onPressed,
         excludeSemantics: true,
         child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            minimumSize: const Size(0, TpSpacing.tapMin),
+          style: tpButtonStyle(
+            Theme.of(context),
+            size: TpButtonSize.inline,
+            role: TpButtonRole.secondary,
           ),
           onPressed: onPressed,
           icon: const Icon(CupertinoIcons.location_solid, size: 15),

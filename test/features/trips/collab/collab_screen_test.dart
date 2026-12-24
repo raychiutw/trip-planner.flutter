@@ -15,6 +15,7 @@ import 'package:tripline/models/trip_member.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_field_hint.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_button.dart';
 
 class _MockCollabRepo extends Mock implements CollabRepository {}
 
@@ -222,8 +223,8 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    FilledButton addButton() =>
-        tester.widget<FilledButton>(find.byKey(const ValueKey('collab-add')));
+    TpButton addButton() =>
+        tester.widget<TpButton>(find.byKey(const ValueKey('collab-add')));
     expect(addButton().onPressed, isNull);
     expect(find.byKey(const ValueKey('collab-email-hint')), findsOneWidget);
 
@@ -342,7 +343,12 @@ void main() {
       isTrue,
     );
     final progress = tester.widget<Semantics>(
-      find.byKey(const ValueKey('collab-invite-progress')),
+      find.descendant(
+        of: find.byKey(const ValueKey('collab-add')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.liveRegion == true,
+        ),
+      ),
     );
     expect(progress.properties.liveRegion, isTrue);
     expect(progress.properties.label, '正在新增共編成員');
@@ -406,7 +412,7 @@ void main() {
     expect(find.byKey(const ValueKey('collab-action-error')), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const ValueKey('collab-add')))
+          .widget<TpButton>(find.byKey(const ValueKey('collab-add')))
           .onPressed,
       isNotNull,
     );

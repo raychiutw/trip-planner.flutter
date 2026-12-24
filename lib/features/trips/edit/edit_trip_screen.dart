@@ -27,6 +27,7 @@ import '../widgets/trip_currency_section.dart';
 import 'edit_trip_controller.dart';
 import 'trip_expense_settings_controller.dart';
 import '../../../models/display_format.dart';
+import '../../../ui/tp_button.dart';
 
 const _langs = {'zh-TW': '繁體中文', 'en': 'English', 'ja': '日本語'};
 
@@ -567,17 +568,21 @@ class _DayManagementSection extends StatelessWidget {
             spacing: TpSpacing.s2,
             runSpacing: TpSpacing.s2,
             children: [
-              OutlinedButton.icon(
+              TpButton(
                 key: const ValueKey('edit-add-day-start'),
+                label: '加到最前',
                 onPressed: mutating ? null : onAddStart,
-                icon: const Icon(CupertinoIcons.chevron_left_2),
-                label: const Text('加到最前'),
+                icon: CupertinoIcons.chevron_left_2,
+                size: TpButtonSize.inline,
+                role: TpButtonRole.secondary,
               ),
-              OutlinedButton.icon(
+              TpButton(
                 key: const ValueKey('edit-add-day-end'),
+                label: '加到最後',
                 onPressed: mutating ? null : onAddEnd,
-                icon: const Icon(CupertinoIcons.chevron_right_2),
-                label: const Text('加到最後'),
+                icon: CupertinoIcons.chevron_right_2,
+                size: TpButtonSize.inline,
+                role: TpButtonRole.secondary,
               ),
             ],
           ),
@@ -762,16 +767,14 @@ class _ShiftDateSection extends StatelessWidget {
           const SizedBox(height: TpSpacing.s3),
           Align(
             alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
+            child: TpButton(
               key: const ValueKey('edit-shift-days'),
+              label: '平移日期',
               onPressed: shifting ? null : onShift,
-              icon: shifting
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    )
-                  : const Icon(CupertinoIcons.calendar),
-              label: const Text('平移日期'),
+              icon: CupertinoIcons.calendar,
+              size: TpButtonSize.inline,
+              role: TpButtonRole.secondary,
+              busy: shifting,
             ),
           ),
         ],

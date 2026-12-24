@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/adaptive.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_button.dart';
 
 /// 「請你的 Bot 處理」說明卡：顯示一句可複製的指令，並提供前往 Bot 分頁接入的入口。
 class AskYourBotCard extends StatelessWidget {
@@ -62,12 +63,14 @@ class AskYourBotCard extends StatelessWidget {
               runSpacing: TpSpacing.s2,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                FilledButton.icon(
+                TpButton(
                   key: const ValueKey('ask-bot-copy'),
+                  label: '複製指令',
                   onPressed: () =>
                       copyWithNotice(context, command, notice: '已複製指令'),
-                  icon: const Icon(CupertinoIcons.doc_on_doc),
-                  label: const Text('複製指令'),
+                  icon: CupertinoIcons.doc_on_doc,
+                  size: TpButtonSize.inline,
+                  role: TpButtonRole.secondary,
                 ),
                 TextButton(
                   key: const ValueKey('ask-bot-connect'),

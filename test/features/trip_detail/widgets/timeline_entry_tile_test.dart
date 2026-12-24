@@ -9,6 +9,7 @@ import 'package:tripline/models/entry.dart';
 import 'package:tripline/features/trip_detail/widgets/timeline_entry_tile.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
+import 'package:tripline/ui/tp_tag.dart';
 import 'package:tripline/ui/tp_action_item.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 
@@ -474,7 +475,7 @@ void main() {
       expectBrandNode(tester, 2);
     });
 
-    testWidgets('POI 類型不改變中性卡片 surface 與邊框', (tester) async {
+    testWidgets('POI 類型不改變卡片底色，也不加邊框', (tester) async {
       await pumpTile(
         tester,
         const TimelineEntry(
@@ -495,7 +496,7 @@ void main() {
               as BoxDecoration;
       final colors = AppTheme.light().colorScheme;
       expect(decoration.color, colors.surfaceContainerLow);
-      expect(decoration.border!.top.color, colors.outlineVariant);
+      expect(decoration.border!.top.color.a, 0);
     });
 
     testWidgets('master 為 null → accentDeep;startTime 缺則用 time', (
@@ -557,7 +558,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('類型小標用柔褐深階，其他內文維持中性', (tester) async {
+    testWidgets('類型標籤用分類色階，其他內文維持中性', (tester) async {
       await pumpTile(
         tester,
         const TimelineEntry(
@@ -577,10 +578,9 @@ void main() {
       final colors = AppTheme.light().colorScheme;
       expect(
         tester
-            .widget<Text>(find.byKey(const ValueKey('entry-category-9')))
-            .style
-            ?.color,
-        TpSystemColorsLight.tintDeep,
+            .widget<TpTag>(find.byKey(const ValueKey('entry-category-9')))
+            .tone,
+        TpTone.cocoa,
       );
       expect(
         tester

@@ -320,7 +320,7 @@ void main() {
       final accents = {
         TpSystemColorsLight.tint,
         TpSystemColorsLight.tintDeep,
-        TpSystemColorsLight.tintSubtle,
+        TpSystemColorsLight.hero,
         TpSystemColorsLight.tintBackground,
       };
       final fills = tester

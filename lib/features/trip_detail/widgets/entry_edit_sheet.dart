@@ -21,6 +21,7 @@ import '../trip_providers.dart';
 import 'keep_my_version_confirm.dart';
 import 'entry_field_merge.dart';
 import '../../../models/display_format.dart';
+import '../../../ui/tp_button.dart';
 
 /// 編輯/新增停留點的模式參數。
 sealed class EntryEditArgs {
@@ -649,11 +650,13 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
               ),
               const SizedBox(height: TpSpacing.s3),
             ] else if (_waitingForFresh) ...[
-              OutlinedButton.icon(
+              TpButton(
                 key: const ValueKey('entry-edit-stale-retry'),
+                label: '重新載入新版',
                 onPressed: _retryAfterStale,
-                icon: const Icon(CupertinoIcons.refresh),
-                label: const Text('重新載入新版'),
+                icon: CupertinoIcons.refresh,
+                size: TpButtonSize.wide,
+                role: TpButtonRole.secondary,
               ),
               const SizedBox(height: TpSpacing.s3),
             ],
@@ -689,8 +692,9 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
             ),
             if (_isEdit) ...[
               const SizedBox(height: TpSpacing.s3),
-              OutlinedButton.icon(
+              TpButton(
                 key: const ValueKey('entry-edit-manage-pois'),
+                label: '管理地點',
                 onPressed: _submitting
                     ? null
                     : () {
@@ -700,16 +704,18 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
                           '/trips/${widget.tripId}/entries/${entry.id}/pois',
                         );
                       },
-                icon: const Icon(CupertinoIcons.location_solid),
-                label: const Text('管理地點'),
+                icon: CupertinoIcons.location_solid,
+                size: TpButtonSize.wide,
+                role: TpButtonRole.secondary,
               ),
             ],
             if (widget.formController == null) ...[
               const SizedBox(height: TpSpacing.s6),
-              FilledButton(
+              TpButton(
                 key: const ValueKey('entry-edit-submit'),
+                label: _submitting ? '處理中…' : (_isEdit ? '儲存' : '新增'),
                 onPressed: _canSubmit ? _submitLegacy : null,
-                child: Text(_submitting ? '處理中…' : (_isEdit ? '儲存' : '新增')),
+                size: TpButtonSize.wide,
               ),
             ],
           ],

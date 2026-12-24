@@ -9,6 +9,7 @@ import '../../app/app_feedback.dart';
 import '../../models/note_content.dart';
 import '../../models/note_section.dart';
 import '../../theme/tokens.dart';
+import '../../theme/button_styles.dart';
 
 /// 公開分享與列印預覽共用筆記區塊圖示。
 IconData noteContentSectionIcon(NoteSection section) => switch (section) {
@@ -45,11 +46,20 @@ class NoteContentFieldView extends StatelessWidget {
             excludeSemantics: true,
             label: valueIsLink ? field.semanticsLabel : link.label,
             child: TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s1),
-                alignment: Alignment.centerLeft,
-              ),
+              style:
+                  tpButtonStyle(
+                    Theme.of(context),
+                    size: TpButtonSize.inline,
+                    role: TpButtonRole.plain,
+                  ).copyWith(
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(
+                        horizontal: TpSpacing.s1,
+                        vertical: TpSpacing.s2,
+                      ),
+                    ),
+                    alignment: Alignment.centerLeft,
+                  ),
               onPressed: () => _open(context, link.uri),
               child: ExcludeSemantics(child: Text(link.label)),
             ),

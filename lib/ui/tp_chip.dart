@@ -7,9 +7,8 @@ import 'tp_tap_target.dart';
 /// 膠囊選項／快捷鈕,取代 Material 的 `FilterChip`／`ChoiceChip`／`ActionChip`。
 ///
 /// 不帶 Material 的 elevation、勾選圖示與 ripple;選中狀態以 `primaryContainer`
-/// 填色加 `primary` 邊框表達(CODING_STANDARDS.md「取色與視覺階層」登記的 tint
-/// 填色例外),語意為 button + selected,可聚焦、Enter／Space 啟動。點擊區固定
-/// 至少 44×44,視覺膠囊較矮、置中。
+/// 填色加 `tintFill` 邊框表達,語意為 button + selected,可聚焦、Enter／Space 啟動。點擊區固定
+/// 至少 44×44,視覺膠囊高 36、置中。
 class TpChip extends StatelessWidget {
   const TpChip({
     super.key,
@@ -35,9 +34,7 @@ class TpChip extends StatelessWidget {
     final multiline = isLargeTextScale(context);
     final radius = multiline ? TpRadius.xl : TpRadius.pill;
     final foreground = selected ? scheme.onPrimaryContainer : scheme.onSurface;
-    final textColor = enabled
-        ? foreground
-        : scheme.onSurface.withAlpha(TpDisabled.contentAlpha);
+    final textColor = enabled ? foreground : scheme.onSurfaceVariant;
 
     return TpTapTarget(
       onTap: onPressed,
@@ -56,13 +53,13 @@ class TpChip extends StatelessWidget {
                 ? scheme.primaryContainer
                 : scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: selected ? scheme.tintFill : scheme.outlineVariant,
-            ),
+            border: selected
+                ? Border.all(color: scheme.tintFill, width: 1.5)
+                : null,
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: multiline ? TpSpacing.s4 : TpSpacing.s3,
+              horizontal: multiline ? TpSpacing.s4 : 14,
               vertical: TpSpacing.s2,
             ),
             child: Text(

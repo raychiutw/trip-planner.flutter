@@ -6,7 +6,7 @@ import '../../../models/segment.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_transit_icon.dart';
 
-/// 站間移動 pill：中性描邊、Tripline accent icon + 分鐘數（tabular）。
+/// 站間移動 pill：焦糖淡底、交通圖示 + 分鐘數（tabular）。
 class TravelPill extends StatelessWidget {
   const TravelPill({
     super.key,
@@ -161,6 +161,7 @@ class TravelPill extends StatelessWidget {
       label = '移動';
     }
 
+    final tone = colorScheme.tone(TpTone.caramel);
     return Container(
       key: isStale
           ? const ValueKey('travel-stale')
@@ -168,18 +169,18 @@ class TravelPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colorScheme.outlineVariant),
+        color: tone.container,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (glyphForType(submode ?? mode ?? '') case final glyph?)
-            TpTransitIcon(glyph: glyph, size: 17, color: colorScheme.primary)
+            TpTransitIcon(glyph: glyph, size: 17, color: tone.foreground)
           else
             Icon(
               iconForType(submode ?? mode ?? ''),
               size: 17,
-              color: colorScheme.primary,
+              color: tone.foreground,
             ),
           const SizedBox(width: 4),
           Flexible(
@@ -187,7 +188,7 @@ class TravelPill extends StatelessWidget {
               label,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: colorScheme.onSurface,
+                color: tone.foreground,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

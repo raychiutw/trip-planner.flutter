@@ -16,6 +16,7 @@ import '../../app/external_links.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_field_hint.dart';
+import '../../ui/tp_button.dart';
 
 /// Email/password signup page, including optional invitation token handoff.
 class SignupScreen extends ConsumerStatefulWidget {
@@ -362,9 +363,10 @@ class _EmailVerifyPendingScreenState
             ),
           ],
           const SizedBox(height: TpSpacing.s3),
-          TextButton(
+          TpButton(
+            label: '回登入',
             onPressed: () => context.go('/login'),
-            child: const Text('回登入'),
+            size: TpButtonSize.wide,
           ),
         ],
       ),
@@ -431,9 +433,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           children: [
             const Text(key: ValueKey('forgot-password-success'), '連結 1 小時內有效。'),
             const SizedBox(height: TpSpacing.s6),
-            FilledButton(
+            TpButton(
+              label: '回登入',
+              size: TpButtonSize.wide,
               onPressed: () => context.go('/login'),
-              child: const Text('回登入'),
             ),
           ],
         ),
@@ -562,9 +565,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       return _AuthScaffold(
         title: '重設連結無效',
         subtitle: '請重新申請密碼重設信',
-        child: FilledButton(
+        child: TpButton(
+          label: '重新申請',
           onPressed: () => context.go('/login/forgot'),
-          child: const Text('重新申請'),
+          size: TpButtonSize.wide,
         ),
       );
     }
@@ -572,10 +576,11 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       return _AuthScaffold(
         title: '密碼已更新',
         subtitle: '請使用新密碼登入',
-        child: FilledButton(
+        child: TpButton(
           key: const ValueKey('reset-password-success'),
+          label: '前往登入',
           onPressed: () => context.go('/login'),
-          child: const Text('前往登入'),
+          size: TpButtonSize.wide,
         ),
       );
     }
@@ -761,15 +766,17 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             const SizedBox(height: TpSpacing.s4),
           ],
           if (_tokenInvalid)
-            FilledButton(
+            TpButton(
+              label: '重新開始',
               onPressed: () => context.go('/login'),
-              child: const Text('重新開始'),
+              size: TpButtonSize.wide,
             ),
           if (_success)
-            FilledButton(
+            TpButton(
               key: const ValueKey('verify-email-success'),
+              label: '前往登入',
               onPressed: () => context.go('/login?verified=1'),
-              child: const Text('前往登入'),
+              size: TpButtonSize.wide,
             ),
         ],
       ),

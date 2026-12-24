@@ -275,10 +275,7 @@ class _MapNotice extends StatelessWidget {
                 message,
                 textAlign: action == null ? TextAlign.center : null,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: tpBarForeground(
-                    context,
-                    onMedia: TpMediaBackdropScope.of(context),
-                  ),
+                  color: tpBarForeground(context),
                 ),
               ),
             ),
@@ -295,10 +292,7 @@ class _RouteLoadingNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = tpBarForeground(
-      context,
-      onMedia: TpMediaBackdropScope.of(context),
-    );
+    final foreground = tpBarForeground(context);
     return Semantics(
       label: '路線載入中',
       liveRegion: true,
@@ -933,9 +927,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                   message: _routeError!,
                   action: TextButton(
                     key: const ValueKey('trip-map-route-retry'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: tpBarForeground(context, onMedia: true),
-                    ),
+
                     onPressed: () => unawaited(_loadRoutes()),
                     child: const Text('重試'),
                   ),
@@ -1041,12 +1033,9 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         ? Center(
             child: Text(
               '此範圍尚無停留點',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: tpBarForeground(
-                  context,
-                  onMedia: TpMediaBackdropScope.of(context),
-                ),
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: tpBarForeground(context)),
             ),
           )
         // 不畫頁碼點與 N / M：位置由露出的下一張卡、編號徽章與 Semantics 表達。
@@ -1083,10 +1072,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
                       ),
                       width: 1,
                       child: ColoredBox(
-                        color: tpBarForeground(
-                          context,
-                          onMedia: TpMediaBackdropScope.of(context),
-                        ).withValues(alpha: 0.3),
+                        color: tpBarForeground(context).withValues(alpha: 0.3),
                       ),
                     ),
                   ),
@@ -1121,9 +1107,8 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     // 目前卡（選取或預覽）只用前景表達——實心徽章與粗體標題，不填底色。
     final current = isActive || isPreview;
     // 卡片在媒體（地圖）上的玻璃裡：淺色模式也用白色前景，與深色一致。
-    final onMedia = TpMediaBackdropScope.of(context);
-    final primaryColor = tpBarForeground(context, onMedia: onMedia);
-    final secondaryColor = tpBarSecondaryForeground(context, onMedia: onMedia);
+    final primaryColor = tpBarForeground(context);
+    final secondaryColor = tpBarSecondaryForeground(context);
 
     return KeyedSubtree(
       key: ValueKey(

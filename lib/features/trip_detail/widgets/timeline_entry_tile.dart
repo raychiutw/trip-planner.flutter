@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../models/entry.dart';
 import '../../../models/poi_type.dart';
 import '../../../theme/tokens.dart';
+import '../../../ui/tp_tag.dart';
 import 'entry_duration.dart';
 import 'note_link_text.dart';
 import '../../../models/display_format.dart';
@@ -305,10 +306,8 @@ class _EntryCard extends StatelessWidget {
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isFocused
-              ? theme.colorScheme.tintFill
-              : theme.colorScheme.outlineVariant,
-          width: isFocused ? 2 : 1,
+          color: isFocused ? theme.colorScheme.tintFill : Colors.transparent,
+          width: 2,
         ),
       ),
       child: Column(
@@ -398,12 +397,13 @@ class _EntryCard extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (categoryLabel != null)
-                        Text(
-                          categoryLabel!,
+                        TpTag(
                           key: ValueKey('entry-category-${entry.id}'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onPrimaryContainer,
+                          label: categoryLabel!,
+                          tone: TpTone.forPoiType(
+                            mapGooglePrimaryTypeToPoiType(
+                              master?.type ?? master?.category,
+                            ),
                           ),
                         ),
                       if (master?.rating != null)
@@ -457,7 +457,6 @@ class _EntryDetailsPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: NoteLinkText(
         details.join('\n'),
