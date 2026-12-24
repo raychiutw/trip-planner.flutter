@@ -75,13 +75,18 @@ class _MenuTileHostState extends State<_MenuTileHost> {
       number: 1,
       expanded: _expanded,
       onTap: () => setState(() => _expanded = !_expanded),
-      onLongPress: widget.longPressEnabled ? _menuController.open : null,
+      onLongPress: widget.longPressEnabled ? _menuController.openContext : null,
       expandedChild: _expanded ? const Text('展開區塊') : null,
       trailing: TpMoreMenuButton<int>(
         key: const ValueKey('entry-more-60'),
         controller: _menuController,
         tooltip: '停留點操作',
         items: const [
+          TpActionItem(value: 0, label: '編輯停留點', icon: CupertinoIcons.pencil),
+          TpActionItem(value: 2, label: '換景點', icon: CupertinoIcons.map),
+          TpActionItem(value: 1, label: '刪除停留點', icon: CupertinoIcons.delete),
+        ],
+        contextItems: const [
           TpActionItem(value: 0, label: '編輯停留點', icon: CupertinoIcons.pencil),
           TpActionItem(value: 1, label: '刪除停留點', icon: CupertinoIcons.delete),
         ],
@@ -1146,12 +1151,13 @@ void main() {
       expect(find.text('刪除停留點'), findsOneWidget);
     });
 
-    testWidgets('長按與 ⋯ 叫出同一份選單：同樣的項目、同樣的位置', (tester) async {
+    testWidgets('⋯ 是完整選單，長按從同一個位置展開常用的幾項', (tester) async {
       await pumpMenuTile(tester);
 
       await tester.tap(find.byKey(const ValueKey('entry-more-60')));
       await tester.pumpAndSettle();
       final byMoreButton = tester.getRect(find.text('編輯停留點'));
+      expect(find.text('換景點'), findsOneWidget);
       expect(find.text('刪除停留點'), findsOneWidget);
       await dismissMenu(tester);
       expect(find.text('編輯停留點'), findsNothing);
@@ -1159,6 +1165,7 @@ void main() {
       await tester.longPress(find.text('首里城'));
       await tester.pumpAndSettle();
       final byLongPress = tester.getRect(find.text('編輯停留點'));
+      expect(find.text('換景點'), findsNothing);
       expect(find.text('刪除停留點'), findsOneWidget);
       expect(
         (byLongPress.center - byMoreButton.center).distance,
@@ -1167,6 +1174,26 @@ void main() {
       );
       expect(byLongPress.width, closeTo(byMoreButton.width, 0.1));
       expect(byLongPress.height, closeTo(byMoreButton.height, 0.1));
+    });
+
+    testWidgets('完整選單還在收合時長按，換成常用的幾項', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpMenuTile(tester);
+      await tester.tap(find.byKey(const ValueKey('entry-more-60')));
+      await tester.pumpAndSettle();
+      expect(find.text('換景點'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 16));
+
+      final card = tester.getSemantics(
+        find.byKey(const ValueKey('timeline-entry-content-60')),
+      );
+      card.owner!.performAction(card.id, SemanticsAction.longPress);
+      await tester.pumpAndSettle();
+
+      expect(find.text('編輯停留點'), findsOneWidget);
+      expect(find.text('換景點'), findsNothing);
+      semantics.dispose();
     });
 
     testWidgets('長按不觸發卡片展開，收起選單後點卡片仍會展開', (tester) async {
@@ -1194,7 +1221,7 @@ void main() {
       expect(find.text('刪除停留點'), findsNothing);
     });
 
-    testWidgets('讀螢幕使用者可用長按語意動作叫出同一份選單', (tester) async {
+    testWidgets('讀螢幕使用者可用長按語意動作叫出選單', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpMenuTile(tester);
 

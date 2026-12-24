@@ -40,6 +40,7 @@ import 'package:tripline/ui/tp_brand_hero.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 
+import '../../support/menu_probe.dart';
 import '../../helpers/branch_keepalive.dart';
 import '../../helpers/fake_oauth.dart';
 import '../../helpers/note_link_channels.dart';
@@ -311,8 +312,13 @@ Future<void> _pumpTimeline(
       GoRoute(
         path: '/map',
         builder: (context, state) => Scaffold(
-          body: Text(
-            'map-page-${state.uri.queryParameters['tripId']}-${state.uri.queryParameters['day']}',
+          body: Column(
+            children: [
+              Text(
+                'map-page-${state.uri.queryParameters['tripId']}-${state.uri.queryParameters['day']}',
+              ),
+              Text('map-entry-${state.uri.queryParameters['entry']}'),
+            ],
           ),
         ),
       ),
@@ -457,6 +463,23 @@ List<TripDay> _scrollSpyDays() => [
     ),
 ];
 
+/// 停留點「⋯」的完整內容；假資料沒有座標，所以不能開地圖。
+const _entryMenu = [
+  '×在地圖開啟',
+  '｜',
+  '編輯停留點',
+  '編輯備註',
+  '換景點',
+  '｜',
+  '調整順序',
+  '×上移一格',
+  '下移一格',
+  '移到其他天',
+  '複製到其他天',
+  '｜',
+  '刪除停留點',
+];
+
 Color _entryDotColor(WidgetTester tester, int entryId) {
   final dotContainer = tester.widget<Container>(
     find.byKey(ValueKey('entry-dot-$entryId')),
@@ -469,7 +492,7 @@ Future<void> _pumpMenuClose(WidgetTester tester) => tester.pumpAndSettle();
 Future<void> _enableTimelineEditing(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('trip-edit-mode')));
+  await tester.tap(find.byKey(const ValueKey('trip-action-reorder')));
   await _pumpMenuClose(tester);
 }
 
@@ -557,13 +580,13 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('trip-edit-mode')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trip-action-reorder')), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-action-notes')), findsOneWidget);
     // 同一個動作全 App 同一個字符：分享／共編／行程健檢沿用行程卡，異動紀錄用時鐘。
     for (final entry in {
       'trip-action-share': CupertinoIcons.share,
       'trip-action-collab': CupertinoIcons.person_2,
-      'trip-action-health': CupertinoIcons.sparkles,
+      'trip-action-health': CupertinoIcons.waveform_path_ecg,
       'trip-action-audit': CupertinoIcons.clock,
     }.entries) {
       expect(
@@ -738,7 +761,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('trip-edit-mode')));
+    await tester.tap(find.byKey(const ValueKey('trip-action-reorder')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('tp-root-header-primary-action')),
@@ -1019,7 +1042,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
     await tester.pumpAndSettle();
 
-    final reorderAction = find.byKey(const ValueKey('trip-edit-mode'));
+    final reorderAction = find.byKey(const ValueKey('trip-action-reorder'));
     expect(reorderAction, findsOneWidget);
     expect(
       find.descendant(
@@ -1029,7 +1052,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('調整順序'), findsOneWidget);
-    expect(find.text('編輯行程'), findsNothing);
     expect(find.text('移動行程'), findsNothing);
 
     await tester.tap(reorderAction);
@@ -2592,7 +2614,7 @@ void main() {
     verify(() => repo.recomputeTravel(tripId: _tripId, day: '1')).called(1);
   });
 
-  testWidgets('景點更多選單固定六項四組，刪除獨立成組置於尾端，編輯使用短任務表單 sheet', (tester) async {
+  testWidgets('停留點「⋯」的項目、順序與分組，編輯使用短任務表單 sheet', (tester) async {
     final semantics = tester.ensureSemantics();
     await _pumpTimeline(tester);
     // 停留點卡上的「⋯」：不套玻璃、44×44、獨立的「停留點操作」按鈕語意。
@@ -2617,27 +2639,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('entry-alternates-11')), findsNothing);
 
-    for (final label in [
-      '調整順序',
-      '換景點',
-      '編輯停留點',
-      '移到其他 Day',
-      '複製到其他 Day',
-      '刪除停留點',
-    ]) {
-      expect(find.text(label), findsOneWidget);
-    }
-    double gap(String before, String after) =>
-        tester.getRect(find.text(after)).top -
-        tester.getRect(find.text(before)).bottom;
-    final ordinaryGap = gap('調整順序', '換景點');
-    expect(gap('換景點', '編輯停留點'), greaterThan(ordinaryGap));
-    expect(gap('移到其他 Day', '複製到其他 Day'), greaterThan(ordinaryGap));
-    expect(
-      gap('複製到其他 Day', '刪除停留點'),
-      greaterThan(ordinaryGap),
-      reason: '刪除與其他動作分隔、獨立成組置於尾端',
-    );
+    expect(openMenuEntries(tester), _entryMenu);
     semantics.dispose();
 
     await tester.tap(find.byKey(const ValueKey('entry-edit-11')));
@@ -2648,46 +2650,178 @@ void main() {
     expect(find.text('entry-edit-11'), findsNothing);
   });
 
-  testWidgets('長按停留點卡片叫出的是 ⋯ 那一份選單', (tester) async {
+  testWidgets('長按停留點只列常用的幾項，每一項都在「⋯」找得到', (tester) async {
     await _pumpTimeline(tester);
 
     await tester.longPress(find.text('美麗海水族館'));
     await tester.pumpAndSettle();
 
-    expect(find.text('調整順序'), findsOneWidget);
-    for (final label in [
-      '調整順序',
-      '換景點',
-      '編輯停留點',
-      '移到其他 Day',
-      '複製到其他 Day',
-      '刪除停留點',
-    ]) {
-      expect(find.text(label), findsOneWidget);
-    }
+    final held = openMenuEntries(tester);
+    expect(held, ['×在地圖開啟', '｜', '編輯停留點', '移到其他天', '｜', '刪除停留點']);
+    expect(_entryMenu, containsAll(held));
     // 長按只叫選單，不順手把卡片展開。
     expect(find.byKey(const ValueKey('entry-alternates-11')), findsNothing);
 
-    // 同一份選單也走同一組動作：編輯開的是短任務表單 sheet。
     await tester.tap(find.byKey(const ValueKey('entry-edit-11')));
     await tester.pumpAndSettle();
     expect(find.text('編輯停留點'), findsOneWidget);
+    expect(find.byKey(const ValueKey('entry-edit-submit')), findsOneWidget);
+  });
+
+  testWidgets('檢視成員的停留點選單只有在地圖開啟，行程選單沒有編輯類項目', (tester) async {
+    await _pumpTimeline(
+      tester,
+      fetchDays: () => _computableTravelGapDays,
+      trips: const [TripSummary(tripId: _tripId, name: '沖繩', role: 'viewer')],
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('entry-more-11')));
+    await tester.pumpAndSettle();
+    expect(openMenuEntries(tester), ['在地圖開啟']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('美麗海水族館'));
+    await tester.pumpAndSettle();
+    expect(openMenuEntries(tester), ['在地圖開啟']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
+    await tester.pumpAndSettle();
+    expect(openMenuEntries(tester), [
+      '共編',
+      '健檢',
+      '｜',
+      '行程筆記',
+      '｜',
+      '列印',
+      '下載 PDF',
+      '匯出 JSON',
+    ]);
+  });
+
+  testWidgets('行程詳情的「⋯」：項目、順序與分組，擁有者也沒有刪除', (tester) async {
+    await _pumpTimeline(
+      tester,
+      trips: const [TripSummary(tripId: _tripId, name: '沖繩', role: 'owner')],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
+    await tester.pumpAndSettle();
+    expect(openMenuEntries(tester), [
+      '分享',
+      '共編',
+      '健檢',
+      '｜',
+      '編輯行程',
+      '調整順序',
+      '行程筆記',
+      '｜',
+      '列印',
+      '下載 PDF',
+      '匯出 JSON',
+      '異動紀錄',
+      '｜',
+      '歸檔',
+    ]);
+  });
+
+  testWidgets('在地圖開啟：帶著停留點進地圖；沒有位置時變淡並說明', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpTimeline(tester);
+    await tester.tap(find.byKey(const ValueKey('entry-more-11')));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('在地圖開啟，這個停留點沒有位置，無法使用'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('entry-open-map-11')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TripTimelineScreen), findsOneWidget);
+    semantics.dispose();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpTimeline(tester, fetchDays: () => _computableTravelGapDays);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('entry-more-12')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('entry-more-12')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('entry-open-map-12')));
+    await tester.pumpAndSettle();
+    expect(find.text('map-page-$_tripId-null'), findsOneWidget);
+    expect(find.text('map-entry-12'), findsOneWidget);
+  });
+
+  testWidgets('上移、下移一格：同一天換位置，第一個與最後一個對應的那項變淡', (tester) async {
+    final repo = _MockTripRepository();
+    when(
+      () => repo.reorderEntries(
+        tripId: any(named: 'tripId'),
+        updates: any(named: 'updates'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(
+        tripId: any(named: 'tripId'),
+        day: any(named: 'day'),
+      ),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
+    Future<List<String>> open(int entryId) async {
+      final more = find.byKey(ValueKey('entry-more-$entryId'));
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      return openMenuEntries(tester);
+    }
+
+    await _pumpTimeline(tester, repo: repo);
+    expect(await open(11), containsAll(['×上移一格', '下移一格']));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(await open(14), containsAll(['上移一格', '×下移一格']));
+
+    await tester.tap(find.byKey(const ValueKey('entry-move-up-14')));
+    await tester.pumpAndSettle();
+    verify(
+      () => repo.reorderEntries(
+        tripId: _tripId,
+        updates: [
+          (id: 11, sortOrder: 0, dayId: 1),
+          (id: 12, sortOrder: 1, dayId: 1),
+          (id: 14, sortOrder: 2, dayId: 1),
+          (id: 13, sortOrder: 3, dayId: 1),
+        ],
+      ),
+    ).called(1);
+
+    await open(11);
+    await tester.tap(find.byKey(const ValueKey('entry-move-down-11')));
+    await tester.pumpAndSettle();
+    verify(
+      () => repo.reorderEntries(
+        tripId: _tripId,
+        updates: any(named: 'updates'),
+      ),
+    ).called(1);
   });
 
   testWidgets('長按與 ⋯ 的選單面板落在同一個位置', (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await _pumpTimeline(tester);
 
     await tester.tap(find.byKey(const ValueKey('entry-more-11')));
     await tester.pumpAndSettle();
-    final byMoreButton = tester.getRect(find.text('調整順序'));
+    final byMoreButton = tester.getRect(find.text('在地圖開啟'));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('調整順序'), findsNothing);
+    expect(find.text('在地圖開啟'), findsNothing);
 
     await tester.longPress(find.text('美麗海水族館'));
     await tester.pumpAndSettle();
 
-    final byLongPress = tester.getRect(find.text('調整順序'));
+    final byLongPress = tester.getRect(find.text('在地圖開啟'));
     expect((byLongPress.center - byMoreButton.center).distance, lessThan(0.1));
     expect(byLongPress.width, closeTo(byMoreButton.width, 0.1));
     expect(byLongPress.height, closeTo(byMoreButton.height, 0.1));
@@ -2779,13 +2913,13 @@ void main() {
       await tester.tap(finder);
       await tester.pumpAndSettle();
       expect(find.text('調整順序'), findsOneWidget);
-      final label = action == 'move' ? '移到其他 Day' : '複製到其他 Day';
+      final label = action == 'move' ? '移到其他天' : '複製到其他天';
       expect(find.bySemanticsLabel('$label，目前行程只有一天，無法使用'), findsOneWidget);
     }
     semantics.dispose();
   });
 
-  testWidgets('移到其他 Day 使用短任務 sheet，並只送出一次 batch', (tester) async {
+  testWidgets('移到其他天 使用短任務 sheet，並只送出一次 batch', (tester) async {
     final repo = _MockTripRepository();
     when(
       () => repo.reorderEntries(
@@ -2806,7 +2940,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-move-11')));
     await tester.pumpAndSettle();
 
-    expect(find.text('移到其他 Day'), findsOneWidget);
+    expect(find.text('移到其他天'), findsOneWidget);
     expect(find.byKey(const ValueKey('entry-move-to-day-2')), findsOneWidget);
     expect(find.text('entry-move-11'), findsNothing);
 
@@ -2835,7 +2969,7 @@ void main() {
     );
   });
 
-  testWidgets('複製到其他 Day 使用短任務 sheet，pending 與失敗保留目標', (tester) async {
+  testWidgets('複製到其他天 使用短任務 sheet，pending 與失敗保留目標', (tester) async {
     final repo = _MockTripRepository();
     final firstAttempt = Completer<int>();
     var attempts = 0;
@@ -2855,7 +2989,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-copy-11')));
     await tester.pumpAndSettle();
-    expect(find.text('複製到其他 Day'), findsOneWidget);
+    expect(find.text('複製到其他天'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('entry-copy-to-day-2')));
     await tester.pump();
@@ -2874,14 +3008,14 @@ void main() {
 
     firstAttempt.completeError(Exception('offline'));
     await tester.pumpAndSettle();
-    expect(find.text('複製到其他 Day'), findsOneWidget);
+    expect(find.text('複製到其他天'), findsOneWidget);
     expect(find.byKey(const ValueKey('entry-copy-error')), findsOneWidget);
     expect(find.byKey(const ValueKey('entry-copy-to-day-2')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('entry-copy-to-day-2')));
     await tester.pumpAndSettle();
     expect(attempts, 2);
-    expect(find.text('複製到其他 Day'), findsNothing);
+    expect(find.text('複製到其他天'), findsNothing);
   });
 
   testWidgets('移動 sheet 開啟後資料重排，依 entry ID 重找位置再送 batch', (tester) async {
@@ -3214,7 +3348,7 @@ void main() {
     expect(find.byKey(const ValueKey('entry-drag-12')), findsOneWidget);
   });
 
-  testWidgets('拖曳 handle 提供上移、下移與移到其他 Day 輔助操作，並共用 batch', (tester) async {
+  testWidgets('拖曳 handle 提供上移、下移與移到其他天 輔助操作，並共用 batch', (tester) async {
     final repo = _MockTripRepository();
     when(
       () => repo.reorderEntries(
@@ -3235,11 +3369,7 @@ void main() {
       find.byKey(const ValueKey('entry-drag-12')),
     );
     final actions = semantics.properties.customSemanticsActions!;
-    expect(actions.keys.map((action) => action.label), [
-      '上移',
-      '下移',
-      '移到其他 Day',
-    ]);
+    expect(actions.keys.map((action) => action.label), ['上移', '下移', '移到其他天']);
 
     actions.entries.singleWhere((entry) => entry.key.label == '上移').value();
     await tester.pumpAndSettle();
@@ -4015,13 +4145,13 @@ void main() {
           archivedAt: archivedAt,
         );
 
-    testWidgets('擁有者：看到「歸檔行程」；旅伴看不到', (tester) async {
+    testWidgets('擁有者：看到「歸檔」；旅伴看不到', (tester) async {
       await _pumpTimeline(tester, trips: [summary()], signedIn: true);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('trip-action-archive')), findsOneWidget);
-      expect(find.text('歸檔行程'), findsOneWidget);
+      expect(find.text('歸檔'), findsOneWidget);
     });
 
     testWidgets('擁有者且已歸檔：顯示「取消歸檔」', (tester) async {
@@ -4034,7 +4164,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
       await tester.pumpAndSettle();
       expect(find.text('取消歸檔'), findsOneWidget);
-      expect(find.text('歸檔行程'), findsNothing);
+      expect(find.text('歸檔'), findsNothing);
     });
 
     testWidgets('旅伴：選單沒有歸檔動作', (tester) async {

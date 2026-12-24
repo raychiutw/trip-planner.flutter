@@ -452,7 +452,7 @@ void main() {
     }
 
     for (final (menu, item, title) in [
-      ('entry-more-21', 'entry-move-21', '移到其他 Day'),
+      ('entry-more-21', 'entry-move-21', '移到其他天'),
       ('entry-more-21', 'entry-copy-21', '複製停留點'),
       ('trip-actions-menu', 'trip-action-share', '分享連結'),
       ('trip-actions-menu', 'trip-action-audit', '異動紀錄'),
@@ -487,7 +487,7 @@ void main() {
 
       for (final (link, title) in [
         ('/trips/okinawa/entries/21/edit', '編輯停留點'),
-        ('/trips/okinawa/entries/21/move', '移到其他 Day'),
+        ('/trips/okinawa/entries/21/move', '移到其他天'),
         ('/trips/okinawa/entries/21/copy', '複製停留點'),
         ('/share-trip/okinawa', '分享連結'),
         ('/trip/okinawa/stop/21/edit', '編輯停留點'),
@@ -522,7 +522,7 @@ void main() {
     router.go('/trips/okinawa/entries/21/move');
     await tester.pumpAndSettle();
     expect(_pane, findsNothing);
-    expect(find.text('移到其他 Day'), findsOneWidget);
+    expect(find.text('移到其他天'), findsOneWidget);
     expect(router.state.uri.path, '/trips/okinawa/entries/21/move');
 
     router.go('/trips');
@@ -547,7 +547,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(tester.binding.hasScheduledFrame, isFalse);
-    expect(find.text('移到其他 Day'), findsOneWidget);
+    expect(find.text('移到其他天'), findsOneWidget);
     expect(_pane, findsNothing);
 
     router.pop();
@@ -568,6 +568,25 @@ void main() {
       findsOneWidget,
     );
     expect(_routerOf(tester).state.uri.path, '/trips/tokyo');
+  });
+
+  testWidgets('從行程卡選調整順序，開啟那個行程並直接進入排序', (tester) async {
+    _setView(tester, _compact);
+    await _pumpApp(tester, _signedInFixture());
+    await tester.tap(find.byKey(const ValueKey('trip-card-more-okinawa')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-menu-reorder-okinawa')));
+    await tester.pumpAndSettle();
+
+    final done = find.byKey(const ValueKey('tp-root-header-primary-action'));
+    expect(done, findsOneWidget);
+    expect(find.byKey(const ValueKey('entry-drag-11')), findsOneWidget);
+    expect(_routerOf(tester).state.uri.toString(), '/trips/okinawa');
+
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry-drag-11')), findsNothing);
+    expect(find.byKey(const ValueKey('entry-more-11')), findsOneWidget);
   });
 
   testWidgets('右欄有草稿時，別的直接連結先確認', (tester) async {

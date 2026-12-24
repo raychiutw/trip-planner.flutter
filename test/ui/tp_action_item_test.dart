@@ -22,4 +22,26 @@ void main() {
     expect(sharedActions.last.dividerBefore, isTrue);
     expect(sharedActions.map((action) => action.value), ['edit', 'delete']);
   });
+
+  test('分組線只在兩個有內容的組之間；空的組連分組線一起拿掉', () {
+    const a = TpActionItem(value: 'a', label: 'A');
+    const b = TpActionItem(value: 'b', label: 'B', enabled: false);
+    const c = TpActionItem(
+      value: 'c',
+      label: 'C',
+      icon: CupertinoIcons.delete,
+      role: TpActionRole.destructive,
+    );
+    final joined = joinActionGroups([
+      const <TpActionItem<String>>[],
+      [a, b],
+      const <TpActionItem<String>>[],
+      [c],
+    ]);
+    expect(joined.map((item) => item.value), ['a', 'b', 'c']);
+    expect(joined.map((item) => item.dividerBefore), [false, false, true]);
+    expect(joined[1].enabled, isFalse);
+    expect(joined[2].icon, CupertinoIcons.delete);
+    expect(joined[2].role, TpActionRole.destructive);
+  });
 }
