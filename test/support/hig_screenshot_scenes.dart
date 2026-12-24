@@ -847,7 +847,7 @@ List<HigScene> higPadScenes() => [
     location: '/expense/okinawa/expenses/e-taxi',
     stub: _stubTableLedger,
     act: (tester, f) => _seedLedgerConflicts(tester),
-    proof: () => find.byKey(const ValueKey('expense-table-header')),
+    proof: () => find.byKey(const ValueKey('expense-row-e-taxi')),
   ),
   HigScene(
     'pad-ax-expense-table-3x',

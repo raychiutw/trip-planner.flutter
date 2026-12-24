@@ -246,6 +246,17 @@ void main() {
     expect(tester.getSemantics(row('e-1')), isSemantics(isSelected: false));
   });
 
+  testWidgets('iPad mini 直向開著右欄仍是表格', (tester) async {
+    await pump(tester, _ledger(_two), width: 744);
+    expect(table, findsOneWidget);
+    await tester.tap(row('e-1'));
+    await tester.pumpAndSettle();
+
+    expect(pane, findsOneWidget);
+    expect(table, findsOneWidget);
+    expect(header('日期'), findsNothing);
+  });
+
   testWidgets('手機維持依日期分組的清單', (tester) async {
     await pump(tester, _ledger(_two), width: 390);
 

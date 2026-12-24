@@ -23,8 +23,9 @@ import 'expense_widgets.dart';
 const _gap = TpSpacing.s3;
 const _numeric = [FontFeature.tabularFigures()];
 
-/// 名稱欄至少留這麼多個字的寬度。
-const _minNameCharacters = 7;
+/// 名稱欄至少留這麼多個字的寬度：六欄時、收起日期與分攤後。
+const _nameCharacters = 7;
+const _collapsedNameCharacters = 4;
 
 class ExpenseLedgerTable extends ConsumerWidget {
   const ExpenseLedgerTable({
@@ -203,10 +204,10 @@ class _Columns {
     painter.dispose();
 
     final fixed = payer + amount + share + TpSpacing.s4 * 2 + _gap * 3;
-    final spare =
-        available - fixed - scaler.scale(cell.fontSize!) * _minNameCharacters;
-    if (spare < 0) return null;
-    final all = spare >= date + split + _gap * 2;
+    final name = available - fixed;
+    final character = scaler.scale(cell.fontSize!);
+    if (name < character * _collapsedNameCharacters) return null;
+    final all = name >= character * _nameCharacters + date + split + _gap * 2;
     return _Columns(
       date: all ? date : null,
       payer: payer,
