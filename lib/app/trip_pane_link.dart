@@ -5,6 +5,15 @@ import 'right_pane.dart';
 /// 可以用網址直接開在行程右欄的工作。
 enum TripPaneTask { edit, move, copy, share }
 
+/// 路由的 `extra`：指定開整頁，不再改到右欄。
+const tripPaneFullPage = 'trip-pane-full-page';
+
+int? _entryId(String? raw) {
+  if (raw == null || !RegExp(r'^[0-9]+$').hasMatch(raw)) return null;
+  final id = int.tryParse(raw);
+  return id == null || id <= 0 ? null : id;
+}
+
 typedef TripPaneRequest = ({TripPaneTask task, int? entryId});
 
 /// 行程頁加上要開在右欄的工作：`/trips/:tripId?entry=…&pane=edit`。
@@ -27,8 +36,8 @@ TripPaneRequest? tripPaneFromQuery(Uri uri) {
       .where((task) => task.name == uri.queryParameters['pane'])
       .firstOrNull;
   if (task == null) return null;
-  final entryId = int.tryParse(uri.queryParameters['entry'] ?? '');
-  if (task != TripPaneTask.share && (entryId == null || entryId <= 0)) {
+  final entryId = _entryId(uri.queryParameters['entry']);
+  if (task != TripPaneTask.share && entryId == null) {
     return null;
   }
   return (task: task, entryId: entryId);
@@ -56,8 +65,8 @@ String? tripPaneRedirect(
   if (width == null || AppPaneLayout.forWidth(width) == AppPaneLayout.compact) {
     return null;
   }
-  final entryId = int.tryParse(params['eid'] ?? '');
-  if (task != TripPaneTask.share && (entryId == null || entryId <= 0)) {
+  final entryId = _entryId(params['eid']);
+  if (task != TripPaneTask.share && entryId == null) {
     return null;
   }
   return tripPaneLocation(params['tripId']!, task, entryId: entryId);

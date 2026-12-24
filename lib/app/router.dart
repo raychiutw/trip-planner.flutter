@@ -65,7 +65,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     final alreadyOpen = router.routerDelegate.currentConfiguration.matches.any(
       (match) => match.matchedLocation == state.matchedLocation,
     );
-    return alreadyOpen
+    return alreadyOpen || state.extra == tripPaneFullPage
         ? null
         : tripPaneRedirect(context, state.pathParameters, task);
   };

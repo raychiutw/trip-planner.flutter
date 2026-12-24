@@ -535,6 +535,26 @@ void main() {
     expect(router.state.uri.path, '/trips/okinawa/entries/abc/edit');
   });
 
+  testWidgets('網址指定右欄但版面放不下時開整頁，不會來回轉址', (tester) async {
+    _setView(tester, _padLandscape);
+    await tester.binding.setSurfaceSize(_compact);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    final router = _routerOf(tester);
+    router.go('/trips/okinawa/entries/21/move');
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(find.text('移到其他 Day'), findsOneWidget);
+    expect(_pane, findsNothing);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/trips/okinawa');
+  });
+
   testWidgets('從行程清單開分享連結，進到那個行程的右欄', (tester) async {
     _setView(tester, _padLandscape);
     final fixture = _signedInFixture();

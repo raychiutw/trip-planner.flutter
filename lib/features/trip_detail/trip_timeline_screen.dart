@@ -149,7 +149,12 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       },
     );
     if (opened) return;
-    unawaited(router.push(tripPaneFullPageLocation(tripId, request)));
+    unawaited(
+      router.push(
+        tripPaneFullPageLocation(tripId, request),
+        extra: tripPaneFullPage,
+      ),
+    );
   }
 
   @override
