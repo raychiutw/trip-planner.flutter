@@ -1615,6 +1615,8 @@ class _DaySection extends ConsumerWidget {
               tripId: canEdit ? tripId : null,
               fromEntryId: previous.id,
               toEntryId: entry.id,
+              fromName: previous.title,
+              toName: entry.title,
               segmentsReady: segmentsReady,
               status: _travelStatusFor(
                 segment: travelSegment,
@@ -2396,6 +2398,8 @@ class _TravelRow extends StatelessWidget {
     required this.travel,
     required this.fromEntryId,
     required this.toEntryId,
+    required this.fromName,
+    required this.toName,
     required this.segmentsReady,
     this.segment,
     this.tripId,
@@ -2405,6 +2409,8 @@ class _TravelRow extends StatelessWidget {
   final Travel? travel;
   final int fromEntryId;
   final int toEntryId;
+  final String fromName;
+  final String toName;
   final bool segmentsReady;
   final TripSegment? segment;
   final String? tripId;
@@ -2434,6 +2440,9 @@ class _TravelRow extends StatelessWidget {
           fromEntryId: fromEntryId,
           toEntryId: toEntryId,
           travel: travel,
+          fromName: fromName,
+          toName: toName,
+          statusLabel: status.label,
         ),
         borderRadius: BorderRadius.circular(TpRadius.md),
         // pill 視覺約 34pt；可點區補到 HIG 最小 44pt，視覺不變。

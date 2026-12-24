@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../theme/tokens.dart';
 import 'dynamic_type.dart';
@@ -217,6 +218,178 @@ class TpFormCheckRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 單選列：目前選的在右邊打勾，整列可點。
+class TpFormChoiceRow extends StatelessWidget {
+  const TpFormChoiceRow({
+    super.key,
+    required this.label,
+    this.subtitle,
+    this.leading,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String? subtitle;
+  final Widget? leading;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    selected: selected,
+    inMutuallyExclusiveGroup: true,
+    label: [label, ?subtitle].join('，'),
+    onTap: onTap,
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      child: TpFormRowLayout(
+        label: label,
+        subtitle: subtitle,
+        leading: leading,
+        trailing: SizedBox.square(
+          dimension: 20,
+          child: selected
+              ? Icon(
+                  CupertinoIcons.checkmark,
+                  size: 20,
+                  color: Theme.of(context).colorScheme.primary,
+                )
+              : null,
+        ),
+      ),
+    ),
+  );
+}
+
+const _inputLabelWidth = 88.0;
+
+/// 卡片裡的輸入列：名稱固定在左，輸入在右；大字級時改成上下。點名稱也會開始輸入。
+class TpFormInputRow extends StatelessWidget {
+  const TpFormInputRow({
+    super.key,
+    this.fieldKey,
+    required this.controller,
+    required this.label,
+    this.semanticLabel,
+    this.hint = '選填',
+    this.focusNode,
+    this.maxLength,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.autocorrect = true,
+    this.autofillHints,
+    this.inputFormatters,
+    this.onChanged,
+  });
+
+  final Key? fieldKey;
+  final TextEditingController controller;
+  final String label;
+
+  /// 讀屏名稱；同一頁有兩個「機場」時用來分辨。
+  final String? semanticLabel;
+  final String hint;
+  final FocusNode? focusNode;
+  final int? maxLength;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final bool autocorrect;
+  final Iterable<String>? autofillHints;
+  final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge;
+    final large = isLargeTextScale(context);
+    final name = ExcludeSemantics(child: Text(label, style: style));
+    final field = MergeSemantics(
+      child: Semantics(
+        label: semanticLabel ?? label,
+        child: TextField(
+          key: fieldKey,
+          controller: controller,
+          focusNode: focusNode,
+          maxLength: maxLength,
+          keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          textCapitalization: textCapitalization,
+          autocorrect: autocorrect,
+          enableSuggestions: autocorrect,
+          autofillHints: autofillHints,
+          inputFormatters: inputFormatters,
+          onChanged: onChanged,
+          style: style,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintMaxLines: large ? 3 : 1,
+            hintStyle: style?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            counterText: '',
+            prefixIcon: large
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(
+                      left: TpSpacing.s4,
+                      right: TpSpacing.s3,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: _inputLabelWidth,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: name,
+                      ),
+                    ),
+                  ),
+            prefixIconConstraints: const BoxConstraints(
+              minHeight: _rowMinHeight,
+            ),
+            contentPadding: EdgeInsets.fromLTRB(
+              large ? TpSpacing.s4 : 0,
+              large ? TpSpacing.s1 : 14,
+              TpSpacing.s4,
+              14,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!large) return field;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            TpSpacing.s3,
+            TpSpacing.s4,
+            0,
+          ),
+          child: name,
+        ),
+        field,
+      ],
     );
   }
 }

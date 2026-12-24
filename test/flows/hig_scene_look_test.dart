@@ -96,6 +96,11 @@ const _scenes = [
   'account-sessions-password',
   'account-sessions-no-password',
   'account-session-offline',
+  'travel-edit-sheet',
+  'travel-edit-manual',
+  'travel-edit-other',
+  'travel-edit-discard-menu',
+  'travel-edit-failed',
   'share-manage',
   'collab',
   'trip-health-findings',
@@ -114,6 +119,7 @@ const _axScenes = [
   'ax-trips-list-3x',
   'ax-trip-timeline-2x',
   'ax-trip-stop-expanded-2x',
+  'ax-travel-edit-2x',
   'ax-trip-card-menu-2x',
   'ax-trip-stop-menu-2x',
   'ax-trip-map-2x',
@@ -162,7 +168,7 @@ const _accessible = [
 
 /// 紅字只能是錯誤、刪除類動作與緊急聯絡。
 final _redAllowed = RegExp(
-  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配',
+  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配|請填 1 到 1440',
 );
 
 ColorScheme _schemeOf(_Mode mode) =>

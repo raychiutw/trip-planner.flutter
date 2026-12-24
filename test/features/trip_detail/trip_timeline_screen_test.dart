@@ -34,6 +34,7 @@ import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/swipe_to_delete.dart';
 import 'package:tripline/ui/tp_brand_hero.dart';
@@ -519,6 +520,15 @@ Future<void> _expectTripActionOpensClosableSheet(
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('app-large-screen-sheet')), findsNothing);
   expect(find.byKey(const ValueKey('app-large-sheet-close')), findsNothing);
+}
+
+/// 交通方式視窗是延遲建立的清單；拉高畫面讓整張表單都在。
+void _growView(WidgetTester tester) {
+  tester.view.physicalSize = Size(
+    tester.view.physicalSize.width,
+    1600 * tester.view.devicePixelRatio,
+  );
+  addTearDown(tester.view.reset);
 }
 
 void main() {
@@ -3787,10 +3797,16 @@ void main() {
     // days 渲染後才建立，需再 settle 一輪讓 stream 值傳達、travel pill 才會出現。
     await tester.pumpAndSettle();
 
+    _growView(tester);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-edit-50')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-mode-transit')));
     await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('travel-other-name')),
+      '接駁車',
+    );
     await tester.enterText(find.byKey(const ValueKey('travel-min')), '25');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('travel-submit')));
@@ -3801,7 +3817,7 @@ void main() {
         tripId: _tripId,
         segmentId: 50,
         mode: 'transit',
-        submode: '大眾運輸',
+        submode: '接駁車',
         clearSubmode: false,
         min: 25,
         noTravel: false,
@@ -3847,17 +3863,16 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollPastHero(tester);
 
+    _growView(tester);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-edit-50')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-mode-train')));
     await tester.pump();
     expect(
       tester
-          .widget<TextButton>(
-            find.descendant(
-              of: find.byKey(const ValueKey('travel-submit')),
-              matching: find.byType(TextButton),
-            ),
+          .widget<TpToolbarConfirmButton>(
+            find.byKey(const ValueKey('travel-submit')),
           )
           .onPressed,
       isNotNull,
@@ -3921,6 +3936,8 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollPastHero(tester);
 
+    _growView(tester);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-edit-50')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-submit')));
@@ -3979,6 +3996,8 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollPastHero(tester);
 
+    _growView(tester);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-edit-50')));
     await tester.pumpAndSettle();
     expect(
@@ -3990,13 +4009,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('travel-mode-train')));
     await tester.pump();
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const ValueKey('travel-min')))
-          .controller!
-          .text,
-      isEmpty,
-    );
+    expect(find.byKey(const ValueKey('travel-min')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('travel-submit')));
     await tester.pumpAndSettle();
 
@@ -4032,7 +4045,7 @@ void main() {
         fromEntryId: 11,
         toEntryId: 12,
         mode: 'transit',
-        submode: '大眾運輸',
+        submode: '接駁車',
         min: 25,
         noTravel: false,
         version: 1,
@@ -4042,10 +4055,16 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollPastHero(tester);
 
+    _growView(tester);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-create-11-12')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-mode-transit')));
     await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('travel-other-name')),
+      '接駁車',
+    );
     await tester.enterText(find.byKey(const ValueKey('travel-min')), '25');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('travel-submit')));
@@ -4057,7 +4076,7 @@ void main() {
         fromEntryId: 11,
         toEntryId: 12,
         mode: 'transit',
-        submode: '大眾運輸',
+        submode: '接駁車',
         min: 25,
         noTravel: false,
       ),
@@ -4115,9 +4134,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    _growView(tester);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-create-1-2')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('travel-mode-no-travel')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('travel-submit')));
     await tester.pumpAndSettle();
 

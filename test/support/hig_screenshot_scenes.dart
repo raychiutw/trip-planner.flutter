@@ -29,6 +29,7 @@ import 'package:tripline/api/oauth/oauth_login_service.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/api/share_repository.dart';
+import 'package:tripline/app/app_form_page.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/app_feedback.dart' show showAppError;
 import 'package:tripline/app/app_lock.dart';
@@ -816,6 +817,14 @@ List<HigScene> higPadScenes() => [
     },
     proof: () => _inRightPane(find.text('管理地點')),
   ),
+  HigScene(
+    'pad-travel-edit',
+    '#759',
+    location: '/trips/okinawa',
+    stub: _travelDriving,
+    act: (tester, f) async => _tapKey(tester, 'travel-edit-50'),
+    proof: () => find.text('5.3 km · 自動計算'),
+  ),
   const HigScene('pad-notes', '#768', location: '/trips/okinawa/notes'),
   const HigScene('pad-explore', '#768', location: '/favorites/explore'),
   HigScene(
@@ -1508,6 +1517,56 @@ void _travelConflictStub(HigFakes f) {
     (_) async =>
         throw const ApiError(status: 409, code: 'STALE_ENTRY', message: '版本衝突'),
   );
+}
+
+/// 兩站之間駕車 11 分、5.3 公里，由系統算好。
+void _travelDriving(HigFakes f) {
+  _day1WithTwoEntries(f);
+  when(() => f.trips.watchSegments(tripId: 'okinawa')).thenAnswer(
+    (_) => Stream.value(const [
+      TripSegment(
+        id: 50,
+        fromEntryId: 11,
+        toEntryId: 12,
+        mode: 'driving',
+        min: 11,
+        distanceM: 5300,
+        source: 'google',
+        version: 1,
+      ),
+    ]),
+  );
+}
+
+Future<void> _travelOtherDraft(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'travel-edit-50');
+  await _scrollFormTo(
+    tester,
+    find.byKey(const ValueKey('travel-mode-transit')),
+  );
+  await _tapKey(tester, 'travel-mode-transit');
+  final name = find.byKey(const ValueKey('travel-other-name'));
+  await _scrollFormTo(tester, name);
+  await tester.enterText(name, '渡輪');
+  final minutes = find.byKey(const ValueKey('travel-min'));
+  await _scrollFormTo(tester, minutes);
+  await tester.enterText(minutes, '1500');
+  await higSettle(tester);
+}
+
+/// 表單是延遲建立的清單，下面的欄位要捲到才會出現。
+Future<void> _scrollFormTo(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    160,
+    scrollable: find
+        .descendant(
+          of: find.byType(AppFormPage),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await higSettle(tester);
 }
 
 void _entryDetailOk(HigFakes f) =>
@@ -3216,7 +3275,9 @@ List<HigScene> higScenes() => [
     stub: _travelConflictStub,
     act: (tester, f) async {
       await _tapKey(tester, 'travel-edit-50');
-      await tester.enterText(find.byKey(const ValueKey('travel-min')), '25');
+      final minutes = find.byKey(const ValueKey('travel-min'));
+      await _scrollFormTo(tester, minutes);
+      await tester.enterText(minutes, '25');
       await tester.pump();
       // 協作者在我們儲存前改了交通段：之後的重新載入才會拿到 v2。
       f.segmentsNow = const [
@@ -3238,11 +3299,73 @@ List<HigScene> higScenes() => [
   ),
   HigScene(
     'travel-edit-sheet',
-    '#531',
+    '#531 #759',
     location: '/trips/okinawa',
-    stub: _day1WithTwoEntries,
-    act: (tester, f) async => _tapKeyPrefix(tester, 'travel-'),
-    proof: () => find.text('交通方式'),
+    stub: _travelDriving,
+    act: (tester, f) async => _tapKey(tester, 'travel-edit-50'),
+    proof: () => find.text('5.3 km · 自動計算'),
+  ),
+  HigScene(
+    'travel-edit-manual',
+    '#759',
+    location: '/trips/okinawa',
+    stub: _travelConflictStub,
+    act: (tester, f) async {
+      await _tapKey(tester, 'travel-edit-50');
+      await _scrollFormTo(
+        tester,
+        find.byKey(const ValueKey('travel-mode-no-travel')),
+      );
+    },
+    proof: () => find.text('恢復自動計算'),
+  ),
+  HigScene(
+    'travel-edit-other',
+    '#759',
+    location: '/trips/okinawa',
+    stub: _travelDriving,
+    act: _travelOtherDraft,
+    proof: () => find.text('請填 1 到 1440 的整數。'),
+  ),
+  HigScene(
+    'travel-edit-discard-menu',
+    '#759',
+    location: '/trips/okinawa',
+    stub: _travelDriving,
+    act: (tester, f) async {
+      await _tapKey(tester, 'travel-edit-50');
+      await _tapKey(tester, 'travel-mode-monorail');
+      expect(find.text('儲存後會自動計算'), findsOneWidget);
+      await tester.tap(find.byTooltip('取消'));
+      await higSettle(tester);
+    },
+    proof: () => find.text('捨棄變更'),
+  ),
+  HigScene(
+    'travel-edit-failed',
+    '#759',
+    location: '/trips/okinawa',
+    stub: (f) {
+      _travelDriving(f);
+      when(
+        () => f.trips.updateSegment(
+          tripId: any(named: 'tripId'),
+          segmentId: any(named: 'segmentId'),
+          mode: any(named: 'mode'),
+          submode: any(named: 'submode'),
+          clearSubmode: any(named: 'clearSubmode'),
+          min: any(named: 'min'),
+          noTravel: any(named: 'noTravel'),
+          expectedVersion: any(named: 'expectedVersion'),
+        ),
+      ).thenAnswer((_) async => throw _failure);
+    },
+    act: (tester, f) async {
+      await _tapKey(tester, 'travel-edit-50');
+      await _tapKey(tester, 'travel-mode-monorail');
+      await _tapKey(tester, 'travel-submit');
+    },
+    proof: () => find.textContaining('交通方式沒有存到'),
   ),
   HigScene(
     'share-edit-sheet',
@@ -3465,6 +3588,15 @@ List<HigScene> higScenes() => [
     '#422 #423',
     location: '/trips/okinawa',
     textScale: 2.0,
+  ),
+  HigScene(
+    'ax-travel-edit-2x',
+    '#759',
+    location: '/trips/okinawa',
+    textScale: 2.0,
+    stub: _travelDriving,
+    act: (tester, f) async => _tapKey(tester, 'travel-edit-50'),
+    proof: () => find.text('5.3 km · 自動計算'),
   ),
   HigScene(
     'ax-trip-card-menu-2x',

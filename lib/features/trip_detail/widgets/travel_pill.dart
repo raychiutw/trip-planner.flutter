@@ -61,6 +61,13 @@ class TravelPill extends StatelessWidget {
     _ => null,
   };
 
+  /// 交通方式的圖示；時間軸與交通方式清單共用。
+  static Widget iconFor(String type, {double size = 24, Color? color}) =>
+      switch (glyphForType(type)) {
+        final glyph? => TpTransitIcon(glyph: glyph, size: size, color: color),
+        null => Icon(iconForType(type), size: size, color: color),
+      };
+
   /// 距離公尺 → 顯示字串：>=1000m 整數 km；<1000m 顯示 M m。
   static String _formatDistance(int distanceM) {
     if (distanceM >= 1000) {
@@ -174,14 +181,7 @@ class TravelPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (glyphForType(submode ?? mode ?? '') case final glyph?)
-            TpTransitIcon(glyph: glyph, size: 17, color: tone.foreground)
-          else
-            Icon(
-              iconForType(submode ?? mode ?? ''),
-              size: 17,
-              color: tone.foreground,
-            ),
+          iconFor(submode ?? mode ?? '', size: 17, color: tone.foreground),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
