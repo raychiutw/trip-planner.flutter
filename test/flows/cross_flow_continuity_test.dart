@@ -23,6 +23,7 @@ import 'package:tripline/app/router.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/ui/tp_segmented_control.dart';
 
 import '../support/app_flow_fixture.dart';
 
@@ -506,6 +507,111 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('app-main-pane'))).width,
       _padPortrait.width,
     );
+  });
+
+  for (final size in [_padPortrait, _padLandscape]) {
+    testWidgets('iPad 的行程搜尋在側欄頂部，清單跟著過濾並可清除 $size', (tester) async {
+      _setView(tester, size);
+      final fixture = _signedInFixture();
+      await _pumpApp(tester, fixture);
+      final field = find.byKey(const ValueKey('trips-search-field'));
+      final openSidebar = find.byKey(const ValueKey('app-sidebar-open'));
+      final collapsed = openSidebar.evaluate().isNotEmpty;
+      expect(
+        find.widgetWithText(TpSegmentedControl<TripFilter>, '全部'),
+        findsOneWidget,
+      );
+      if (collapsed) {
+        expect(field, findsNothing);
+        await tester.tap(openSidebar);
+        await tester.pumpAndSettle();
+      }
+
+      expect(field, findsOneWidget);
+      expect(
+        tester.getRect(field).bottom,
+        lessThan(
+          tester.getRect(find.byKey(const ValueKey('sidebar-tab-行程'))).top,
+        ),
+      );
+
+      await tester.enterText(field, '東京');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('trip-sidebar-item-okinawa')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('trip-sidebar-item-tokyo')),
+        findsOneWidget,
+      );
+      if (collapsed) {
+        await tester.tapAt(Offset(size.width - 20, size.height / 2));
+        await tester.pumpAndSettle();
+        expect(field, findsNothing);
+      }
+
+      expect(find.text('沖繩家族之旅'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('trips-search-condition')));
+      await tester.pumpAndSettle();
+      expect(find.text('沖繩家族之旅'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('trips-search-condition')),
+        findsNothing,
+      );
+    });
+  }
+
+  testWidgets('側欄搜尋找不到行程時說明，✕ 恢復完整清單', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    await tester.enterText(
+      find.byKey(const ValueKey('trips-search-field')),
+      '火星',
+    );
+    await tester.pumpAndSettle();
+    final sidebar = find.byKey(const ValueKey('app-sidebar'));
+    expect(
+      find.descendant(of: sidebar, matching: find.text('找不到行程')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('結束搜尋'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('trip-sidebar-item-okinawa')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sidebar, matching: find.text('找不到行程')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('手機的行程搜尋留在內容裡，縮放時保留搜尋文字', (tester) async {
+    _setView(tester, _compact);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    final field = find.byKey(const ValueKey('trips-search-field'));
+    await tester.enterText(field, '東京');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trips-search-condition')), findsNothing);
+
+    tester.view.physicalSize = _padLandscape;
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('app-sidebar')),
+        matching: field,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: field, matching: find.text('東京')),
+      findsOneWidget,
+    );
+    expect(find.text('沖繩家族之旅'), findsNothing);
   });
 
   testWidgets('流程5-c iPad resize：停在 Bot 頁不跳回其他分頁', (tester) async {

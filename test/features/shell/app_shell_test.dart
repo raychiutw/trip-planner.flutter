@@ -392,9 +392,11 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('app-sidebar-open')));
       await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
+      // 搜尋欄、離開搜尋的 ✕、行程、地圖。
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(router.state.uri.path, RootTab.map.path);
@@ -436,10 +438,12 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('app-sidebar-open')));
           await tester.pumpAndSettle();
         }
-        final list = find.descendant(
-          of: find.byKey(const PageStorageKey('app-sidebar-list')),
-          matching: find.byType(Scrollable),
-        );
+        final list = find
+            .descendant(
+              of: find.byKey(const PageStorageKey('app-sidebar-list')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
         for (final key in [
           for (final tab in RootTab.values) 'sidebar-tab-${tab.label}',
           'trip-sidebar-item-trip-2',

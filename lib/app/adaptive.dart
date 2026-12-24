@@ -1426,8 +1426,9 @@ class _AppScreenSheet<T> extends StatelessWidget {
   }
 }
 
-/// 平台自適應搜尋輸入列。
+/// 全 App 共用的搜尋欄：44pt 灰底膠囊，聚焦時右側出現離開搜尋的 ✕。
 ///
+/// 清除與 ✕ 都以空字串呼叫 [onChanged]；✕ 另外收起鍵盤。
 /// [fieldKey] 直接掛在底層欄位上,widget test 以 `find.byKey` + `enterText` 操作
 /// 各平台皆通。
 class AppSearchField extends StatefulWidget {
@@ -1442,7 +1443,7 @@ class AppSearchField extends StatefulWidget {
     this.debounce,
     this.autofocus = false,
     this.enabled = true,
-    this.embedded = false,
+    this.trailing,
   });
 
   /// 掛在底層 TextField/CupertinoSearchTextField 上的 key(供測試定位)。
@@ -1457,19 +1458,32 @@ class AppSearchField extends StatefulWidget {
   final Duration? debounce;
   final bool autofocus;
   final bool enabled;
-  final bool embedded;
+
+  /// 搜尋欄旁的篩選鈕；搜尋中讓位給 ✕。
+  final Widget? trailing;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
 }
 
 class _AppSearchFieldState extends State<AppSearchField> {
+  static const _iconSize = 20.0;
+
+  final _focusNode = FocusNode();
   Timer? _debounceTimer;
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _focusNode.dispose();
     super.dispose();
+  }
+
+  void _end() {
+    final hadText = widget.controller.text.isNotEmpty;
+    widget.controller.clear();
+    if (hadText) _changed('');
+    _focusNode.unfocus();
   }
 
   void _changed(String value) {
@@ -1490,36 +1504,77 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final field = CupertinoSearchTextField(
-      key: widget.fieldKey,
-      controller: widget.controller,
-      placeholder: widget.placeholder,
-      suffixIcon: _SearchClearIcon(
-        semanticLabel: CupertinoLocalizations.of(context).clearButtonLabel,
+    final style = Theme.of(context).textTheme.bodyLarge;
+    final field = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+      child: CupertinoSearchTextField(
+        key: widget.fieldKey,
+        controller: widget.controller,
+        focusNode: _focusNode,
+        placeholder: widget.placeholder,
+        padding: const EdgeInsets.symmetric(
+          horizontal: TpSpacing.s2,
+          vertical: TpSpacing.s2,
+        ),
+        prefixInsets: const EdgeInsetsDirectional.only(start: TpSpacing.s3),
+        suffixInsets: EdgeInsets.zero,
+        prefixIcon: const Icon(CupertinoIcons.search, size: _iconSize),
+        borderRadius: const BorderRadius.all(
+          Radius.circular(TpSpacing.tapMin / 2),
+        ),
+        suffixIcon: _SearchClearIcon(
+          semanticLabel: CupertinoLocalizations.of(context).clearButtonLabel,
+        ),
+        onChanged: _changed,
+        onSubmitted: _submitted,
+        autofocus: widget.autofocus,
+        enabled: widget.enabled,
+        backgroundColor: scheme.surfaceContainerHigh,
+        style: style?.copyWith(color: scheme.onSurface),
+        placeholderStyle: style?.copyWith(color: scheme.onSurfaceVariant),
+        itemColor: scheme.onSurfaceVariant,
       ),
-      onChanged: _changed,
-      onSubmitted: _submitted,
-      autofocus: widget.autofocus,
-      enabled: widget.enabled,
-      backgroundColor: widget.embedded
-          ? Colors.transparent
-          : scheme.surfaceContainerHigh,
-      style: TextStyle(color: scheme.onSurface),
-      placeholderStyle: TextStyle(color: scheme.onSurfaceVariant),
-      itemColor: scheme.onSurfaceVariant,
     );
     final label = widget.semanticLabel;
     // 有些版面下，CupertinoSearchTextField 外層的可點擊節點沒有名稱（探索頁實測：
     // 外層 [tap] 節點 label 為空，內層文字欄才有 hint），VoiceOver 會停在一個讀不出名稱的元素上。
     // 只在需要的畫面明確傳入；全域一律加 label 時，其他畫面（外層節點已合併）會把名稱念兩遍（#544 A11）。
-    return label == null ? field : Semantics(label: label, child: field);
+    final named = label == null ? field : Semantics(label: label, child: field);
+    return ListenableBuilder(
+      listenable: _focusNode,
+      builder: (context, child) => Row(
+        spacing: TpSpacing.s2,
+        children: [
+          Expanded(child: child!),
+          if (_focusNode.hasFocus)
+            TextFieldTapRegion(
+              child: IconButton(
+                tooltip: '結束搜尋',
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurface,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(CupertinoIcons.xmark, size: _iconSize),
+                onPressed: _end,
+              ),
+            )
+          else
+            ?widget.trailing,
+        ],
+      ),
+      child: named,
+    );
   }
 }
 
 // SDK 的 suffixIcon 只接受 Icon；擴大原生按鈕的點擊區，保留原生清除與焦點行為。
 class _SearchClearIcon extends Icon {
   const _SearchClearIcon({required super.semanticLabel})
-    : super(CupertinoIcons.xmark_circle_fill);
+    : super(
+        CupertinoIcons.xmark_circle_fill,
+        size: _AppSearchFieldState._iconSize,
+      );
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
