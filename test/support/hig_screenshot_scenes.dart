@@ -694,8 +694,8 @@ List<HigScene> higPadScenes() => [
     '#768',
     location: '/trips/okinawa',
     act: (tester, f) async {
-      await _tapKeyPrefix(tester, 'entry-more-');
-      await _tapKeyPrefix(tester, 'entry-move-');
+      await _tapKey(tester, 'entry-more-11');
+      await _tapKey(tester, 'entry-move-11');
     },
     proof: () => _inRightPane(find.text('移到其他天')),
   ),
