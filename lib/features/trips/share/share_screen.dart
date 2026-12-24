@@ -97,6 +97,8 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   DateTime? _customExpiryDate;
   bool _anonymous = false;
   bool _showRevoked = false;
+  bool _settingsTouched = false;
+  final _dismissController = AppUnsavedChangesController();
   final _scroll = ScrollController();
 
   @override
@@ -143,6 +145,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
 
   void _toggleSection(String key, bool selected) {
     setState(() {
+      _settingsTouched = true;
       if (selected) {
         _sections.add(key);
       } else {
@@ -160,7 +163,10 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       lastDate: DateTime(now.year + 5, 12, 31),
     );
     if (selected == null || !mounted) return;
-    setState(() => _customExpiryDate = selected);
+    setState(() {
+      _customExpiryDate = selected;
+      _settingsTouched = true;
+    });
   }
 
   Future<void> _editShare(TripShare share) async {
@@ -242,7 +248,11 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       expiresAt: _expiresAt,
       anonymous: _anonymous,
     );
-    if (succeeded) _label.clear();
+    if (!succeeded || !mounted) return;
+    setState(() {
+      _label.clear();
+      _settingsTouched = false;
+    });
   }
 
   Future<void> _copy(String url) async {
@@ -289,263 +299,280 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     final revokedShares = state.shares.where((s) => s.isRevoked).toList();
     final listUnknown = state.loadFailed && state.shares.isEmpty;
 
-    return Scaffold(
-      // 本頁在 StatefulShellRoute 之外、沒有 root tab bar，
-      // 帳號入口是這裡唯一的路徑，明文保留。
-      appBar: const TpAppBar(
-        role: TpAppBarRole.detail,
-        title: Text('分享連結'),
-        accountEntry: TpAccountAvatarButton(),
-      ),
-      body: AppAdaptiveContent(
-        maxWidth: AppContentWidth.form,
-        contentKey: const ValueKey('share-content'),
-        child: state.loading
-            ? const AppListLoadingSkeleton(key: ValueKey('share-loading'))
-            : !state.canManage
-            ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(TpSpacing.s6),
-                  child: Text(
-                    '只有可編輯此行程的人能管理分享連結。',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              )
-            : ListView(
-                controller: _scroll,
-                padding: const EdgeInsets.all(TpSpacing.s4),
-                children: [
-                  if (state.lastCreated != null)
-                    _CreatedCard(
-                      url: state.lastCreated!.fullUrl(kTriplineWebOrigin),
-                      onCopy: _copy,
-                      onShare: _share,
+    return AppUnsavedChangesGuard(
+      controller: _dismissController,
+      hasChanges: _label.text.trim().isNotEmpty || _settingsTouched,
+      dismissalEnabled: !state.creating,
+      child: Scaffold(
+        // 本頁在 StatefulShellRoute 之外、沒有 root tab bar，
+        // 帳號入口是這裡唯一的路徑，明文保留。
+        appBar: const TpAppBar(
+          role: TpAppBarRole.detail,
+          title: Text('分享連結'),
+          accountEntry: TpAccountAvatarButton(),
+        ),
+        body: AppAdaptiveContent(
+          maxWidth: AppContentWidth.form,
+          contentKey: const ValueKey('share-content'),
+          child: state.loading
+              ? const AppListLoadingSkeleton(key: ValueKey('share-loading'))
+              : !state.canManage
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(TpSpacing.s6),
+                    child: Text(
+                      '只有可編輯此行程的人能管理分享連結。',
+                      textAlign: TextAlign.center,
                     ),
-                  if (state.lastCreated != null)
-                    const SizedBox(height: TpSpacing.s3),
-                  // 載入失敗時清單內容未知，不顯示「(0)」與空狀態。
-                  if (!listUnknown) ...[
+                  ),
+                )
+              : ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.all(TpSpacing.s4),
+                  children: [
+                    if (state.lastCreated != null)
+                      _CreatedCard(
+                        url: state.lastCreated!.fullUrl(kTriplineWebOrigin),
+                        onCopy: _copy,
+                        onShare: _share,
+                      ),
+                    if (state.lastCreated != null)
+                      const SizedBox(height: TpSpacing.s3),
+                    // 載入失敗時清單內容未知，不顯示「(0)」與空狀態。
+                    if (!listUnknown) ...[
+                      Text(
+                        '使用中的連結（${activeShares.length}）',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: TpSpacing.s2),
+                      if (activeShares.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: TpSpacing.s2,
+                          ),
+                          child: Text(
+                            '目前沒有使用中的分享連結。',
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      for (final s in activeShares) _shareTile(s, state),
+                      if (revokedShares.isNotEmpty) ...[
+                        const SizedBox(height: TpSpacing.s2),
+                        TextButton.icon(
+                          key: const ValueKey('share-revoked-toggle'),
+                          onPressed: () =>
+                              setState(() => _showRevoked = !_showRevoked),
+                          icon: Icon(
+                            _showRevoked
+                                ? CupertinoIcons.chevron_up
+                                : CupertinoIcons.chevron_down,
+                          ),
+                          label: Text('已關閉的連結（${revokedShares.length}）'),
+                        ),
+                        if (_showRevoked)
+                          for (final s in revokedShares) _shareTile(s, state),
+                      ],
+                    ],
+                    const SizedBox(height: TpSpacing.s5),
                     Text(
-                      '使用中的連結（${activeShares.length}）',
+                      '建立新連結',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: TpSpacing.s2),
-                    if (activeShares.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: TpSpacing.s2,
-                        ),
-                        child: Text(
-                          '目前沒有使用中的分享連結。',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    for (final s in activeShares) _shareTile(s, state),
-                    if (revokedShares.isNotEmpty) ...[
-                      const SizedBox(height: TpSpacing.s2),
-                      TextButton.icon(
-                        key: const ValueKey('share-revoked-toggle'),
-                        onPressed: () =>
-                            setState(() => _showRevoked = !_showRevoked),
-                        icon: Icon(
-                          _showRevoked
-                              ? CupertinoIcons.chevron_up
-                              : CupertinoIcons.chevron_down,
-                        ),
-                        label: Text('已關閉的連結（${revokedShares.length}）'),
-                      ),
-                      if (_showRevoked)
-                        for (final s in revokedShares) _shareTile(s, state),
-                    ],
-                  ],
-                  const SizedBox(height: TpSpacing.s5),
-                  Text('建立新連結', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: TpSpacing.s2),
-                  AbsorbPointer(
-                    key: const ValueKey('share-create-form'),
-                    absorbing: state.creating,
-                    child: ExcludeFocus(
-                      excluding: state.creating,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            key: const ValueKey('share-label'),
-                            controller: _label,
-                            // 浮動 label 只有單行,大字級會被截成「給爸…」;
-                            // 改用可換行的 hint 完整顯示。
-                            decoration: isLargeTextScale(context)
-                                ? const InputDecoration(
-                                    hintText: '標籤（選填，如「給爸媽」）',
-                                    hintMaxLines: 4,
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  )
-                                : const InputDecoration(
-                                    labelText: '標籤（選填，如「給爸媽」）',
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
+                    AbsorbPointer(
+                      key: const ValueKey('share-create-form'),
+                      absorbing: state.creating,
+                      child: ExcludeFocus(
+                        excluding: state.creating,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              key: const ValueKey('share-label'),
+                              controller: _label,
+                              onChanged: (_) => setState(() {}),
+                              // 浮動 label 只有單行,大字級會被截成「給爸…」;
+                              // 改用可換行的 hint 完整顯示。
+                              decoration: isLargeTextScale(context)
+                                  ? const InputDecoration(
+                                      hintText: '標籤（選填，如「給爸媽」）',
+                                      hintMaxLines: 4,
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    )
+                                  : const InputDecoration(
+                                      labelText: '標籤（選填，如「給爸媽」）',
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                            ),
+                            const SizedBox(height: TpSpacing.s3),
+                            Text(
+                              '公開區塊',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: TpSpacing.s1),
+                            Wrap(
+                              spacing: TpSpacing.s1,
+                              runSpacing: TpSpacing.s1,
+                              children: [
+                                for (final section in _shareSectionOrder)
+                                  TpChip(
+                                    key: ValueKey('share-section-$section'),
+                                    label:
+                                        _shareSectionLabels[section] ?? section,
+                                    selected: _sections.contains(section),
+                                    onPressed: () => _toggleSection(
+                                      section,
+                                      !_sections.contains(section),
+                                    ),
                                   ),
-                          ),
-                          const SizedBox(height: TpSpacing.s3),
-                          Text(
-                            '公開區塊',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: TpSpacing.s1),
-                          Wrap(
-                            spacing: TpSpacing.s1,
-                            runSpacing: TpSpacing.s1,
-                            children: [
-                              for (final section in _shareSectionOrder)
-                                TpChip(
-                                  key: ValueKey('share-section-$section'),
-                                  label:
-                                      _shareSectionLabels[section] ?? section,
-                                  selected: _sections.contains(section),
-                                  onPressed: () => _toggleSection(
-                                    section,
-                                    !_sections.contains(section),
+                              ],
+                            ),
+                            const SizedBox(height: TpSpacing.s3),
+                            Text(
+                              '有效期限',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: TpSpacing.s1),
+                            TpSegmentedControl<String>(
+                              value: _expiryKey,
+                              onChanged: (next) => setState(() {
+                                _expiryKey = next;
+                                _settingsTouched = true;
+                              }),
+                              options: {
+                                for (final key in _expiryPresets.keys)
+                                  key: _expiryLabels[key] ?? key,
+                              },
+                            ),
+                            if (_expiryKey == 'custom') ...[
+                              const SizedBox(height: TpSpacing.s2),
+                              TpButton(
+                                key: const ValueKey('share-custom-expiry-date'),
+                                label: _customExpiryLabel(context),
+                                onPressed: _pickCustomExpiryDate,
+                                icon: CupertinoIcons.calendar,
+                                size: TpButtonSize.value,
+                                role: TpButtonRole.secondary,
+                              ),
+                              if (_customDateMissing)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: TpSpacing.s1,
+                                  ),
+                                  child: Row(
+                                    key: const ValueKey(
+                                      'share-expiry-required-row',
+                                    ),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        CupertinoIcons.exclamationmark_circle,
+                                        size: 18,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurface,
+                                      ),
+                                      const SizedBox(width: TpSpacing.s1),
+                                      Expanded(
+                                        child: Text(
+                                          '請選擇到期日',
+                                          key: const ValueKey(
+                                            'share-expiry-required',
+                                          ),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                             ],
-                          ),
-                          const SizedBox(height: TpSpacing.s3),
-                          Text(
-                            '有效期限',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: TpSpacing.s1),
-                          TpSegmentedControl<String>(
-                            value: _expiryKey,
-                            onChanged: (next) =>
-                                setState(() => _expiryKey = next),
-                            options: {
-                              for (final key in _expiryPresets.keys)
-                                key: _expiryLabels[key] ?? key,
-                            },
-                          ),
-                          if (_expiryKey == 'custom') ...[
+                            CheckboxListTile(
+                              key: const ValueKey('share-anonymous'),
+                              value: _anonymous,
+                              onChanged: (value) => setState(() {
+                                _anonymous = value ?? false;
+                                _settingsTouched = true;
+                              }),
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              title: const Text('匿名分享'),
+                              subtitle: const Text(
+                                '不顯示你的名字，對方只會看到「有人分享了一份行程給你」',
+                              ),
+                            ),
                             const SizedBox(height: TpSpacing.s2),
-                            TpButton(
-                              key: const ValueKey('share-custom-expiry-date'),
-                              label: _customExpiryLabel(context),
-                              onPressed: _pickCustomExpiryDate,
-                              icon: CupertinoIcons.calendar,
-                              size: TpButtonSize.value,
-                              role: TpButtonRole.secondary,
-                            ),
-                            if (_customDateMissing)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: TpSpacing.s1,
-                                ),
-                                child: Row(
-                                  key: const ValueKey(
-                                    'share-expiry-required-row',
+                            if (state.error != null)
+                              Semantics(
+                                key: const ValueKey('share-error'),
+                                liveRegion: true,
+                                container: true,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: TpSpacing.s2,
                                   ),
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Icon(
-                                      CupertinoIcons.exclamationmark_circle,
-                                      size: 18,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                    ),
-                                    const SizedBox(width: TpSpacing.s1),
-                                    Expanded(
-                                      child: Text(
-                                        '請選擇到期日',
-                                        key: const ValueKey(
-                                          'share-expiry-required',
-                                        ),
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        CupertinoIcons.exclamationmark_circle,
+                                        size: 18,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurface,
+                                      ),
+                                      const SizedBox(width: TpSpacing.s1),
+                                      Expanded(
+                                        child: Text(
+                                          state.error!,
+                                          style: TextStyle(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                          CheckboxListTile(
-                            key: const ValueKey('share-anonymous'),
-                            value: _anonymous,
-                            onChanged: (value) =>
-                                setState(() => _anonymous = value ?? false),
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            dense: true,
-                            visualDensity: VisualDensity.compact,
-                            title: const Text('匿名分享'),
-                            subtitle: const Text('不顯示你的名字，對方只會看到「有人分享了一份行程給你」'),
-                          ),
-                          const SizedBox(height: TpSpacing.s2),
-                          if (state.error != null)
-                            Semantics(
-                              key: const ValueKey('share-error'),
-                              liveRegion: true,
-                              container: true,
-                              child: Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: TpSpacing.s2,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      CupertinoIcons.exclamationmark_circle,
-                                      size: 18,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                    ),
-                                    const SizedBox(width: TpSpacing.s1),
-                                    Expanded(
-                                      child: Text(
-                                        state.error!,
-                                        style: TextStyle(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                        ),
+                                      TextButton(
+                                        onPressed: state.createFailed
+                                            ? _createShare
+                                            : _ctrl.retry,
+                                        child: const Text('重試'),
                                       ),
-                                    ),
-                                    TextButton(
-                                      onPressed: state.createFailed
-                                          ? _createShare
-                                          : _ctrl.retry,
-                                      child: const Text('重試'),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
+                            TpButton(
+                              key: const ValueKey('share-create'),
+                              label: '建立分享連結',
+                              onPressed: state.creating || _customDateMissing
+                                  ? null
+                                  : _createShare,
+                              size: TpButtonSize.wide,
+                              busy: state.creating,
+                              busyLabel: '正在建立分享連結',
                             ),
-                          TpButton(
-                            key: const ValueKey('share-create'),
-                            label: '建立分享連結',
-                            onPressed: state.creating || _customDateMissing
-                                ? null
-                                : _createShare,
-                            size: TpButtonSize.wide,
-                            busy: state.creating,
-                            busyLabel: '正在建立分享連結',
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+        ),
       ),
     );
   }

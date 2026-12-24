@@ -530,14 +530,23 @@ class _FakeTripMapCanvasState extends State<_FakeTripMapCanvas> {
   );
 }
 
-Finder _rootTab(String label) {
-  if (find
-      .byKey(const ValueKey('apple-regular-root-tabs'))
-      .evaluate()
-      .isNotEmpty) {
-    return find.byKey(ValueKey('regular-root-tab-$label'));
+Finder _rootNavigation(String label) => find.byWidgetPredicate(
+  (widget) =>
+      widget.key == const ValueKey('app-sidebar-open') ||
+      widget.key == ValueKey('sidebar-tab-$label') ||
+      widget.key == ValueKey('root-tab-$label'),
+);
+
+Future<Finder> _rootTab(WidgetTester tester, String label) async {
+  final openSidebar = find.byKey(const ValueKey('app-sidebar-open'));
+  if (openSidebar.evaluate().isNotEmpty) {
+    await tester.tap(openSidebar);
+    await tester.pumpAndSettle();
   }
-  return find.byKey(ValueKey('root-tab-$label'));
+  final sidebarTab = find.byKey(ValueKey('sidebar-tab-$label'));
+  return sidebarTab.evaluate().isNotEmpty
+      ? sidebarTab
+      : find.byKey(ValueKey('root-tab-$label'));
 }
 
 typedef AppFlowCapture = Future<void> Function(String name);
@@ -620,7 +629,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
 
   // 行程與地圖之間改由 root tab 進出（兩顆重複的 bar button 已移除）。
-  await tester.tapAt(tester.getCenter(_rootTab('地圖')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '地圖')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('fake-trip-map-canvas')), findsOneWidget);
   expect(find.byKey(const ValueKey('trip-map-day-selector')), findsOneWidget);
@@ -641,7 +650,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('trip-map-day-1')));
   await tester.pumpAndSettle();
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   expect(
     find.byKey(const ValueKey('trip-timeline-view-day-selector')),
@@ -705,13 +714,13 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('首里城'), findsOneWidget);
 
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   expect(find.byKey(const ValueKey('my-bots-empty')), findsOneWidget);
   await captureState('bot');
 
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   await tester.tap(await _revealTripPicker(tester));
   await tester.pumpAndSettle();
@@ -758,7 +767,7 @@ Future<void> runAppOwnedReleaseFlow(
     Tristate.isTrue,
   );
 
-  await tester.tapAt(tester.getCenter(_rootTab('地圖')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '地圖')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('fake-trip-map-canvas')), findsOneWidget);
   expect(find.byKey(const ValueKey('global-trip-map-okinawa')), findsOneWidget);
@@ -769,7 +778,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('global-trip-map-tokyo')), findsOneWidget);
 
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   expect(find.text('東京週末旅行'), findsWidgets);
   expect(find.byKey(const ValueKey('day-pill-1')), findsOneWidget);
@@ -781,7 +790,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('東京車站'), findsOneWidget);
 
-  await tester.tapAt(tester.getCenter(_rootTab('收藏')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '收藏')));
   await tester.pump();
   fixture.favoritesStream.add(releaseSmokeFavorites);
   await tester.pumpAndSettle();
@@ -801,15 +810,15 @@ Future<void> runAppOwnedReleaseFlow(
   // 只等 Flutter 幀；鍵盤仍佔住 viewInsets 時 root tab bar 不在樹上。
   await _pumpUntil(
     tester,
-    () => _rootTab('收藏').evaluate().isNotEmpty,
+    () => _rootNavigation('收藏').evaluate().isNotEmpty,
     reason: '收鍵盤後 root tab bar 未回到畫面（IME 仍佔住 viewInsets）',
     timeout: const Duration(seconds: 10),
   );
   await tester.pumpAndSettle();
 
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
-  await tester.tapAt(tester.getCenter(_rootTab('收藏')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '收藏')));
   await tester.pumpAndSettle();
   await _revealFavoritesSearch(tester);
   final favoritesSearch = find.byKey(const ValueKey('favorites-search-input'));
@@ -855,7 +864,7 @@ Future<void> runAppOwnedReleaseFlow(
   fixture.pendingCountStream.add(1);
   await tester.pumpAndSettle();
   expect(find.text('1 筆變更待同步'), findsOneWidget);
-  expect(_rootTab('收藏'), findsOneWidget);
+  expect(_rootNavigation('收藏'), findsOneWidget);
   await captureState('offline');
 
   fixture.pendingCountStream.add(0);
@@ -863,7 +872,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('載入失敗'), findsOneWidget);
   expect(find.text('無法取得收藏清單，請檢查網路後再試一次。'), findsOneWidget);
-  expect(_rootTab('收藏'), findsOneWidget);
+  expect(_rootNavigation('收藏'), findsOneWidget);
   await captureState('error');
 
   await tester.tap(find.text('重試'));
@@ -1044,7 +1053,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
   /// 從媒體回到文字內容，開筆記與帳號後再回地圖；Day 與 branch 狀態不能遺失。
   Future<void> notesAndAccountScenes(String appearance) async {
-    await tester.tapAt(tester.getCenter(_rootTab('行程')));
+    await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
     await tester.pumpAndSettle();
     if (find.byType(TripsListScreen).evaluate().isNotEmpty) {
       await tester.tap(find.text('沖繩家族之旅').first);
@@ -1185,7 +1194,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
   await notesAndAccountScenes('light');
 
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   await scene('light/bot');
@@ -1230,7 +1239,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await _openMapTab(tester, mapEvidence);
   await scene('dark/map');
   await notesAndAccountScenes('dark');
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   await scene('dark/bot');
@@ -1242,7 +1251,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
 /// 回到行程列表：行程 branch 保留著時間軸時先按返回。
 Future<void> _openTripsList(WidgetTester tester) async {
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   final timelineBack = find.byKey(const ValueKey('trip-timeline-back'));
   if (timelineBack.evaluate().isNotEmpty) {
@@ -1361,7 +1370,7 @@ Future<void> _openMapTab(
   WidgetTester tester,
   TripMapCanvasEvidence mapEvidence,
 ) async {
-  await tester.tapAt(tester.getCenter(_rootTab('地圖')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '地圖')));
   await tester.pumpAndSettle();
   await _pumpUntil(
     tester,
@@ -1375,7 +1384,7 @@ Future<void> _openMapTab(
   expect(find.byKey(const ValueKey('trip-map-day-selector')), findsOneWidget);
   expect(find.byKey(const ValueKey('tripline-poi-accessory')), findsOneWidget);
   expect(find.byKey(const ValueKey('trip-map-locate-button')), findsOneWidget);
-  expect(_rootTab('地圖'), findsOneWidget);
+  expect(_rootNavigation('地圖'), findsOneWidget);
 }
 
 Future<void> _openAccountSheet(WidgetTester tester) async {

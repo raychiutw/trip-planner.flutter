@@ -12,6 +12,7 @@ import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/irreversible_action.dart';
+import '../../app/right_pane.dart';
 import '../../models/day.dart';
 import '../../models/entry.dart';
 import '../../models/poi_type.dart';
@@ -35,7 +36,10 @@ import '../trips/share/share_screen.dart';
 import '../trips/trip_archive.dart';
 import 'selected_day_provider.dart';
 import 'trip_days_lookup.dart';
+import 'entry_action_route_screen.dart';
+import 'entry_edit_route_screen.dart';
 import 'entry_mutations.dart';
+import 'entry_poi_screen.dart';
 import 'trip_providers.dart';
 import 'trip_notes_screen.dart';
 import 'trip_print_screen.dart';
@@ -140,6 +144,25 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     unawaited(showAppScreenSheet<void>(context, builder: (_) => screen));
   }
 
+  Future<void> _openInRightPane(Object id, Widget screen) async {
+    final opened = await AppRightPane.open(
+      context,
+      id: id,
+      builder: (_) => screen,
+    );
+    if (!opened && mounted) _openActionSheet(screen);
+  }
+
+  Future<void> _followSharedTrip(String location) async {
+    final canLeave = await AppRightPane.confirmClose(context);
+    if (!mounted) return;
+    if (canLeave) {
+      GoRouter.maybeOf(context)?.go(location);
+    } else {
+      unawaited(ref.read(currentTripIdProvider.notifier).select(widget.tripId));
+    }
+  }
+
   void _handleTripAction(
     _TripMoreAction action,
     String tripId, {
@@ -156,9 +179,13 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       case _TripMoreAction.print:
         _openActionSheet(TripPrintScreen(tripId: tripId));
       case _TripMoreAction.audit:
-        _openActionSheet(TripAuditScreen(tripId: tripId));
+        unawaited(
+          _openInRightPane(('audit', tripId), TripAuditScreen(tripId: tripId)),
+        );
       case _TripMoreAction.share:
-        _openActionSheet(ShareScreen(tripId: tripId));
+        unawaited(
+          _openInRightPane(('share', tripId), ShareScreen(tripId: tripId)),
+        );
       case _TripMoreAction.collab:
         _openActionSheet(CollabScreen(tripId: tripId));
       case _TripMoreAction.health:
@@ -204,9 +231,11 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final dayNum = _activeDayNum;
-        GoRouter.maybeOf(context)?.go(
-          '/trips/${Uri.encodeComponent(sharedTrip.tripId)}'
-          '${dayNum == null ? '' : '?day=$dayNum'}',
+        unawaited(
+          _followSharedTrip(
+            '/trips/${Uri.encodeComponent(sharedTrip.tripId)}'
+            '${dayNum == null ? '' : '?day=$dayNum'}',
+          ),
         );
       });
     }
@@ -251,7 +280,12 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     final tripTitle = tripDisplayTitle(detail: trip, summary: currentTrip);
     final fallbackDayNum = index?.days.firstOrNull?.dayNum;
 
-    void switchTrip(String selectedTripId) {
+    Future<void> switchTrip(String selectedTripId) async {
+      if (selectedTripId != tripId &&
+          !await AppRightPane.confirmClose(context)) {
+        return;
+      }
+      if (!context.mounted) return;
       unawaited(
         ref.read(currentTripIdProvider.notifier).select(selectedTripId),
       );
@@ -262,14 +296,22 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       );
     }
 
+    Future<void> backToTrips() async {
+      if (!await AppRightPane.confirmClose(context)) return;
+      if (context.mounted) context.go('/trips');
+    }
+
+    final layout = AppRightPaneScope.maybeOf(context)?.layout;
     return TpRootScaffold(
       header: TpRootHeaderConfig(
-        leading: TpToolbarIconButton(
-          key: const ValueKey('trip-timeline-back'),
-          icon: CupertinoIcons.back,
-          tooltip: '返回行程列表',
-          onPressed: () => context.go('/trips'),
-        ),
+        leading: layout == AppPaneLayout.wide
+            ? null
+            : TpToolbarIconButton(
+                key: const ValueKey('trip-timeline-back'),
+                icon: CupertinoIcons.back,
+                tooltip: '返回行程列表',
+                onPressed: () => unawaited(backToTrips()),
+              ),
         titleMode: isEditing
             ? TpRootTitleMode.inline
             : TpRootTitleMode.anchored,
@@ -913,77 +955,80 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   Widget build(BuildContext context) {
     return NotificationListener<ScrollNotification>(
       onNotification: _handleTimelineScroll,
-      child: CustomScrollView(
-        key: const ValueKey('trip-timeline-scroll'),
-        controller: _scrollController,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: [
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _TopInsetDelegate(_selectorTop(context)),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              TpSpacing.s4,
-              0,
-              TpSpacing.s4,
-              TpSpacing.s4,
+      child: LayoutBuilder(
+        builder: (context, constraints) => CustomScrollView(
+          key: const ValueKey('trip-timeline-scroll'),
+          controller: _scrollController,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _TopInsetDelegate(_selectorTop(context)),
             ),
-            sliver: SliverToBoxAdapter(
-              child: TpRootTitleAnchor(child: widget.hero),
-            ),
-          ),
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _DaySelectorHeaderDelegate(
-              extent: _selectorExtent(context),
-              topInset: _selectorTop(context),
-              featherExtent: _selectorGap,
-              child: KeyedSubtree(
-                key: _selectorAnchorKey,
-                child: _buildDaySelector(context),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                TpSpacing.s4,
+                0,
+                TpSpacing.s4,
+                TpSpacing.s4,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: TpRootTitleAnchor(child: widget.hero),
               ),
             ),
-          ),
-          for (final day in widget.days)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              sliver: SliverToBoxAdapter(
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _DaySelectorHeaderDelegate(
+                extent: _selectorExtent(context),
+                topInset: _selectorTop(context),
+                featherExtent: _selectorGap,
                 child: KeyedSubtree(
-                  key: ValueKey('day-section-${day.dayNum}'),
-                  child: _DaySection(
-                    key: _daySectionKeys[day.dayNum],
-                    day: day,
-                    dayCount: widget.days.length,
-                    timeline:
-                        _visibleEntriesByDayId[day.id] ??
-                        const <TimelineEntry>[],
-                    tripId: widget.tripId,
-                    entryKeys: _entryKeys,
-                    entryMenuControllers: _entryMenuControllers,
-                    focusedEntryId: widget.initialEntryId,
-                    isEditing: widget.isEditing,
-                    reorderSubmitting: _reorderSubmitting,
-                    expandedEntryIds: _expandedEntryIds,
-                    settingMasterEntryIds: _settingMasterEntryIds,
-                    onToggleExpanded: _toggleExpanded,
-                    onStartEditing: widget.onStartEditing,
-                    onReorder: _reorderEntry,
-                    onMoveToDay: _moveEntryToDay,
-                    onCopyToDay: _copyEntryToDay,
-                    onDragUpdate: _autoScroll,
-                    onDragStopped: _stopAutoScroll,
-                    onSetMaster: _setMaster,
-                  ),
+                  key: _selectorAnchorKey,
+                  child: _buildDaySelector(context),
                 ),
               ),
             ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: TpRootTabGeometry.clearance(context) + TpSpacing.s4,
+            for (final day in widget.days)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+                sliver: SliverToBoxAdapter(
+                  child: KeyedSubtree(
+                    key: ValueKey('day-section-${day.dayNum}'),
+                    child: _DaySection(
+                      key: _daySectionKeys[day.dayNum],
+                      day: day,
+                      dayCount: widget.days.length,
+                      timeline:
+                          _visibleEntriesByDayId[day.id] ??
+                          const <TimelineEntry>[],
+                      tripId: widget.tripId,
+                      availableWidth: constraints.maxWidth,
+                      entryKeys: _entryKeys,
+                      entryMenuControllers: _entryMenuControllers,
+                      focusedEntryId: widget.initialEntryId,
+                      isEditing: widget.isEditing,
+                      reorderSubmitting: _reorderSubmitting,
+                      expandedEntryIds: _expandedEntryIds,
+                      settingMasterEntryIds: _settingMasterEntryIds,
+                      onToggleExpanded: _toggleExpanded,
+                      onStartEditing: widget.onStartEditing,
+                      onReorder: _reorderEntry,
+                      onMoveToDay: _moveEntryToDay,
+                      onCopyToDay: _copyEntryToDay,
+                      onDragUpdate: _autoScroll,
+                      onDragStopped: _stopAutoScroll,
+                      onSetMaster: _setMaster,
+                    ),
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: TpRootTabGeometry.clearance(context) + TpSpacing.s4,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1113,6 +1158,7 @@ class _DaySection extends ConsumerWidget {
     required this.day,
     required this.dayCount,
     required this.timeline,
+    required this.availableWidth,
     required this.entryKeys,
     required this.entryMenuControllers,
     this.focusedEntryId,
@@ -1134,6 +1180,7 @@ class _DaySection extends ConsumerWidget {
   final TripDay day;
   final int dayCount;
   final List<TimelineEntry> timeline;
+  final double availableWidth;
   final Map<int, GlobalKey> entryKeys;
   final Map<int, TpMoreMenuController> entryMenuControllers;
   final int? focusedEntryId;
@@ -1281,9 +1328,7 @@ class _DaySection extends ConsumerWidget {
           ? _AlternatesPanel(
               entry: entry,
               settingMaster: settingMasterEntryIds.contains(entry.id),
-              onChangePoi: () => context.push(
-                '/trips/${Uri.encodeComponent(tripId)}/entries/${entry.id}/pois',
-              ),
+              onChangePoi: () => unawaited(_openEntryPois(context, entry)),
               onSetMaster: (alternate) =>
                   onSetMaster(entry, alternate, day.dayNum),
               onMapError: () => showAppError(context, '無法開啟地圖，請稍後再試'),
@@ -1341,7 +1386,7 @@ class _DaySection extends ConsumerWidget {
               onDragUpdate: onDragUpdate,
               onDragStopped: onDragStopped,
               feedbackWidth:
-                  MediaQuery.sizeOf(context).width -
+                  availableWidth -
                   TpSpacing.s4 * 2 -
                   timelineRailWidth(context) -
                   10,
@@ -1459,6 +1504,56 @@ class _DaySection extends ConsumerWidget {
     );
   }
 
+  Future<void> _openEntryPois(BuildContext context, TimelineEntry entry) async {
+    final opened = await AppRightPane.open(
+      context,
+      id: ('entry-pois', tripId, entry.id),
+      builder: (_) => EntryPoiScreen(tripId: tripId, entryId: entry.id),
+    );
+    if (opened || !context.mounted) return;
+    unawaited(
+      context.push(
+        '/trips/${Uri.encodeComponent(tripId)}/entries/${entry.id}/pois',
+      ),
+    );
+  }
+
+  Future<void> _editEntry(BuildContext context, TimelineEntry entry) async {
+    final opened = await AppRightPane.open(
+      context,
+      id: ('entry-edit', tripId, entry.id),
+      builder: (_) => EntryEditRouteScreen(
+        tripId: tripId,
+        entryId: entry.id,
+        initialEntry: entry,
+      ),
+    );
+    if (opened || !context.mounted) return;
+    await showEntryEditSheet(
+      context,
+      tripId: tripId,
+      args: EntryEditExisting(entry),
+    );
+  }
+
+  Future<void> _changeEntryDay(
+    BuildContext context,
+    TimelineEntry entry,
+    EntryRouteAction action,
+    Future<void> Function() openSheet,
+  ) async {
+    final opened = await AppRightPane.open(
+      context,
+      id: ('entry-${action.name}', tripId, entry.id),
+      builder: (_) => EntryActionRouteScreen(
+        tripId: tripId,
+        entryId: entry.id,
+        action: action,
+      ),
+    );
+    if (!opened && context.mounted) await openSheet();
+  }
+
   void _handleEntryAction(
     BuildContext context,
     WidgetRef ref,
@@ -1466,32 +1561,37 @@ class _DaySection extends ConsumerWidget {
     int index,
     _EntryMoreAction action,
   ) {
-    final base = '/trips/${Uri.encodeComponent(tripId)}/entries/${entry.id}';
     switch (action) {
       case _EntryMoreAction.reorder:
         onStartEditing();
       case _EntryMoreAction.changePoi:
-        context.push('$base/pois');
+        unawaited(_openEntryPois(context, entry));
       case _EntryMoreAction.edit:
-        unawaited(
-          showEntryEditSheet(
-            context,
-            tripId: tripId,
-            args: EntryEditExisting(entry),
-          ),
-        );
+        unawaited(_editEntry(context, entry));
       case _EntryMoreAction.move:
         unawaited(
-          onMoveToDay(
-            _EntryDragData(
-              sourceDayId: day.id,
-              sourceIndex: index,
-              entry: entry,
+          _changeEntryDay(
+            context,
+            entry,
+            EntryRouteAction.move,
+            () => onMoveToDay(
+              _EntryDragData(
+                sourceDayId: day.id,
+                sourceIndex: index,
+                entry: entry,
+              ),
             ),
           ),
         );
       case _EntryMoreAction.copy:
-        unawaited(onCopyToDay(entry, day.id));
+        unawaited(
+          _changeEntryDay(
+            context,
+            entry,
+            EntryRouteAction.copy,
+            () => onCopyToDay(entry, day.id),
+          ),
+        );
       case _EntryMoreAction.delete:
         unawaited(
           _confirmDelete(
