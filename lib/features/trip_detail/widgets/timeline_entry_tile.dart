@@ -588,7 +588,7 @@ List<String> _details(TimelineEntry entry) {
         ? null
         : '備註：${entry.note}',
     master?.price,
-    master?.hours,
+    master?.hours == null ? null : '營業時間：${master?.hours}',
   ];
   final result = <String>[];
   for (final value in values) {

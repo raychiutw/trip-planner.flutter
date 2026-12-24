@@ -2101,7 +2101,7 @@ class _AlternatesPanel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(TpSpacing.s3),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
+        color: theme.colorScheme.tone(TpTone.cocoa).container,
         borderRadius: BorderRadius.circular(TpRadius.cell),
       ),
       child: Column(
