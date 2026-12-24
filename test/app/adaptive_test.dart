@@ -1070,6 +1070,141 @@ void main() {
     expect(changes, isEmpty);
   });
 
+  group('搜尋欄（#755）', () {
+    late TextEditingController controller;
+    late List<String> changes;
+    final field = find.byKey(const ValueKey('search'));
+    final end = find.byTooltip('結束搜尋');
+
+    Future<void> pumpSearch(WidgetTester tester, {double textScale = 1}) async {
+      controller = TextEditingController();
+      changes = [];
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+            minScaleFactor: textScale,
+            maxScaleFactor: textScale,
+            child: AppKeyboardDismissRegion(child: child!),
+          ),
+          home: Scaffold(
+            body: ListView(
+              children: [
+                AppSearchField(
+                  fieldKey: const ValueKey('search'),
+                  controller: controller,
+                  placeholder: '搜尋行程',
+                  onChanged: changes.add,
+                  trailing: const Text('篩選'),
+                ),
+                const SizedBox(height: 40, child: Text('旁邊')),
+                const SizedBox(height: 2000),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Finder clear(WidgetTester tester) => find.bySemanticsLabel(
+      CupertinoLocalizations.of(tester.element(field)).clearButtonLabel,
+    );
+
+    testWidgets('44pt 灰底膠囊，有文字才有清除鈕', (tester) async {
+      await pumpSearch(tester);
+
+      expect(tester.getSize(field).height, 44);
+      final surface = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(of: field, matching: find.byType(DecoratedBox)),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.color != null);
+      expect(surface.color, AppTheme.light().colorScheme.surfaceContainerHigh);
+      expect(
+        surface.borderRadius!.resolve(TextDirection.ltr).topLeft.x,
+        greaterThanOrEqualTo(22),
+      );
+      expect(clear(tester), findsNothing);
+
+      await tester.enterText(field, '沖繩');
+      await tester.pumpAndSettle();
+      expect(clear(tester), findsOneWidget);
+      expect(tester.getSize(field).height, 44);
+    });
+
+    testWidgets('大字級會跟著長高，不裁掉文字', (tester) async {
+      await pumpSearch(tester, textScale: 3);
+      expect(tester.getSize(field).height, greaterThan(44));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('清除只清文字，仍在搜尋中', (tester) async {
+      await pumpSearch(tester);
+      await tester.tap(field);
+      await tester.enterText(field, '沖繩');
+      await tester.pumpAndSettle();
+      await tester.tap(clear(tester));
+      await tester.pumpAndSettle();
+
+      expect(controller.text, isEmpty);
+      expect(changes, ['沖繩', '']);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(end, findsOneWidget);
+    });
+
+    testWidgets('聚焦時 ✕ 取代篩選鈕，按了清空並離開搜尋', (tester) async {
+      await pumpSearch(tester);
+      expect(end, findsNothing);
+      expect(find.text('篩選'), findsOneWidget);
+
+      await tester.tap(field);
+      await tester.enterText(field, '沖繩');
+      await tester.pumpAndSettle();
+      expect(end, findsOneWidget);
+      expect(tester.getSize(end), const Size(44, 44));
+      expect(find.text('篩選'), findsNothing);
+      expect(
+        tester.getRect(end).left,
+        greaterThan(tester.getRect(field).right),
+      );
+
+      await tester.tap(end);
+      await tester.pumpAndSettle();
+      expect(controller.text, isEmpty);
+      expect(changes, ['沖繩', '']);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(end, findsNothing);
+      expect(find.text('篩選'), findsOneWidget);
+    });
+
+    for (final (name, dismiss)
+        in <(String, Future<void> Function(WidgetTester))>[
+          ('點旁邊', (tester) => tester.tap(find.text('旁邊'))),
+          (
+            '拖曳清單',
+            (tester) => tester.drag(find.text('旁邊'), const Offset(0, -30)),
+          ),
+        ]) {
+      testWidgets('$name只收鍵盤，保留文字', (tester) async {
+        await pumpSearch(tester);
+        await tester.tap(field);
+        await tester.enterText(field, '沖繩');
+        await tester.pumpAndSettle();
+        await dismiss(tester);
+        await tester.pumpAndSettle();
+
+        expect(tester.testTextInput.isVisible, isFalse);
+        expect(controller.text, '沖繩');
+        expect(changes, ['沖繩']);
+        expect(end, findsNothing);
+        expect(clear(tester), findsOneWidget);
+      });
+    }
+  });
+
   group('選擇器頂列與月曆（#744）', () {
     void useStatusBar(WidgetTester tester) {
       tester.view.physicalSize = const Size(402, 874);
