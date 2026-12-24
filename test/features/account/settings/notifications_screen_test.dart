@@ -239,6 +239,18 @@ void main() {
 
     expect(permissionService.statusCalls, 1);
     expect(find.text('通知權限尚未開啟'), findsOneWidget);
+    final panel = find.ancestor(
+      of: find.text('通知權限尚未開啟'),
+      matching: find.byType(TpFormSection),
+    );
+    expect(panel, findsOneWidget, reason: '與下方設定同一種分組卡片');
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.byKey(const ValueKey('notifications-open-settings')),
+      ),
+      findsOneWidget,
+    );
     expect(permissionService.requestCalls, 0);
 
     permissionService.status = NotificationPermissionStatus.granted;

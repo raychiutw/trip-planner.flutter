@@ -25,7 +25,7 @@ import 'trip_pdf_service.dart';
 import 'trip_print_data.dart';
 import '../../models/display_format.dart';
 
-final _tripPrintNotesProvider = FutureProvider.family<TripNotes, String>((
+final tripPrintNotesProvider = FutureProvider.family<TripNotes, String>((
   ref,
   tripId,
 ) {
@@ -41,7 +41,7 @@ final tripPrintDataProvider = FutureProvider.family<TripPrintData, String>((
   final tripFuture = repository.fetchTrip(tripId);
   final daysFuture = repository.fetchDays(tripId);
   final notesFuture = ref
-      .watch(_tripPrintNotesProvider(tripId).future)
+      .watch(tripPrintNotesProvider(tripId).future)
       .onError((_, _) => const TripNotes());
   return TripPrintData(
     trip: await tripFuture,
@@ -78,7 +78,7 @@ class _TripPrintScreenState extends ConsumerState<TripPrintScreen> {
   @override
   Widget build(BuildContext context) {
     final dataAsync = ref.watch(tripPrintDataProvider(widget.tripId));
-    final notesAsync = ref.watch(_tripPrintNotesProvider(widget.tripId));
+    final notesAsync = ref.watch(tripPrintNotesProvider(widget.tripId));
     final data = dataAsync.value;
     final busy = _busyAction != null;
     return Scaffold(
@@ -134,7 +134,7 @@ class _TripPrintScreenState extends ConsumerState<TripPrintScreen> {
             data: printData,
             notesPartial: notesAsync.hasError,
             onRetryNotes: () =>
-                ref.invalidate(_tripPrintNotesProvider(widget.tripId)),
+                ref.invalidate(tripPrintNotesProvider(widget.tripId)),
           ),
         ),
       ),

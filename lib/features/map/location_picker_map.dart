@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app/adaptive.dart' show appIsRegularSizeClass;
+import '../../ui/size_class.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_button.dart';
 import 'map_adapter.dart';

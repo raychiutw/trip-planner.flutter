@@ -318,35 +318,27 @@ class _PermissionDeniedPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(TpRadius.md),
-      child: Padding(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                '通知權限尚未開啟',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+    return TpFormSection(
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: TpFormRow(
+            leading: Icon(
+              CupertinoIcons.bell_slash,
+              size: 22,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: TpSpacing.s1),
-            const Text('Tripline 不會重複顯示系統提示；你可從系統設定開啟通知。'),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(
-                key: const ValueKey('notifications-open-settings'),
-                onPressed: onOpenSettings,
-                child: const Text('前往系統設定'),
-              ),
-            ),
-          ],
+            label: '通知權限尚未開啟',
+            subtitle: 'Tripline 不會重複顯示系統提示；你可從系統設定開啟通知。',
+          ),
         ),
-      ),
+        TpFormRow(
+          key: const ValueKey('notifications-open-settings'),
+          label: '前往系統設定',
+          role: TpFormRowRole.action,
+          onTap: onOpenSettings,
+        ),
+      ],
     );
   }
 }

@@ -42,12 +42,15 @@ Future<void> _open(
   bool alwaysUse24HourFormat = false,
   double textScale = 1,
   List<TripDay> days = const [],
+  bool readDays = false,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
+      retry: readDays ? (_, _) => null : null,
       overrides: [
         tripRepositoryProvider.overrideWithValue(repo),
-        tripDaysProvider('t1').overrideWith((ref) => Stream.value(days)),
+        if (!readDays)
+          tripDaysProvider('t1').overrideWith((ref) => Stream.value(days)),
         entryDetailProvider((
           tripId: 't1',
           entryId: args.entry.id,
@@ -1431,6 +1434,25 @@ void main() {
       expect(find.text('編輯停留點'), findsNothing);
       verify(() => repo.recomputeTravel(tripId: 't1', day: '1')).called(1);
       verifyNever(() => repo.recomputeTravel(tripId: 't1'));
+    });
+
+    testWidgets('日期讀取中與讀取失敗都說明，重試後顯示是哪一天', (tester) async {
+      final repo = _MockTripRepository();
+      final first = StreamController<List<TripDay>>();
+      var reads = 0;
+      when(
+        () => repo.watchDays('t1'),
+      ).thenAnswer((_) => reads++ == 0 ? first.stream : Stream.value(days));
+      await _open(tester, repo, const EntryEditExisting(entry), readDays: true);
+      expect(find.text('正在載入日期…'), findsOneWidget);
+      first.addError(Exception('days unavailable'));
+      await tester.pumpAndSettle();
+      expect(find.text('日期讀取失敗'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('entry-edit-day-retry')));
+      await tester.pumpAndSettle();
+      expect(find.text('日期讀取失敗'), findsNothing);
+      expect(find.textContaining('Day 1'), findsOneWidget);
+      unawaited(first.close());
     });
 
     testWidgets('改過才詢問捨棄，沒改過直接關閉', (tester) async {

@@ -209,6 +209,21 @@ void main() {
     expect(offenders, isEmpty, reason: '媒體背景是 scope,不是 widget 之間手傳的 bool。');
   });
 
+  test('ui 層只能依賴 app 的 accessibility_scope，既有例外不得增加', () {
+    const allowed = {'lib/ui/tp_picker_field.dart: adaptive.dart'};
+    final offenders = <String>{};
+    for (final entity in Directory('lib/ui').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      for (final match in RegExp(
+        r"import '\.\./app/([^']+)'",
+      ).allMatches(entity.readAsStringSync())) {
+        if (match[1] == 'accessibility_scope.dart') continue;
+        offenders.add('${entity.path}: ${match[1]}');
+      }
+    }
+    expect(offenders.difference(allowed), isEmpty);
+  });
+
   test('features 不傳 transport 層的 cache bool', () {
     final offenders = <String>[];
     for (final entity in Directory('lib/features').listSync(recursive: true)) {

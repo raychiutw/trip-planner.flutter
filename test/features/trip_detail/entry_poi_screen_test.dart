@@ -116,6 +116,7 @@ Future<void> _pump(
   PickerMap? map,
   Stream<TimelineEntry> Function()? watchEntry,
   bool inSheet = false,
+  bool readDays = false,
 }) async {
   if (tester.view.physicalSize == const Size(2400, 1800)) {
     tester.view.physicalSize = const Size(390, 1400);
@@ -124,7 +125,7 @@ Future<void> _pump(
   }
   await tester.pumpWidget(
     ProviderScope(
-      retry: entryError != null ? (_, _) => null : null,
+      retry: entryError != null || readDays ? (_, _) => null : null,
       overrides: [
         tripRepositoryProvider.overrideWithValue(repo),
         entryDetailProvider((tripId: 't1', entryId: 11)).overrideWith(
@@ -132,7 +133,8 @@ Future<void> _pump(
               ? Stream<TimelineEntry>.error(entryError)
               : watchEntry?.call() ?? Stream.value(entry),
         ),
-        tripDaysProvider('t1').overrideWith((ref) => Stream.value(tripDays)),
+        if (!readDays)
+          tripDaysProvider('t1').overrideWith((ref) => Stream.value(tripDays)),
         tripMapCanvasBuilderProvider.overrideWithValue(
           (map ?? PickerMap()).build,
         ),
@@ -1225,6 +1227,27 @@ void main() {
         entryPoisVersion: '4',
       ),
     ).called(1);
+  });
+
+  testWidgets('自訂：這一天的地點讀取失敗時說明，重試後地圖移到那一天', (tester) async {
+    final repo = _MockTripRepository();
+    var reads = 0;
+    when(() => repo.watchDays('t1')).thenAnswer(
+      (_) => reads++ == 0
+          ? Stream.error(Exception('days unavailable'))
+          : Stream.value(_sameDayWithOkinawaSibling),
+    );
+    await _pump(tester, repo, poiRepo: _MockPoiRepository(), readDays: true);
+    await tester.ensureVisible(find.byKey(const ValueKey('add-alternate')));
+    await tester.tap(find.byKey(const ValueKey('add-alternate')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自訂'));
+    await tester.pumpAndSettle();
+    expect(find.text('這一天的地點讀取失敗，請自行移動地圖。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('place-list-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('這一天的地點讀取失敗，請自行移動地圖。'), findsNothing);
+    expect(reads, 2);
   });
 
   testWidgets('自訂在地圖上選位置，不填經緯度，也不問時間與備註', (tester) async {

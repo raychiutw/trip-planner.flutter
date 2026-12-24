@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/adaptive.dart';
+import '../../../app/adaptive_content.dart';
 import '../../../app/app_form_page.dart';
 import '../../../app/right_pane.dart';
 import '../../../app/app_feedback.dart';
@@ -130,8 +131,9 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             : TpAppBarRole.standalone,
         title: const Text('探索'),
       ).withSidebarButton(),
-      body: KeyedSubtree(
-        key: const ValueKey('explore-content'),
+      body: AppAdaptiveContent(
+        maxWidth: AppContentWidth.conversation,
+        contentKey: const ValueKey('explore-content'),
         child: Column(
           children: [
             Padding(

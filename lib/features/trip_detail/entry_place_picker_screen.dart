@@ -184,11 +184,34 @@ class _EntryPlacePickerScreenState
   Widget build(BuildContext context) {
     final entryAsync = ref.watch(entryDetailProvider(_key));
     final entry = entryAsync.value;
-    final days =
-        ref.watch(tripDaysProvider(widget.tripId)).value ?? const <TripDay>[];
-    final day = days
-        .where((day) => day.timeline.any((item) => item.id == widget.entryId))
-        .firstOrNull;
+    final (day: day, notice: dayNotice) = ref
+        .watch(tripDaysProvider(widget.tripId))
+        .when(
+          skipLoadingOnReload: true,
+          skipError: true,
+          data: (days) => (
+            day: days
+                .where(
+                  (day) =>
+                      day.timeline.any((item) => item.id == widget.entryId),
+                )
+                .firstOrNull,
+            notice: null,
+          ),
+          loading: () => (
+            day: null,
+            notice: const PlaceListMessage('正在載入這一天的地點，地圖稍後會移過去。'),
+          ),
+          error: (_, _) => (
+            day: null,
+            notice: PlaceListMessage(
+              '這一天的地點讀取失敗，請自行移動地圖。',
+              onRetry: () => unawaited(
+                ref.read(tripDaysRetryProvider(widget.tripId)).retry(),
+              ),
+            ),
+          ),
+        );
     final submit =
         entry == null ||
             entryAsync.isLoading ||
@@ -232,6 +255,7 @@ class _EntryPlacePickerScreenState
             FavoritePlaceList(controller: _places, enabled: !_submitting),
           ],
           _PlaceSource.custom => [
+            if (entry?.master?.lat == null) ?dayNotice,
             CustomStopForm(
               controller: _custom,
               initialCenter: _center(entry, day),

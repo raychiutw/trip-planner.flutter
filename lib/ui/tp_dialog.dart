@@ -69,7 +69,7 @@ class TpAlertDialog extends StatelessWidget {
                               fontSize: 17,
                               fontWeight: FontWeight.w600,
                               height: 1.3,
-                              letterSpacing: -0.5,
+                              letterSpacing: 0,
                             ),
                             textAlign: TextAlign.center,
                             child: title,
@@ -80,7 +80,7 @@ class TpAlertDialog extends StatelessWidget {
                               style: style.copyWith(
                                 fontSize: 13,
                                 height: 1.35,
-                                letterSpacing: -0.2,
+                                letterSpacing: 0,
                               ),
                               textAlign: TextAlign.center,
                               child: content!,

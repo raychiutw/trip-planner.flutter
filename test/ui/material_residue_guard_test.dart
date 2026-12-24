@@ -30,6 +30,7 @@ void main() {
     'lib/features/map/location_picker_map.dart',
     'lib/features/shell/apple_root_tab_bar.dart',
     'lib/app/root_tabs.dart',
+    'lib/features/favorites/poi_type_badge.dart',
   ];
 
   // 登記於 CODING_STANDARDS 的例外:Cupertino 沒有對應符號。
@@ -40,6 +41,9 @@ void main() {
   final allowedByFile = {
     'lib/app/root_tabs.dart': RegExp(
       r'Icons\.(smart_toy|smart_toy_outlined)\b',
+    ),
+    'lib/features/favorites/poi_type_badge.dart': RegExp(
+      r'Icons\.restaurant\b',
     ),
   };
 

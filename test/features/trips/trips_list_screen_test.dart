@@ -1159,6 +1159,55 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 4));
     });
 
+    testWidgets('下載 PDF：筆記讀不到仍建立，並說明缺了筆記；再按一次會重新讀取', (tester) async {
+      await _useWideSurface(tester);
+      final repository = MockTripRepository();
+      final actions = _FakePrintActions();
+      when(
+        () => repository.watchMyTrips(),
+      ).thenAnswer((_) => Stream.value(fakeTrips));
+      when(() => repository.fetchTrip('okinawa-trip-2026')).thenAnswer(
+        (_) async => const Trip(id: 'okinawa-trip-2026', name: '沖繩'),
+      );
+      when(
+        () => repository.fetchDays('okinawa-trip-2026'),
+      ).thenAnswer((_) async => const []);
+      when(
+        () => repository.fetchNotes('okinawa-trip-2026'),
+      ).thenAnswer((_) async => throw Exception('筆記讀取失敗'));
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            tripRepositoryProvider.overrideWithValue(repository),
+            tripPrintActionsProvider.overrideWithValue(actions),
+          ],
+          child: buildRouterApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(moreKey));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('trip-menu-pdf-okinawa-trip-2026')),
+      );
+      await tester.pumpAndSettle();
+      expect(actions.shared.single.trip.id, 'okinawa-trip-2026');
+      expect(find.text('筆記讀取失敗，這份 PDF 沒有筆記'), findsOneWidget);
+
+      const notes = TripNotes(
+        lodgings: [TripLodging(id: 1, sortOrder: 0, version: 1, name: '海邊旅館')],
+      );
+      when(
+        () => repository.fetchNotes('okinawa-trip-2026'),
+      ).thenAnswer((_) async => notes);
+      await tester.tap(find.text('重試'));
+      await tester.pumpAndSettle();
+      expect(actions.shared.last.notes, notes);
+      expect(find.text('已開啟分享選單'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+    });
+
     testWidgets('點選單外面關閉且不觸發背景卡片導航', (tester) async {
       await pumpList(tester);
 

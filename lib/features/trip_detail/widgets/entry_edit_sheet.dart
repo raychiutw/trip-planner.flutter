@@ -396,10 +396,21 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
             )
             .value ??
         _existingEntry;
-    final days = ref.watch(tripDaysProvider(widget.tripId)).value ?? const [];
-    final day = days
-        .where((day) => day.timeline.any((item) => item.id == entry.id))
-        .firstOrNull;
+    final (day: day, note: dayNote, failed: dayFailed) = ref
+        .watch(tripDaysProvider(widget.tripId))
+        .when(
+          skipLoadingOnReload: true,
+          skipError: true,
+          data: (days) => (
+            day: days
+                .where((day) => day.timeline.any((item) => item.id == entry.id))
+                .firstOrNull,
+            note: null,
+            failed: false,
+          ),
+          loading: () => (day: null, note: '正在載入日期…', failed: false),
+          error: (_, _) => (day: null, note: '日期讀取失敗', failed: true),
+        );
     final submit = _canSubmit ? () => unawaited(_submit(day?.dayNum)) : null;
     return AppFormPage(
       title: '編輯停留點',
@@ -415,7 +426,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
       onRetry: submit,
       children: [
         ..._notices(source.error),
-        TpFormSection(children: [_heading(entry, day)]),
+        TpFormSection(children: [_heading(entry, day, dayNote, dayFailed)]),
         _timeSection(),
         TpFormSection(
           title: '說明',
@@ -498,13 +509,29 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     ];
   }
 
-  Widget _heading(TimelineEntry entry, TripDay? day) {
+  Widget _heading(
+    TimelineEntry entry,
+    TripDay? day,
+    String? note,
+    bool failed,
+  ) {
     return TpFormRow(
       label: _nameOf(entry),
       emphasized: true,
       subtitle: day == null
-          ? null
+          ? note
           : dayLabel(day.dayNum, title: formatMonthDayWeekday(day.date)),
+      trailing: failed
+          ? TpButton(
+              key: const ValueKey('entry-edit-day-retry'),
+              label: '重試',
+              size: TpButtonSize.inline,
+              role: TpButtonRole.secondary,
+              onPressed: () => unawaited(
+                ref.read(tripDaysRetryProvider(widget.tripId)).retry(),
+              ),
+            )
+          : null,
     );
   }
 

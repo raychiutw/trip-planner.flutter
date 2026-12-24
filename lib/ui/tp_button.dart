@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../app/adaptive.dart' show appIsRegularSizeClass;
 import '../theme/button_styles.dart';
+import 'size_class.dart';
 import 'tp_activity_indicator.dart';
 
 export '../theme/button_styles.dart' show TpButtonRole, TpButtonSize;

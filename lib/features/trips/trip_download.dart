@@ -12,7 +12,7 @@ import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../trip_detail/trip_pdf_service.dart';
-import '../trip_detail/trip_print_data.dart';
+import '../trip_detail/trip_print_screen.dart';
 
 /// 匯出 JSON 檔案寫入器；widget test 以 provider override 避免開啟系統分享面板。
 final tripExportFileWriterProvider = Provider<TripExportFileWriter>(
@@ -82,6 +82,7 @@ Future<void> downloadTrip(
   required String tripId,
   required TripDownloadFormat format,
 }) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   final repository = ref.read(tripRepositoryProvider);
   final writer = ref.read(tripExportFileWriterProvider);
   final printActions = ref.read(tripPrintActionsProvider);
@@ -116,15 +117,24 @@ Future<void> downloadTrip(
         return saved ? '匯出成功' : '已取消匯出';
       case TripDownloadFormat.pdf:
         if (context.mounted) showAppNotice(context, '正在建立 PDF…');
-        final (trip, days, notes) = await (
-          repository.fetchTrip(tripId),
-          repository.fetchDays(tripId),
-          repository.fetchNotes(tripId),
-        ).wait;
-        final shared = await printActions.sharePdf(
-          TripPrintData(trip: trip, days: days, notes: notes),
+        container
+          ..invalidate(tripPrintNotesProvider(tripId))
+          ..invalidate(tripPrintDataProvider(tripId));
+        final document = container.listen(
+          tripPrintDataProvider(tripId).future,
+          (_, _) {},
         );
-        return shared ? '已開啟分享選單' : null;
+        try {
+          final shared = await printActions.sharePdf(await document.read());
+          if (!shared) return null;
+          if (container.read(tripPrintNotesProvider(tripId)).hasError) {
+            failed('筆記讀取失敗，這份 PDF 沒有筆記');
+            return null;
+          }
+          return '已開啟分享選單';
+        } finally {
+          document.close();
+        }
     }
   });
   if (download == null) return;

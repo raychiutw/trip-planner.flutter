@@ -95,9 +95,9 @@ class AccountStats {
 
   factory AccountStats.fromJson(Map<String, dynamic> json) {
     return AccountStats(
-      tripCount: (json['tripCount'] as num).toInt(),
-      totalDays: (json['totalDays'] as num).toInt(),
-      collaboratorCount: (json['collaboratorCount'] as num).toInt(),
+      tripCount: (json['tripCount'] as num?)?.toInt() ?? 0,
+      totalDays: (json['totalDays'] as num?)?.toInt() ?? 0,
+      collaboratorCount: (json['collaboratorCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

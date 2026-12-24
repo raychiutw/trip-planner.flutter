@@ -122,6 +122,29 @@ void main() {
       expect(lookViolations(tester, scheme: theme.colorScheme), isEmpty);
     });
 
+    testWidgets('$name：確認框與動作表的字距是 0', (tester) async {
+      double? spacing(String label) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.text(label),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style
+          ?.letterSpacing;
+      await _open(tester, _confirm, theme: theme);
+      for (final label in ['刪除停留點', '此動作無法復原。', '取消', '刪除']) {
+        expect(spacing(label) ?? 0, 0, reason: label);
+      }
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      await _open(tester, _sheet, theme: theme);
+      for (final label in ['移除旅伴', '對方會失去這趟行程。', '改為檢視', '取消']) {
+        expect(spacing(label) ?? 0, 0, reason: label);
+      }
+    });
+
     testWidgets('$name：動作表的底與文字照色票，取消自成一塊', (tester) async {
       await _open(tester, _sheet, theme: theme);
       for (final label in ['移除旅伴', '對方會失去這趟行程。', '改為檢視', '移除', '取消']) {

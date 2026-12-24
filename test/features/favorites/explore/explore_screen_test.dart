@@ -108,6 +108,23 @@ void main() {
     expect(regionButton('沖繩'), findsOneWidget);
   });
 
+  testWidgets('寬螢幕的搜尋與結果最寬 860 並置中，手機維持全寬', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1194, 834);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('explore-search-field'));
+    final results = find.byKey(const ValueKey('explore-results-list'));
+    expect(tester.getSize(results).width, 860);
+    expect(tester.getCenter(results).dx, 597);
+    expect(tester.getSize(field).width, 860 - 32);
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(results).width, 390);
+  });
+
   testWidgets('AX 字級分類 chip 列高度跟著字級放大,文字不被裁切', (tester) async {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
