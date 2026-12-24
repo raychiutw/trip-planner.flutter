@@ -512,30 +512,23 @@ Future<void> _enableTimelineEditing(WidgetTester tester) async {
   await _pumpMenuClose(tester);
 }
 
-Future<void> _expectTripActionOpensClosableSheet(
+/// 手機從右推入行程的子頁（有網址），返回回到時間軸。
+Future<void> _expectTripActionPushes(
   WidgetTester tester,
-  Key actionKey,
+  String action,
+  String page,
 ) async {
   await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(actionKey));
-  await tester.pump();
-  await _pumpMenuClose(tester);
-
-  expect(find.byKey(const ValueKey('app-large-screen-sheet')), findsOneWidget);
-  expect(find.byKey(const ValueKey('app-large-sheet-close')), findsOneWidget);
-  expect(
-    find.descendant(
-      of: find.byKey(const ValueKey('app-large-sheet-close')),
-      matching: find.byKey(const ValueKey('tp-toolbar-glass-button')),
-    ),
-    findsOneWidget,
-  );
-
-  await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+  await tester.tap(find.byKey(ValueKey(action)));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('app-large-screen-sheet')), findsNothing);
-  expect(find.byKey(const ValueKey('app-large-sheet-close')), findsNothing);
+  expect(find.text(page), findsOneWidget);
+
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+  expect(find.text(page), findsNothing);
+  expect(find.byKey(const ValueKey('trip-actions-menu')), findsOneWidget);
 }
 
 /// 交通方式視窗是延遲建立的清單；拉高畫面讓整張表單都在。
@@ -979,29 +972,8 @@ void main() {
     );
   });
 
-  testWidgets('更多選單的列印由下往上開啟共用可關閉 sheet', (tester) async {
+  testWidgets('更多選單的行程資料用表單視窗', (tester) async {
     await _pumpTimeline(tester, repo: _sheetRepo());
-    await _expectTripActionOpensClosableSheet(
-      tester,
-      const ValueKey('trip-action-print'),
-    );
-  });
-
-  testWidgets('更多選單的異動紀錄由下往上開啟共用可關閉 sheet', (tester) async {
-    await _pumpTimeline(tester);
-    await _expectTripActionOpensClosableSheet(
-      tester,
-      const ValueKey('trip-action-audit'),
-    );
-  });
-
-  testWidgets('更多選單的筆記用內容 sheet，行程資料用表單 sheet', (tester) async {
-    await _pumpTimeline(tester, repo: _sheetRepo());
-    await _expectTripActionOpensClosableSheet(
-      tester,
-      const ValueKey('trip-action-notes'),
-    );
-
     await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('trip-action-edit-info')));
@@ -1020,6 +992,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('app-large-screen-sheet')), findsNothing);
   });
+
+  for (final (action, page) in const [
+    ('trip-action-notes', 'notes-page'),
+    ('trip-action-print', 'print-page'),
+    ('trip-action-audit', 'audit-page'),
+    ('trip-action-share', 'share-page'),
+    ('trip-action-collab', 'collab-page'),
+    ('trip-action-health', 'health-page'),
+  ]) {
+    testWidgets('更多選單的 $action 從右推入子頁，返回回到時間軸', (tester) async {
+      await _pumpTimeline(tester);
+      await _expectTripActionPushes(tester, action, page);
+    });
+  }
 
   testWidgets('更多選單收納行程資料、列印、異動紀錄、分享、共編與 行程健檢', (tester) async {
     await _pumpTimeline(tester);
@@ -1188,30 +1174,6 @@ void main() {
     expect(card.contains(time.center), isTrue);
     expect(travel.left, greaterThan(card.left - 60));
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('更多選單的分享連結使用共用可關閉 sheet', (tester) async {
-    await _pumpTimeline(tester);
-    await _expectTripActionOpensClosableSheet(
-      tester,
-      const ValueKey('trip-action-share'),
-    );
-  });
-
-  testWidgets('更多選單的共編設定使用共用可關閉 sheet', (tester) async {
-    await _pumpTimeline(tester);
-    await _expectTripActionOpensClosableSheet(
-      tester,
-      const ValueKey('trip-action-collab'),
-    );
-  });
-
-  testWidgets('更多選單的 行程健檢使用共用可關閉 sheet', (tester) async {
-    await _pumpTimeline(tester);
-    await _expectTripActionOpensClosableSheet(
-      tester,
-      const ValueKey('trip-action-health'),
-    );
   });
 
   testWidgets('每一天開頭都有每日色卡（序號方塊＋日期），Day 列各一顆', (tester) async {

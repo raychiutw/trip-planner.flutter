@@ -34,7 +34,7 @@ class TpFormSection extends StatelessWidget {
   /// 這一組的錯誤（紅字，會宣告），顯示在卡片下方。
   final String? error;
 
-  /// 下方說明或錯誤的 key。
+  /// 下方說明的 key；有錯誤時給錯誤。
   final Key? noteKey;
 
   /// 分隔線不縮排（表格）。
@@ -44,7 +44,7 @@ class TpFormSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget note(String text, Color color) => Padding(
+    Widget note(String text, Color color, {Key? key}) => Padding(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
         TpSpacing.s2,
@@ -53,7 +53,7 @@ class TpFormSection extends StatelessWidget {
       ),
       child: Text(
         text,
-        key: noteKey,
+        key: key,
         style: theme.textTheme.bodySmall?.copyWith(color: color),
       ),
     );
@@ -89,10 +89,14 @@ class TpFormSection extends StatelessWidget {
           if (error case final error?)
             Semantics(
               liveRegion: true,
-              child: note(error, theme.colorScheme.error),
+              child: note(error, theme.colorScheme.error, key: noteKey),
             ),
           if (footer case final footer?)
-            note(footer, theme.colorScheme.onSurfaceVariant),
+            note(
+              footer,
+              theme.colorScheme.onSurfaceVariant,
+              key: error == null ? noteKey : null,
+            ),
         ],
       ),
     );

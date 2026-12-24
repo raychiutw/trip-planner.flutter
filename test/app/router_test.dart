@@ -2869,7 +2869,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('shell 外內容頁的帳號按鈕可開啟 Account sheet', (tester) async {
+  testWidgets('共編與分享連結在行程分頁內：手機有分頁列，返回回到行程', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2880,14 +2882,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final router = container.read(appRouterProvider);
 
-    container.read(appRouterProvider).go('/collab/trip-1');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('account-avatar-button')));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AccountScreen), findsOneWidget);
-    expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
+    for (final path in ['/collab/trip-1', '/share-trip/trip-1']) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppleRootTabBar), findsOneWidget, reason: path);
+      await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/trips/trip-1', reason: path);
+    }
   });
 
   testWidgets('關閉 Account sheet 保留目前 branch stack 與 DAY', (tester) async {

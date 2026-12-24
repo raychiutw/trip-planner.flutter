@@ -955,7 +955,7 @@ void main() {
     expect(find.byKey(const ValueKey('active-entry-card-301')), findsOneWidget);
   });
 
-  testWidgets('右欄的分享連結填到一半，換成異動紀錄前先確認', (tester) async {
+  testWidgets('右欄的停留點改到一半，換成異動紀錄前先確認', (tester) async {
     _setView(tester, _padLandscape);
     final fixture = _signedInFixture();
     when(
@@ -963,6 +963,8 @@ void main() {
     ).thenAnswer((_) async => const []);
     await _pumpApp(tester, fixture);
     await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    await _typeDraft(tester, '填到一半');
 
     Future<void> choose(String item) async {
       await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
@@ -971,18 +973,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await choose('trip-action-share');
-    await tester.ensureVisible(find.byKey(const ValueKey('share-anonymous')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('share-anonymous')));
-    await tester.pumpAndSettle();
     await choose('trip-action-audit');
     await _keepEditing(tester);
-    expect(find.text('分享連結'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '填到一半'), findsOneWidget);
 
     await choose('trip-action-audit');
     await _discard(tester);
-    expect(find.text('分享連結'), findsNothing);
+    expect(find.widgetWithText(TextField, '填到一半'), findsNothing);
     expect(find.text('異動紀錄'), findsOneWidget);
   });
 

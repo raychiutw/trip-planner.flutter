@@ -346,16 +346,14 @@ void main() {
       contains('const TpAccountAvatarButton()'),
     );
 
-    // 共編設定與分享設定在 StatefulShellRoute 之外、沒有 root tab bar，
-    // 帳號入口是它們唯一的路徑，必須明文保留 —— 且走自成一組的 accountEntry，
-    // 不佔內容 Header 的動作額度。
+    // 共編與分享連結在行程分頁內，有分頁列或側欄，不再自己帶帳號入口。
     for (final path in const [
       'lib/features/trips/collab/collab_screen.dart',
       'lib/features/trips/share/share_screen.dart',
     ]) {
       expect(
         File(path).readAsStringSync(),
-        matches(RegExp(r'accountEntry:\s*(const )?TpAccountAvatarButton\(\)')),
+        isNot(contains('TpAccountAvatarButton')),
         reason: path,
       );
     }

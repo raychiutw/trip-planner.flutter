@@ -29,9 +29,7 @@ import '../trips/current_trip_provider.dart';
 import '../trips/trip_title_button.dart';
 import '../../app/my_trips.dart';
 import '../trips/audit/trip_audit_screen.dart';
-import '../trips/collab/collab_screen.dart';
 import '../trips/edit/edit_trip_screen.dart';
-import '../trips/health/trip_health_screen.dart';
 import '../trips/share/share_screen.dart';
 import '../trips/trip_archive.dart';
 import '../trips/trip_download.dart';
@@ -44,8 +42,6 @@ import 'entry_mutations.dart';
 import 'entry_place_picker_screen.dart';
 import 'entry_poi_screen.dart';
 import 'trip_providers.dart';
-import 'trip_notes_screen.dart';
-import 'trip_print_screen.dart';
 import 'widgets/day_card.dart';
 import 'widgets/entry_edit_sheet.dart';
 import 'widgets/entry_map_links.dart';
@@ -260,17 +256,21 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     ref.read(selectedDayProvider.notifier).publish(context, selection);
   }
 
-  void _openActionSheet(Widget screen) {
-    unawaited(showAppScreenSheet<void>(context, builder: (_) => screen));
+  void _pushSubpage(String location, {Object? extra}) {
+    unawaited(context.push<void>(location, extra: extra));
   }
 
-  Future<void> _openInRightPane(Object id, Widget screen) async {
+  Future<void> _openInRightPane(
+    Object id,
+    Widget screen, {
+    required String fallback,
+  }) async {
     final opened = await AppRightPane.open(
       context,
       id: id,
       builder: (_) => screen,
     );
-    if (!opened && mounted) _openActionSheet(screen);
+    if (!opened && mounted) _pushSubpage(fallback, extra: tripPaneFullPage);
   }
 
   Future<void> _followSharedTrip(String location) async {
@@ -289,11 +289,12 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     required String title,
     required bool archived,
   }) {
+    final tripPath = '/trips/${Uri.encodeComponent(tripId)}';
     switch (action) {
       case TripMenuAction.reorder:
         unawaited(_startReordering());
       case TripMenuAction.notes:
-        _openActionSheet(TripNotesScreen(tripId: tripId));
+        _pushSubpage('$tripPath/notes');
       case TripMenuAction.edit:
         unawaited(
           showAppTaskSheet<void>(
@@ -302,19 +303,27 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
           ),
         );
       case TripMenuAction.print:
-        _openActionSheet(TripPrintScreen(tripId: tripId));
+        _pushSubpage('$tripPath/print');
       case TripMenuAction.audit:
         unawaited(
-          _openInRightPane(('audit', tripId), TripAuditScreen(tripId: tripId)),
+          _openInRightPane(
+            ('audit', tripId),
+            TripAuditScreen(tripId: tripId),
+            fallback: '$tripPath/audit',
+          ),
         );
       case TripMenuAction.share:
         unawaited(
-          _openInRightPane(('share', tripId), ShareScreen(tripId: tripId)),
+          _openInRightPane(
+            ('share', tripId),
+            ShareScreen(tripId: tripId),
+            fallback: '/share-trip/$tripId',
+          ),
         );
       case TripMenuAction.collab:
-        _openActionSheet(CollabScreen(tripId: tripId));
+        _pushSubpage('/collab/$tripId');
       case TripMenuAction.health:
-        _openActionSheet(TripHealthScreen(tripId: tripId));
+        _pushSubpage('$tripPath/health');
       case TripMenuAction.pdf:
       case TripMenuAction.exportJson:
         unawaited(

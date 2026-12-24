@@ -2809,6 +2809,40 @@ List<HigScene> higScenes() => [
     proof: () => find.byKey(const ValueKey('collab-content')),
   ),
   HigScene(
+    'collab-members',
+    'flutter#764',
+    location: '/collab/okinawa',
+    stub: (f) {
+      when(() => f.fixture.collab.fetchMembers(any())).thenAnswer(
+        (_) async => const [
+          TripMember(
+            id: 1,
+            email: 'ray@example.com',
+            displayName: 'Ray',
+            role: 'owner',
+          ),
+          TripMember(
+            id: 2,
+            email: 'mei@example.com',
+            displayName: '小美',
+            role: 'member',
+          ),
+          TripMember(id: 3, email: 'mina@example.com', role: 'viewer'),
+        ],
+      );
+      when(() => f.fixture.collab.fetchInvites(any())).thenAnswer(
+        (_) async => const [
+          TripInvite(
+            id: 'i-1',
+            invitedEmail: 'kai@example.com',
+            daysRemaining: 5,
+          ),
+        ],
+      );
+    },
+    proof: () => find.byKey(const ValueKey('member-actions-2')),
+  ),
+  HigScene(
     'collab-load-failed',
     '#536',
     location: '/collab/okinawa',
@@ -4050,8 +4084,8 @@ List<HigScene> higScenes() => [
     '#416',
     location: '/share-trip/okinawa',
     act: (tester, f) async {
+      await _tapKey(tester, 'share-new');
       await _tapText(tester, '自訂');
-      await _tapKey(tester, 'share-create');
     },
   ),
   HigScene(
@@ -4059,6 +4093,7 @@ List<HigScene> higScenes() => [
     '#416 #430',
     location: '/share-trip/okinawa',
     act: (tester, f) async {
+      await _tapKey(tester, 'share-new');
       await _tapKey(tester, 'share-create');
     },
   ),
@@ -4076,6 +4111,7 @@ List<HigScene> higScenes() => [
       ),
     ).thenAnswer((_) async => throw _failure),
     act: (tester, f) async {
+      await _tapKey(tester, 'share-new');
       await _tapKey(tester, 'share-create');
     },
   ),

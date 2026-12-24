@@ -163,17 +163,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: '/collab/:tripId',
-        builder: (context, state) =>
-            CollabScreen(tripId: state.pathParameters['tripId']!),
-      ),
-      GoRoute(
-        path: '/share-trip/:tripId',
-        redirect: toRightPane(TripPaneTask.share),
-        builder: (context, state) =>
-            ShareScreen(tripId: state.pathParameters['tripId']!),
-      ),
-      GoRoute(
         path: '/oauth/consent',
         builder: (context, state) =>
             const InvalidLinkScreen(message: '請返回原本的瀏覽器，從該處重新完成授權。'),
@@ -263,7 +252,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         branches: [
           for (final tab in RootTab.values)
             StatefulShellBranch(
-              routes: [_rootTabRoute(tab, mapBuilder, toExpensePane)],
+              routes: [
+                _rootTabRoute(tab, mapBuilder, toExpensePane),
+                if (tab == RootTab.trips) ...[
+                  GoRoute(
+                    path: '/collab/:tripId',
+                    builder: (context, state) =>
+                        CollabScreen(tripId: state.pathParameters['tripId']!),
+                  ),
+                  GoRoute(
+                    path: '/share-trip/:tripId',
+                    redirect: toRightPane(TripPaneTask.share),
+                    builder: (context, state) =>
+                        ShareScreen(tripId: state.pathParameters['tripId']!),
+                  ),
+                ],
+              ],
             ),
         ],
       ),
