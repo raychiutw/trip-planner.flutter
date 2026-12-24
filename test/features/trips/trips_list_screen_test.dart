@@ -177,8 +177,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -50000));
-      await tester.pumpAndSettle();
+      // 第一次只捲到估計的底；最後一張卡排版後清單會變長，要再捲一次。
+      for (var i = 0; i < 2; i++) {
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -50000),
+        );
+        await tester.pumpAndSettle();
+      }
 
       final lastCard = tester.getRect(find.byType(TripCard).last);
       expect(lastCard.bottom, lessThanOrEqualTo(800 - inset));
