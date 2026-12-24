@@ -17,6 +17,7 @@ import 'package:tripline/features/favorites/explore/explore_controller.dart'
 import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/features/trips/create/create_trip_screen.dart';
 import 'package:tripline/models/destination_input.dart';
+import 'package:tripline/features/trips/create/create_trip_controller.dart';
 import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -994,6 +995,23 @@ void main() {
         }),
       ).called(1);
       expect(find.text('TRIP t-new'), findsOneWidget);
+    });
+
+    testWidgets('自己挑日本時旅行幣別帶入 JPY', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CreateTripScreen)),
+      );
+      container
+          .read(createTripControllerProvider.notifier)
+          .addDestination(const DestinationInput(name: '某個地方'));
+      await tester.pumpAndSettle();
+      expect(row(tester, 'create-currencies').value, 'TWD');
+
+      container.read(createTripControllerProvider.notifier).addCountry('JP');
+      await tester.pumpAndSettle();
+      expect(row(tester, 'create-currencies').value, 'JPY');
     });
 
     testWidgets('自己加一個旅行幣別後送出', (tester) async {

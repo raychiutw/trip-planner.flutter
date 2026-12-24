@@ -206,7 +206,7 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
       final confirmed = await showAppConfirm(
         context,
         title: '公開這個行程？',
-        message: '上線後，$_publicNote',
+        message: '公開後，$_publicNote',
         confirmLabel: '公開',
       );
       if (!confirmed || !mounted) return;

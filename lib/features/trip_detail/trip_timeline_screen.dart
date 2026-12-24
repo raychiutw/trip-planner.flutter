@@ -1055,9 +1055,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
                 TpSpacing.s4,
                 TpSpacing.s4,
               ),
-              sliver: SliverToBoxAdapter(
-                child: TpRootTitleAnchor(child: widget.hero),
-              ),
+              sliver: SliverToBoxAdapter(child: widget.hero),
             ),
             SliverPersistentHeader(
               pinned: true,
@@ -1341,7 +1339,13 @@ class _DaySection extends ConsumerWidget {
       _ => const <TripSegment>[],
     };
     final segmentsReady = segmentsAsync is AsyncData<List<TripSegment>>;
-    if (segmentsReady) {
+    final canRecompute =
+        ref
+            .watch(myTripsProvider)
+            .value
+            ?.any((trip) => trip.tripId == tripId && trip.canEdit) ??
+        false;
+    if (segmentsReady && canRecompute) {
       _requestMissingSegmentRecompute(ref, timeline, segments);
     }
 
@@ -1357,7 +1361,14 @@ class _DaySection extends ConsumerWidget {
               targetIndex: index,
               onAccept: _acceptDrop,
             ),
-            _buildEntryRow(context, ref, index, segments, segmentsReady),
+            _buildEntryRow(
+              context,
+              ref,
+              index,
+              segments,
+              segmentsReady,
+              canRecompute,
+            ),
           ],
           _EntryDropTarget(
             targetDayId: day.id,
@@ -1367,8 +1378,15 @@ class _DaySection extends ConsumerWidget {
           ),
         ] else
           for (var index = 0; index < timeline.length; index++)
-            _buildEntryRow(context, ref, index, segments, segmentsReady),
-        if (canEdit) ...[
+            _buildEntryRow(
+              context,
+              ref,
+              index,
+              segments,
+              segmentsReady,
+              canRecompute,
+            ),
+        if (canEdit && !isEditing) ...[
           const SizedBox(height: TpSpacing.s2),
           Align(
             alignment: Alignment.centerLeft,
@@ -1394,6 +1412,7 @@ class _DaySection extends ConsumerWidget {
     int index,
     List<TripSegment> segments,
     bool segmentsReady,
+    bool canRecompute,
   ) {
     final entry = timeline[index];
     final previous = index > 0 ? timeline[index - 1] : null;
@@ -1556,10 +1575,12 @@ class _DaySection extends ConsumerWidget {
                 travel: travel,
                 segmentsReady: segmentsReady,
                 missingCoords: _missingTravelCoords(previous, entry),
-                recomputeStalled: ref
-                    .watch(entryMutationsProvider(tripId))
-                    .stalledDays
-                    .contains(day.dayNum),
+                recomputeStalled:
+                    !canRecompute ||
+                    ref
+                        .watch(entryMutationsProvider(tripId))
+                        .stalledDays
+                        .contains(day.dayNum),
               ),
             ),
           row,

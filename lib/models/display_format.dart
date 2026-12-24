@@ -61,6 +61,8 @@ String formatClock(int hour, int minute) =>
 
 const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
+String weekdayLabel(DateTime date) => _weekdays[date.weekday - 1];
+
 String? formatMonthDayWeekday(String? value) {
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value ?? '');
   if (match == null) return null;
@@ -69,7 +71,7 @@ String? formatMonthDayWeekday(String? value) {
     int.parse(match[2]!),
     int.parse(match[3]!),
   );
-  return '${date.month}/${date.day}（${_weekdays[date.weekday - 1]}）';
+  return '${date.month}/${date.day}（${weekdayLabel(date)}）';
 }
 
 /// `2026-07-01` → `7/1`；格式不合回 null。
@@ -82,7 +84,7 @@ String formatFormDate(DateTime date, {int? thisYear}) {
       ? ''
       : '${date.year} 年 ';
   return '$year${date.month} 月 ${date.day} 日'
-      '（${_weekdays[date.weekday - 1]}）';
+      '（${weekdayLabel(date)}）';
 }
 
 /// 行程日期範圍，例如 `7/1（三）– 7/5（日）`；同一天或沒有迄日只顯示一天，沒有起日回 null。

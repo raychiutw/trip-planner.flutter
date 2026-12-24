@@ -39,6 +39,8 @@ import 'package:tripline/ui/swipe_to_delete.dart';
 import 'package:tripline/ui/tp_brand_hero.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
+import 'package:tripline/features/trip_detail/widgets/trip_hero.dart';
+import 'package:tripline/features/trips/trip_title_button.dart';
 
 import '../../support/menu_probe.dart';
 import '../../helpers/branch_keepalive.dart';
@@ -1098,6 +1100,7 @@ void main() {
     expect(find.text('完成'), findsNothing, reason: '頂列「完成」改打勾圖示（#1877）');
     expect(find.text('調整順序'), findsOneWidget);
     expect(find.byKey(const ValueKey('entry-drag-11')), findsOneWidget);
+    expect(find.text('新增停留點', skipOffstage: false), findsNothing);
 
     await tester.tap(
       find.byKey(const ValueKey('tp-root-header-primary-action')),
@@ -1106,6 +1109,41 @@ void main() {
 
     expect(find.byKey(const ValueKey('entry-drag-11')), findsNothing);
     expect(find.byKey(const ValueKey('trip-actions-menu')), findsOneWidget);
+  });
+
+  testWidgets('hero 的行程名稱捲到標題列底下，標題列就接著顯示行程名稱', (tester) async {
+    await _pumpTimeline(tester);
+    await tester.pumpAndSettle();
+    final header = find.byKey(const ValueKey('tp-root-glass-header'));
+    final inHeader = find.descendant(
+      of: header,
+      matching: find.byType(TripTitleButton),
+    );
+    expect(inHeader, findsNothing);
+
+    final hero = find.byType(TripHero);
+    final title = find.descendant(
+      of: hero,
+      matching: find.byType(TpRootTitleAnchor),
+    );
+    final distance =
+        tester.getRect(title).bottom - tester.getRect(header).bottom + 1;
+    final scroll = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('trip-timeline-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    scroll.position.jumpTo(distance);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getRect(hero).bottom,
+      greaterThan(tester.getRect(header).bottom),
+    );
+    expect(inHeader, findsOneWidget);
   });
 
   testWidgets('Done stays a 44pt check button at 200 percent text', (
@@ -1287,6 +1325,7 @@ void main() {
       tester,
       repo: repo,
       tripId: staleTripId,
+      trips: [TripSummary(tripId: staleTripId, name: '沖繩', role: 'owner')],
       fetchDays: () => _computableTravelGapDays,
       segments: [
         TripSegment.fromJson({
@@ -1453,6 +1492,7 @@ void main() {
     await _pumpTimeline(
       tester,
       repo: repo,
+      trips: [TripSummary(tripId: _tripId, name: '沖繩', role: 'owner')],
       fetchDays: () => _computableTravelGapDays,
     );
     await tester.pump();
@@ -1461,6 +1501,38 @@ void main() {
     expect(find.text('15 分鐘'), findsNothing);
     verify(() => repo.recomputeTravel(tripId: _tripId, day: '1')).called(1);
   });
+
+  for (final (name, trips) in [
+    ('檢視成員', const [TripSummary(tripId: _tripId, name: '沖繩', role: 'viewer')]),
+    ('還不知道自己的角色', const <TripSummary>[]),
+  ]) {
+    testWidgets('$name開啟行程不送出交通重算，缺的車程標示待更新', (tester) async {
+      final repo = _MockTripRepository();
+      when(
+        () => repo.recomputeTravel(
+          tripId: any(named: 'tripId'),
+          day: any(named: 'day'),
+        ),
+      ).thenAnswer((_) async => const RecomputeTravelStats());
+
+      await _pumpTimeline(
+        tester,
+        repo: repo,
+        trips: trips,
+        fetchDays: () => _computableTravelGapDays,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('車程待更新'), findsOneWidget);
+      expect(find.text('車程重新計算中'), findsNothing);
+      verifyNever(
+        () => repo.recomputeTravel(
+          tripId: any(named: 'tripId'),
+          day: any(named: 'day'),
+        ),
+      );
+    });
+  }
 
   testWidgets('自動重算未回來就離開行程頁 → 不得因 use-after-dispose 崩潰', (tester) async {
     // build() 會 unawaited(_recomputeDay(auto: true))。網路回來前使用者離開,
@@ -1483,6 +1555,7 @@ void main() {
       tester,
       repo: repo,
       tripId: tripId,
+      trips: [TripSummary(tripId: tripId, name: '沖繩', role: 'owner')],
       fetchDays: () => _computableTravelGapDays,
     );
     await tester.pump();
@@ -1512,6 +1585,7 @@ void main() {
       tester,
       repo: repo,
       tripId: tripId,
+      trips: [TripSummary(tripId: tripId, name: '沖繩', role: 'owner')],
       fetchDays: () => _computableTravelGapDays,
     );
     await tester.pump();

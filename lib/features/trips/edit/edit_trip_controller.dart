@@ -482,29 +482,35 @@ class EditTripController extends Notifier<EditTripState> {
       return false;
     }
     state = state.copyWith(shifting: true, error: null);
+    final ({String newStartDate, String? newEndDate, int daysShifted}) result;
     try {
-      final result = await _repo.shiftDays(
-        tripId: tripId,
-        startDate: nextStartDate,
-      );
-      final days = await _repo.fetchDays(tripId);
-      if (_disposed) return false;
-      ref.invalidate(myTripsProvider);
-      ref.invalidate(tripDetailProvider(tripId));
-      ref.invalidate(tripDaysProvider(tripId));
-      state = state.copyWith(
-        shifting: false,
-        days: days,
-        startDate: result.newStartDate,
-        endDate: result.newEndDate,
-        error: null,
-      );
-      return true;
+      result = await _repo.shiftDays(tripId: tripId, startDate: nextStartDate);
     } on Exception {
       if (_disposed) return false;
       state = state.copyWith(shifting: false, error: '平移失敗，請稍後再試');
       return false;
     }
+    List<TripDay> days;
+    try {
+      days = await _repo.fetchDays(tripId);
+    } on Exception {
+      if (_disposed) return false;
+      final from = DateTime.tryParse(_firstDate(state.days) ?? '');
+      final delta = from == null
+          ? 0
+          : DateTime.parse(result.newStartDate).difference(from).inHours;
+      days = [for (final day in state.days) day.shifted((delta / 24).round())];
+    }
+    if (_disposed) return false;
+    _invalidateTripDays();
+    state = state.copyWith(
+      shifting: false,
+      days: days,
+      startDate: result.newStartDate,
+      endDate: result.newEndDate,
+      error: null,
+    );
+    return true;
   }
 
   /// POST /trips/:id/days，在最前或最後新增一天。

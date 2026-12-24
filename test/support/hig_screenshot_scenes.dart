@@ -728,7 +728,7 @@ List<HigScene> higPadScenes() => [
       await _showEditRow(tester, 'edit-published');
       await _tapKey(tester, 'edit-published');
     },
-    proof: () => find.text('上線後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
+    proof: () => find.text('公開後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
   ),
   HigScene(
     'pad-trip-edit',
@@ -2176,7 +2176,7 @@ List<HigScene> higScenes() => [
       await _showEditRow(tester, 'edit-published');
       await _tapKey(tester, 'edit-published');
     },
-    proof: () => find.text('上線後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
+    proof: () => find.text('公開後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
   ),
   HigScene(
     'trip-edit-save-failed',

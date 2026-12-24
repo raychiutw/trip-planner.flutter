@@ -392,8 +392,13 @@ class AppFlowFixture {
     );
     when(expense.fetchCurrencies).thenAnswer(
       (_) async => const [
-        CurrencyOption(code: 'JPY', name: '日圓', decimals: 0),
-        CurrencyOption(code: 'TWD', name: '新台幣', decimals: 0),
+        CurrencyOption(code: 'JPY', name: '日圓', decimals: 0, countries: ['JP']),
+        CurrencyOption(
+          code: 'TWD',
+          name: '新台幣',
+          decimals: 0,
+          countries: ['TW'],
+        ),
       ],
     );
 
