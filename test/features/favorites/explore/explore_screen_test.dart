@@ -222,7 +222,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('自訂地區…'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
     expect(regionButton('全部地區'), findsOneWidget);
@@ -264,7 +264,7 @@ void main() {
     }
 
     await openCustomRegion('沖繩');
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
     expect(regionButton('沖繩'), findsOneWidget);
@@ -273,14 +273,16 @@ void main() {
     await openCustomRegion('沖繩');
     final field = find.byKey(const ValueKey('explore-custom-region-field'));
     await tester.enterText(field, '  大阪  ');
-    await tester.tap(find.text('取消'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
+    expect(find.text('捨棄變更'), findsOneWidget);
+    await tester.tapAt(const Offset(200, 500));
     await tester.pumpAndSettle();
+    expect(find.text('捨棄變更'), findsNothing);
     expect(find.text('自訂地區'), findsOneWidget);
     expect(tester.widget<TextField>(field).controller?.text, '  大阪  ');
-    await tester.tap(find.text('切換'));
+    await tester.tap(find.byTooltip('切換'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
     expect(regionButton('大阪'), findsOneWidget);
@@ -288,7 +290,7 @@ void main() {
 
     await openCustomRegion('大阪');
     await tester.enterText(field, '   ');
-    await tester.tap(find.text('切換'));
+    await tester.tap(find.byTooltip('切換'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
     expect(regionButton('全部地區'), findsOneWidget);
@@ -324,10 +326,10 @@ void main() {
       const Duration(milliseconds: 800),
     );
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+    expect(find.text('捨棄變更'), findsOneWidget);
     expect(regionButton('大阪'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
+    await tester.tapAt(const Offset(200, 500));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(field).controller?.text, '京都');
     expect(find.text('自訂地區'), findsOneWidget);

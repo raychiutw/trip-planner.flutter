@@ -269,12 +269,20 @@ class _TpRootScaffoldState extends State<TpRootScaffold> {
               left: 0,
               right: 0,
               height: TpRootGeometry.bandBottom(context),
-              child: _TpRootBand(
-                key: const ValueKey('tp-root-header-band'),
-                edge: _TpBandEdge.top,
-                onMedia: onMedia,
-                solidExtent: TpRootGeometry.headerBottom(context),
-                featherExtent: TpRootGeometry.bandFeather,
+              child: ListenableBuilder(
+                listenable: _anchorPassed,
+                builder: (context, _) => _TpRootBand(
+                  key: const ValueKey('tp-root-header-band'),
+                  edge: _TpBandEdge.top,
+                  onMedia: onMedia,
+                  solidExtent: TpRootGeometry.headerBottom(context),
+                  featherExtent: TpRootGeometry.bandFeather,
+                  style:
+                      header.titleMode == TpRootTitleMode.anchored &&
+                          (_anchorPassed.passed ?? false)
+                      ? GlassScrollEdgeStyle.hard
+                      : GlassScrollEdgeStyle.soft,
+                ),
               ),
             ),
             // 底部同一套。root tab bar 自己是玻璃，但玻璃只糊它蓋住的那一塊，
@@ -369,9 +377,13 @@ class TpRootGlassHeader extends StatelessWidget {
           onPressed: openSidebar,
         ),
       if (config.leading != null)
-        SizedBox.square(
+        ConstrainedBox(
           key: const ValueKey('tp-root-header-leading'),
-          dimension: TpSpacing.tapMin,
+          constraints: const BoxConstraints(
+            minWidth: TpSpacing.tapMin,
+            minHeight: TpSpacing.tapMin,
+            maxHeight: TpSpacing.tapMin,
+          ),
           child: config.leading,
         ),
     ];

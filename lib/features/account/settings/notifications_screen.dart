@@ -16,7 +16,7 @@ import '../../../app/notification_permission.dart';
 import '../../../models/user.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
-import '../../../ui/tp_settings_group.dart';
+import '../../../ui/tp_form.dart';
 
 /// 帳號通知偏好 provider。
 final accountNotificationPreferencesProvider =
@@ -282,25 +282,20 @@ class _NotificationsList extends StatelessWidget {
         ],
         Padding(
           padding: const EdgeInsets.all(TpSpacing.s4),
-          child: Text(
-            '這些選項是通知偏好；手機系統若關閉 Tripline 通知，仍不會收到通知。',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+          child: TpFormSection(
+            footer: '這些選項是通知偏好；手機系統若關閉 Tripline 通知，仍不會收到通知。',
+            children: [
+              for (final setting in _settings)
+                _NotificationSwitchTile(
+                  setting: setting,
+                  value: _valueFor(setting.key),
+                  isBusy: busyKey == setting.key,
+                  isDisabled: busyKey != null || interactionLocked,
+                  onChanged: (nextValue) =>
+                      unawaited(onChanged(setting, nextValue)),
+                ),
+            ],
           ),
-        ),
-        TpSettingsGroup(
-          children: [
-            for (final setting in _settings)
-              _NotificationSwitchTile(
-                setting: setting,
-                value: _valueFor(setting.key),
-                isBusy: busyKey == setting.key,
-                isDisabled: busyKey != null || interactionLocked,
-                onChanged: (nextValue) =>
-                    unawaited(onChanged(setting, nextValue)),
-              ),
-          ],
         ),
       ],
     );

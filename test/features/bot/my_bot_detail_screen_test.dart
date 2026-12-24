@@ -100,7 +100,11 @@ void main() {
 
   Future<void> tapRevoke(WidgetTester tester) async {
     final revoke = find.byKey(const ValueKey('my-bot-revoke'));
-    await tester.ensureVisible(revoke);
+    await tester.scrollUntilVisible(
+      revoke,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(revoke);
     await tester.tap(revoke);
@@ -122,7 +126,11 @@ void main() {
     expect(find.text('京都賞楓'), findsOneWidget);
     expect(find.text('即將到期'), findsNothing);
     expect(find.byKey(const ValueKey('my-bot-recreate')), findsOneWidget);
-    expect(find.byKey(const ValueKey('my-bot-revoke')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('my-bot-revoke')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
   });
 
   testWidgets('行程名稱載入失敗時說明並可重試', (tester) async {

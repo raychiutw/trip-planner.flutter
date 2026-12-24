@@ -6,10 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/ui/tp_dialog.dart';
-import 'package:tripline/ui/tp_segmented_control.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/api_client.dart'
@@ -19,7 +17,8 @@ import 'package:tripline/features/trips/share/share_screen.dart';
 import 'package:tripline/models/trip_share.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
-import 'package:tripline/ui/tp_button.dart';
+import 'package:tripline/ui/tp_form.dart';
+import 'package:tripline/app/app_form_page.dart';
 
 class _MockShareRepo extends Mock implements ShareRepository {}
 
@@ -33,7 +32,7 @@ void main() {
   });
 
   Widget buildApp({
-    Future<void> Function(String url)? shareLink,
+    ShareLinkInvoker? shareLink,
     ThemeData? theme,
     TextScaler? textScaler,
     bool reduceMotion = false,
@@ -55,35 +54,31 @@ void main() {
     ),
   );
 
+  Future<void> openForm(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('share-new')));
+    await tester.pumpAndSettle();
+  }
+
+  final formScroll = find
+      .descendant(
+        of: find.byType(AppFormPage),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+
+  Future<void> tapRow(WidgetTester tester, Finder row) async {
+    await tester.pumpAndSettle();
+    await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('渲染現有連結', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     expect(find.text('給爸媽'), findsOneWidget);
     expect(find.textContaining('已被檢視 2 次'), findsOneWidget);
-  });
-
-  testWidgets('shell 外的分享設定保留可達的帳號入口', (tester) async {
-    var accountOpened = false;
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: (retryCount, error) => null,
-        overrides: [shareRepositoryProvider.overrideWithValue(repo)],
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          builder: (context, child) => TpAccountActionScope(
-            onOpen: (_) => accountOpened = true,
-            child: child!,
-          ),
-          home: const ShareScreen(tripId: 't'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final account = find.byKey(const ValueKey('account-avatar-button'));
-    expect(account, findsOneWidget);
-    await tester.tap(account);
-    expect(accountOpened, isTrue);
   });
 
   testWidgets('regular width 置中限制分享內容寬度', (tester) async {
@@ -112,6 +107,7 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), '家人');
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
@@ -123,11 +119,11 @@ void main() {
           .text,
       '家人',
     );
-    expect(find.byKey(const ValueKey('share-error')), findsOneWidget);
+    expect(find.text('建立失敗，請稍後再試'), findsOneWidget);
     expect(find.text('重試'), findsOneWidget);
   });
 
-  testWidgets('載入清單失敗：不顯示「(0)」與空狀態，只顯示失敗與重試', (tester) async {
+  testWidgets('載入清單失敗：不顯示空狀態，只顯示失敗與重試', (tester) async {
     var calls = 0;
     when(() => repo.fetchShares(any())).thenAnswer((_) async {
       calls++;
@@ -140,21 +136,13 @@ void main() {
 
     expect(find.byKey(const ValueKey('share-error')), findsOneWidget);
     expect(find.textContaining('載入失敗，請稍後再試'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('share-error')),
-        matching: find.byIcon(CupertinoIcons.exclamationmark_circle),
-      ),
-      findsOneWidget,
-      reason: '錯誤不只靠顏色，要有圖示',
-    );
-    expect(find.textContaining('使用中的連結'), findsNothing);
-    expect(find.text('目前沒有使用中的分享連結。'), findsNothing);
+    expect(find.text('使用中'), findsNothing);
+    expect(find.byKey(const ValueKey('share-empty')), findsNothing);
 
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('share-error')), findsNothing);
-    expect(find.textContaining('使用中的連結'), findsOneWidget);
+    expect(find.text('使用中'), findsOneWidget);
   });
 
   testWidgets('建立中鎖定建立表單且以 live region 宣告進度', (tester) async {
@@ -170,15 +158,14 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), '處理中');
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pump();
 
     expect(
       tester
-          .widget<AbsorbPointer>(
-            find.byKey(const ValueKey('share-create-form')),
-          )
+          .widget<AbsorbPointer>(find.byKey(const ValueKey('share-form')))
           .absorbing,
       isTrue,
     );
@@ -212,10 +199,10 @@ void main() {
     );
     expect(
       tester
-          .widget<TpChip>(
+          .widget<TpFormCheckRow>(
             find.byKey(const ValueKey('share-section-reservations')),
           )
-          .selected,
+          .checked,
       isFalse,
     );
     verify(
@@ -248,6 +235,7 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), 'x');
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
@@ -270,18 +258,13 @@ void main() {
   testWidgets('自訂到期日未選日期時建立停用並提示，不呼叫 create', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('自訂'));
+    await openForm(tester);
+    await tapRow(tester, find.text('自訂'));
     await tester.pumpAndSettle();
 
     expect(find.text('請選擇到期日'), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.text('請選擇到期日')).style?.color,
-      Theme.of(tester.element(find.text('請選擇到期日'))).colorScheme.onSurface,
-      reason: '錯誤文字用 onSurface 達 4.5:1，不用紅字',
-    );
     final create = find.byKey(const ValueKey('share-create'));
-    await tester.ensureVisible(create);
-    expect(tester.widget<TpButton>(create).onPressed, isNull);
+    expect(tester.widget<TpToolbarConfirmButton>(create).onPressed, isNull);
     await tester.tap(create, warnIfMissed: false);
     await tester.pumpAndSettle();
 
@@ -296,7 +279,7 @@ void main() {
     );
   });
 
-  testWidgets('建立成功後捲到結果卡，結果卡為 liveRegion 且在可視範圍', (tester) async {
+  testWidgets('建立成功後同一個視窗顯示一次性連結，為 liveRegion 且在可視範圍', (tester) async {
     tester.view.physicalSize = const Size(400, 600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -319,13 +302,8 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     final create = find.byKey(const ValueKey('share-create'));
-    await tester.scrollUntilVisible(
-      create,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
     await tester.tap(create);
     await tester.pumpAndSettle();
 
@@ -335,54 +313,6 @@ void main() {
     expect(rect.top, greaterThanOrEqualTo(0));
     expect(rect.bottom, lessThanOrEqualTo(600));
     expect(tester.widget<Semantics>(card).properties.liveRegion, isTrue);
-  });
-
-  testWidgets('降低動態效果時建立後直接回到頂端，不經過動畫', (tester) async {
-    tester.view.physicalSize = const Size(400, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    when(() => repo.fetchShares(any())).thenAnswer(
-      (_) async => [
-        for (var i = 1; i <= 8; i++) TripShare(id: i, label: '連結$i'),
-      ],
-    );
-    when(
-      () => repo.createShare(
-        any(),
-        label: any(named: 'label'),
-        visibleSections: any(named: 'visibleSections'),
-        anonymous: any(named: 'anonymous'),
-      ),
-    ).thenAnswer(
-      (_) async => const ShareLink(id: 99, token: 'tk', url: '/s/tk'),
-    );
-
-    await tester.pumpWidget(buildApp(reduceMotion: true));
-    await tester.pumpAndSettle();
-    final create = find.byKey(const ValueKey('share-create'));
-    final scrollable = find
-        .descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        )
-        .first;
-    await tester.scrollUntilVisible(create, 300, scrollable: scrollable);
-    await tester.pumpAndSettle();
-    expect(
-      tester.state<ScrollableState>(scrollable).position.pixels,
-      greaterThan(0),
-    );
-    double offset() =>
-        tester.state<ScrollableState>(scrollable).position.pixels;
-    await tester.tap(create);
-    // 只推進到 mock 回應與一幀，不給動畫時間：reduce motion 下要已離開原本的 647。
-    await tester.pump();
-    await tester.pump();
-    final first = offset();
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(first, lessThan(100));
-    expect(offset(), first, reason: '不該還在動畫途中');
   });
 
   testWidgets('建立後顯示的分享網址用網頁 origin，不是 API origin', (tester) async {
@@ -399,12 +329,8 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     final create = find.byKey(const ValueKey('share-create'));
-    await tester.scrollUntilVisible(
-      create,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.tap(create);
     await tester.pumpAndSettle();
 
@@ -445,7 +371,7 @@ void main() {
     expect(find.byKey(const ValueKey('share-row-error-1')), findsNothing);
   });
 
-  testWidgets('撤銷失敗不在底部建立表單顯示錯誤', (tester) async {
+  testWidgets('撤銷失敗保留連結並說明', (tester) async {
     when(
       () => repo.revokeShare(any(), any()),
     ).thenAnswer((_) async => throw Exception('offline'));
@@ -480,6 +406,7 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('重試'));
@@ -504,6 +431,7 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), 'x');
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
@@ -514,8 +442,9 @@ void main() {
     expect(find.byKey(const ValueKey('share-qr-code')), findsOneWidget);
   });
 
-  testWidgets('建立 → 可用系統分享完整 URL', (tester) async {
+  testWidgets('建立 → 可用系統分享完整 URL，並帶出按鈕位置', (tester) async {
     final sharedUrls = <String>[];
+    Rect? shareOrigin;
     when(
       () => repo.createShare(
         any(),
@@ -533,16 +462,28 @@ void main() {
     );
 
     await tester.pumpWidget(
-      buildApp(shareLink: (url) async => sharedUrls.add(url)),
+      buildApp(
+        shareLink: (url, origin) async {
+          sharedUrls.add(url);
+          shareOrigin = origin;
+        },
+      ),
     );
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), 'x');
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
 
+    final button = tester.getRect(find.byKey(const ValueKey('share-native')));
     await tester.tap(find.byKey(const ValueKey('share-native')));
     await tester.pumpAndSettle();
 
+    expect(
+      shareOrigin,
+      rectMoreOrLessEquals(button, epsilon: 0.1),
+      reason: 'iPad 的分享面板要從按鈕展開',
+    );
     expect(sharedUrls, hasLength(1));
     expect(sharedUrls.single, contains('/s/tokshare'));
   });
@@ -550,7 +491,13 @@ void main() {
   testWidgets('匿名分享勾選項說明對方看到什麼', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('share-anonymous')),
+      200,
+      scrollable: formScroll,
+    );
     expect(find.text('不顯示你的名字，對方只會看到「有人分享了一份行程給你」'), findsOneWidget);
   });
 
@@ -569,9 +516,10 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), 'x');
     await tester.tap(find.byKey(const ValueKey('share-section-reservations')));
-    await tester.tap(find.byKey(const ValueKey('share-anonymous')));
+    await tapRow(tester, find.byKey(const ValueKey('share-anonymous')));
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
 
@@ -605,8 +553,9 @@ void main() {
     final before = DateTime.now().millisecondsSinceEpoch;
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), 'x');
-    await tester.tap(find.text('7 天'));
+    await tapRow(tester, find.text('7 天'));
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
     final after = DateTime.now().millisecondsSinceEpoch;
@@ -660,13 +609,23 @@ void main() {
 
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
     await tester.enterText(find.byKey(const ValueKey('share-label')), 'x');
-    await tester.tap(find.text('自訂'));
+    await tapRow(tester, find.byKey(const ValueKey('share-expiry-custom')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('share-custom-expiry-date')));
+    await tapRow(
+      tester,
+      find.byKey(const ValueKey('share-custom-expiry-date')),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(CalendarDatePicker), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('完成'));
+    await tapRow(
+      tester,
+      find.descendant(
+        of: find.byType(CalendarDatePicker),
+        matching: find.text('${selected.day}'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('share-create')));
     await tester.pumpAndSettle();
@@ -751,10 +710,10 @@ void main() {
     verify(() => repo.deleteShare('t', 1)).called(1);
   });
 
-  testWidgets('已關閉連結預設折疊，展開後顯示', (tester) async {
+  testWidgets('使用中與已撤銷分組，已撤銷的只能刪除', (tester) async {
     when(() => repo.fetchShares(any())).thenAnswer(
       (_) async => const [
-        TripShare(id: 1, label: '使用中', viewCount: 2),
+        TripShare(id: 1, label: '給家人', viewCount: 2),
         TripShare(
           id: 2,
           label: '給同事',
@@ -767,19 +726,16 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('使用中的連結（1）'), findsOneWidget);
+    expect(find.text('使用中').first, findsOneWidget);
     expect(find.byKey(const ValueKey('share-1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('share-2')), findsNothing);
-    expect(find.byKey(const ValueKey('share-revoked-toggle')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('share-revoked-toggle')));
-    await tester.pumpAndSettle();
-
+    expect(find.text('已撤銷'), findsOneWidget);
+    expect(find.text('7/1 撤銷\n已被檢視 3 次'), findsOneWidget);
     expect(find.byKey(const ValueKey('share-2')), findsOneWidget);
     expect(find.text('給同事'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('share-actions-2')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('share-delete-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('share-revoke-2')), findsNothing);
   });
 
   testWidgets('編輯名稱 → 儲存 → 呼叫 updateShare', (tester) async {
@@ -832,12 +788,13 @@ void main() {
       find.byKey(const ValueKey('share-edit-label')),
       '尚未儲存',
     );
+    await tester.pump();
 
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
 
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    await tester.tap(find.text('取消').last);
+    expect(find.text('捨棄變更'), findsOneWidget);
+    await tester.tapAt(const Offset(400, 580));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '尚未儲存'), findsOneWidget);
   });
@@ -851,25 +808,25 @@ void main() {
     await tester.pumpAndSettle();
 
     final submit = find.byKey(const ValueKey('share-edit-submit'));
-    expect(tester.widget<TpToolbarTextButton>(submit).onPressed, isNull);
+    expect(tester.widget<TpToolbarConfirmButton>(submit).onPressed, isNull);
 
     await tester.enterText(
       find.byKey(const ValueKey('share-edit-label')),
       '暫時名稱',
     );
     await tester.pump();
-    expect(tester.widget<TpToolbarTextButton>(submit).onPressed, isNotNull);
+    expect(tester.widget<TpToolbarConfirmButton>(submit).onPressed, isNotNull);
 
     await tester.enterText(
       find.byKey(const ValueKey('share-edit-label')),
       '給爸媽',
     );
     await tester.pump();
-    expect(tester.widget<TpToolbarTextButton>(submit).onPressed, isNull);
+    expect(tester.widget<TpToolbarConfirmButton>(submit).onPressed, isNull);
 
-    await tester.tap(find.widgetWithText(TpToolbarTextButton, '取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsNothing);
+    expect(find.text('捨棄變更'), findsNothing);
     expect(find.byKey(const ValueKey('share-edit-label')), findsNothing);
   });
 
@@ -933,7 +890,7 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('share-edit-section-reservations')),
     );
-    await tester.tap(find.byKey(const ValueKey('share-edit-anonymous')));
+    await tapRow(tester, find.byKey(const ValueKey('share-edit-anonymous')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('share-edit-submit')));
     await tester.pumpAndSettle();
@@ -971,14 +928,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('share-edit-btn-1')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find
-          .descendant(
-            of: find.byType(TpSegmentedControl<String>).last,
-            matching: find.text('7 天'),
-          )
-          .last,
-    );
+    await tapRow(tester, find.text('7 天'));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('share-edit-submit')));
     await tester.pumpAndSettle();
@@ -1048,6 +998,7 @@ void main() {
   testWidgets('新建分享表單預設不勾選任何公開區塊', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await openForm(tester);
 
     for (final s in [
       'flights',
@@ -1058,8 +1009,8 @@ void main() {
     ]) {
       expect(
         tester
-            .widget<TpChip>(find.byKey(ValueKey('share-section-$s')))
-            .selected,
+            .widget<TpFormCheckRow>(find.byKey(ValueKey('share-section-$s')))
+            .checked,
         isFalse,
         reason: s,
       );
@@ -1075,7 +1026,7 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     expect(find.textContaining('只有可編輯'), findsOneWidget);
-    expect(find.byKey(const ValueKey('share-create')), findsNothing);
+    expect(find.byKey(const ValueKey('share-new')), findsNothing);
   });
 
   testWidgets('最大 Dynamic Type 下 row 只保留 44pt 動作選單且不溢位', (tester) async {
@@ -1135,7 +1086,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('2.0 倍字級:有效期限五個選項都可見,標籤欄提示不被截成「給爸…」', (tester) async {
+  testWidgets('2.0 倍字級:有效期限五個選項都可見,名稱欄提示不被截斷', (tester) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1144,14 +1095,17 @@ void main() {
       buildApp(theme: AppTheme.dark(), textScaler: const TextScaler.linear(2)),
     );
     await tester.pumpAndSettle();
-    final scrollable = find.byType(Scrollable).first;
+    await openForm(tester);
+    final hint = find.textContaining('給爸媽（選填）');
+    expect(hint, findsOneWidget);
+    expect(
+      tester.renderObject<RenderParagraph>(hint).didExceedMaxLines,
+      isFalse,
+      reason: '提示文字要換行完整顯示',
+    );
+    final scrollable = formScroll;
     for (final label in ['永久', '24 小時', '7 天', '30 天', '自訂']) {
-      final finder = find
-          .descendant(
-            of: find.byType(TpSegmentedControl<String>).first,
-            matching: find.text(label),
-          )
-          .first;
+      final finder = find.text(label);
       await tester.scrollUntilVisible(finder, 200, scrollable: scrollable);
       expect(
         tester.getRect(finder).right,
@@ -1159,55 +1113,6 @@ void main() {
         reason: label,
       );
     }
-    final hint = find.textContaining('給爸媽」');
-    expect(hint, findsOneWidget);
-    expect(
-      tester.renderObject<RenderParagraph>(hint).didExceedMaxLines,
-      isFalse,
-      reason: '提示文字要換行完整顯示',
-    );
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('建立成功後結果卡與「使用中的連結」標題之間要有間距', (tester) async {
-    tester.view.physicalSize = const Size(400, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    when(
-      () => repo.createShare(
-        any(),
-        label: any(named: 'label'),
-        visibleSections: any(named: 'visibleSections'),
-        anonymous: any(named: 'anonymous'),
-      ),
-    ).thenAnswer(
-      (_) async => const ShareLink(id: 99, token: 'tk', url: '/s/tk'),
-    );
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('share-create')));
-    await tester.pumpAndSettle();
-    final card = tester.getRect(
-      find.byKey(const ValueKey('share-created-card')),
-    );
-    final title = tester.getRect(find.textContaining('使用中的連結'));
-    expect(title.top - card.bottom, greaterThanOrEqualTo(12));
-  });
-
-  testWidgets('未選到期日的提示帶警示圖示與粗體,不只靠顏色', (tester) async {
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('自訂'));
-    await tester.pumpAndSettle();
-    final text = tester.widget<Text>(find.text('請選擇到期日'));
-    expect(text.style?.fontWeight, FontWeight.w600);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('share-expiry-required-row')),
-        matching: find.byIcon(CupertinoIcons.exclamationmark_circle),
-      ),
-      findsOneWidget,
-    );
   });
 }

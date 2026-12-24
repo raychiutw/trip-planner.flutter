@@ -58,7 +58,7 @@ class TpPickerField<T extends Object> extends StatelessWidget {
           ),
       ],
     );
-    if (picked != null) onChanged?.call(picked);
+    if (picked != null && context.mounted) onChanged?.call(picked);
   }
 
   @override

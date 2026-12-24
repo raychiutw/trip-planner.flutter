@@ -11,6 +11,7 @@ import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/features/account/developer_apps_screen.dart';
 import 'package:tripline/models/oauth.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_activity_indicator.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
@@ -203,7 +204,7 @@ void main() {
     expect(row, findsOneWidget);
     final data = tester.getSemantics(row);
     expect(data.label, contains(longName));
-    expect(data.getSemanticsData().hint, contains('編輯'));
+    expect(data.getSemanticsData().flagsCollection.isButton, isTrue);
     expect(data.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     expect(tester.takeException(), isNull);
     semantics.dispose();
@@ -219,7 +220,7 @@ void main() {
     expect(find.text('編輯 OAuth 應用'), findsOneWidget);
     expect(
       tester
-          .widget<TextFormField>(find.byKey(const Key('developer-app-name')))
+          .widget<TextField>(find.byKey(const Key('developer-app-name')))
           .controller
           ?.text,
       'Dev App',
@@ -288,10 +289,6 @@ void main() {
     await tester.tap(find.byKey(const Key('developer-app-edit-submit')));
     await tester.pump();
 
-    expect(
-      find.byKey(const Key('developer-app-operation-progress')),
-      findsOneWidget,
-    );
     final editProgressSemantics = find.bySemanticsLabel('正在儲存應用程式');
     expect(editProgressSemantics, findsOneWidget);
     expect(
@@ -378,7 +375,7 @@ void main() {
 
     expect(
       tester
-          .widget<TextFormField>(find.byKey(const Key('developer-app-name')))
+          .widget<TextField>(find.byKey(const Key('developer-app-name')))
           .controller
           ?.text,
       'Renamed App',
@@ -448,13 +445,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     verify(() => mockAccountRepository.suspendDeveloperApp('tp_dev')).called(1);
-    expect(
-      find.byKey(const Key('developer-app-operation-progress')),
-      findsOneWidget,
-    );
-    final progressRect = tester.getRect(
-      find.byKey(const Key('developer-app-operation-progress')),
-    );
+    final progressRect = tester.getRect(find.byType(TpActivityIndicator));
     final viewportHeight =
         tester.view.physicalSize.height / tester.view.devicePixelRatio;
     expect(progressRect.top, greaterThanOrEqualTo(0));
@@ -554,7 +545,7 @@ void main() {
     final semantics = tester.ensureSemantics();
 
     final nameFinder = find.byKey(const Key('developer-app-name'));
-    final cancelFinder = find.byKey(const ValueKey('tp-app-bar-cancel'));
+    final cancelFinder = find.byTooltip('取消');
     expect(tester.getSize(cancelFinder).height, greaterThanOrEqualTo(44));
     expect(tester.getSemantics(nameFinder).label, contains('應用程式名稱'));
 
@@ -569,13 +560,9 @@ void main() {
 
     final submitFinder = find.byKey(const Key('developer-app-create-submit'));
     expect(tester.getSize(submitFinder).height, greaterThanOrEqualTo(44));
-    final submitButton = find.descendant(
-      of: submitFinder,
-      matching: find.byType(TextButton),
-    );
     expect(
       tester
-          .getSemantics(submitButton)
+          .getSemantics(find.bySemanticsLabel('建立'))
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
       isTrue,
@@ -671,10 +658,6 @@ void main() {
     await tester.tap(find.byKey(const Key('developer-app-create-submit')));
     await tester.pump();
 
-    expect(
-      find.byKey(const Key('developer-app-operation-progress')),
-      findsOneWidget,
-    );
     final createProgressSemantics = find.bySemanticsLabel('正在建立應用程式');
     expect(createProgressSemantics, findsOneWidget);
     expect(
@@ -703,8 +686,8 @@ void main() {
   testWidgets('新增 app 表單送出 redirect URI 與 scopes', (tester) async {
     await pumpForm(tester);
 
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('建立'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
+    expect(find.byTooltip('建立'), findsOneWidget);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
 
     await tester.enterText(
@@ -745,10 +728,10 @@ void main() {
       'New App',
     );
     await tester.pump();
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
 
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+    expect(find.text('捨棄變更'), findsOneWidget);
   });
 
   testWidgets('confidential app 成功後顯示一次性 secret 提醒與複製操作', (tester) async {
@@ -809,7 +792,7 @@ void main() {
     await tester.tap(find.byKey(const Key('developer-app-create-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text('請立即複製 client_secret'), findsOneWidget);
+    expect(find.textContaining('請立即複製 client_secret'), findsOneWidget);
     expect(find.byTooltip('複製 Client ID'), findsOneWidget);
     expect(find.byTooltip('複製 Client Secret'), findsOneWidget);
     expect(find.textContaining('不會再顯示'), findsOneWidget);
@@ -826,18 +809,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('我已複製，繼續'), findsOneWidget);
-    expect(
-      tester
-          .widget<TpToolbarGlassButton>(
-            find.byKey(const ValueKey('app-sheet-close')),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(find.byKey(const ValueKey('app-sheet-close')), findsNothing);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('請立即複製 client_secret'), findsOneWidget);
+    expect(find.textContaining('請立即複製 client_secret'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('developer-app-copy-client-secret')));
     final copied = await Clipboard.getData('text/plain');
@@ -845,7 +821,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('developer-app-secret-acknowledge')));
     await tester.pumpAndSettle();
-    expect(find.text('請立即複製 client_secret'), findsNothing);
+    expect(find.textContaining('請立即複製 client_secret'), findsNothing);
   });
 
   testWidgets('sheet 內建立成功後回到 developer apps 清單', (tester) async {
@@ -901,6 +877,6 @@ void main() {
 
     expect(find.byKey(const Key('open-developer-app-form')), findsOneWidget);
     expect(find.byType(DeveloperAppNewScreen), findsNothing);
-    expect(find.text('捨棄未儲存的變更？'), findsNothing);
+    expect(find.text('捨棄變更'), findsNothing);
   });
 }

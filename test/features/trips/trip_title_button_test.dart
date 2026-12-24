@@ -117,7 +117,7 @@ void main() {
     );
     expect(tester.testTextInput.editingState?['text'], isEmpty);
     expect(tester.testTextInput.isVisible, isTrue);
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('東京五日行'), findsOneWidget);
     semantics.dispose();
@@ -156,7 +156,7 @@ void main() {
     );
     await tester.tap(find.text('東京五日行'));
     await tester.pumpAndSettle();
-    expect(find.text('取消'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.text('完成'), findsNothing);
     expect(find.byIcon(CupertinoIcons.check_mark), findsOneWidget);
     expect(
@@ -171,6 +171,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected, 'trip-2');
     semantics.dispose();
+  });
+
+  testWidgets('最近的行程排在前面：目前的行程第一，其餘依最後編輯，並寫出日期與我的或共編', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: TripTitleButton(
+            currentTripId: 'now',
+            currentTitle: '沖繩',
+            trips: const [
+              TripSummary(
+                tripId: 'old',
+                name: '釜山',
+                role: 'member',
+                updatedAt: '2026-05-01T00:00:00Z',
+              ),
+              TripSummary(tripId: 'unknown', name: '台南'),
+              TripSummary(
+                tripId: 'new',
+                name: '東京',
+                role: 'owner',
+                startDate: '2026-11-07',
+                endDate: '2026-11-08',
+                updatedAt: '2026-06-01T00:00:00Z',
+              ),
+              TripSummary(
+                tripId: 'now',
+                name: '沖繩',
+                updatedAt: '2026-01-01T00:00:00Z',
+              ),
+            ],
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('沖繩'));
+    await tester.pumpAndSettle();
+
+    double top(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('trip-picker-item-$id'))).dy;
+    final order = ['now', 'new', 'old', 'unknown'];
+    expect([...order]..sort((a, b) => top(a).compareTo(top(b))), order);
+    expect(find.text('最近的行程'), findsOneWidget);
+    expect(find.text('11/7（六）– 11/8（日） · 我的'), findsOneWidget);
+    expect(find.text('共編'), findsOneWidget);
   });
 
   testWidgets('只有一個行程時停用 selector 並提供完整語意', (tester) async {

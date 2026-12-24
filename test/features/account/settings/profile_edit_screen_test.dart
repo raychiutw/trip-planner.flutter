@@ -91,12 +91,12 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     expect(find.text('舊名字'), findsOneWidget); // 帶入初值
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('儲存'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
+    expect(find.byTooltip('儲存'), findsOneWidget);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
     expect(
       tester
-          .widget<TpToolbarTextButton>(
+          .widget<TpToolbarConfirmButton>(
             find.byKey(const ValueKey('profile-save')),
           )
           .onPressed,
@@ -114,7 +114,8 @@ void main() {
           .hasFocus,
       isTrue,
     );
-    expect(find.text('個人資料'), findsNWidgets(2));
+    expect(find.text('個人資料'), findsOneWidget);
+    expect(find.text('旅伴會看到這個名稱。'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('profile-display-name')),
@@ -123,7 +124,7 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<TpToolbarTextButton>(
+          .widget<TpToolbarConfirmButton>(
             find.byKey(const ValueKey('profile-save')),
           )
           .onPressed,
@@ -141,15 +142,13 @@ void main() {
     final field = find.byKey(const ValueKey('profile-display-name'));
     final save = find.byKey(const ValueKey('profile-save'));
 
-    final inner = tester.widget<TextField>(
-      find.descendant(of: field, matching: find.byType(TextField)),
-    );
+    final inner = tester.widget<TextField>(field);
     expect(inner.autofillHints, contains(AutofillHints.name));
 
     for (final blank in ['', '   ']) {
       await tester.enterText(field, blank);
       await tester.pump();
-      expect(tester.widget<TpToolbarTextButton>(save).onPressed, isNull);
+      expect(tester.widget<TpToolbarConfirmButton>(save).onPressed, isNull);
       expect(find.text('顯示名稱不可空白'), findsOneWidget);
     }
     verifyNever(
@@ -168,7 +167,7 @@ void main() {
     final save = find.byKey(const ValueKey('profile-save'));
     await tester.enterText(field, '  舊名字  ');
     await tester.pump();
-    expect(tester.widget<TpToolbarTextButton>(save).onPressed, isNull);
+    expect(tester.widget<TpToolbarConfirmButton>(save).onPressed, isNull);
     verifyNever(
       () => accountRepo.updateProfile(displayName: any(named: 'displayName')),
     );
@@ -200,9 +199,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B'), findsOneWidget);
     expect(find.text('帳號首頁'), findsNothing);
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+    expect(find.text('捨棄變更'), findsOneWidget);
     verify(() => accountRepo.updateProfile(displayName: 'A')).called(1);
   });
 
@@ -250,10 +249,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('profile-save')));
     await tester.pump();
     verify(() => accountRepo.updateProfile(displayName: '新名字')).called(1);
-    expect(find.text('儲存中…'), findsOneWidget);
-    await tester.tap(find.text('取消'));
+    expect(find.bySemanticsLabel('儲存中…'), findsOneWidget);
+    await tester.tap(find.byTooltip('取消'));
     await tester.pump();
-    expect(find.text('捨棄未儲存的變更？'), findsNothing);
+    expect(find.text('捨棄變更'), findsNothing);
     pending.completeError(Exception('offline'));
     await tester.pumpAndSettle();
     expect(find.text('新名字'), findsOneWidget);
@@ -335,9 +334,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B'), findsOneWidget);
     expect(find.text('帳號首頁'), findsNothing);
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+    expect(find.text('捨棄變更'), findsOneWidget);
   });
 
   testWidgets('儲存後刷新帳號失敗仍保留後續草稿及重試出口', (tester) async {
@@ -412,10 +411,10 @@ void main() {
       '新名字',
     );
     await tester.pump();
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
 
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+    expect(find.text('捨棄變更'), findsOneWidget);
   });
 
   testWidgets('200% Dynamic Type 下個人資料欄位與儲存動作不裁切', (tester) async {

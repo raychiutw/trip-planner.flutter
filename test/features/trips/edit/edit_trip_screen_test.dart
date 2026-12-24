@@ -222,7 +222,7 @@ void main() {
   });
 
   group('發布（#754）', () {
-    const publishNote = '上線後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。';
+    const publishNote = '公開後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。';
 
     Future<Finder> openDraft(WidgetTester tester) async {
       when(() => tripRepo.fetchTrip(any())).thenAnswer(
@@ -995,6 +995,33 @@ void main() {
       verify(
         () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-30'),
       ).called(2);
+    });
+
+    testWidgets('平移成功但重新載入失敗時，不說平移失敗，畫面顯示新的日期', (tester) async {
+      when(
+        () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-30'),
+      ).thenAnswer(
+        (_) async => (
+          newStartDate: '2026-04-30',
+          newEndDate: '2026-05-01',
+          daysShifted: 2,
+        ),
+      );
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await pickStart(tester, '30');
+      when(() => tripRepo.fetchDays('okinawa')).thenThrow(Exception('offline'));
+      await apply(tester);
+
+      expect(find.textContaining('平移失敗'), findsNothing);
+      expect(find.text('出發日期已變更為 4/30'), findsOneWidget);
+      expect(preview, findsNothing);
+      expect(find.textContaining('4 月 30 日（四）'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('5/1（五）'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
     });
 
     testWidgets('還沒套用就按完成會先問；捨棄後關閉，日期沒有變', (tester) async {

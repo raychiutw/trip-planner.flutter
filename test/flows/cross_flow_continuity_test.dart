@@ -20,6 +20,10 @@ import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tripline/app/router.dart';
+import 'package:tripline/features/favorites/add_to_trip/add_to_trip_screen.dart';
+import 'package:tripline/features/favorites/explore/explore_screen.dart';
+import 'package:tripline/features/favorites/favorites_screen.dart';
+import 'package:tripline/features/shell/apple_root_tab_bar.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
@@ -648,6 +652,149 @@ void main() {
     expect(_discardPrompt, findsNothing);
   });
 
+  testWidgets('iPad 從側欄開探索沒有 ‹，標題與內容左緣對齊；從收藏推入才有 ‹', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    _stubExplore(fixture);
+    await _pumpApp(tester, fixture);
+    final back = find.byKey(const ValueKey('tp-app-bar-back'));
+
+    await tester.tap(find.byKey(const ValueKey('sidebar-explore')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExploreScreen), findsOneWidget);
+    expect(back, findsNothing);
+    expect(
+      tester
+          .getTopLeft(
+            find.descendant(
+              of: find.byKey(const ValueKey('tp-app-bar-title')),
+              matching: find.text('探索'),
+            ),
+          )
+          .dx,
+      closeTo(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('explore-search-field')))
+            .dx,
+        1,
+      ),
+    );
+
+    _routerOf(tester).go('/favorites');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('favorites-add-action')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExploreScreen), findsOneWidget);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.byType(FavoritesScreen), findsOneWidget);
+    expect(find.byType(ExploreScreen), findsNothing);
+  });
+
+  for (final size in [_compact, _padLandscape]) {
+    testWidgets('從探索加入行程，完成或取消後都回到探索 $size', (tester) async {
+      _setView(tester, size);
+      final fixture = _signedInFixture();
+      _stubExplore(fixture);
+      when(
+        () => fixture.apiClient.get(
+          '/poi-search',
+          query: any(named: 'query'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer(
+        (_) async => <String, dynamic>{
+          'results': [
+            {
+              'place_id': 'p1',
+              'name': '首里城',
+              'address': '沖繩縣那霸市',
+              'lat': 26.21,
+              'lng': 127.71,
+              'category': 'tourist_attraction',
+            },
+          ],
+        },
+      );
+      when(
+        () => fixture.apiClient.get(
+          '/places/resolve',
+          query: any(named: 'query'),
+        ),
+      ).thenThrow(Exception('offline'));
+      when(
+        () => fixture.trips.addEntryToDay(
+          tripId: any(named: 'tripId'),
+          dayNum: any(named: 'dayNum'),
+          title: any(named: 'title'),
+          note: any(named: 'note'),
+          poiType: any(named: 'poiType'),
+          lat: any(named: 'lat'),
+          lng: any(named: 'lng'),
+          startTime: any(named: 'startTime'),
+          endTime: any(named: 'endTime'),
+          source: any(named: 'source'),
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        () => fixture.trips.recomputeTravel(
+          tripId: any(named: 'tripId'),
+          day: any(named: 'day'),
+        ),
+      ).thenThrow(Exception('offline'));
+      await _pumpApp(tester, fixture);
+      _routerOf(tester).go('/favorites/explore');
+      await tester.pumpAndSettle();
+
+      Future<void> open() async {
+        await tester.tap(find.byTooltip('加入行程'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AddToTripScreen), findsOneWidget);
+      }
+
+      await open();
+      await tester.tap(find.byTooltip('取消'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AddToTripScreen), findsNothing);
+      expect(find.byType(ExploreScreen), findsOneWidget);
+
+      await open();
+      await tester.tap(find.byTooltip('加入'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AddToTripScreen), findsNothing);
+      expect(find.byType(ExploreScreen), findsOneWidget);
+      expect(find.text('首里城'), findsOneWidget);
+    });
+  }
+
+  testWidgets('手機多選收藏時分頁列讓位給移除列，完成後回來', (tester) async {
+    _setView(tester, _compact);
+    final fixture = _signedInFixture();
+    _stubExplore(fixture);
+    await _pumpApp(tester, fixture);
+    _routerOf(tester).go('/favorites');
+    await tester.pumpAndSettle();
+    fixture.favoritesStream.add(releaseSmokeFavorites);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppleRootTabBar), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('favorites-sort-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('favorites-select-action')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppleRootTabBar), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('favorites-select-all')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('favorites-delete-selected')).hitTestable(),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('favorites-select-done')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppleRootTabBar), findsOneWidget);
+  });
+
   testWidgets('側欄的探索與收藏各自標示選中，互相切換都到得了', (tester) async {
     _setView(tester, _padLandscape);
     final semantics = tester.ensureSemantics();
@@ -709,7 +856,10 @@ void main() {
       '/favorites/explore',
       '/expense/okinawa/members',
     ]) {
-      router.go(path);
+      router.go(
+        path,
+        extra: path == '/favorites/explore' ? exploreFromFavorites : null,
+      );
       await tester.pumpAndSettle();
       final back = find.byKey(const ValueKey('tp-app-bar-back'));
       expect(back, findsOneWidget, reason: path);
@@ -955,7 +1105,7 @@ void main() {
     expect(find.byKey(const ValueKey('active-entry-card-301')), findsOneWidget);
   });
 
-  testWidgets('右欄的分享連結填到一半，換成異動紀錄前先確認', (tester) async {
+  testWidgets('右欄的停留點改到一半，換成異動紀錄前先確認', (tester) async {
     _setView(tester, _padLandscape);
     final fixture = _signedInFixture();
     when(
@@ -963,6 +1113,8 @@ void main() {
     ).thenAnswer((_) async => const []);
     await _pumpApp(tester, fixture);
     await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    await _typeDraft(tester, '填到一半');
 
     Future<void> choose(String item) async {
       await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
@@ -971,18 +1123,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await choose('trip-action-share');
-    await tester.ensureVisible(find.byKey(const ValueKey('share-anonymous')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('share-anonymous')));
-    await tester.pumpAndSettle();
     await choose('trip-action-audit');
     await _keepEditing(tester);
-    expect(find.text('分享連結'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '填到一半'), findsOneWidget);
 
     await choose('trip-action-audit');
     await _discard(tester);
-    expect(find.text('分享連結'), findsNothing);
+    expect(find.widgetWithText(TextField, '填到一半'), findsNothing);
     expect(find.text('異動紀錄'), findsOneWidget);
   });
 

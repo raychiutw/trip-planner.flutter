@@ -45,18 +45,26 @@ String dayLabel(int dayNum, {String? title}) {
 /// 已帶 `Z` 或 `±hh:mm` 的 ISO 字串照該時區換算；解析不了就原樣回傳。
 /// [localOffset] 供測試固定時區，正式使用留空走裝置時區。
 String formatUtcTimestamp(String value, {Duration? localOffset}) {
-  final iso = value.trim().replaceFirst(' ', 'T');
-  final hasZone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(iso);
-  final parsed = DateTime.tryParse(hasZone ? iso : '${iso}Z');
-  if (parsed == null) return value;
-  final utc = parsed.toUtc();
+  final utc = parseUtcTimestamp(value);
+  if (utc == null) return value;
   final local = localOffset == null ? utc.toLocal() : utc.add(localOffset);
   String two(int n) => n.toString().padLeft(2, '0');
   return '${local.year.toString().padLeft(4, '0')}-${two(local.month)}-${two(local.day)} '
       '${two(local.hour)}:${two(local.minute)}';
 }
 
+DateTime? parseUtcTimestamp(String value) {
+  final iso = value.trim().replaceFirst(' ', 'T');
+  final hasZone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(iso);
+  return DateTime.tryParse(hasZone ? iso : '${iso}Z')?.toUtc();
+}
+
+String formatClock(int hour, int minute) =>
+    '${'$hour'.padLeft(2, '0')}:${'$minute'.padLeft(2, '0')}';
+
 const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+
+String weekdayLabel(DateTime date) => _weekdays[date.weekday - 1];
 
 String? formatMonthDayWeekday(String? value) {
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value ?? '');
@@ -66,7 +74,7 @@ String? formatMonthDayWeekday(String? value) {
     int.parse(match[2]!),
     int.parse(match[3]!),
   );
-  return '${date.month}/${date.day}（${_weekdays[date.weekday - 1]}）';
+  return '${date.month}/${date.day}（${weekdayLabel(date)}）';
 }
 
 /// `2026-07-01` → `7/1`；格式不合回 null。
@@ -79,7 +87,7 @@ String formatFormDate(DateTime date, {int? thisYear}) {
       ? ''
       : '${date.year} 年 ';
   return '$year${date.month} 月 ${date.day} 日'
-      '（${_weekdays[date.weekday - 1]}）';
+      '（${weekdayLabel(date)}）';
 }
 
 /// 行程日期範圍，例如 `7/1（三）– 7/5（日）`；同一天或沒有迄日只顯示一天，沒有起日回 null。

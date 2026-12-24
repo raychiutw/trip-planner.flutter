@@ -1008,7 +1008,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.getRect(sheet), rectMoreOrLessEquals(large));
       }
-      await tester.tap(find.text('取消'));
+      await tester.tap(resizable ? find.text('取消') : find.byTooltip('取消'));
       await tester.pumpAndSettle();
       expect(find.text('開啟').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1131,7 +1131,7 @@ void main() {
     await tester.tap(find.text('開啟'));
     await tester.pumpAndSettle();
 
-    expect(find.text('取消'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.text('完成'), findsNothing);
     final sheet = tester.widget<GlassModalSheetScaffold>(
       find.byType(GlassModalSheetScaffold),
@@ -1318,7 +1318,7 @@ void main() {
     expect(find.byKey(const ValueKey('app-sheet-close')), findsOneWidget);
   });
 
-  testWidgets('regular content sheet Close 不會繞過子頁未儲存保護', (tester) async {
+  testWidgets('regular content sheet 的子頁返回不會繞過未儲存保護', (tester) async {
     tester.view.physicalSize = const Size(1024, 768);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -1359,7 +1359,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('編輯'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+    await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
     await tester.pumpAndSettle();
 
     expect(find.text('捨棄未儲存的變更？'), findsOneWidget);

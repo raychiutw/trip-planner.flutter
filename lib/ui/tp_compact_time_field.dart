@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart'
     show CupertinoDatePicker, CupertinoDatePickerMode, CupertinoTheme;
 import 'package:flutter/material.dart';
 
+import '../models/display_format.dart';
 import '../theme/tokens.dart';
 import 'tp_inline_picker_field.dart';
 
@@ -113,7 +114,10 @@ class _TpCompactTimeFieldState extends State<TpCompactTimeField> {
   Widget build(BuildContext context) => TpInlinePickerField(
     label: widget.label,
     semanticLabel: widget.semanticLabel,
-    display: widget.value?.format(context) ?? widget.emptyLabel,
+    display: switch (widget.value) {
+      final value? => formatClock(value.hour, value.minute),
+      null => widget.emptyLabel,
+    },
     pickerName: '時間',
     group: widget.group,
     enabled: widget.enabled,
@@ -166,8 +170,7 @@ class _TpCompactTimeFieldState extends State<TpCompactTimeField> {
           child: CupertinoDatePicker(
             mode: CupertinoDatePickerMode.time,
             minuteInterval: _kMinuteInterval,
-            // 12／24 小時制一律跟隨系統偏好,不由 app 決定。
-            use24hFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+            use24hFormat: true,
             itemExtent: _kBaseItemExtent * scale,
             initialDateTime:
                 _wheelInitial ??

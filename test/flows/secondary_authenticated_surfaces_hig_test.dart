@@ -23,8 +23,8 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   },
   'lib/features/account/developer_apps_screen.dart': {
     'DeveloperAppsScreen': _HeaderContract.accountException,
-    'DeveloperAppNewScreen': _HeaderContract.modalForm,
-    'DeveloperAppEditScreen': _HeaderContract.modalForm,
+    'DeveloperAppNewScreen': _HeaderContract.taskForm,
+    'DeveloperAppEditScreen': _HeaderContract.taskForm,
   },
   'lib/features/account/settings/notifications_screen.dart': {
     'NotificationsScreen': _HeaderContract.accountException,
@@ -33,10 +33,10 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'AppearanceScreen': _HeaderContract.authenticatedDetail,
   },
   'lib/features/account/settings/change_password_screen.dart': {
-    'ChangePasswordScreen': _HeaderContract.modalForm,
+    'ChangePasswordScreen': _HeaderContract.taskForm,
   },
   'lib/features/account/settings/profile_edit_screen.dart': {
-    'ProfileEditScreen': _HeaderContract.modalForm,
+    'ProfileEditScreen': _HeaderContract.taskForm,
   },
   'lib/features/auth/account_flow_screens.dart': {
     'SignupScreen': _HeaderContract.authException,
@@ -68,8 +68,8 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'ExpenseSettlementScreen': _HeaderContract.authenticatedDetail,
   },
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
-    'AddToTripRouteScreen': _HeaderContract.modalForm,
-    'AddToTripScreen': _HeaderContract.modalForm,
+    'AddToTripRouteScreen': _HeaderContract.taskForm,
+    'AddToTripScreen': _HeaderContract.taskForm,
   },
   'lib/features/favorites/explore/explore_screen.dart': {
     'ExploreScreen': _HeaderContract.authenticatedDetail,
@@ -239,7 +239,7 @@ void main() {
       }
       if (contracts.contains(_HeaderContract.authenticatedDetail) &&
           !RegExp(
-            r'TpAppBar\([\s\S]{0,240}role:\s*(TpAppBarRole\.detail|AppRightPane\.detailRole\(context\))',
+            r'TpAppBar\([\s\S]{0,240}role:\s*(?:compact \|\| widget\.fromFavorites\s*\?\s*)?(TpAppBarRole\.detail|AppRightPane\.detailRole\(context\))',
           ).hasMatch(source)) {
         violations.add('${entry.key}: authenticated detail 缺少 detail TpAppBar');
       }
@@ -257,8 +257,11 @@ void main() {
           !source.contains('AppFormPage.autoSave(')) {
         violations.add('${entry.key}: 即時儲存頁缺少 AppFormPage.autoSave');
       }
-      if ((contracts.contains(_HeaderContract.taskForm) ||
-              contracts.contains(_HeaderContract.taskAutoSave)) &&
+      if (contracts.every(
+            (contract) =>
+                contract == _HeaderContract.taskForm ||
+                contract == _HeaderContract.taskAutoSave,
+          ) &&
           source.contains('TpAppBar(')) {
         violations.add('${entry.key}: 新標題列不得與 TpAppBar 並存');
       }
@@ -343,16 +346,13 @@ void main() {
       contains('const TpAccountAvatarButton()'),
     );
 
-    // 共編設定與分享設定在 StatefulShellRoute 之外、沒有 root tab bar，
-    // 帳號入口是它們唯一的路徑，必須明文保留 —— 且走自成一組的 accountEntry，
-    // 不佔內容 Header 的動作額度。
     for (final path in const [
       'lib/features/trips/collab/collab_screen.dart',
       'lib/features/trips/share/share_screen.dart',
     ]) {
       expect(
         File(path).readAsStringSync(),
-        matches(RegExp(r'accountEntry:\s*(const )?TpAccountAvatarButton\(\)')),
+        isNot(contains('TpAccountAvatarButton')),
         reason: path,
       );
     }

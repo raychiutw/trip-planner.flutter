@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/features/trips/audit/trip_audit_screen.dart';
@@ -11,7 +12,6 @@ import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/trip_audit.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_chip.dart';
-import 'package:tripline/ui/tp_tag.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
 
@@ -71,12 +71,11 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('顯示最近最多 50 筆異動'), findsOneWidget);
-    expect(find.text('1 筆'), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-audit-row-8')), findsOneWidget);
     verify(() => repository.fetchAuditLog('trip-1', limit: 50)).called(1);
   });
 
-  testWidgets('已退場的 trip_requests 不再有「請求」對照名稱', (tester) async {
+  testWidgets('trip_requests 用中文名稱，和 Web 相同', (tester) async {
     when(
       () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
     ).thenAnswer(
@@ -95,9 +94,8 @@ void main() {
     );
     await pumpScreen(tester);
 
-    expect(find.text('請求'), findsNothing);
-    // 對照表已無此項，fallback 顯示原始表名。
-    expect(find.text('trip_requests'), findsOneWidget);
+    expect(find.text('更新 · 修改請求'), findsOneWidget);
+    expect(find.textContaining('trip_requests'), findsNothing);
   });
 
   testWidgets('異動時間是 UTC：以裝置時區顯示，不直接截字串', (tester) async {
@@ -121,10 +119,14 @@ void main() {
 
     final local = DateTime.utc(2026, 7, 9, 20, 30).toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
-    final expected =
-        '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
-    expect(find.textContaining(expected), findsOneWidget);
+    expect(
+      find.text('${two(local.hour)}:${two(local.minute)}'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('${local.month} 月 ${local.day} 日'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('顯示 audit log 摘要與 diff 欄位', (tester) async {
@@ -133,15 +135,12 @@ void main() {
     expect(find.text('異動紀錄'), findsOneWidget);
     expect(find.text('沖繩家庭旅行'), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-audit-row-8')), findsOneWidget);
-    expect(find.text('更新'), findsOneWidget);
-    expect(find.text('停留點'), findsOneWidget);
-    expect(find.text('ray@example.com'), findsOneWidget);
+    expect(find.text('更新 · 停留點'), findsOneWidget);
+    expect(find.textContaining('ray@example.com'), findsOneWidget);
     expect(find.textContaining('標題'), findsOneWidget);
     expect(find.textContaining('首里城 → 首里城公園'), findsOneWidget);
     // 動作、資料表、筆數是唯讀資訊,不得用按鈕語意的 TpChip。
     expect(find.byType(TpChip), findsNothing);
-    expect(find.widgetWithText(TpTag, '更新'), findsOneWidget);
-    expect(find.widgetWithText(TpTag, '停留點'), findsOneWidget);
   });
 
   testWidgets('不對使用者顯示內部 id、Request/Record 編號與 system 字樣', (tester) async {
@@ -168,7 +167,7 @@ void main() {
     expect(find.textContaining('Request'), findsNothing);
     expect(find.textContaining('Record'), findsNothing);
     expect(find.text('system'), findsNothing);
-    expect(find.text('系統'), findsOneWidget);
+    expect(find.textContaining('系統'), findsOneWidget);
     expect(find.textContaining('開始時間: 09:00 → 10:00'), findsOneWidget);
     expect(find.textContaining('start_time'), findsNothing);
   });
@@ -200,6 +199,18 @@ void main() {
     expect(find.text('可回滾'), findsNothing);
   });
 
+  testWidgets('檢視成員看到沒有權限的說明，不顯示重試', (tester) async {
+    when(
+      () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
+    ).thenThrow(const ApiError(code: 'FORBIDDEN', message: '無權限', status: 403));
+    await pumpScreen(tester);
+
+    expect(find.text('沒有權限查看異動紀錄'), findsOneWidget);
+    expect(find.text('擁有者與共編成員才能查看。'), findsOneWidget);
+    expect(find.text('重試'), findsNothing);
+    expect(find.text('尚無異動紀錄'), findsNothing);
+  });
+
   testWidgets('無 audit log 時顯示空狀態', (tester) async {
     when(
       () => repository.fetchAuditLog('trip-1', limit: any(named: 'limit')),
@@ -209,8 +220,6 @@ void main() {
 
     expect(find.byKey(const ValueKey('trip-audit-empty')), findsOneWidget);
     expect(find.text('尚無異動紀錄'), findsOneWidget);
-    expect(find.text('顯示最近最多 50 筆異動'), findsOneWidget);
-    expect(find.text('0 筆'), findsOneWidget);
     verify(() => repository.fetchAuditLog('trip-1', limit: 50)).called(1);
   });
 
@@ -231,8 +240,10 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('顯示最近最多 50 筆異動'), findsOneWidget);
-    expect(find.text('50 筆'), findsOneWidget);
-    final lastRow = find.byKey(const ValueKey('trip-audit-row-50'));
+    final lastRow = find.descendant(
+      of: find.byKey(const ValueKey('trip-audit-row-50')),
+      matching: find.text('更新 · 停留點'),
+    );
     await tester.ensureVisible(lastRow);
     await tester.pumpAndSettle();
     expect(lastRow.hitTestable(), findsOneWidget);
@@ -251,10 +262,20 @@ void main() {
 
     await pumpScreen(tester);
 
-    final error = tester.widget<Semantics>(
-      find.byKey(const ValueKey('trip-audit-error')),
+    expect(
+      tester
+          .widget<Semantics>(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('trip-audit-error')),
+                  matching: find.byType(Semantics),
+                )
+                .first,
+          )
+          .properties
+          .liveRegion,
+      isTrue,
     );
-    expect(error.properties.liveRegion, isTrue);
     expect(find.text('重試'), findsOneWidget);
 
     shouldFail = false;

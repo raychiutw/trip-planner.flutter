@@ -7,11 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../api/providers.dart';
 import '../../../app/adaptive.dart';
+import '../../../app/app_form_page.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../app/draft_session.dart';
-import '../../../theme/tokens.dart';
-import '../../../ui/tp_app_bar.dart';
-import '../../../ui/tp_settings_group.dart';
+import '../../../ui/tp_form.dart';
 
 class ProfileEditScreen extends ConsumerStatefulWidget {
   const ProfileEditScreen({super.key});
@@ -21,11 +20,12 @@ class ProfileEditScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
-  final _dismissController = AppUnsavedChangesController();
+  final _name = TextEditingController();
   DraftSession<String, void>? _session;
 
   @override
   void dispose() {
+    _name.dispose();
     _session?.dispose();
     super.dispose();
   }
@@ -54,54 +54,61 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
-
-    return AppUnsavedChangesGuard(
-      controller: _dismissController,
-      hasChanges: _session?.dirty ?? false,
-      dismissalEnabled: !(_session?.submitting ?? false),
-      child: Scaffold(
-        appBar: TpAppBar(
-          role: TpAppBarRole.modalForm,
-          title: const Text('個人資料'),
-          onCancel: _dismissController.requestPop,
-          primaryActionLabel: '儲存',
-          primaryActionKey: const ValueKey('profile-save'),
-          primaryActionEnabled: _canSave,
-          onPrimaryAction: _save,
-        ),
-        body: authState.when(
-          data: (user) => _form(context, user?.displayName ?? ''),
-          error: (_, _) => _session == null
-              ? Center(child: _loadError())
-              : _form(context, _session!.draft, loadFailed: true),
-          loading: () => _session == null
-              ? const AppListLoadingSkeleton(
-                  key: ValueKey('profile-edit-loading'),
-                  itemCount: 2,
-                )
-              : _form(context, _session!.draft),
-        ),
+    final user = authState.value;
+    if (_session == null && authState.hasValue && !authState.isLoading) {
+      _startSession(user?.displayName ?? '');
+    }
+    final session = _session;
+    return AppFormPage(
+      title: '個人資料',
+      hasChanges: session?.dirty ?? false,
+      busy: session?.submitting ?? false,
+      error: session?.error,
+      action: AppFormAction(
+        key: const ValueKey('profile-save'),
+        label: '儲存',
+        busyLabel: '儲存中…',
+        onPressed: _canSave ? _save : null,
       ),
+      body: session != null
+          ? null
+          : authState.hasError
+          ? Center(child: _loadError())
+          : const AppListLoadingSkeleton(
+              key: ValueKey('profile-edit-loading'),
+              itemCount: 2,
+            ),
+      children: [
+        if (session != null) ...[
+          if (authState.hasError) _loadError(),
+          TpFormSection(
+            key: const ValueKey('profile-fields'),
+            title: '顯示名稱',
+            footer: '旅伴會看到這個名稱。',
+            error: session.dirty && session.draft.trim().isEmpty
+                ? '顯示名稱不可空白'
+                : null,
+            children: [
+              TpFormTextField(
+                fieldKey: const ValueKey('profile-display-name'),
+                controller: _name,
+                label: '顯示名稱',
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.name],
+                onChanged: session.edit,
+                onSubmitted: (_) => _save(),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
-  Widget _loadError() => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Semantics(liveRegion: true, child: const Text('無法載入個人資料')),
-      TextButton(
-        onPressed: () => ref.invalidate(authStateProvider),
-        child: const Text('重試'),
-      ),
-    ],
-  );
-
-  Widget _form(
-    BuildContext context,
-    String currentName, {
-    bool loadFailed = false,
-  }) {
-    final session = _session ??=
+  void _startSession(String currentName) {
+    _name.text = currentName;
+    _session =
         DraftSession<String, void>(
           initial: currentName,
           equivalent: (a, b) => a.trim() == b.trim(),
@@ -115,60 +122,16 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         )..addListener(() {
           if (mounted) setState(() {});
         });
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      children: [
-        if (loadFailed) _loadError(),
-        if (session.submitting)
-          Semantics(
-            liveRegion: true,
-            child: const Padding(
-              padding: EdgeInsets.all(TpSpacing.s4),
-              child: Text('儲存中…'),
-            ),
-          ),
-        TpSettingsGroup(
-          key: const ValueKey('profile-fields'),
-          title: '個人資料',
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: TpSpacing.s4,
-                vertical: TpSpacing.s2,
-              ),
-              child: TextFormField(
-                key: const ValueKey('profile-display-name'),
-                initialValue: session.draft,
-                autofocus: true,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.name],
-                decoration: InputDecoration(
-                  labelText: '顯示名稱',
-                  border: InputBorder.none,
-                  errorText: session.dirty && session.draft.trim().isEmpty
-                      ? '顯示名稱不可空白'
-                      : null,
-                ),
-                onChanged: session.edit,
-                onFieldSubmitted: (_) {
-                  _save();
-                },
-              ),
-            ),
-          ],
-        ),
-        if (session.error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                session.error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          ),
-      ],
-    );
   }
+
+  Widget _loadError() => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Semantics(liveRegion: true, child: const Text('無法載入個人資料')),
+      TextButton(
+        onPressed: () => ref.invalidate(authStateProvider),
+        child: const Text('重試'),
+      ),
+    ],
+  );
 }

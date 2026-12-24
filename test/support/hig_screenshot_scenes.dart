@@ -7,10 +7,10 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart'
     show
+        CupertinoActionSheetAction,
         CupertinoIcons,
         CupertinoDatePicker,
-        CupertinoDatePickerMode,
-        CupertinoDialogAction;
+        CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:dio/dio.dart'
@@ -66,7 +66,7 @@ import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
-import 'package:tripline/ui/tp_button.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 import '../helpers/fake_biometric.dart';
 import 'app_flow_fixture.dart';
@@ -666,6 +666,20 @@ List<HigScene> higPadScenes() => [
   ),
   const HigScene('pad-timeline', '#768', location: '/trips/okinawa'),
   HigScene(
+    'pad-timeline-scrolled',
+    'flutter#764',
+    location: '/trips/okinawa',
+    stub: _daysToMove,
+    act: (tester, f) async {
+      await tester.drag(
+        find.byKey(const ValueKey('entry-more-11')),
+        const Offset(0, -400),
+      );
+      await higSettle(tester);
+    },
+    proof: () => find.byKey(const ValueKey('trip-title-button')),
+  ),
+  HigScene(
     'pad-stop-expanded',
     'flutter#760',
     location: '/trips/okinawa',
@@ -752,7 +766,7 @@ List<HigScene> higPadScenes() => [
       await _showEditRow(tester, 'edit-published');
       await _tapKey(tester, 'edit-published');
     },
-    proof: () => find.text('上線後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
+    proof: () => find.text('公開後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
   ),
   HigScene(
     'pad-trip-edit',
@@ -936,6 +950,47 @@ List<HigScene> higPadScenes() => [
   ),
   const HigScene('pad-explore', '#768', location: '/favorites/explore'),
   HigScene(
+    'pad-explore-custom-region',
+    'flutter#764',
+    location: '/favorites/explore',
+    act: (tester, f) async {
+      await _tapKey(tester, 'explore-region');
+      await _tapText(tester, '自訂地區…');
+    },
+    proof: () => find.byKey(const ValueKey('explore-custom-region-field')),
+  ),
+  HigScene(
+    'pad-favorites',
+    'flutter#764',
+    location: '/favorites',
+    act: (tester, f) async {
+      f.favoritesStream.add(releaseSmokeFavorites);
+      await higSettle(tester);
+      await _tapKey(tester, 'favorites-type-restaurant');
+    },
+    proof: () => find.byKey(const ValueKey('favorites-filter-summary')),
+  ),
+  HigScene(
+    'pad-favorites-selecting',
+    'flutter#764',
+    location: '/favorites',
+    act: _selectFirstFavorite,
+    proof: () => find.byKey(const ValueKey('favorites-delete-selected')),
+  ),
+  HigScene(
+    'pad-collab-members',
+    'flutter#764',
+    location: '/collab/okinawa',
+    stub: _collabMembers,
+    proof: () => find.byKey(const ValueKey('member-actions-2')),
+  ),
+  const HigScene(
+    'pad-account-sessions',
+    'flutter#764',
+    location: '/trips?account=sessions',
+    over: true,
+  ),
+  HigScene(
     'pad-settlement',
     '#768',
     location: '/expense/okinawa/settlement',
@@ -1014,6 +1069,39 @@ Finder _inRightPane(Finder matching) => find.descendant(
   of: find.byKey(const ValueKey('app-right-pane')),
   matching: matching,
 );
+
+void _collabMembers(HigFakes f) {
+  when(() => f.fixture.collab.fetchMembers(any())).thenAnswer(
+    (_) async => const [
+      TripMember(
+        id: 1,
+        email: 'ray@example.com',
+        displayName: 'Ray',
+        role: 'owner',
+      ),
+      TripMember(
+        id: 2,
+        email: 'mei@example.com',
+        displayName: '小美',
+        role: 'member',
+      ),
+      TripMember(id: 3, email: 'mina@example.com', role: 'viewer'),
+    ],
+  );
+  when(() => f.fixture.collab.fetchInvites(any())).thenAnswer(
+    (_) async => const [
+      TripInvite(id: 'i-1', invitedEmail: 'kai@example.com', daysRemaining: 5),
+    ],
+  );
+}
+
+Future<void> _selectFirstFavorite(WidgetTester tester, HigFakes f) async {
+  f.favoritesStream.add(releaseSmokeFavorites);
+  await higSettle(tester);
+  await _tapKey(tester, 'favorites-sort-action');
+  await _tapKey(tester, 'favorites-select-action');
+  await _tapKeyPrefix(tester, 'favorite-card-');
+}
 
 Future<void> _showSidebar(WidgetTester tester, HigFakes f) async {
   if (find.byKey(const ValueKey('app-sidebar')).evaluate().isNotEmpty) return;
@@ -2269,7 +2357,7 @@ List<HigScene> higScenes() => [
       await _showEditRow(tester, 'edit-published');
       await _tapKey(tester, 'edit-published');
     },
-    proof: () => find.text('上線後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
+    proof: () => find.text('公開後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
   ),
   HigScene(
     'trip-edit-save-failed',
@@ -2809,6 +2897,13 @@ List<HigScene> higScenes() => [
     proof: () => find.byKey(const ValueKey('collab-content')),
   ),
   HigScene(
+    'collab-members',
+    'flutter#764',
+    location: '/collab/okinawa',
+    stub: _collabMembers,
+    proof: () => find.byKey(const ValueKey('member-actions-2')),
+  ),
+  HigScene(
     'collab-load-failed',
     '#536',
     location: '/collab/okinawa',
@@ -2888,6 +2983,9 @@ List<HigScene> higScenes() => [
               createdAt: '2026-10-10T00:00:00Z',
               recordId: 11,
               changedBy: 'ray@example.com',
+              diffJson:
+                  '{"end_time":{"old":"12:30","new":"13:00"},'
+                  '"note":{"old":"帶傘","new":null}}',
             ),
             TripAuditRow(
               id: 2,
@@ -3612,10 +3710,16 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       f.favoritesStream.add(releaseSmokeFavorites);
       await higSettle(tester);
-      await _tapKey(tester, 'favorites-sort-action');
       await _tapKey(tester, 'favorites-filter-action');
     },
     proof: () => find.text('篩選收藏'),
+  ),
+  HigScene(
+    'favorites-selecting',
+    'flutter#764',
+    location: '/favorites',
+    act: _selectFirstFavorite,
+    proof: () => find.byKey(const ValueKey('favorites-delete-selected')),
   ),
   HigScene(
     'favorites-remove-confirm',
@@ -3624,7 +3728,7 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       f.favoritesStream.add(releaseSmokeFavorites);
       await higSettle(tester);
-      await _tapKeyPrefix(tester, 'favorite-remove-');
+      await _swipeDeleteFirst(tester, 'favorite-dismiss-');
     },
     proof: () => find.descendant(
       of: find.byType(TpAlertDialog),
@@ -3644,8 +3748,9 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       f.favoritesStream.add(releaseSmokeFavorites);
       await higSettle(tester, settle: false);
-      await _tapKeyPrefixNoSettle(tester, 'favorite-remove-');
-      await tester.tap(find.widgetWithText(CupertinoDialogAction, '移除'));
+      await _tapKeyPrefix(tester, 'favorite-card-more-');
+      await _tapKeyPrefixNoSettle(tester, 'favorite-menu-delete-');
+      await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '移除'));
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -3754,10 +3859,10 @@ List<HigScene> higScenes() => [
       await higSettle(tester);
       // 場景畫面裡「停用應用程式」捲到底仍有一半在螢幕外（中心點 y=894，螢幕高 874），點不到，
       // 所以直接觸發它的 onPressed。這個畫面現象本身記為待真機確認（修改清單 A19）。
-      final button = tester.widget<TpButton>(
+      final row = tester.widget<TpFormRow>(
         find.byKey(const Key('developer-app-delete')),
       );
-      button.onPressed!();
+      row.onTap!();
       await higSettle(tester);
     },
     proof: () => find.textContaining('所有既有連線都將失效'),
@@ -4047,8 +4152,8 @@ List<HigScene> higScenes() => [
     '#416',
     location: '/share-trip/okinawa',
     act: (tester, f) async {
+      await _tapKey(tester, 'share-new');
       await _tapText(tester, '自訂');
-      await _tapKey(tester, 'share-create');
     },
   ),
   HigScene(
@@ -4056,6 +4161,7 @@ List<HigScene> higScenes() => [
     '#416 #430',
     location: '/share-trip/okinawa',
     act: (tester, f) async {
+      await _tapKey(tester, 'share-new');
       await _tapKey(tester, 'share-create');
     },
   ),
@@ -4073,6 +4179,7 @@ List<HigScene> higScenes() => [
       ),
     ).thenAnswer((_) async => throw _failure),
     act: (tester, f) async {
+      await _tapKey(tester, 'share-new');
       await _tapKey(tester, 'share-create');
     },
   ),
@@ -4500,7 +4607,8 @@ List<HigScene> higScenes() => [
     location: '/bot/connect?from=$_botOldTokenId',
     act: (tester, f) async {
       await _tapKey(tester, 'bot-connect-scope-trips:delete');
-      await _tapText(tester, '取消');
+      await tester.tap(find.byTooltip('取消'));
+      await higSettle(tester);
     },
     proof: () => find.text('放棄這次設定？'),
   ),

@@ -1739,6 +1739,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('部分路線無法載入'), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('trip-map-route-retry'))).left -
+          tester.getRect(find.text('部分路線無法載入')).right,
+      greaterThanOrEqualTo(8),
+    );
     expect(find.textContaining('SECRET-route-trace'), findsNothing);
     expect(find.byKey(const ValueKey('map-route-day-route-0')), findsNothing);
     expect(
@@ -2569,7 +2574,7 @@ void main() {
       find.byType(GlassModalSheetScaffold),
     );
     expect(find.text('切換行程'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.text('完成'), findsNothing);
     expect(find.byType(TabBar), findsNothing);
     expect(sheet.initialState, GlassSheetState.full);

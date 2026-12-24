@@ -22,6 +22,8 @@ import '../../../models/access_token.dart';
 import '../../../models/my_bot.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_compact_date_field.dart';
+import '../../../ui/tp_form.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_settings_group.dart';
 import '../../account/third_party_access_widgets.dart';
@@ -643,19 +645,7 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
     super.dispose();
   }
 
-  Future<void> _pickCustomExpiry() async {
-    final draft = widget.draft;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final picked = await showAppDatePicker(
-      context,
-      initialDate: today.add(Duration(days: draft.expiresInDays)),
-      firstDate: today.add(const Duration(days: 1)),
-      lastDate: today.add(const Duration(days: kAccessTokenMaxExpiryDays)),
-    );
-    if (picked == null || !mounted) return;
-    draft.chooseCustomExpiry(picked);
-  }
+  DateTime get _today => DateUtils.dateOnly(DateTime.now());
 
   Future<void> _submit() async {
     final draft = widget.draft;
@@ -697,7 +687,6 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
   @override
   Widget build(BuildContext context) {
     final draft = widget.draft;
-    final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: draft,
       builder: (context, _) => _StepScaffold(
@@ -722,67 +711,69 @@ class _NameExpiryStepState extends ConsumerState<_NameExpiryStep> {
                 onRetry: _submitting ? null : () => unawaited(_submit()),
               ),
             ),
-          TpSettingsGroup(
-            title: '名稱',
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: TpSpacing.s4,
-                  vertical: TpSpacing.s3,
-                ),
-                child: TextField(
-                  key: const ValueKey('bot-connect-name'),
-                  controller: _nameController,
-                  enabled: !_submitting,
-                  onChanged: draft.setName,
-                  onSubmitted: (_) => unawaited(_submit()),
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(kAccessTokenNameMaxLength),
-                  ],
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: '例如：旅行小幫手',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          TpSettingsGroup(
-            title: '到期日',
-            children: [
-              for (final days in kConnectExpiryPresets)
-                TpSettingsRow(
-                  key: ValueKey('bot-connect-expiry-$days'),
-                  title: days == kAccessTokenDefaultExpiryDays
-                      ? '$days 天（建議）'
-                      : '$days 天',
-                  selected:
-                      draft.customExpiry == null && draft.expiresInDays == days,
-                  inMutuallyExclusiveGroup: true,
-                  onTap: _submitting
-                      ? null
-                      : () => draft.chooseExpiryPreset(days),
-                ),
-              TpSettingsRow(
-                key: const ValueKey('bot-connect-expiry-custom'),
-                title: '自訂日期',
-                value: draft.customExpiry == null
-                    ? null
-                    : formatAppFullDate(context, draft.customExpiry!),
-                onTap: _submitting
-                    ? null
-                    : () => unawaited(_pickCustomExpiry()),
-              ),
-            ],
-          ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s7),
-            child: Text(
-              '最長 $kAccessTokenMaxExpiryDays 天。到期後自動失效，需要時再重新建立。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            padding: const EdgeInsets.all(TpSpacing.s4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: TpSpacing.s5,
+              children: [
+                TpFormSection(
+                  title: '名稱',
+                  children: [
+                    TpFormTextField(
+                      fieldKey: const ValueKey('bot-connect-name'),
+                      controller: _nameController,
+                      label: '名稱',
+                      hint: '例如：旅行小幫手',
+                      enabled: !_submitting,
+                      maxLength: kAccessTokenNameMaxLength,
+                      textInputAction: TextInputAction.done,
+                      onChanged: draft.setName,
+                      onSubmitted: (_) => unawaited(_submit()),
+                    ),
+                  ],
+                ),
+                TpFormSection(
+                  title: '到期日',
+                  footer: '最長 $kAccessTokenMaxExpiryDays 天。到期後自動失效，需要時再重新建立。',
+                  children: [
+                    for (final days in kConnectExpiryPresets)
+                      TpFormChoiceRow(
+                        key: ValueKey('bot-connect-expiry-$days'),
+                        label: days == kAccessTokenDefaultExpiryDays
+                            ? '$days 天（建議）'
+                            : '$days 天',
+                        selected:
+                            draft.customExpiry == null &&
+                            draft.expiresInDays == days,
+                        onSelected: _submitting
+                            ? null
+                            : () => draft.chooseExpiryPreset(days),
+                      ),
+                    TpFormChoiceRow(
+                      key: const ValueKey('bot-connect-expiry-custom'),
+                      label: '自訂日期',
+                      selected: draft.customExpiry != null,
+                      onSelected: _submitting || draft.customExpiry != null
+                          ? null
+                          : () => draft.chooseCustomExpiry(
+                              _today.add(Duration(days: draft.expiresInDays)),
+                            ),
+                    ),
+                    if (draft.customExpiry case final expiry?)
+                      TpCompactDateField(
+                        label: '到期日',
+                        buttonKey: const ValueKey('bot-connect-expiry-date'),
+                        value: expiry,
+                        firstDate: _today.add(const Duration(days: 1)),
+                        lastDate: _today.add(
+                          const Duration(days: kAccessTokenMaxExpiryDays),
+                        ),
+                        onChanged: draft.chooseCustomExpiry,
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],

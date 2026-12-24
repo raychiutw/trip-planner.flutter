@@ -1,42 +1,40 @@
-/// 分享連結管理:列出/建立/重產生/撤銷/刪除公開唯讀連結。建立後顯示完整 URL、
-/// QR code + 複製(raw token 只回一次)。管理限有 write 權限者(否則提示)。
+/// 分享連結管理:列出/建立/編輯/重產生/撤銷/刪除公開唯讀連結。建立或重產生後的視窗
+/// 顯示完整 URL、QR code + 複製(raw token 只回一次)。管理限有 write 權限者(否則提示)。
 library;
 
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qr/qr.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../app/right_pane.dart';
 import '../../../api/api_client.dart' show kTriplineWebOrigin;
 import '../../../app/adaptive.dart';
 import '../../../app/adaptive_content.dart';
 import '../../../app/app_feedback.dart';
+import '../../../app/app_form_page.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../app/irreversible_action.dart';
+import '../../../app/right_pane.dart';
+import '../../../models/display_format.dart';
 import '../../../models/trip_share.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/dynamic_type.dart';
-import '../../../ui/tp_chip.dart';
 import '../../../ui/tp_action_item.dart';
 import '../../../ui/tp_app_bar.dart';
-import '../../../ui/tp_segmented_control.dart';
-import 'share_controller.dart';
 import '../../../ui/tp_button.dart';
+import '../../../ui/tp_compact_date_field.dart';
+import '../../../ui/tp_form.dart';
+import '../../../ui/tp_inline_banner.dart';
+import '../../../ui/tp_sidebar_app_bar.dart';
+import '../../../ui/tp_state_view.dart';
+import 'share_controller.dart';
 
-const _shareSectionOrder = [
-  'flights',
-  'lodgings',
-  'reservations',
-  'pretrip',
-  'emergency',
-];
 const _shareSectionLabels = {
   'flights': '航班',
   'lodgings': '住宿',
@@ -45,36 +43,51 @@ const _shareSectionLabels = {
   'emergency': '緊急聯絡',
 };
 
-/// 預設不公開任何區塊 —— 航班、住宿（含地址電話）、行前須知都屬個資，由使用者勾選。
-const _defaultShareSections = <String>{};
-const _expiryPresets = {
-  'never': null,
-  '24h': Duration(hours: 24),
-  '7d': Duration(days: 7),
-  '30d': Duration(days: 30),
-  'custom': null,
-};
-const _expiryLabels = {
-  'never': '永久',
-  '24h': '24 小時',
-  '7d': '7 天',
-  '30d': '30 天',
-  'custom': '自訂',
+const _expiries = <String, (String, Duration?)>{
+  '24h': ('24 小時', Duration(hours: 24)),
+  '7d': ('7 天', Duration(days: 7)),
+  '30d': ('30 天', Duration(days: 30)),
+  'never': ('永久', null),
+  'custom': ('自訂', null),
 };
 
-/// 分享公開行程連結的 callback。
-typedef ShareLinkInvoker = Future<void> Function(String url);
+const _maxExpiryDays = 364;
+
+/// 分享公開行程連結的 callback；[origin] 是按鈕位置，iPad 的分享面板從那裡展開。
+typedef ShareLinkInvoker = Future<void> Function(String url, Rect origin);
 
 enum _ShareRowAction { edit, rotate, revoke, delete }
 
 /// 呼叫系統分享面板分享公開行程連結。
-Future<void> shareTripLink(String url) async {
+Future<void> shareTripLink(String url, Rect origin) async {
   final uri = Uri.tryParse(url);
   await SharePlus.instance.share(
     uri != null && uri.hasScheme
-        ? ShareParams(title: '行程分享', uri: uri)
-        : ShareParams(title: '行程分享', text: url),
+        ? ShareParams(title: '行程分享', uri: uri, sharePositionOrigin: origin)
+        : ShareParams(title: '行程分享', text: url, sharePositionOrigin: origin),
   );
+}
+
+String _nameOf(TripShare share) => share.label.isEmpty ? '無標籤連結' : share.label;
+
+String _monthDay(DateTime date) => '${date.month}/${date.day}';
+
+String _describe(TripShare share) {
+  if (share.revokedAt case final revokedAt?) {
+    final at = parseUtcTimestamp(revokedAt)?.toLocal();
+    return at == null ? '已撤銷' : '${_monthDay(at)} 撤銷';
+  }
+  final sections = [
+    for (final MapEntry(:key, :value) in _shareSectionLabels.entries)
+      if (share.visibleSections.contains(key)) value,
+  ];
+  return [
+    sections.isEmpty ? '只看時間軸' : '可看時間軸、${sections.join('、')}',
+    share.expiresAt == null
+        ? '不會到期'
+        : '${_monthDay(DateTime.fromMillisecondsSinceEpoch(share.expiresAt!))} 到期',
+    if (share.anonymous) '匿名',
+  ].join(' · ');
 }
 
 /// 管理單一行程的公開分享連結。
@@ -92,132 +105,57 @@ class ShareScreen extends ConsumerStatefulWidget {
 }
 
 class _ShareScreenState extends ConsumerState<ShareScreen> {
-  final _label = TextEditingController();
-  final Set<String> _sections = {..._defaultShareSections};
-  String _expiryKey = 'never';
-  DateTime? _customExpiryDate;
-  bool _anonymous = false;
-  bool _showRevoked = false;
-  bool _settingsTouched = false;
-  final _dismissController = AppUnsavedChangesController();
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _label.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
   ShareController get _ctrl =>
       ref.read(shareControllerProvider(widget.tripId).notifier);
 
-  List<String> get _visibleSections =>
-      _shareSectionOrder.where(_sections.contains).toList();
+  Future<void> _openForm([TripShare? share]) => showAppTaskSheet<void>(
+    context,
+    builder: (_) => _ShareFormPage(
+      tripId: widget.tripId,
+      share: share,
+      shareLink: widget.shareLink ?? shareTripLink,
+    ),
+  );
 
-  /// 選「自訂」卻沒選日期 → 不可建立(否則會送出永不過期的公開連結)。
-  bool get _customDateMissing =>
-      _expiryKey == 'custom' && _customExpiryDate == null;
-
-  int? get _expiresAt {
-    if (_expiryKey == 'custom') {
-      final date = _customExpiryDate;
-      return date == null
-          ? null
-          : DateTime(
-              date.year,
-              date.month,
-              date.day,
-              23,
-              59,
-              59,
-            ).millisecondsSinceEpoch;
-    }
-    final duration = _expiryPresets[_expiryKey];
-    return duration == null
-        ? null
-        : DateTime.now().millisecondsSinceEpoch + duration.inMilliseconds;
-  }
-
-  String _customExpiryLabel(BuildContext context) {
-    final date = _customExpiryDate;
-    return date == null ? '選擇日期' : formatAppFullDate(context, date);
-  }
-
-  void _toggleSection(String key, bool selected) {
-    setState(() {
-      _settingsTouched = true;
-      if (selected) {
-        _sections.add(key);
-      } else {
-        _sections.remove(key);
-      }
-    });
-  }
-
-  Future<void> _pickCustomExpiryDate() async {
-    final now = DateTime.now();
-    final selected = await showAppDatePicker(
+  Future<void> _showRotated() async {
+    final link = ref.read(shareControllerProvider(widget.tripId)).lastCreated;
+    if (link == null || !mounted) return;
+    await showAppTaskSheet<void>(
       context,
-      initialDate: _customExpiryDate ?? now,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 5, 12, 31),
+      builder: (_) => _ShareLinkReadyPage(
+        title: '連結已重新產生',
+        url: link.fullUrl(kTriplineWebOrigin),
+        shareLink: widget.shareLink ?? shareTripLink,
+      ),
     );
-    if (selected == null || !mounted) return;
-    setState(() {
-      _customExpiryDate = selected;
-      _settingsTouched = true;
-    });
   }
 
-  Future<void> _editShare(TripShare share) async {
-    final formController = AppSheetFormController();
-    try {
-      await showAppFormSheet(
-        context,
-        title: '編輯分享連結',
-        submitLabel: '儲存',
-        submitKey: const ValueKey('share-edit-submit'),
-        controller: formController,
-        builder: (_) => _EditShareForm(
-          share: share,
-          formController: formController,
-          onSubmit: (next) => _ctrl.update(
-            share.id,
-            label: next.label,
-            visibleSections: next.visibleSections,
-            expiresAt: next.expiresAt,
-            clearExpiresAt: next.clearExpiresAt,
-            anonymous: next.anonymous,
-          ),
-        ),
-      );
-    } finally {
-      formController.dispose();
-    }
+  Future<void> _retryRotate(int shareId) async {
+    if (await _ctrl.rotate(shareId)) await _showRotated();
   }
 
   Future<void> _runShareAction(_ShareRowAction action, TripShare share) async {
     switch (action) {
       case _ShareRowAction.edit:
-        await _editShare(share);
+        await _openForm(share);
       case _ShareRowAction.rotate:
         await confirmAndRunIrreversibleAction(
           context,
           source: TpDestructiveConfirmSource.menu,
-          title: '重新產生「${share.label.isEmpty ? '無標籤連結' : share.label}」？',
+          title: '重新產生「${_nameOf(share)}」？',
           message: '重新產生後，舊連結會立即失效，已拿到舊連結的人將無法再開啟。',
           actionLabel: '重新產生',
           progressLabel: '正在重新產生…',
           successMessage: '已重新產生分享連結',
           failureMessage: '重新產生失敗，舊連結仍有效',
           action: () => _ctrl.rotate(share.id),
+          onSuccess: () => unawaited(_showRotated()),
         );
       case _ShareRowAction.revoke:
         await confirmAndRunIrreversibleAction(
           context,
           source: TpDestructiveConfirmSource.menu,
-          title: '撤銷「${share.label.isEmpty ? '無標籤連結' : share.label}」？',
+          title: '撤銷「${_nameOf(share)}」？',
           message: '這個分享連結將立即失效，且無法復原。',
           actionLabel: '撤銷',
           progressLabel: '正在撤銷…',
@@ -229,7 +167,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
         await confirmAndRunIrreversibleAction(
           context,
           source: TpDestructiveConfirmSource.menu,
-          title: '刪除「${share.label.isEmpty ? '無標籤連結' : share.label}」？',
+          title: '刪除「${_nameOf(share)}」？',
           message: '這個分享連結與瀏覽統計會永久刪除，且無法復原。',
           actionLabel: '刪除',
           progressLabel: '正在刪除…',
@@ -240,337 +178,86 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     }
   }
 
-  Future<void> _createShare() async {
-    if (_customDateMissing) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    final succeeded = await _ctrl.create(
-      _label.text,
-      visibleSections: _visibleSections,
-      expiresAt: _expiresAt,
-      anonymous: _anonymous,
-    );
-    if (!succeeded || !mounted) return;
-    setState(() {
-      _label.clear();
-      _settingsTouched = false;
-    });
-  }
-
-  Future<void> _copy(String url) async {
-    await Clipboard.setData(ClipboardData(text: url));
-    if (mounted) {
-      showAppNotice(context, '已複製連結');
-    }
-  }
-
-  Future<void> _share(String url) async {
-    try {
-      await (widget.shareLink ?? shareTripLink)(url);
-    } on Exception {
-      if (!mounted) return;
-      showAppError(context, '分享失敗，請改用複製連結');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(shareControllerProvider(widget.tripId));
-    // 建立／重產生成功後,結果卡在清單最上方而觸發鈕在下方:捲回頂端讓
-    // 一次性 token 一定被看見。
-    ref.listen(shareControllerProvider(widget.tripId), (prev, next) {
-      final link = next.lastCreated;
-      if (link != null && link != prev?.lastCreated && _scroll.hasClients) {
-        if (MediaQuery.disableAnimationsOf(context)) {
-          // 結果卡這一幀才插入清單頂端，等版面完成再跳，否則會被新內容的高度修正推離頂端。
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (_scroll.hasClients) _scroll.jumpTo(0);
-          });
-          return;
-        }
-        unawaited(
-          _scroll.animateTo(
-            0,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          ),
-        );
-      }
-    });
-    final activeShares = state.shares.where((s) => !s.isRevoked).toList();
-    final revokedShares = state.shares.where((s) => s.isRevoked).toList();
-    final listUnknown = state.loadFailed && state.shares.isEmpty;
+    final ready = !state.loading && state.canManage && !state.loadFailed;
+    final inPane = AppRightPane.contentOf(context) != null;
 
-    return AppUnsavedChangesGuard(
-      controller: _dismissController,
-      hasChanges: _label.text.trim().isNotEmpty || _settingsTouched,
-      dismissalEnabled: !state.creating,
-      child: Scaffold(
-        // 本頁在 StatefulShellRoute 之外、沒有 root tab bar，
-        // 帳號入口是這裡唯一的路徑，明文保留。
-        appBar: TpAppBar(
-          role: AppRightPane.detailRole(context),
-          title: const Text('分享連結'),
-          accountEntry: const TpAccountAvatarButton(),
-        ),
-        body: AppAdaptiveContent(
+    return Scaffold(
+      appBar: TpAppBar(
+        role: AppRightPane.detailRole(context),
+        title: const Text('分享連結'),
+        onBack: inPane
+            ? null
+            : () => context.canPop()
+                  ? context.pop()
+                  : context.go('/trips/${Uri.encodeComponent(widget.tripId)}'),
+        actions: [
+          if (state.loading || state.canManage)
+            TpToolbarIconButton(
+              key: const ValueKey('share-new'),
+              icon: CupertinoIcons.add,
+              tooltip: '建立分享連結',
+              onPressed: state.loading ? null : () => unawaited(_openForm()),
+            ),
+        ],
+      ).withSidebarButton(),
+      body: SafeArea(
+        child: AppAdaptiveContent(
           maxWidth: AppContentWidth.form,
           contentKey: const ValueKey('share-content'),
           child: state.loading
               ? const AppListLoadingSkeleton(key: ValueKey('share-loading'))
               : !state.canManage
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(TpSpacing.s6),
-                    child: Text(
-                      '只有可編輯此行程的人能管理分享連結。',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+              ? const TpStateView(
+                  kind: TpStateKind.permission,
+                  title: '只有可編輯此行程的人能管理分享連結。',
+                )
+              : ready && state.shares.isEmpty
+              ? TpStateView(
+                  key: const ValueKey('share-empty'),
+                  kind: TpStateKind.empty,
+                  title: '還沒有分享連結',
+                  message: '建立連結後，沒有帳號的人也能看行程。',
+                  actionLabel: '建立連結',
+                  onAction: () => unawaited(_openForm()),
                 )
               : ListView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.all(TpSpacing.s4),
+                  padding: const EdgeInsets.fromLTRB(
+                    TpSpacing.s4,
+                    TpSpacing.s4,
+                    TpSpacing.s4,
+                    TpSpacing.s8,
+                  ),
                   children: [
-                    if (state.lastCreated != null)
-                      _CreatedCard(
-                        url: state.lastCreated!.fullUrl(kTriplineWebOrigin),
-                        onCopy: _copy,
-                        onShare: _share,
-                      ),
-                    if (state.lastCreated != null)
-                      const SizedBox(height: TpSpacing.s3),
-                    // 載入失敗時清單內容未知，不顯示「(0)」與空狀態。
-                    if (!listUnknown) ...[
-                      Text(
-                        '使用中的連結（${activeShares.length}）',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: TpSpacing.s2),
-                      if (activeShares.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: TpSpacing.s2,
-                          ),
-                          child: Text(
-                            '目前沒有使用中的分享連結。',
-                            style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
+                    if (state.loadFailed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: TpSpacing.s5),
+                        child: TpInlineBanner(
+                          key: const ValueKey('share-error'),
+                          message: '載入失敗，請稍後再試',
+                          action: TextButton(
+                            onPressed: _ctrl.retry,
+                            child: const Text('重試'),
                           ),
                         ),
-                      for (final s in activeShares) _shareTile(s, state),
-                      if (revokedShares.isNotEmpty) ...[
-                        const SizedBox(height: TpSpacing.s2),
-                        TextButton.icon(
-                          key: const ValueKey('share-revoked-toggle'),
-                          onPressed: () =>
-                              setState(() => _showRevoked = !_showRevoked),
-                          icon: Icon(
-                            _showRevoked
-                                ? CupertinoIcons.chevron_up
-                                : CupertinoIcons.chevron_down,
-                          ),
-                          label: Text('已關閉的連結（${revokedShares.length}）'),
-                        ),
-                        if (_showRevoked)
-                          for (final s in revokedShares) _shareTile(s, state),
-                      ],
-                    ],
-                    const SizedBox(height: TpSpacing.s5),
-                    Text(
-                      '建立新連結',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: TpSpacing.s2),
-                    AbsorbPointer(
-                      key: const ValueKey('share-create-form'),
-                      absorbing: state.creating,
-                      child: ExcludeFocus(
-                        excluding: state.creating,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                      ),
+                    for (final (title, shares) in [
+                      ('使用中', state.shares.where((s) => s.isActive)),
+                      (
+                        '已過期',
+                        state.shares.where((s) => !s.isRevoked && s.isExpired),
+                      ),
+                      ('已撤銷', state.shares.where((s) => s.isRevoked)),
+                    ])
+                      if (shares.isNotEmpty)
+                        TpFormSection(
+                          title: title,
                           children: [
-                            TextField(
-                              key: const ValueKey('share-label'),
-                              controller: _label,
-                              onChanged: (_) => setState(() {}),
-                              // 浮動 label 只有單行,大字級會被截成「給爸…」;
-                              // 改用可換行的 hint 完整顯示。
-                              decoration: isLargeTextScale(context)
-                                  ? const InputDecoration(
-                                      hintText: '標籤（選填，如「給爸媽」）',
-                                      hintMaxLines: 4,
-                                      border: OutlineInputBorder(),
-                                      isDense: true,
-                                    )
-                                  : const InputDecoration(
-                                      labelText: '標籤（選填，如「給爸媽」）',
-                                      border: OutlineInputBorder(),
-                                      isDense: true,
-                                    ),
-                            ),
-                            const SizedBox(height: TpSpacing.s3),
-                            Text(
-                              '公開區塊',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: TpSpacing.s1),
-                            Wrap(
-                              spacing: TpSpacing.s1,
-                              runSpacing: TpSpacing.s1,
-                              children: [
-                                for (final section in _shareSectionOrder)
-                                  TpChip(
-                                    key: ValueKey('share-section-$section'),
-                                    label:
-                                        _shareSectionLabels[section] ?? section,
-                                    selected: _sections.contains(section),
-                                    onPressed: () => _toggleSection(
-                                      section,
-                                      !_sections.contains(section),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: TpSpacing.s3),
-                            Text(
-                              '有效期限',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: TpSpacing.s1),
-                            TpSegmentedControl<String>(
-                              value: _expiryKey,
-                              onChanged: (next) => setState(() {
-                                _expiryKey = next;
-                                _settingsTouched = true;
-                              }),
-                              options: {
-                                for (final key in _expiryPresets.keys)
-                                  key: _expiryLabels[key] ?? key,
-                              },
-                            ),
-                            if (_expiryKey == 'custom') ...[
-                              const SizedBox(height: TpSpacing.s2),
-                              TpButton(
-                                key: const ValueKey('share-custom-expiry-date'),
-                                label: _customExpiryLabel(context),
-                                onPressed: _pickCustomExpiryDate,
-                                icon: CupertinoIcons.calendar,
-                                size: TpButtonSize.value,
-                                role: TpButtonRole.secondary,
-                              ),
-                              if (_customDateMissing)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: TpSpacing.s1,
-                                  ),
-                                  child: Row(
-                                    key: const ValueKey(
-                                      'share-expiry-required-row',
-                                    ),
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Icon(
-                                        CupertinoIcons.exclamationmark_circle,
-                                        size: 18,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurface,
-                                      ),
-                                      const SizedBox(width: TpSpacing.s1),
-                                      Expanded(
-                                        child: Text(
-                                          '請選擇到期日',
-                                          key: const ValueKey(
-                                            'share-expiry-required',
-                                          ),
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                            CheckboxListTile(
-                              key: const ValueKey('share-anonymous'),
-                              value: _anonymous,
-                              onChanged: (value) => setState(() {
-                                _anonymous = value ?? false;
-                                _settingsTouched = true;
-                              }),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              dense: true,
-                              visualDensity: VisualDensity.compact,
-                              title: const Text('匿名分享'),
-                              subtitle: const Text(
-                                '不顯示你的名字，對方只會看到「有人分享了一份行程給你」',
-                              ),
-                            ),
-                            const SizedBox(height: TpSpacing.s2),
-                            if (state.error != null)
-                              Semantics(
-                                key: const ValueKey('share-error'),
-                                liveRegion: true,
-                                container: true,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: TpSpacing.s2,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        CupertinoIcons.exclamationmark_circle,
-                                        size: 18,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurface,
-                                      ),
-                                      const SizedBox(width: TpSpacing.s1),
-                                      Expanded(
-                                        child: Text(
-                                          state.error!,
-                                          style: TextStyle(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                      TextButton(
-                                        onPressed: state.createFailed
-                                            ? _createShare
-                                            : _ctrl.retry,
-                                        child: const Text('重試'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            TpButton(
-                              key: const ValueKey('share-create'),
-                              label: '建立分享連結',
-                              onPressed: state.creating || _customDateMissing
-                                  ? null
-                                  : _createShare,
-                              size: TpButtonSize.wide,
-                              busy: state.creating,
-                              busyLabel: '正在建立分享連結',
-                            ),
+                            for (final share in shares) _shareRow(share, state),
                           ],
                         ),
-                      ),
-                    ),
                   ],
                 ),
         ),
@@ -578,28 +265,18 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     );
   }
 
-  Widget _shareTile(TripShare s, ShareState state) {
-    final status = s.isRevoked
-        ? '已撤銷'
-        : s.isExpired
-        ? '已過期'
-        : '有效';
+  Widget _shareRow(TripShare s, ShareState state) {
     final busy =
         state.rotatingId == s.id ||
         state.revokingId == s.id ||
         state.deletingId == s.id;
-    return ListTile(
-      key: ValueKey('share-${s.id}'),
-      contentPadding: EdgeInsets.zero,
-      title: Text(s.label.isEmpty ? '(無標籤)' : s.label),
-      subtitle: state.rotateFailedId == s.id
-          ? _RowError(
-              key: ValueKey('share-row-error-${s.id}'),
-              message: '重新產生失敗，請重試',
-              retryKey: ValueKey('share-row-retry-${s.id}'),
-              onRetry: () => _ctrl.rotate(s.id),
-            )
-          : Text('$status · 已被檢視 ${s.viewCount} 次'),
+    final row = TpFormRow(
+      label: _nameOf(s),
+      subtitle: [
+        _describe(s),
+        if (s.viewCount > 0) '已被檢視 ${s.viewCount} 次',
+      ].join('\n'),
+      emphasized: true,
       trailing: TpMoreMenuButton<_ShareRowAction>(
         key: ValueKey('share-actions-${s.id}'),
         tooltip: '分享連結動作',
@@ -637,8 +314,30 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
             role: TpActionRole.destructive,
           ),
         ],
-        onSelected: (action) => _runShareAction(action, s),
+        onSelected: (action) => unawaited(_runShareAction(action, s)),
       ),
+    );
+    return Column(
+      key: ValueKey('share-${s.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        if (state.rotateFailedId == s.id)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              0,
+              TpSpacing.s4,
+              TpSpacing.s2,
+            ),
+            child: _RowError(
+              key: ValueKey('share-row-error-${s.id}'),
+              message: '重新產生失敗，請重試',
+              retryKey: ValueKey('share-row-retry-${s.id}'),
+              onRetry: () => unawaited(_retryRotate(s.id)),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -680,83 +379,400 @@ class _RowError extends StatelessWidget {
   }
 }
 
-class _CreatedCard extends StatefulWidget {
-  const _CreatedCard({
-    required this.url,
-    required this.onCopy,
-    required this.onShare,
+typedef _ShareDraft = ({
+  String label,
+  List<String> sections,
+  String expiry,
+  DateTime? date,
+  bool anonymous,
+});
+
+class _ShareFormPage extends ConsumerStatefulWidget {
+  const _ShareFormPage({
+    required this.tripId,
+    required this.share,
+    required this.shareLink,
   });
 
-  final String url;
-  final Future<void> Function(String) onCopy;
-  final Future<void> Function(String) onShare;
+  final String tripId;
+  final TripShare? share;
+  final ShareLinkInvoker shareLink;
 
   @override
-  State<_CreatedCard> createState() => _CreatedCardState();
+  ConsumerState<_ShareFormPage> createState() => _ShareFormPageState();
 }
 
-class _CreatedCardState extends State<_CreatedCard> {
+class _ShareFormPageState extends ConsumerState<_ShareFormPage> {
+  late final _label = TextEditingController(text: widget.share?.label ?? '');
+  // 新連結預設不公開任何區塊：航班、住宿（含地址電話）、行前須知都屬個資，由使用者勾選。
+  late final Set<String> _sections = {...?widget.share?.visibleSections};
+  late String _expiry = widget.share?.expiresAt == null ? 'never' : 'custom';
+  late DateTime? _date = switch (widget.share?.expiresAt) {
+    final ms? => DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(ms)),
+    null => null,
+  };
+  late bool _anonymous = widget.share?.anonymous ?? false;
+  late final _ShareDraft _initial = _draft;
+  bool _busy = false;
+  bool _saved = false;
+  String? _error;
+  ShareLink? _created;
+
+  @override
+  void initState() {
+    super.initState();
+    _initial;
+    _label.addListener(_labelChanged);
+  }
+
+  @override
+  void dispose() {
+    _label.dispose();
+    super.dispose();
+  }
+
+  void _labelChanged() => setState(() => _error = null);
+
+  _ShareDraft get _draft => (
+    label: _label.text,
+    sections: [
+      for (final key in _shareSectionLabels.keys)
+        if (_sections.contains(key)) key,
+    ],
+    expiry: _expiry,
+    date: _expiry == 'custom' ? _date : null,
+    anonymous: _anonymous,
+  );
+
+  bool get _dirty {
+    final now = _draft;
+    return now.label != _initial.label ||
+        !listEquals(now.sections, _initial.sections) ||
+        now.expiry != _initial.expiry ||
+        now.date != _initial.date ||
+        now.anonymous != _initial.anonymous;
+  }
+
+  /// 選「自訂」卻沒選日期 → 不可送出(否則會送出永不過期的公開連結)。
+  bool get _dateMissing => _expiry == 'custom' && _date == null;
+
+  int? get _expiresAt {
+    if (_expiry == 'custom') {
+      final date = _date!;
+      if (widget.share != null && date == _initial.date) {
+        return widget.share!.expiresAt;
+      }
+      return DateTime(
+        date.year,
+        date.month,
+        date.day,
+        23,
+        59,
+        59,
+      ).millisecondsSinceEpoch;
+    }
+    final duration = _expiries[_expiry]!.$2;
+    return duration == null
+        ? null
+        : DateTime.now().add(duration).millisecondsSinceEpoch;
+  }
+
+  void _change(VoidCallback change) => setState(() {
+    change();
+    _error = null;
+  });
+
+  Future<void> _submit() async {
+    if (_busy || _dateMissing) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final share = widget.share;
+    final ctrl = ref.read(shareControllerProvider(widget.tripId).notifier);
+    final draft = _draft;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final ok = share == null
+        ? await ctrl.create(
+            draft.label,
+            visibleSections: draft.sections,
+            expiresAt: _expiresAt,
+            anonymous: draft.anonymous,
+          )
+        : await ctrl.update(
+            share.id,
+            label: draft.label,
+            visibleSections: draft.sections,
+            expiresAt: _expiresAt,
+            clearExpiresAt: draft.expiry == 'never' && share.expiresAt != null,
+            anonymous: draft.anonymous,
+          );
+    if (!mounted) return;
+    final state = ref.read(shareControllerProvider(widget.tripId));
+    setState(() {
+      _busy = false;
+      _saved = ok;
+      if (ok && share == null) _created = state.lastCreated;
+      if (!ok) {
+        _error = share == null
+            ? state.error ?? '建立失敗，請稍後再試'
+            : '儲存失敗，輸入內容已保留，請重試。';
+      }
+    });
+    if (!ok || share == null) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) unawaited(closeAppRouteOrSheet(context));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(shareControllerProvider(widget.tripId));
+    if (_created case final link?) {
+      return _ShareLinkReadyPage(
+        title: '連結已建立',
+        url: link.fullUrl(kTriplineWebOrigin),
+        shareLink: widget.shareLink,
+      );
+    }
+    final editing = widget.share != null;
+    final prefix = editing ? 'share-edit' : 'share';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return AppFormPage(
+      title: editing ? '編輯分享連結' : '建立分享連結',
+      hasChanges: _dirty && !_saved,
+      busy: _busy,
+      error: _error,
+      onRetry: () => unawaited(_submit()),
+      action: AppFormAction(
+        key: ValueKey(editing ? 'share-edit-submit' : 'share-create'),
+        label: editing ? '儲存' : '建立',
+        busyLabel: editing ? '正在儲存分享連結' : '正在建立分享連結',
+        onPressed: _dateMissing || (editing && !_dirty)
+            ? null
+            : () => unawaited(_submit()),
+      ),
+      children: [
+        AbsorbPointer(
+          key: ValueKey('$prefix-form'),
+          absorbing: _busy,
+          child: ExcludeFocus(
+            excluding: _busy,
+            child: Column(
+              children: [
+                TpFormSection(
+                  children: [
+                    TpFormTextField(
+                      fieldKey: ValueKey('$prefix-label'),
+                      controller: _label,
+                      label: '名稱',
+                      hint: '名稱，例如 給爸媽（選填）',
+                      maxLength: 80,
+                    ),
+                  ],
+                ),
+                TpFormSection(
+                  title: '公開區塊',
+                  children: [
+                    const TpFormRow(label: '時間軸', value: '一定會公開'),
+                    for (final MapEntry(:key, :value)
+                        in _shareSectionLabels.entries)
+                      TpFormCheckRow(
+                        key: ValueKey('$prefix-section-$key'),
+                        label: value,
+                        checked: _sections.contains(key),
+                        onChanged: (on) => _change(
+                          () => on ? _sections.add(key) : _sections.remove(key),
+                        ),
+                      ),
+                  ],
+                ),
+                TpFormSection(
+                  title: '有效期限',
+                  footer: _dateMissing ? '請選擇到期日' : null,
+                  noteKey: const ValueKey('share-expiry-required'),
+                  children: [
+                    for (final MapEntry(:key, :value) in _expiries.entries)
+                      TpFormChoiceRow(
+                        key: ValueKey('$prefix-expiry-$key'),
+                        label: value.$1,
+                        selected: _expiry == key,
+                        onSelected: () => _change(() => _expiry = key),
+                      ),
+                    if (_expiry == 'custom')
+                      TpCompactDateField(
+                        buttonKey: ValueKey('$prefix-custom-expiry-date'),
+                        label: '到期日',
+                        value: _date,
+                        initialMonth: _date ?? today,
+                        firstDate: today,
+                        lastDate: today.add(
+                          const Duration(days: _maxExpiryDays),
+                        ),
+                        onChanged: (date) => _change(() => _date = date),
+                      ),
+                  ],
+                ),
+                TpFormSection(
+                  footer: '不顯示你的名字，對方只會看到「有人分享了一份行程給你」',
+                  children: [
+                    SwitchListTile.adaptive(
+                      key: ValueKey('$prefix-anonymous'),
+                      title: const Text('匿名分享'),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      value: _anonymous,
+                      onChanged: (on) => _change(() => _anonymous = on),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShareLinkReadyPage extends StatefulWidget {
+  const _ShareLinkReadyPage({
+    required this.title,
+    required this.url,
+    required this.shareLink,
+  });
+
+  final String title;
+  final String url;
+  final ShareLinkInvoker shareLink;
+
+  @override
+  State<_ShareLinkReadyPage> createState() => _ShareLinkReadyPageState();
+}
+
+class _ShareLinkReadyPageState extends State<_ShareLinkReadyPage> {
+  bool _copied = false;
   bool _showQr = false;
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.url));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    showAppNotice(context, '已複製連結');
+  }
+
+  Future<void> _share(BuildContext button) async {
+    final box = button.findRenderObject()! as RenderBox;
+    try {
+      await widget.shareLink(
+        widget.url,
+        box.localToGlobal(Offset.zero) & box.size,
+      );
+    } on Exception {
+      if (!mounted) return;
+      showAppError(context, '分享失敗，請改用複製連結');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Semantics(
-      key: const ValueKey('share-created-card'),
-      liveRegion: true,
-      container: true,
-      label: '分享連結已建立，連結只顯示這一次',
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(TpSpacing.s3),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('連結已建立(只顯示這一次)', style: theme.textTheme.titleSmall),
-              const SizedBox(height: TpSpacing.s2),
-              SelectableText(widget.url, style: theme.textTheme.bodySmall),
-              const SizedBox(height: TpSpacing.s2),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: TpSpacing.s1,
-                runSpacing: TpSpacing.s1,
-                children: [
-                  TpButton(
-                    key: const ValueKey('share-qr-toggle'),
-                    label: _showQr ? '隱藏 QR' : '顯示 QR',
-                    onPressed: () => setState(() => _showQr = !_showQr),
-                    icon: _showQr
-                        ? CupertinoIcons.eye_slash
-                        : CupertinoIcons.qrcode,
-                    size: TpButtonSize.inline,
-                    role: TpButtonRole.secondary,
+    return AppFormPage.autoSave(
+      title: widget.title,
+      doneKey: const ValueKey('share-done'),
+      onDone: () => unawaited(closeAppRouteOrSheet(context)),
+      children: [
+        Semantics(
+          key: const ValueKey('share-created-card'),
+          liveRegion: true,
+          container: true,
+          label: '${widget.title}，連結只顯示這一次，請先複製。',
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: TpSpacing.s6),
+            child: Column(
+              spacing: TpSpacing.s2,
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(TpRadius.xl),
                   ),
-                  TpButton(
-                    key: const ValueKey('share-native'),
-                    label: '分享',
-                    onPressed: () => widget.onShare(widget.url),
-                    icon: CupertinoIcons.share,
-                    size: TpButtonSize.inline,
-                    role: TpButtonRole.secondary,
+                  child: Icon(
+                    CupertinoIcons.link,
+                    size: 28,
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                ),
+                Text(
+                  widget.title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '連結只顯示這一次，請先複製。',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        TpFormSection(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: TpSpacing.s4,
+                vertical: TpSpacing.s2,
+              ),
+              child: Row(
+                spacing: TpSpacing.s3,
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      widget.url,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                   ),
                   TpButton(
                     key: const ValueKey('share-copy'),
-                    label: '複製連結',
-                    onPressed: () => widget.onCopy(widget.url),
-                    icon: CupertinoIcons.doc_on_doc,
+                    label: _copied ? '已複製' : '複製',
+                    onPressed: () => unawaited(_copy()),
                     size: TpButtonSize.inline,
-                    role: TpButtonRole.primary,
+                    role: TpButtonRole.secondary,
                   ),
                 ],
               ),
-              if (_showQr) ...[
-                const SizedBox(height: TpSpacing.s3),
-                Center(child: _ShareQrCode(url: widget.url)),
-              ],
-            ],
+            ),
+          ],
+        ),
+        Builder(
+          builder: (button) => TpButton(
+            key: const ValueKey('share-native'),
+            label: '分享',
+            onPressed: () => unawaited(_share(button)),
+            icon: CupertinoIcons.share,
+            size: TpButtonSize.wide,
           ),
         ),
-      ),
+        const SizedBox(height: TpSpacing.s3),
+        TpButton(
+          key: const ValueKey('share-qr-toggle'),
+          label: _showQr ? '隱藏 QR code' : '顯示 QR code',
+          onPressed: () => setState(() => _showQr = !_showQr),
+          size: TpButtonSize.wide,
+          role: TpButtonRole.secondary,
+        ),
+        if (_showQr) ...[
+          const SizedBox(height: TpSpacing.s5),
+          Center(child: _ShareQrCode(url: widget.url)),
+        ],
+      ],
     );
   }
 }
@@ -848,280 +864,5 @@ class _ShareQrPainter extends CustomPainter {
     return oldDelegate.url != url ||
         oldDelegate.foreground != foreground ||
         oldDelegate.background != background;
-  }
-}
-
-class _ShareEditSettings {
-  const _ShareEditSettings({
-    required this.label,
-    required this.visibleSections,
-    required this.expiresAt,
-    required this.clearExpiresAt,
-    required this.anonymous,
-  });
-
-  final String label;
-  final List<String> visibleSections;
-  final int? expiresAt;
-  final bool clearExpiresAt;
-  final bool anonymous;
-}
-
-class _EditShareForm extends StatefulWidget {
-  const _EditShareForm({
-    required this.share,
-    required this.formController,
-    required this.onSubmit,
-  });
-
-  final TripShare share;
-  final AppSheetFormController formController;
-  final Future<bool> Function(_ShareEditSettings settings) onSubmit;
-
-  @override
-  State<_EditShareForm> createState() => _EditShareFormState();
-}
-
-class _EditShareFormState extends State<_EditShareForm> {
-  late final TextEditingController _label;
-  late final Set<String> _sections;
-  late String _expiryKey;
-  DateTime? _customExpiryDate;
-  late bool _anonymous;
-  late final ({
-    String label,
-    List<String> visibleSections,
-    String expiryKey,
-    int? customExpiryDay,
-    bool anonymous,
-  })
-  _initial;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _label = TextEditingController(text: widget.share.label);
-    _sections = widget.share.visibleSections.toSet();
-    _expiryKey = widget.share.expiresAt == null ? 'never' : 'custom';
-    _customExpiryDate = widget.share.expiresAt == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(widget.share.expiresAt!);
-    _anonymous = widget.share.anonymous;
-    _initial = (
-      label: widget.share.label,
-      visibleSections: List.unmodifiable(_visibleSections),
-      expiryKey: _expiryKey,
-      customExpiryDay: _customExpiryDay,
-      anonymous: widget.share.anonymous,
-    );
-    _label.addListener(_markChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.formController.attach(_submit);
-      widget.formController.update(dirty: false, canSubmit: false);
-    });
-  }
-
-  @override
-  void dispose() {
-    _label.removeListener(_markChanged);
-    _label.dispose();
-    super.dispose();
-  }
-
-  List<String> get _visibleSections =>
-      _shareSectionOrder.where(_sections.contains).toList();
-
-  int? get _expiresAt {
-    if (_expiryKey == 'custom') {
-      final date = _customExpiryDate;
-      return date == null
-          ? null
-          : DateTime(
-              date.year,
-              date.month,
-              date.day,
-              23,
-              59,
-              59,
-            ).millisecondsSinceEpoch;
-    }
-    final duration = _expiryPresets[_expiryKey];
-    return duration == null
-        ? null
-        : DateTime.now().millisecondsSinceEpoch + duration.inMilliseconds;
-  }
-
-  bool get _clearExpiresAt =>
-      _expiryKey == 'never' && widget.share.expiresAt != null;
-
-  int? get _customExpiryDay {
-    final date = _customExpiryDate;
-    return date == null
-        ? null
-        : DateTime(date.year, date.month, date.day).millisecondsSinceEpoch;
-  }
-
-  bool get _isDirty =>
-      _label.text != _initial.label ||
-      !listEquals(_visibleSections, _initial.visibleSections) ||
-      _expiryKey != _initial.expiryKey ||
-      _customExpiryDay != _initial.customExpiryDay ||
-      _anonymous != _initial.anonymous;
-
-  String _customExpiryLabel(BuildContext context) {
-    final date = _customExpiryDate;
-    return date == null ? '選擇日期' : formatAppFullDate(context, date);
-  }
-
-  _ShareEditSettings get _settings => _ShareEditSettings(
-    label: _label.text,
-    visibleSections: _visibleSections,
-    expiresAt: _expiresAt,
-    clearExpiresAt: _clearExpiresAt,
-    anonymous: _anonymous,
-  );
-
-  void _markChanged() {
-    if (!mounted) return;
-    setState(() => _error = null);
-    _syncFormState();
-  }
-
-  void _syncFormState() {
-    final dirty = _isDirty;
-    widget.formController.update(dirty: dirty, canSubmit: dirty);
-  }
-
-  void _toggleSection(String key, bool selected) {
-    setState(() {
-      if (selected) {
-        _sections.add(key);
-      } else {
-        _sections.remove(key);
-      }
-      _error = null;
-    });
-    _syncFormState();
-  }
-
-  Future<void> _pickCustomExpiryDate() async {
-    final now = DateTime.now();
-    final selected = await showAppDatePicker(
-      context,
-      initialDate: _customExpiryDate ?? now,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 5, 12, 31),
-    );
-    if (selected == null || !mounted) return;
-    setState(() {
-      _customExpiryDate = selected;
-      _error = null;
-    });
-    _syncFormState();
-  }
-
-  Future<bool> _submit() async {
-    final succeeded = await widget.onSubmit(_settings);
-    if (!succeeded && mounted) {
-      setState(() => _error = '儲存失敗，輸入內容已保留，請重試。');
-    }
-    return succeeded;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(TpSpacing.s4),
-      children: [
-        TextField(
-          key: const ValueKey('share-edit-label'),
-          controller: _label,
-          autofocus: true,
-          maxLength: 80,
-          decoration: const InputDecoration(
-            labelText: '連結名稱',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: TpSpacing.s2),
-        Text('公開區塊', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: TpSpacing.s1),
-        Wrap(
-          spacing: TpSpacing.s1,
-          runSpacing: TpSpacing.s1,
-          children: [
-            for (final section in _shareSectionOrder)
-              TpChip(
-                key: ValueKey('share-edit-section-$section'),
-                label: _shareSectionLabels[section] ?? section,
-                selected: _sections.contains(section),
-                onPressed: () =>
-                    _toggleSection(section, !_sections.contains(section)),
-              ),
-          ],
-        ),
-        const SizedBox(height: TpSpacing.s2),
-        Text('有效期限', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: TpSpacing.s1),
-        TpSegmentedControl<String>(
-          value: _expiryKey,
-          onChanged: (next) {
-            setState(() {
-              _expiryKey = next;
-              _error = null;
-            });
-            _syncFormState();
-          },
-          options: {
-            for (final key in _expiryPresets.keys)
-              key: _expiryLabels[key] ?? key,
-          },
-        ),
-        if (_expiryKey == 'custom') ...[
-          const SizedBox(height: TpSpacing.s2),
-          TpButton(
-            key: const ValueKey('share-edit-custom-expiry-date'),
-            label: _customExpiryLabel(context),
-            onPressed: _pickCustomExpiryDate,
-            icon: CupertinoIcons.calendar,
-            size: TpButtonSize.value,
-            role: TpButtonRole.secondary,
-          ),
-        ],
-        CheckboxListTile(
-          key: const ValueKey('share-edit-anonymous'),
-          value: _anonymous,
-          onChanged: (value) {
-            setState(() {
-              _anonymous = value ?? false;
-              _error = null;
-            });
-            _syncFormState();
-          },
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          dense: true,
-          visualDensity: VisualDensity.compact,
-          title: const Text('匿名分享'),
-          subtitle: const Text('不顯示你的名字，對方只會看到「有人分享了一份行程給你」'),
-        ),
-        if (_error != null)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.only(top: TpSpacing.s2),
-              child: Text(
-                _error!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
   }
 }

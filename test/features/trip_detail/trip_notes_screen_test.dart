@@ -378,20 +378,16 @@ void main() {
 
   testWidgets('各類清單顯示名稱與那一類最常看的內容', (tester) async {
     _useTallViewport(tester);
-    late BuildContext context;
-    String time(int hour, int minute) =>
-        TimeOfDay(hour: hour, minute: minute).format(context);
     for (final (section, name, detail) in [
-      (NoteSection.flights, 'BR112', () => '4/1 ${time(8, 30)} 出發'),
-      (NoteSection.lodgings, '那霸海濱飯店', () => '4/1 – 4/3 · 2 晚'),
-      (NoteSection.reservations, '燒肉乃我那霸 新館', () => '4/1 ${time(19, 0)}'),
-      (NoteSection.emergency, '沖繩縣警', () => '警察 · 110'),
+      (NoteSection.flights, 'BR112', '4/1 08:30 出發'),
+      (NoteSection.lodgings, '那霸海濱飯店', '4/1 – 4/3 · 2 晚'),
+      (NoteSection.reservations, '燒肉乃我那霸 新館', '4/1 19:00'),
+      (NoteSection.emergency, '沖繩縣警', '警察 · 110'),
     ]) {
       await tester.pumpWidget(_buildScreen(_sampleNotes(), section: section));
       await tester.pumpAndSettle();
-      context = tester.element(find.byType(Scaffold).first);
       expect(find.text(name), findsOneWidget);
-      expect(find.text(detail()), findsOneWidget, reason: section.name);
+      expect(find.text(detail), findsOneWidget, reason: section.name);
       expect(find.textContaining('2026-04-01'), findsNothing);
     }
     expect(find.text('駐外館處 · +81-98-862-7008'), findsOneWidget);

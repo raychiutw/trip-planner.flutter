@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
+import '../../app/app_form_page.dart';
+import '../../app/right_pane.dart';
 import '../../models/add_to_trip.dart';
 import '../../models/poi_favorite.dart';
 import '../../models/poi_type.dart';
@@ -15,12 +17,16 @@ import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_brand_hero.dart';
 import '../../ui/tp_chip.dart';
+import '../../ui/tp_form.dart';
+import '../../ui/tp_glass_surface.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../../ui/tp_settings_group.dart';
+import 'add_to_trip/add_to_trip_screen.dart';
+import 'explore/explore_screen.dart';
 import 'favorites_providers.dart';
 import 'poi_favorite_card.dart';
 import '../../ui/tp_button.dart';
@@ -38,16 +44,16 @@ const _favoritesPaginationThreshold = 200;
 
 final _regionRules = [
   MapEntry(RegExp('沖縄|沖繩', caseSensitive: false), '沖繩'),
+  MapEntry(RegExp('東京'), '東京'),
   MapEntry(RegExp('京都'), '京都'),
   MapEntry(RegExp('大阪'), '大阪'),
-  MapEntry(RegExp('東京'), '東京'),
   MapEntry(RegExp('釜山|부산', caseSensitive: false), '釜山'),
   MapEntry(RegExp('首爾|서울', caseSensitive: false), '首爾'),
   MapEntry(RegExp('台北', caseSensitive: false), '台北'),
 ];
 
-/// 收藏清單（root「收藏」分頁）：GET /poi-favorites，heart 取消收藏（確認對話框）；
-/// 「⋯」與長按開同一份錨定選單（加入行程／選取／移除）。
+/// 收藏清單（root「收藏」分頁）：GET /poi-favorites。「⋯」與長按開同一份錨定選單
+/// （加入行程／選取／移除）；寬螢幕用標籤篩選，手機用底部視窗。
 class FavoritesScreen extends ConsumerStatefulWidget {
   const FavoritesScreen({super.key});
 
@@ -83,122 +89,155 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   @override
   Widget build(BuildContext context) {
     final favoritesAsync = ref.watch(favoritesProvider);
-
-    return TpRootScaffold(
-      header: TpRootHeaderConfig(
-        pageName: '收藏',
-        actions: _buildHeaderActions(context),
-      ),
-      body: TpRootScrollView(
-        controller: _scrollController,
-        onRefresh: () => ref.refresh(favoritesProvider.future),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TpSpacing.s4,
-                TpSpacing.s2,
-                TpSpacing.s4,
-                TpSpacing.s2,
-              ),
-              child: AppSearchField(
-                fieldKey: const ValueKey('favorites-search-input'),
-                controller: _searchController,
-                placeholder: '搜尋收藏',
-                onChanged: (value) => setState(() {
-                  _searchQuery = value;
-                  _page = 1;
-                }),
+    final selecting = ref.watch(favoritesSelectingProvider);
+    final compact =
+        AppPaneLayout.forWidth(MediaQuery.sizeOf(context).width) ==
+        AppPaneLayout.compact;
+    final all = [
+      for (final favorite in favoritesAsync.value ?? const <PoiFavorite>[])
+        if (!_hiddenFavoriteIds.contains(favorite.id)) favorite,
+    ];
+    final scaffold = TpRootScaffold(
+      header: selecting
+          ? _selectionHeader(all)
+          : TpRootHeaderConfig(
+              pageName: '收藏',
+              actions: _buildHeaderActions(
+                context,
+                compact: compact,
+                hasFavorites: all.isNotEmpty,
               ),
             ),
-          ),
-          ...favoritesAsync.when(
-            data: (favorites) {
-              final visible = favorites
-                  .where(
-                    (favorite) => !_hiddenFavoriteIds.contains(favorite.id),
-                  )
-                  .toList();
-              return visible.isEmpty
-                  ? [
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: _EmptyHero(),
-                      ),
-                    ]
-                  : [
-                      SliverToBoxAdapter(child: _CountHero(favorites: visible)),
-                      ..._buildListSlivers(context, ref, visible),
-                    ];
-            },
-            error: (error, stackTrace) => [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _ErrorState(
-                  onRetry: () => ref.invalidate(favoritesProvider),
-                ),
-              ),
-            ],
-            loading: () => [
-              SliverFillRemaining(
-                // 骨架需要有界高度（Column + Expanded），故 hasScrollBody 為 true。
-                child: Semantics(
-                  liveRegion: true,
-                  label: '正在載入收藏',
-                  child: const ExcludeSemantics(
-                    child: AppListLoadingSkeleton(),
-                  ),
-                ),
-              ),
-            ],
-          ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          _scrollView(favoritesAsync, all, selecting, compact),
+          if (selecting && _selectedIds.isNotEmpty)
+            Positioned(
+              left: TpSpacing.s4,
+              right: TpSpacing.s4,
+              bottom: MediaQuery.paddingOf(context).bottom + TpSpacing.s4,
+              child: Center(child: _selectionBar()),
+            ),
         ],
       ),
     );
+    return selecting
+        ? PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _finishSelecting();
+            },
+            child: TpRootSidebarScope(onOpen: null, child: scaffold),
+          )
+        : scaffold;
   }
 
-  List<Widget> _buildHeaderActions(BuildContext context) {
+  Widget _scrollView(
+    AsyncValue<List<PoiFavorite>> favoritesAsync,
+    List<PoiFavorite> all,
+    bool selecting,
+    bool compact,
+  ) => TpRootScrollView(
+    controller: _scrollController,
+    onRefresh: () => ref.refresh(favoritesProvider.future),
+    slivers: [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            TpSpacing.s2,
+            TpSpacing.s4,
+            TpSpacing.s2,
+          ),
+          child: AppSearchField(
+            fieldKey: const ValueKey('favorites-search-input'),
+            controller: _searchController,
+            placeholder: '搜尋收藏',
+            onChanged: (value) => setState(() {
+              _searchQuery = value;
+              _page = 1;
+            }),
+          ),
+        ),
+      ),
+      ...favoritesAsync.when(
+        data: (_) => all.isEmpty
+            ? [
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _EmptyHero(),
+                ),
+              ]
+            : [
+                if (!selecting)
+                  SliverToBoxAdapter(child: _CountHero(favorites: all)),
+                if (!compact) SliverToBoxAdapter(child: _filterChips(all)),
+                ..._buildListSlivers(context, ref, all, selecting),
+              ],
+        error: (error, stackTrace) => [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _ErrorState(
+              onRetry: () => ref.invalidate(favoritesProvider),
+            ),
+          ),
+        ],
+        loading: () => [
+          SliverFillRemaining(
+            // 骨架需要有界高度（Column + Expanded），故 hasScrollBody 為 true。
+            child: Semantics(
+              liveRegion: true,
+              label: '正在載入收藏',
+              child: const ExcludeSemantics(child: AppListLoadingSkeleton()),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  List<Widget> _buildHeaderActions(
+    BuildContext context, {
+    required bool compact,
+    required bool hasFavorites,
+  }) {
     final sort = TpMoreMenuButton<_FavoriteHeaderAction>(
       key: const ValueKey('favorites-sort-action'),
-      tooltip: '排序與篩選',
-      triggerChild: Icon(
-        CupertinoIcons.line_horizontal_3_decrease,
-        size: 20,
-        color: Theme.of(context).colorScheme.primary,
-      ),
-      // 排序是值選項：只以勾選標示目前排序，不配圖示；篩選是動作才有字符。
+      tooltip: '收藏清單',
+      // 排序是值選項：只以勾選標示目前排序，不配圖示；選取是動作才有字符。
       items: [
         TpActionItem(
           key: const ValueKey('favorites-sort-newest'),
-          label: '最近加入',
+          label: _FavoriteSort.newest.label,
           value: _FavoriteHeaderAction.sortNewest,
           selected: _sort == _FavoriteSort.newest,
         ),
         TpActionItem(
           key: const ValueKey('favorites-sort-oldest'),
-          label: '最早加入',
+          label: _FavoriteSort.oldest.label,
           value: _FavoriteHeaderAction.sortOldest,
           selected: _sort == _FavoriteSort.oldest,
         ),
         TpActionItem(
           key: const ValueKey('favorites-sort-name'),
-          label: '名稱',
+          label: _FavoriteSort.name.label,
           value: _FavoriteHeaderAction.sortName,
           selected: _sort == _FavoriteSort.name,
         ),
         TpActionItem(
           key: const ValueKey('favorites-sort-region'),
-          label: '地區',
+          label: _FavoriteSort.region.label,
           value: _FavoriteHeaderAction.sortRegion,
           selected: _sort == _FavoriteSort.region,
         ),
         TpActionItem(
-          key: const ValueKey('favorites-filter-action'),
-          label: '篩選條件',
-          value: _FavoriteHeaderAction.filter,
-          icon: CupertinoIcons.slider_horizontal_3,
+          key: const ValueKey('favorites-select-action'),
+          label: '選取',
+          value: _FavoriteHeaderAction.select,
+          icon: CupertinoIcons.check_mark_circled,
           dividerBefore: true,
-          selected: _hasActiveFilters,
+          enabled: hasFavorites,
         ),
       ],
       onSelected: _handleHeaderAction,
@@ -212,8 +251,15 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
             key: const ValueKey('favorites-add-action'),
             tooltip: '新增收藏',
             icon: CupertinoIcons.add,
-            onPressed: () => context.go('/favorites/explore'),
+            onPressed: () => _openExplore(context),
           ),
+          if (compact)
+            TpToolbarIconButton(
+              key: const ValueKey('favorites-filter-action'),
+              tooltip: _hasActiveFilters ? '篩選，$_activeFilterSummary' : '篩選',
+              icon: CupertinoIcons.line_horizontal_3_decrease,
+              onPressed: hasFavorites ? () => unawaited(_openFilters()) : null,
+            ),
           sort,
         ],
       ),
@@ -230,10 +276,8 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
         _setSort(_FavoriteSort.name);
       case _FavoriteHeaderAction.sortRegion:
         _setSort(_FavoriteSort.region);
-      case _FavoriteHeaderAction.filter:
-        final favorites = ref.read(favoritesProvider).value ?? const [];
-        final counts = _regionCountsFor(favorites);
-        unawaited(_openFilters(counts, _regionOptionsFor(counts)));
+      case _FavoriteHeaderAction.select:
+        ref.read(favoritesSelectingProvider.notifier).start();
     }
   }
 
@@ -248,6 +292,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     BuildContext context,
     WidgetRef ref,
     List<PoiFavorite> favorites,
+    bool selecting,
   ) {
     final filteredFavorites = _sortFavorites(
       _filterFavorites(favorites, _searchQuery, _typeFilter, _regionFilter),
@@ -281,34 +326,31 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
         ),
         sliver: SliverList(
           delegate: SliverChildListDelegate([
-            if (_hasActiveFilters) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _activeFilterSummary,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+            if (_hasActiveFilters)
+              Padding(
+                padding: const EdgeInsets.only(bottom: TpSpacing.s2),
+                child: Wrap(
+                  key: const ValueKey('favorites-filter-summary'),
+                  children: [
+                    if (_typeFilter != 'all')
+                      _FilterCondition(
+                        label: _typeLabel(_typeFilter),
+                        onClear: () => _setFilters(type: 'all'),
+                      ),
+                    if (_regionFilter != 'all')
+                      _FilterCondition(
+                        label: _regionFilter,
+                        onClear: () => _setFilters(region: 'all'),
+                      ),
+                  ],
                 ),
               ),
-            ],
-            if (_hasActiveFilters) const SizedBox(height: TpSpacing.s3),
-            if (_selectedIds.isNotEmpty) ...[
-              _BulkToolbar(
-                selectedCount: _selectedIds.length,
-                deleting: _deletingSelected,
-                onSelectAll: () => _selectAllVisible(visibleFavorites),
-                onClear: _clearSelection,
-                onDelete: _confirmDeleteSelected,
-              ),
-              const SizedBox(height: TpSpacing.s3),
-            ],
             if (filteredFavorites.isEmpty)
               _NoSearchResult(onClear: _clearAllFilters)
             else ...[
               _FavoritesSectionHeader(
                 key: const ValueKey('favorites-section-header'),
-                title: _searchQuery.trim().isEmpty ? '最近收藏' : '搜尋結果',
+                title: _searchQuery.trim().isEmpty ? _sort.label : '搜尋結果',
                 count: filteredFavorites.length,
               ),
               const SizedBox(height: TpSpacing.s2),
@@ -318,59 +360,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                 separatorIndent: isLargeTextScale(context) ? TpSpacing.s3 : 64,
                 children: [
                   for (final favorite in visibleFavorites)
-                    SwipeToDelete(
-                      dismissKey: ValueKey('favorite-dismiss-${favorite.id}'),
-                      actionLabel: '移除',
-                      onDelete: () => _removeFavorite(
-                        context,
-                        ref,
-                        favorite,
-                        source: TpDestructiveConfirmSource.direct,
-                      ),
-                      child: Stack(
-                        children: [
-                          PoiFavoriteCard(
-                            favorite: favorite,
-                            grouped: true,
-                            matchQuery: _searchQuery,
-                            selected: _selectedIds.contains(favorite.id),
-                            selectionMode: _selectedIds.isNotEmpty,
-                            onSelectedChanged: _deletingSelected
-                                ? null
-                                : (_) => _toggleFavoriteSelection(favorite.id),
-                            onRemove: () => _removeFavorite(
-                              context,
-                              ref,
-                              favorite,
-                              source: TpDestructiveConfirmSource.direct,
-                            ),
-                            onLongPress: _favoriteMenuControllerFor(
-                              favorite,
-                            ).open,
-                            moreMenu: _favoriteMenu(context, ref, favorite),
-                          ),
-                          if (_deletingFavoriteIds.contains(favorite.id))
-                            Positioned.fill(
-                              child: Semantics(
-                                key: ValueKey(
-                                  'favorite-delete-progress-${favorite.id}',
-                                ),
-                                container: true,
-                                liveRegion: true,
-                                label: '正在移除「${favorite.displayName}」',
-                                child: ColoredBox(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.surface.withValues(alpha: 0.72),
-                                  child: const Center(
-                                    child: CircularProgressIndicator.adaptive(),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                    _favoriteRow(context, ref, favorite, selecting),
                 ],
               ),
             ],
@@ -398,51 +388,179 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
 
   bool get _hasActiveFilters => _typeFilter != 'all' || _regionFilter != 'all';
 
-  String get _activeFilterSummary {
-    final labels = <String>[];
-    if (_typeFilter != 'all') {
-      labels.add(
-        _typeFilterOptions
-            .firstWhere((option) => option.key == _typeFilter)
-            .label,
-      );
-    }
-    if (_regionFilter != 'all') labels.add(_regionFilter);
-    return '已篩選：${labels.join(' · ')}';
+  String get _activeFilterSummary => [
+    if (_typeFilter != 'all') _typeLabel(_typeFilter),
+    if (_regionFilter != 'all') _regionFilter,
+  ].join('、');
+
+  void _setFilters({String? type, String? region}) => setState(() {
+    _typeFilter = type ?? _typeFilter;
+    _regionFilter = region ?? _regionFilter;
+    _page = 1;
+  });
+
+  Future<void> _openFilters() {
+    final counts = _regionCountsFor(
+      ref.read(favoritesProvider).value ?? const [],
+    );
+    return showAppTaskSheet<void>(
+      context,
+      builder: (_) => _FavoritesFilterForm(
+        initialType: _typeFilter,
+        initialRegion: _regionFilter,
+        regionCounts: counts,
+        regionOptions: _regionOptionsFor(counts),
+        onApply: (type, region) => _setFilters(type: type, region: region),
+      ),
+    );
   }
 
-  Future<void> _openFilters(
-    Map<String, int> regionCounts,
-    List<String> regionOptions,
-  ) async {
-    final controller = AppSheetFormController();
-    try {
-      await showAppFormSheet(
-        context,
-        title: '篩選收藏',
-        submitLabel: '套用',
-        submitKey: const ValueKey('favorites-filter-apply'),
-        controller: controller,
-        builder: (_) => _FavoritesFilterForm(
-          controller: controller,
-          initialType: _typeFilter,
-          initialRegion: _regionFilter,
-          regionCounts: regionCounts,
-          regionOptions: regionOptions,
-          onApply: (type, region) async {
-            if (!mounted) return false;
-            setState(() {
-              _typeFilter = type;
-              _regionFilter = region;
-              _page = 1;
-            });
-            return true;
-          },
+  Widget _filterChips(List<PoiFavorite> favorites) {
+    final counts = _regionCountsFor(favorites);
+    final regions = _regionOptionsFor(counts);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        TpSpacing.s3,
+        TpSpacing.s4,
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _FilterChipRow(
+            label: '類型',
+            children: [
+              for (final option in _typeFilterOptions)
+                TpChip(
+                  key: ValueKey('favorites-type-${option.key}'),
+                  label: option.label,
+                  selected: _typeFilter == option.key,
+                  onPressed: () => _setFilters(type: option.key),
+                ),
+            ],
+          ),
+          if (regions.length > 1)
+            _FilterChipRow(
+              label: '地區',
+              children: [
+                for (final region in ['all', ...regions])
+                  TpChip(
+                    key: ValueKey('favorites-region-$region'),
+                    label:
+                        '${region == 'all' ? '全部' : region}  ${counts[region]}',
+                    selected: _regionFilter == region,
+                    onPressed: () => _setFilters(region: region),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  TpRootHeaderConfig _selectionHeader(List<PoiFavorite> favorites) {
+    final shown = _filterFavorites(
+      favorites,
+      _searchQuery,
+      _typeFilter,
+      _regionFilter,
+    );
+    return TpRootHeaderConfig(
+      title: const Text('選取收藏'),
+      showAccount: false,
+      leading: TpToolbarTextButton(
+        key: const ValueKey('favorites-select-all'),
+        label: '全選',
+        onPressed: _deletingSelected || shown.isEmpty
+            ? null
+            : () => setState(
+                () =>
+                    _selectedIds = {for (final favorite in shown) favorite.id},
+              ),
+      ),
+      actions: [
+        TpToolbarConfirmButton(
+          key: const ValueKey('favorites-select-done'),
+          onPressed: _deletingSelected ? null : _finishSelecting,
         ),
-      );
-    } finally {
-      controller.dispose();
-    }
+      ],
+    );
+  }
+
+  Widget _selectionBar() => TpNavigationGlassTitleSurface(
+    key: const ValueKey('favorites-toolbar'),
+    padding: const EdgeInsets.only(left: TpSpacing.s4, right: TpSpacing.s1),
+    child: Wrap(
+      spacing: TpSpacing.s3,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Semantics(liveRegion: true, child: Text('已選 ${_selectedIds.length} 個')),
+        TpButton(
+          key: const ValueKey('favorites-delete-selected'),
+          label: _deletingSelected ? '移除中' : '移除',
+          onPressed: _deletingSelected ? null : _confirmDeleteSelected,
+          icon: CupertinoIcons.delete,
+          size: TpButtonSize.inline,
+          role: TpButtonRole.destructive,
+          busy: _deletingSelected,
+        ),
+      ],
+    ),
+  );
+
+  Widget _favoriteRow(
+    BuildContext context,
+    WidgetRef ref,
+    PoiFavorite favorite,
+    bool selecting,
+  ) {
+    final card = PoiFavoriteCard(
+      favorite: favorite,
+      matchQuery: _searchQuery,
+      selected: _selectedIds.contains(favorite.id),
+      selectionMode: selecting,
+      onSelectedChanged: _deletingSelected
+          ? null
+          : (_) => _toggleFavoriteSelection(favorite.id),
+      onLongPress: selecting ? null : _favoriteMenuControllerFor(favorite).open,
+      moreMenu: selecting ? null : _favoriteMenu(context, ref, favorite),
+    );
+    return Stack(
+      key: ValueKey('favorite-row-${favorite.id}'),
+      children: [
+        selecting
+            ? card
+            : SwipeToDelete(
+                dismissKey: ValueKey('favorite-dismiss-${favorite.id}'),
+                actionLabel: '移除',
+                onDelete: () => _removeFavorite(
+                  context,
+                  ref,
+                  favorite,
+                  source: TpDestructiveConfirmSource.direct,
+                ),
+                child: card,
+              ),
+        if (_deletingFavoriteIds.contains(favorite.id))
+          Positioned.fill(
+            child: Semantics(
+              key: ValueKey('favorite-delete-progress-${favorite.id}'),
+              container: true,
+              liveRegion: true,
+              label: '正在移除「${favorite.displayName}」',
+              child: ColoredBox(
+                color: Theme.of(
+                  context,
+                ).colorScheme.surface.withValues(alpha: 0.72),
+                child: const Center(
+                  child: CircularProgressIndicator.adaptive(),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   TpMoreMenuController _favoriteMenuControllerFor(PoiFavorite favorite) =>
@@ -497,14 +615,18 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   ) async {
     switch (action) {
       case _FavoriteContextAction.addToTrip:
-        context.go(
-          '/favorites/add-to-trip',
-          extra: AddToTripFavorite(
-            favoriteId: favorite.id,
-            displayName: favorite.displayName,
+        await showAppTaskSheet<void>(
+          context,
+          builder: (_) => AddToTripScreen(
+            args: AddToTripFavorite(
+              favoriteId: favorite.id,
+              displayName: favorite.displayName,
+            ),
+            poiType: favorite.poiType,
           ),
         );
       case _FavoriteContextAction.select:
+        ref.read(favoritesSelectingProvider.notifier).start();
         _toggleFavoriteSelection(favorite.id);
       case _FavoriteContextAction.remove:
         await _removeFavorite(
@@ -522,7 +644,6 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       _searchQuery = '';
       _typeFilter = 'all';
       _regionFilter = 'all';
-      _selectedIds = {};
       _page = 1;
     });
   }
@@ -539,15 +660,14 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     });
   }
 
-  void _selectAllVisible(List<PoiFavorite> favorites) {
-    setState(
-      () => _selectedIds = favorites.map((favorite) => favorite.id).toSet(),
-    );
+  void _finishSelecting() {
+    if (_deletingSelected) return;
+    setState(() => _selectedIds = {});
+    ref.read(favoritesSelectingProvider.notifier).finish();
   }
 
-  void _clearSelection() {
-    setState(() => _selectedIds = {});
-  }
+  void _openExplore(BuildContext context) =>
+      context.go('/favorites/explore', extra: exploreFromFavorites);
 
   Future<void> _confirmDeleteSelected() async {
     if (_confirmingSelected || _deletingSelected) return;
@@ -613,6 +733,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       }
 
       HapticFeedback.mediumImpact();
+      ref.read(favoritesSelectingProvider.notifier).finish();
       showAppNotice(context, '已移除 ${succeededIds.length} 個收藏');
     } finally {
       _confirmingSelected = false;
@@ -680,7 +801,6 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
 
 class _FavoritesFilterForm extends StatefulWidget {
   const _FavoritesFilterForm({
-    required this.controller,
     required this.initialType,
     required this.initialRegion,
     required this.regionCounts,
@@ -688,112 +808,136 @@ class _FavoritesFilterForm extends StatefulWidget {
     required this.onApply,
   });
 
-  final AppSheetFormController controller;
   final String initialType;
   final String initialRegion;
   final Map<String, int> regionCounts;
   final List<String> regionOptions;
-  final Future<bool> Function(String type, String region) onApply;
+  final void Function(String type, String region) onApply;
 
   @override
   State<_FavoritesFilterForm> createState() => _FavoritesFilterFormState();
 }
 
 class _FavoritesFilterFormState extends State<_FavoritesFilterForm> {
-  late String _pendingType;
-  late String _pendingRegion;
+  late String _type = widget.initialType;
+  late String _region = widget.initialRegion;
+  var _applied = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _pendingType = widget.initialType;
-    _pendingRegion = widget.initialRegion;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.controller.attach(_apply);
-      _syncFormState();
-    });
-  }
-
-  Future<bool> _apply() => widget.onApply(_pendingType, _pendingRegion);
-
-  void _syncFormState() {
-    widget.controller.update(
-      dirty:
-          _pendingType != widget.initialType ||
-          _pendingRegion != widget.initialRegion,
-      canSubmit: true,
-    );
-  }
-
-  void _select({String? type, String? region}) {
-    setState(() {
-      _pendingType = type ?? _pendingType;
-      _pendingRegion = region ?? _pendingRegion;
-    });
-    _syncFormState();
+  Future<void> _apply() async {
+    widget.onApply(_type, _region);
+    setState(() => _applied = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await closeAppRouteOrSheet(context);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: ListView(
-        padding: const EdgeInsets.all(TpSpacing.s4),
+  Widget build(BuildContext context) => AppFormPage(
+    title: '篩選收藏',
+    hasChanges:
+        !_applied &&
+        (_type != widget.initialType || _region != widget.initialRegion),
+    action: AppFormAction(
+      label: '套用',
+      key: const ValueKey('favorites-filter-apply'),
+      onPressed: _apply,
+    ),
+    children: [
+      _FilterChipRow(
+        label: '類型',
+        showLabel: false,
         children: [
-          Text('類型', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: TpSpacing.s2),
-          Wrap(
-            spacing: TpSpacing.s2,
-            runSpacing: TpSpacing.s2,
-            children: [
-              for (final option in _typeFilterOptions)
-                TpChip(
-                  key: ValueKey('favorites-type-${option.key}'),
-                  label: option.label,
-                  selected: _pendingType == option.key,
-                  onPressed: () => _select(type: option.key),
-                ),
-            ],
-          ),
-          if (widget.regionOptions.isNotEmpty) ...[
-            const SizedBox(height: TpSpacing.s5),
-            Text('地區', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: TpSpacing.s2),
-            Wrap(
-              spacing: TpSpacing.s2,
-              runSpacing: TpSpacing.s2,
-              children: [
-                TpChip(
-                  key: const ValueKey('favorites-region-all'),
-                  label: '全部 ${widget.regionCounts['all'] ?? 0}',
-                  selected: _pendingRegion == 'all',
-                  onPressed: () => _select(region: 'all'),
-                ),
-                for (final region in widget.regionOptions)
-                  TpChip(
-                    key: ValueKey('favorites-region-$region'),
-                    label: '$region ${widget.regionCounts[region] ?? 0}',
-                    selected: _pendingRegion == region,
-                    onPressed: () => _select(region: region),
-                  ),
-              ],
+          for (final option in _typeFilterOptions)
+            TpChip(
+              key: ValueKey('favorites-type-${option.key}'),
+              label: option.label,
+              selected: _type == option.key,
+              onPressed: () => setState(() => _type = option.key),
             ),
+        ],
+      ),
+      if (widget.regionOptions.length > 1)
+        TpFormSection(
+          title: '地區',
+          children: [
+            for (final region in ['all', ...widget.regionOptions])
+              TpFormChoiceRow(
+                key: ValueKey('favorites-region-$region'),
+                label: region == 'all' ? '全部' : region,
+                value: '${widget.regionCounts[region] ?? 0}',
+                selected: _region == region,
+                onSelected: () => setState(() => _region = region),
+              ),
           ],
-          const SizedBox(height: TpSpacing.s5),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const ValueKey('favorites-filter-reset'),
-              onPressed: () => _select(type: 'all', region: 'all'),
-              child: const Text('重設'),
-            ),
+        ),
+      TpFormSection(
+        children: [
+          TpFormRow(
+            key: const ValueKey('favorites-filter-reset'),
+            label: '重設',
+            role: TpFormRowRole.action,
+            enabled: _type != 'all' || _region != 'all',
+            onTap: () => setState(() {
+              _type = 'all';
+              _region = 'all';
+            }),
           ),
         ],
       ),
-    );
-  }
+    ],
+  );
 }
+
+class _FilterChipRow extends StatelessWidget {
+  const _FilterChipRow({
+    required this.label,
+    required this.children,
+    this.showLabel = true,
+  });
+
+  final String label;
+  final List<Widget> children;
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    label: '$label篩選',
+    child: Wrap(
+      spacing: TpSpacing.s2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (showLabel)
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(right: TpSpacing.s1),
+              child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+            ),
+          ),
+        ...children,
+      ],
+    ),
+  );
+}
+
+class _FilterCondition extends StatelessWidget {
+  const _FilterCondition({required this.label, required this.onClear});
+
+  final String label;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    key: ValueKey('favorites-condition-$label'),
+    onPressed: onClear,
+    iconAlignment: IconAlignment.end,
+    icon: Icon(CupertinoIcons.xmark, size: 16, semanticLabel: '清除$label篩選'),
+    label: Text(label),
+  );
+}
+
+String _typeLabel(String key) =>
+    _typeFilterOptions.firstWhere((option) => option.key == key).label;
 
 List<PoiFavorite> _filterFavorites(
   List<PoiFavorite> favorites,
@@ -888,14 +1032,23 @@ class _TypeFilterOption {
 
 enum _FavoriteContextAction { addToTrip, select, remove }
 
-enum _FavoriteSort { newest, oldest, name, region }
+enum _FavoriteSort {
+  newest('最近加入'),
+  oldest('最早加入'),
+  name('名稱'),
+  region('地區');
+
+  const _FavoriteSort(this.label);
+
+  final String label;
+}
 
 enum _FavoriteHeaderAction {
   sortNewest,
   sortOldest,
   sortName,
   sortRegion,
-  filter,
+  select,
 }
 
 class _FavoritesSectionHeader extends StatelessWidget {
@@ -911,95 +1064,20 @@ class _FavoritesSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleText = Text(title, style: theme.textTheme.titleLarge);
-    final countText = Text(
-      '$count 個地點',
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s1),
+      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
       child: Semantics(
         key: const ValueKey('favorites-result-summary'),
         container: true,
         liveRegion: true,
+        header: true,
         label: '$title，$count 個地點',
         excludeSemantics: true,
-        child: isLargeTextScale(context)
-            ? Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: TpSpacing.s3,
-                children: [titleText, countText],
-              )
-            : Row(
-                children: [
-                  Expanded(child: titleText),
-                  const SizedBox(width: TpSpacing.s3),
-                  countText,
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-class _BulkToolbar extends StatelessWidget {
-  const _BulkToolbar({
-    required this.selectedCount,
-    required this.deleting,
-    required this.onSelectAll,
-    required this.onClear,
-    required this.onDelete,
-  });
-
-  final int selectedCount;
-  final bool deleting;
-  final VoidCallback onSelectAll;
-  final VoidCallback onClear;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      key: const ValueKey('favorites-toolbar'),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(TpRadius.sm),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(TpSpacing.s3),
-        child: Wrap(
-          spacing: TpSpacing.s2,
-          runSpacing: TpSpacing.s2,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: TpSpacing.s2),
-              child: Text('已選 $selectedCount 個'),
-            ),
-            TextButton(
-              key: const ValueKey('favorites-select-all'),
-              onPressed: deleting ? null : onSelectAll,
-              child: const Text('全選'),
-            ),
-            TextButton(
-              key: const ValueKey('favorites-clear-selection'),
-              onPressed: deleting ? null : onClear,
-              child: const Text('取消'),
-            ),
-            TpButton(
-              key: const ValueKey('favorites-delete-selected'),
-              label: deleting ? '移除中' : '移除',
-              onPressed: deleting ? null : onDelete,
-              icon: CupertinoIcons.delete,
-              size: TpButtonSize.inline,
-              role: TpButtonRole.destructive,
-              busy: deleting,
-            ),
-          ],
+        child: Text(
+          '$title · $count 個地點',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
         ),
       ),
     );
@@ -1153,7 +1231,8 @@ class _EmptyHero extends StatelessWidget {
           TpButton(
             key: const ValueKey('favorites-empty-explore'),
             label: '去探索',
-            onPressed: () => context.go('/favorites/explore'),
+            onPressed: () =>
+                context.go('/favorites/explore', extra: exploreFromFavorites),
             icon: CupertinoIcons.search,
           ),
         ],

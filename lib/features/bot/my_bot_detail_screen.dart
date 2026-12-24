@@ -158,9 +158,9 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
                           _TripRangeGroup(_tripRangeRows(tripRange, trips)),
                     ),
             const AccessScopeFootnote(),
-            TpSettingsGroup(
-              children: [
-                if (recreateFrom != null)
+            if (recreateFrom != null)
+              TpSettingsGroup(
+                children: [
                   TpSettingsRow(
                     key: const ValueKey('my-bot-recreate'),
                     title: '重新建立',
@@ -168,6 +168,10 @@ class _MyBotDetailScreenState extends ConsumerState<MyBotDetailScreen> {
                         ? null
                         : () => unawaited(_recreate(recreateFrom)),
                   ),
+                ],
+              ),
+            TpSettingsGroup(
+              children: [
                 TpSettingsRow(
                   key: const ValueKey('my-bot-revoke'),
                   title: '撤銷',

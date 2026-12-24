@@ -250,7 +250,10 @@ void main() {
       await tester.tap(find.text('小美'));
       await tester.pumpAndSettle();
       final field = find.byKey(const ValueKey('expense-member-name-field'));
-      final label = find.descendant(of: field, matching: find.text('名稱'));
+      final label = find.descendant(
+        of: _cardOf(field),
+        matching: find.text('名稱'),
+      );
       expect(
         tester.getRect(label).top,
         greaterThan(tester.getRect(_cardOf(field)).top),

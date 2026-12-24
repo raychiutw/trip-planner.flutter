@@ -2,10 +2,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/adaptive.dart';
+import '../../models/display_format.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_form.dart';
 import '../../ui/tp_tap_target.dart';
 import '../../theme/button_styles.dart';
+import 'trip_card.dart';
 import 'trip_search.dart';
 
 /// 下拉箭頭相對標題的不透明度 —— 次要提示，比標題淡一階。
@@ -186,19 +189,25 @@ class _TripPickerSheetState extends State<_TripPickerSheet> {
     super.dispose();
   }
 
-  String _title(TripSummary trip) {
-    final title = trip.title?.trim();
-    return title == null || title.isEmpty ? trip.name : title;
-  }
+  List<TripSummary> get _recent => [...widget.trips]
+    ..sort((a, b) {
+      final current = widget.currentTripId;
+      if (a.tripId == current || b.tripId == current) {
+        return a.tripId == b.tripId
+            ? 0
+            : a.tripId == current
+            ? -1
+            : 1;
+      }
+      return (b.updatedAt ?? '').compareTo(a.updatedAt ?? '');
+    });
 
   @override
   Widget build(BuildContext context) {
-    final trips = searchTrips(widget.trips, _query);
-    final colors = Theme.of(context).colorScheme;
-
+    final trips = searchTrips(_recent, _query);
     return Column(
       key: const ValueKey('trip-picker-sheet'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
@@ -209,17 +218,6 @@ class _TripPickerSheetState extends State<_TripPickerSheet> {
             onChanged: (value) => setState(() => _query = value),
           ),
         ),
-        const SizedBox(height: TpSpacing.s4),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-          child: Text(
-            '最近的行程',
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(color: colors.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(height: TpSpacing.s2),
         Expanded(
           child: trips.isEmpty
               ? Center(
@@ -228,50 +226,56 @@ class _TripPickerSheetState extends State<_TripPickerSheet> {
                     child: Text(
                       '找不到行程',
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
                 )
-              : ListView.separated(
-                  itemCount: trips.length,
-                  separatorBuilder: (context, index) => Divider(
-                    height: 1,
-                    indent: 56,
-                    color: colors.outlineVariant,
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(TpSpacing.s4),
+                  child: TpFormSection(
+                    title: _query.trim().isEmpty ? '最近的行程' : '搜尋結果',
+                    children: [
+                      for (final trip in trips)
+                        TpFormChoiceRow(
+                          key: ValueKey('trip-picker-item-${trip.tripId}'),
+                          leading: const _TripBadge(),
+                          label: trip.displayTitle,
+                          subtitle: _subtitle(trip),
+                          selected: trip.tripId == widget.currentTripId,
+                          onSelected: () => widget.onSelected(trip.tripId),
+                        ),
+                    ],
                   ),
-                  itemBuilder: (context, index) {
-                    final trip = trips[index];
-                    final selected = trip.tripId == widget.currentTripId;
-                    final meta = [
-                      if (trip.countries?.trim().isNotEmpty ?? false)
-                        trip.countries!.trim(),
-                      if (trip.totalDays != null) '${trip.totalDays} 天',
-                    ].join(' · ');
-                    return ListTile(
-                      key: ValueKey('trip-picker-item-${trip.tripId}'),
-                      selected: selected,
-                      minTileHeight: 56,
-                      leading: Icon(
-                        CupertinoIcons.map,
-                        color: selected
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
-                      ),
-                      title: Text(_title(trip)),
-                      subtitle: meta.isEmpty ? null : Text(meta),
-                      trailing: selected
-                          ? Icon(
-                              CupertinoIcons.check_mark,
-                              color: colors.primary,
-                            )
-                          : null,
-                      onTap: () => widget.onSelected(trip.tripId),
-                    );
-                  },
                 ),
         ),
       ],
+    );
+  }
+
+  static String? _subtitle(TripSummary trip) {
+    final parts = [
+      ?formatTripDateRange(trip.startDate, trip.endDate),
+      if (trip.role case final role?) role == 'owner' ? '我的' : '共編',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+}
+
+class _TripBadge extends StatelessWidget {
+  const _TripBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = Theme.of(context).colorScheme.tone(TpTone.brown);
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: tone.container,
+        borderRadius: BorderRadius.circular(TpRadius.md),
+      ),
+      child: Icon(CupertinoIcons.briefcase, size: 20, color: tone.foreground),
     );
   }
 }

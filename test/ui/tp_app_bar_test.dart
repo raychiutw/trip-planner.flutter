@@ -86,58 +86,52 @@ const _quickMenuItems = [
   ),
 ];
 
-void _expectCompleteLabel(WidgetTester tester, String label) {
-  final text = tester.renderObject<RenderParagraph>(find.text(label));
-  expect(text.didExceedMaxLines, isFalse);
-  expect(text.textScaler.scale(10), closeTo(13.5, 0.001));
-  final button = find.ancestor(
-    of: find.text(label),
-    matching: find.byType(TpToolbarTextButton),
-  );
-  expect(tester.getSize(button).width, greaterThan(text.size.width));
-  expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
-}
-
 void main() {
-  testWidgets('large sheet 返回與關閉字符保留品牌 tint 且分別可操作', (tester) async {
+  testWidgets('large sheet 的子頁只有 ‹，第一層的 ✕ 才關閉，字符都用品牌色', (tester) async {
     var backs = 0;
     var closes = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: TpLargeSheetNavigationScope(
-          onClose: () => closes++,
-          child: Scaffold(
-            appBar: TpAppBar(
-              title: const Text('行程詳情'),
-              role: TpAppBarRole.detail,
-              onBack: () => backs++,
+    Future<void> pump(TpAppBarRole role) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: TpLargeSheetNavigationScope(
+            onClose: () => closes++,
+            child: Scaffold(
+              appBar: TpAppBar(
+                title: const Text('行程詳情'),
+                role: role,
+                onBack: () => backs++,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    for (final symbol in [CupertinoIcons.back, CupertinoIcons.xmark]) {
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectGlyph(IconData symbol) {
       final glyph = tester.widget<RichText>(
         find.descendant(
           of: find.byIcon(symbol),
           matching: find.byType(RichText),
         ),
       );
-      expect(
-        glyph.text.style?.color,
-        AppTheme.light().colorScheme.primary,
-        reason: 'sheet 的返回與關閉實際字符使用同一品牌前景',
-      );
+      expect(glyph.text.style?.color, AppTheme.light().colorScheme.primary);
     }
+
+    await pump(TpAppBarRole.detail);
+    expectGlyph(CupertinoIcons.back);
+    expect(find.byIcon(CupertinoIcons.xmark), findsNothing);
     await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
     await tester.pumpAndSettle();
-    expect(backs, 1);
-    expect(closes, 0);
+    expect((backs, closes), (1, 0));
+
+    await pump(TpAppBarRole.modalContent);
+    expectGlyph(CupertinoIcons.xmark);
+    expect(find.byIcon(CupertinoIcons.back), findsNothing);
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
-    expect(closes, 1);
+    expect((backs, closes), (1, 1));
   });
   testWidgets('群組內的 bar button 可用 Tab 與 Enter 個別啟用', (tester) async {
     final calls = <String>[];
@@ -1861,10 +1855,10 @@ void main() {
     );
 
     final scheme = AppTheme.light().colorScheme;
-    final primary = tester.widget<TextButton>(
+    final primary = tester.widget<IconButton>(
       find.descendant(
         of: find.byKey(const ValueKey('tp-app-bar-primary-action')),
-        matching: find.byType(TextButton),
+        matching: find.byType(IconButton),
       ),
     );
     const resting = <WidgetState>{};
@@ -1879,21 +1873,14 @@ void main() {
       reason: '底色著色後，文字改用 onPrimary 才有對比',
     );
 
-    // 一列只有一個 prominent，且置於尾端。
-    final prominentButtons = tester
-        .widgetList<TpToolbarTextButton>(find.byType(TpToolbarTextButton))
-        .where((button) => button.prominent)
-        .toList();
-    expect(prominentButtons.length, 1);
-    expect(prominentButtons.single.label, '儲存');
-
-    // 取消是次要動作：同樣大小的灰底膠囊，不著色。
-    final cancel = tester.widget<TextButton>(
-      find.ancestor(of: find.text('取消'), matching: find.byType(TextButton)),
-    );
+    expect(find.byType(TpToolbarConfirmButton), findsOneWidget);
     expect(
-      cancel.style?.backgroundColor?.resolve(resting),
-      scheme.surfaceContainerHigh,
+      find.descendant(
+        of: find.byKey(const ValueKey('tp-app-bar-leading')),
+        matching: find.byType(TpToolbarGlassButton),
+      ),
+      findsOneWidget,
+      reason: '取消是次要動作，不著色',
     );
   });
 
@@ -2028,7 +2015,7 @@ void main() {
             child: TpLargeSheetNavigationScope(
               onClose: () {},
               child: const TpAppBar(
-                role: TpAppBarRole.detail,
+                role: TpAppBarRole.modalContent,
                 title: Text('共編設定'),
                 accountEntry: TpAccountAvatarButton(),
               ),
@@ -2119,9 +2106,7 @@ void main() {
     expect(tester.takeException(), isAssertionError);
   });
 
-  testWidgets('modal form exposes Cancel and the explicit submit verb', (
-    tester,
-  ) async {
+  testWidgets('填表頁左 ✕「取消」、右 ✓，讀屏念出動作名稱', (tester) async {
     var cancelled = false;
     var saved = false;
     await tester.pumpWidget(
@@ -2138,8 +2123,8 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('取消'));
-    await tester.tap(find.text('儲存'));
+    await tester.tap(find.byTooltip('取消'));
+    await tester.tap(find.byTooltip('儲存'));
 
     expect(cancelled, isTrue);
     expect(saved, isTrue);
@@ -2167,9 +2152,7 @@ void main() {
     expect(done, isTrue);
   });
 
-  testWidgets('modal form keeps the complete Cancel label at large text', (
-    tester,
-  ) async {
+  testWidgets('填表頁的 ✕ 與 ✓ 在大字級仍是 44pt', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -2196,7 +2179,9 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    _expectCompleteLabel(tester, '取消');
+    for (final label in ['取消', '儲存']) {
+      expect(tester.getSize(find.byTooltip(label)), const Size.square(44));
+    }
   });
 
   testWidgets('sheet header centers its title between optional controls', (
@@ -2553,9 +2538,7 @@ void main() {
     },
   );
 
-  testWidgets('large sheet modal form fits Cancel and its submit action', (
-    tester,
-  ) async {
+  testWidgets('large sheet 的填表頁只有 ✕ 與 ✓', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -2597,8 +2580,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    _expectCompleteLabel(tester, '取消');
-    _expectCompleteLabel(tester, '儲存');
+    for (final label in ['取消', '儲存']) {
+      expect(tester.getSize(find.byTooltip(label)), const Size.square(44));
+    }
     expect(find.byKey(const ValueKey('app-large-sheet-close')), findsNothing);
   });
 
@@ -2614,7 +2598,7 @@ void main() {
             builder: (context) {
               return Scaffold(
                 appBar: TpAppBar(
-                  role: TpAppBarRole.detail,
+                  role: TpAppBarRole.modalContent,
                   title: const Text('Sheet'),
                   actions: [
                     TpToolbarIconButton(

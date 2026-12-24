@@ -16,6 +16,7 @@ import '../features/expense/expense_pane_link.dart';
 import '../features/expense/expense_screen.dart';
 import '../features/expense/expense_settlement_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
+import '../features/favorites/favorites_providers.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
 import '../features/invite/invite_screen.dart';
@@ -163,17 +164,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: '/collab/:tripId',
-        builder: (context, state) =>
-            CollabScreen(tripId: state.pathParameters['tripId']!),
-      ),
-      GoRoute(
-        path: '/share-trip/:tripId',
-        redirect: toRightPane(TripPaneTask.share),
-        builder: (context, state) =>
-            ShareScreen(tripId: state.pathParameters['tripId']!),
-      ),
-      GoRoute(
         path: '/oauth/consent',
         builder: (context, state) =>
             const InvalidLinkScreen(message: '請返回原本的瀏覽器，從該處重新完成授權。'),
@@ -253,7 +243,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             navigationShell: navigationShell,
             showRootTab:
                 isShellContentLocation(state.uri.path) &&
-                ref.watch(authStateProvider).value != null,
+                ref.watch(authStateProvider).value != null &&
+                !(state.uri.path == RootTab.favorites.path &&
+                    ref.watch(favoritesSelectingProvider)),
             showSidebar: ref.watch(authStateProvider).value != null,
             exploreSelected: state.uri.path == AppShell.explorePath,
             accountPage: state.uri.queryParameters['account'],
@@ -263,7 +255,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         branches: [
           for (final tab in RootTab.values)
             StatefulShellBranch(
-              routes: [_rootTabRoute(tab, mapBuilder, toExpensePane)],
+              routes: [
+                _rootTabRoute(tab, mapBuilder, toExpensePane),
+                if (tab == RootTab.trips) ...[
+                  GoRoute(
+                    path: '/collab/:tripId',
+                    builder: (context, state) =>
+                        CollabScreen(tripId: state.pathParameters['tripId']!),
+                  ),
+                  GoRoute(
+                    path: '/share-trip/:tripId',
+                    redirect: toRightPane(TripPaneTask.share),
+                    builder: (context, state) =>
+                        ShareScreen(tripId: state.pathParameters['tripId']!),
+                  ),
+                ],
+              ],
             ),
         ],
       ),
@@ -385,7 +392,8 @@ GoRoute _rootTabRoute(
     routes: [
       GoRoute(
         path: 'explore',
-        builder: (context, state) => const ExploreScreen(),
+        builder: (context, state) =>
+            ExploreScreen(fromFavorites: state.extra == exploreFromFavorites),
       ),
       GoRoute(
         path: ':favoriteId/add-to-trip',

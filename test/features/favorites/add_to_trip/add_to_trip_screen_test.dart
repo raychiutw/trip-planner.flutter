@@ -1031,19 +1031,11 @@ void main() {
       final selector = find.byKey(
         ValueKey(emptyTrips ? 'add-to-trip-trip' : 'add-to-trip-day'),
       );
-      expect(
-        tester
-            .widget<TextButton>(
-              find.descendant(of: selector, matching: find.byType(TextButton)),
-            )
-            .onPressed,
-        isNull,
-      );
       await tester.tap(selector);
       await tester.pumpAndSettle();
-      expect(find.text(emptyTrips ? '選擇行程' : '選擇日期'), findsNothing);
+      expect(find.byType(TpActionSheet), findsNothing);
 
-      final button = tester.widget<TpToolbarTextButton>(
+      final button = tester.widget<TpToolbarConfirmButton>(
         find.byKey(const ValueKey('add-to-trip-submit')),
       );
       expect(button.onPressed, isNull);
@@ -1088,7 +1080,7 @@ void main() {
       expect(find.text('沖繩'), findsOneWidget);
       expect(find.text('Day 1'), findsOneWidget);
     }
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('開啟表單'), findsOneWidget);
     expect(find.byType(AddToTripScreen), findsNothing);
@@ -1124,7 +1116,7 @@ void main() {
       expect(find.text('沖繩'), findsOneWidget);
       expect(find.text('Day 1'), findsOneWidget);
     }
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('開啟表單'), findsOneWidget);
     expect(find.byType(AddToTripScreen), findsNothing);
@@ -1198,9 +1190,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('加入行程：首里城'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('加入'), findsOneWidget);
+    expect(find.text('加入行程'), findsOneWidget);
+    expect(find.text('首里城'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
+    expect(find.byTooltip('加入'), findsOneWidget);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
     verify(favRepo.fetchFavorites).called(1);
   });
@@ -1221,7 +1214,7 @@ void main() {
     await tester.pumpWidget(buildScoped(AddToTripRouteScreen(uri: uri)));
     await tester.pumpAndSettle();
 
-    expect(find.text('加入行程：美麗海水族館'), findsOneWidget);
+    expect(find.text('美麗海水族館'), findsOneWidget);
   });
 
   testWidgets('route loader：direct query 缺資料時顯示明確錯誤', (tester) async {
@@ -1401,13 +1394,12 @@ void main() {
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('add-to-trip-progress')), findsNothing);
+    expect(find.bySemanticsLabel('正在加入行程'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('add-to-trip-submit')));
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('add-to-trip-progress')), findsOneWidget);
-    expect(find.text('正在加入行程…'), findsOneWidget);
+    expect(find.bySemanticsLabel('正在加入行程'), findsOneWidget);
 
     pending.complete();
     await tester.pumpAndSettle();
@@ -1543,7 +1535,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final button = tester.widget<TpToolbarTextButton>(
+    final button = tester.widget<TpToolbarConfirmButton>(
       find.byKey(const ValueKey('add-to-trip-submit')),
     );
     expect(button.onPressed, isNull);

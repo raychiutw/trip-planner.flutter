@@ -3,20 +3,22 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/my_trips.dart';
+import 'package:tripline/models/trip.dart';
+import 'package:tripline/models/user.dart';
 import 'package:tripline/ui/tp_dialog.dart';
-import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/collab_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/trips/collab/collab_screen.dart';
 import 'package:tripline/models/trip_member.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/ui/tp_field_hint.dart';
-import 'package:tripline/ui/tp_app_bar.dart';
-import 'package:tripline/ui/tp_button.dart';
+import 'package:tripline/ui/tp_form.dart';
+import 'package:tripline/ui/tp_picker_field.dart';
 
 class _MockCollabRepo extends Mock implements CollabRepository {}
 
@@ -24,6 +26,12 @@ const _members = [
   TripMember(id: 1, email: 'owner@x.com', role: 'owner', userId: 'u1'),
   TripMember(id: 2, email: 'v@x.com', role: 'viewer', userId: 'u2'),
 ];
+
+class _FakeAuth extends AuthNotifier {
+  @override
+  Future<UserInfo?> build() async =>
+      const UserInfo(id: 'u1', email: 'owner@x.com', displayName: 'Ray');
+}
 
 void main() {
   late _MockCollabRepo repo;
@@ -34,10 +42,39 @@ void main() {
     when(() => repo.fetchInvites(any())).thenAnswer((_) async => const []);
   });
 
-  Widget buildApp() {
+  List<Override> overrides({String? role = 'owner'}) => [
+    collabRepositoryProvider.overrideWithValue(repo),
+    authStateProvider.overrideWith(_FakeAuth.new),
+    myTripsProvider.overrideWith(
+      (ref) => Stream.value([
+        TripSummary(
+          tripId: 'okinawa',
+          name: 'okinawa',
+          title: '沖繩五日行',
+          role: role,
+        ),
+      ]),
+    ),
+  ];
+
+  Future<void> reach(WidgetTester tester, Finder target) async {
+    final scroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('collab-content')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (var i = 0; i < 20 && target.hitTestable().evaluate().isEmpty; i++) {
+      await tester.drag(scroll, const Offset(0, -120));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Widget buildApp({String? role = 'owner'}) {
     return ProviderScope(
       retry: (retryCount, error) => null,
-      overrides: [collabRepositoryProvider.overrideWithValue(repo)],
+      overrides: overrides(role: role),
       child: MaterialApp(
         theme: AppTheme.light(),
         home: const CollabScreen(tripId: 'okinawa'),
@@ -48,32 +85,8 @@ void main() {
   testWidgets('owner → 顯示成員清單', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    expect(find.text('owner@x.com'), findsOneWidget);
+    expect(find.text('owner@x.com（你）'), findsOneWidget);
     expect(find.text('v@x.com'), findsOneWidget);
-  });
-
-  testWidgets('shell 外的共編設定保留可達的帳號入口', (tester) async {
-    var accountOpened = false;
-    await tester.pumpWidget(
-      ProviderScope(
-        retry: (retryCount, error) => null,
-        overrides: [collabRepositoryProvider.overrideWithValue(repo)],
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          builder: (context, child) => TpAccountActionScope(
-            onOpen: (_) => accountOpened = true,
-            child: child!,
-          ),
-          home: const CollabScreen(tripId: 'okinawa'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final account = find.byKey(const ValueKey('account-avatar-button'));
-    expect(account, findsOneWidget);
-    await tester.tap(account);
-    expect(accountOpened, isTrue);
   });
 
   testWidgets('regular width 置中限制共編內容寬度', (tester) async {
@@ -115,7 +128,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         retry: (_, _) => null,
-        overrides: [collabRepositoryProvider.overrideWithValue(repo)],
+        overrides: overrides(),
         child: MaterialApp(
           theme: AppTheme.light(),
           builder: (context, child) => MediaQuery(
@@ -208,14 +221,14 @@ void main() {
     verifyNever(() => repo.revokeInvite(tripId: 'okinawa', email: 'b@x.com'));
   });
 
-  testWidgets('共編 email 欄位有常駐 label 並關閉自動修正', (tester) async {
+  testWidgets('電子郵件欄位有名稱並關閉自動修正', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('collab-email')),
     );
-    expect(field.decoration?.labelText, 'Email');
+    expect(field.decoration?.hintText, '電子郵件');
     expect(field.autocorrect, isFalse);
     expect(field.autofillHints, contains(AutofillHints.email));
   });
@@ -224,41 +237,22 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    TpButton addButton() =>
-        tester.widget<TpButton>(find.byKey(const ValueKey('collab-add')));
-    expect(addButton().onPressed, isNull);
+    TpFormRow addButton() =>
+        tester.widget<TpFormRow>(find.byKey(const ValueKey('collab-add')));
+    expect(addButton().enabled, isFalse);
     expect(find.byKey(const ValueKey('collab-email-hint')), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('collab-email')), '  ');
     await tester.pump();
-    expect(addButton().onPressed, isNull);
+    expect(addButton().enabled, isFalse);
 
     await tester.enterText(
       find.byKey(const ValueKey('collab-email')),
       'b@x.com',
     );
     await tester.pump();
-    expect(addButton().onPressed, isNotNull);
+    expect(addButton().enabled, isTrue);
     expect(find.byKey(const ValueKey('collab-email-hint')), findsNothing);
-  });
-
-  testWidgets('未填說明字用共用的 TpFieldHint，與欄位內文左緣對齊（同註冊頁）', (tester) async {
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
-
-    final hint = find.byKey(const ValueKey('collab-email-hint'));
-    expect(
-      find.ancestor(of: hint, matching: find.byType(TpFieldHint)),
-      findsOneWidget,
-    );
-    // 說明字的左緣要與欄位內文（EditableText）對齊；差 2pt 以內是外框線寬。
-    final fieldText = tester.getTopLeft(
-      find.descendant(
-        of: find.byKey(const ValueKey('collab-email')),
-        matching: find.byType(EditableText),
-      ),
-    );
-    expect(tester.getTopLeft(hint).dx, closeTo(fieldText.dx, 2));
   });
 
   testWidgets('新增成員 → 輸入 email + 點新增 → invite', (tester) async {
@@ -278,6 +272,7 @@ void main() {
       'b@x.com',
     );
     await tester.pump();
+    await reach(tester, find.byKey(const ValueKey('collab-add')));
     await tester.tap(find.byKey(const ValueKey('collab-add')));
     await tester.pumpAndSettle();
 
@@ -330,8 +325,12 @@ void main() {
       find.byKey(const ValueKey('collab-email')),
       'pending@x.com',
     );
-    await tester.tap(find.widgetWithText(TpChip, '檢視成員'));
-    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('collab-role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('檢視成員').last);
+    await tester.pumpAndSettle();
+    await reach(tester, find.byKey(const ValueKey('collab-add')));
+    await reach(tester, find.byKey(const ValueKey('collab-add')));
     await tester.tap(find.byKey(const ValueKey('collab-add')));
     await tester.pump();
 
@@ -344,17 +343,15 @@ void main() {
       isTrue,
     );
     final progress = tester.widget<Semantics>(
-      find.descendant(
-        of: find.byKey(const ValueKey('collab-add')),
-        matching: find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.liveRegion == true,
-        ),
-      ),
+      find.byKey(const ValueKey('collab-add')),
     );
     expect(progress.properties.liveRegion, isTrue);
     expect(progress.properties.label, '正在新增共編成員');
 
-    await tester.tap(find.widgetWithText(TpChip, '共編成員'), warnIfMissed: false);
+    await tester.tap(
+      find.byKey(const ValueKey('collab-role')),
+      warnIfMissed: false,
+    );
     await tester.tap(
       find.byKey(const ValueKey('collab-add')),
       warnIfMissed: false,
@@ -369,8 +366,12 @@ void main() {
       'pending@x.com',
     );
     expect(
-      tester.widget<TpChip>(find.widgetWithText(TpChip, '檢視成員')).selected,
-      isTrue,
+      tester
+          .widget<TpPickerField<String>>(
+            find.byKey(const ValueKey('collab-role')),
+          )
+          .value,
+      'viewer',
     );
     verify(
       () => repo.invite(
@@ -400,6 +401,7 @@ void main() {
       'retry@x.com',
     );
     await tester.pump();
+    await reach(tester, find.byKey(const ValueKey('collab-add')));
     await tester.tap(find.byKey(const ValueKey('collab-add')));
     await tester.pumpAndSettle();
 
@@ -413,9 +415,9 @@ void main() {
     expect(find.byKey(const ValueKey('collab-action-error')), findsOneWidget);
     expect(
       tester
-          .widget<TpButton>(find.byKey(const ValueKey('collab-add')))
-          .onPressed,
-      isNotNull,
+          .widget<TpFormRow>(find.byKey(const ValueKey('collab-add')))
+          .enabled,
+      isTrue,
     );
   });
 
@@ -527,7 +529,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(attempts, 2);
-    expect(find.text('owner@x.com'), findsOneWidget);
+    expect(find.text('owner@x.com（你）'), findsOneWidget);
   });
 
   testWidgets('非 owner（403）→ 提示', (tester) async {
@@ -562,7 +564,7 @@ void main() {
           child: child!,
         ),
         home: ProviderScope(
-          overrides: [collabRepositoryProvider.overrideWithValue(repo)],
+          overrides: overrides(),
           child: const CollabScreen(tripId: 'okinawa'),
         ),
       ),
@@ -571,18 +573,22 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(
-      tester.getSize(find.byKey(const ValueKey('member-actions-2'))),
-      const Size(44, 44),
+      tester.getSize(find.byKey(const ValueKey('member-actions-2'))).height,
+      greaterThanOrEqualTo(44),
     );
     expect(find.byKey(const ValueKey('member-remove-2')), findsNothing);
   });
 
-  testWidgets('成員列上的「⋯」是不疊玻璃的內容列入口，仍有「成員動作」按鈕語意', (tester) async {
+  testWidgets('成員列直接顯示角色，點了可改角色或移除，按鈕念出是誰的角色', (tester) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
     final more = find.byKey(const ValueKey('member-actions-2'));
+    expect(
+      find.descendant(of: more, matching: find.text('檢視成員')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: more, matching: find.byType(GlassButton)),
       findsNothing,
@@ -590,7 +596,7 @@ void main() {
     );
     expect(
       tester
-          .getSemantics(find.bySemanticsLabel('成員動作').first)
+          .getSemantics(find.bySemanticsLabel('v@x.com的角色').first)
           .getSemanticsData()
           .flagsCollection
           .isButton,
@@ -631,5 +637,55 @@ void main() {
       findsOneWidget,
     );
     semantics.dispose();
+  });
+
+  testWidgets('擁有者看到行程、能力說明與「（你）」，自己只顯示角色不能改', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    expect(find.text('沖繩五日行'), findsOneWidget);
+    expect(find.text('你是擁有者，可以邀請、變更角色與移除成員。'), findsOneWidget);
+    expect(find.text('owner@x.com（你）'), findsOneWidget);
+    expect(find.text('擁有者'), findsOneWidget);
+    expect(find.byKey(const ValueKey('member-actions-1')), findsNothing);
+    expect(find.byKey(const ValueKey('member-actions-2')), findsOneWidget);
+  });
+
+  for (final (role, ability, canShare) in [
+    ('member', '你是共編成員，可以檢視與編輯此行程。', true),
+    ('viewer', '你是檢視成員，只能檢視此行程。', false),
+  ]) {
+    testWidgets('$role 只看得到自己能做什麼，不能邀請、改角色或移除', (tester) async {
+      when(() => repo.fetchMembers(any())).thenAnswer(
+        (_) async => throw const ApiError(
+          status: 403,
+          code: 'PERM_ADMIN_ONLY',
+          message: 'no',
+        ),
+      );
+      await tester.pumpWidget(buildApp(role: role));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(ability), findsOneWidget);
+      expect(find.byKey(const ValueKey('collab-invite-form')), findsNothing);
+      expect(find.byKey(const ValueKey('collab-email')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('collab-share')),
+        canShare ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  testWidgets('變更角色失敗顯示在成員那一組，不顯示在邀請表單', (tester) async {
+    when(() => repo.changeRole(2, 'member')).thenThrow(Exception('offline'));
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('member-actions-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('member-role-member-2')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('變更失敗，請稍後再試')).dy,
+      lessThan(tester.getTopLeft(find.text('邀請')).dy),
+    );
+    expect(find.byKey(const ValueKey('collab-action-error')), findsNothing);
   });
 }

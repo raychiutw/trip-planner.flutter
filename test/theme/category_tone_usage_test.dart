@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/features/expense/expense_widgets.dart';
@@ -82,10 +81,9 @@ void main() {
           poiName: '壽司',
           poiType: 'restaurant',
         ),
-        onRemove: () {},
       ),
     );
-    final icon = find.byIcon(CupertinoIcons.location_solid);
+    final icon = find.byIcon(Icons.restaurant);
     expect(tester.widget<Icon>(icon).color, _cocoa.text);
     expect(_containerUnder(tester, icon), _cocoa.container);
   });

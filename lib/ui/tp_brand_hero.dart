@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 import 'dynamic_type.dart';
 import 'tp_amount_text.dart';
+import 'tp_root_scaffold.dart';
 
 class TpBrandHeroStat {
   const TpBrandHeroStat({
@@ -86,16 +87,18 @@ class TpBrandHero extends StatelessWidget {
                 ),
               ],
             ),
-          Padding(
-            padding: EdgeInsets.only(top: eyebrow == null ? 0 : 6, bottom: 2),
-            child: titleTrailing == null
-                ? titleText
-                : Row(
-                    children: [
-                      Flexible(child: titleText),
-                      titleTrailing,
-                    ],
-                  ),
+          TpRootTitleAnchor(
+            child: Padding(
+              padding: EdgeInsets.only(top: eyebrow == null ? 0 : 6, bottom: 2),
+              child: titleTrailing == null
+                  ? titleText
+                  : Row(
+                      children: [
+                        Flexible(child: titleText),
+                        titleTrailing,
+                      ],
+                    ),
+            ),
           ),
           if (titleDetail case final titleDetail?)
             TpAmountText(

@@ -294,7 +294,7 @@ class _MapNotice extends StatelessWidget {
               ),
             ),
           ),
-          ?action,
+          if (action != null) ...[const SizedBox(width: TpSpacing.s3), action],
         ],
       ),
     );

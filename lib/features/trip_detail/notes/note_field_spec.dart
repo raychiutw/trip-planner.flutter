@@ -3,7 +3,7 @@ library;
 
 import 'package:flutter/services.dart';
 
-import 'package:flutter/material.dart' show BuildContext, TimeOfDay;
+import 'package:flutter/material.dart' show TimeOfDay;
 
 import '../../../models/display_format.dart';
 import '../../../models/note_section.dart';
@@ -247,11 +247,11 @@ TimeOfDay? noteTimeOfDay(String time) {
       : null;
 }
 
-String _shortDateTime(BuildContext context, String value) {
+String _shortDateTime(String value) {
   final (:date, :time) = splitNoteDateTime(value);
   return [
     formatMonthDay(date) ?? date,
-    noteTimeOfDay(time)?.format(context) ?? time,
+    time,
   ].where((part) => part.isNotEmpty).join(' ');
 }
 
@@ -279,11 +279,11 @@ String noteRowName(NoteSection section, NoteRow row) {
   return title.isEmpty ? '未命名${noteSectionTitles[section]}' : title;
 }
 
-String noteRowDetail(BuildContext context, NoteSection section, NoteRow row) {
+String noteRowDetail(NoteSection section, NoteRow row) {
   final fields = row.fields;
   switch (section) {
     case NoteSection.flights:
-      final departure = _shortDateTime(context, _text(fields, 'depart_at'));
+      final departure = _shortDateTime(_text(fields, 'depart_at'));
       return _join([
         if (departure.isNotEmpty) '$departure 出發',
         _text(fields, 'cabin_class'),
@@ -294,7 +294,7 @@ String noteRowDetail(BuildContext context, NoteSection section, NoteRow row) {
         splitNoteDateTime(_text(fields, 'check_out_at')).date,
       );
     case NoteSection.reservations:
-      final time = _shortDateTime(context, _text(fields, 'reserved_at'));
+      final time = _shortDateTime(_text(fields, 'reserved_at'));
       final people = int.tryParse(_text(fields, 'party_size')) ?? 0;
       return _join([
         time.isEmpty ? _optionLabel(section, fields) : time,
@@ -320,11 +320,7 @@ String _stay(String from, String to) {
   return _join(['${short(from)} – ${short(to)}', if (nights > 0) '$nights 晚']);
 }
 
-List<String> noteFilledLines(
-  BuildContext context,
-  NoteSection section,
-  NoteRow row,
-) {
+List<String> noteFilledLines(NoteSection section, NoteRow row) {
   final title = _noteTitle(section, row.fields);
   return [
     for (final spec in noteSectionSpecs(section))
@@ -333,7 +329,7 @@ List<String> noteFilledLines(
               value != title &&
               !(spec.type == NoteFieldType.integer && value == '0'))
         '${spec.fullName}：${switch (spec.type) {
-          NoteFieldType.datetime => _shortDateTime(context, value),
+          NoteFieldType.datetime => _shortDateTime(value),
           NoteFieldType.enumChoice => _optionLabel(section, row.fields),
           _ => value,
         }}',

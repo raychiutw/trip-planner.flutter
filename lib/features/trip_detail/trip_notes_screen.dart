@@ -567,8 +567,8 @@ class _Row extends StatelessWidget {
     final name = noteRowName(section, row);
     final viewing = onOpen == null;
     final detail = viewing
-        ? noteFilledLines(context, section, row).join('\n')
-        : noteRowDetail(context, section, row);
+        ? noteFilledLines(section, row).join('\n')
+        : noteRowDetail(section, row);
     final tel = section == NoteSection.emergency
         ? noteTelUri(row.fields['phone']?.toString() ?? '')
         : null;

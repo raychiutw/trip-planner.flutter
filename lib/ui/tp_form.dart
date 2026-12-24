@@ -34,7 +34,6 @@ class TpFormSection extends StatelessWidget {
   /// 這一組的錯誤（紅字，會宣告），顯示在卡片下方。
   final String? error;
 
-  /// 下方說明或錯誤的 key。
   final Key? noteKey;
 
   /// 分隔線不縮排（表格）。
@@ -44,7 +43,7 @@ class TpFormSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget note(String text, Color color) => Padding(
+    Widget note(String text, Color color, {Key? key}) => Padding(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
         TpSpacing.s2,
@@ -53,7 +52,7 @@ class TpFormSection extends StatelessWidget {
       ),
       child: Text(
         text,
-        key: noteKey,
+        key: key,
         style: theme.textTheme.bodySmall?.copyWith(color: color),
       ),
     );
@@ -89,10 +88,14 @@ class TpFormSection extends StatelessWidget {
           if (error case final error?)
             Semantics(
               liveRegion: true,
-              child: note(error, theme.colorScheme.error),
+              child: note(error, theme.colorScheme.error, key: noteKey),
             ),
           if (footer case final footer?)
-            note(footer, theme.colorScheme.onSurfaceVariant),
+            note(
+              footer,
+              theme.colorScheme.onSurfaceVariant,
+              key: error == null ? noteKey : null,
+            ),
         ],
       ),
     );
@@ -425,6 +428,11 @@ class TpFormTextField extends StatelessWidget {
     this.textInputAction,
     this.onChanged,
     this.onSubmitted,
+    this.obscureText = false,
+    this.autofocus = false,
+    this.autocorrect = true,
+    this.autofillHints,
+    this.trailing,
   });
 
   final Key? fieldKey;
@@ -442,12 +450,19 @@ class TpFormTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final bool obscureText;
+  final bool autofocus;
+
+  final bool autocorrect;
+  final Iterable<String>? autofillHints;
+
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hint = this.hint ?? label;
-    return ValueListenableBuilder(
+    final field = ValueListenableBuilder(
       valueListenable: controller,
       builder: (context, value, child) => MergeSemantics(
         child: Semantics(
@@ -467,6 +482,11 @@ class TpFormTextField extends StatelessWidget {
         textInputAction: textInputAction,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
+        obscureText: obscureText,
+        autofocus: autofocus,
+        autocorrect: autocorrect && !obscureText,
+        enableSuggestions: autocorrect && !obscureText,
+        autofillHints: autofillHints,
         scrollPadding: EdgeInsets.fromLTRB(20, 20, 20, maxLines == 1 ? 20 : 96),
         style: theme.textTheme.bodyLarge,
         decoration: InputDecoration(
@@ -487,6 +507,14 @@ class TpFormTextField extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (trailing == null) return field;
+    return Row(
+      children: [
+        Expanded(child: field),
+        trailing!,
+        const SizedBox(width: TpSpacing.s1),
+      ],
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,7 +57,7 @@ void main() {
   final submit = find.byKey(const ValueKey('change-password-submit'));
 
   bool submitEnabled(WidgetTester tester) =>
-      tester.widget<TpToolbarTextButton>(submit).onPressed != null;
+      tester.widget<TpToolbarConfirmButton>(submit).onPressed != null;
   TextField inner(WidgetTester tester, Finder f) => tester.widget<TextField>(f);
 
   Future<void> fill(WidgetTester tester, String cur, String nw) async {
@@ -88,9 +89,10 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    final decoration = inner(tester, next).decoration!;
-    expect(decoration.helperMaxLines, greaterThanOrEqualTo(3));
-    expect(decoration.helperText, contains('這台維持登入'));
+    final note = tester.renderObject<RenderParagraph>(
+      find.textContaining('這台維持登入'),
+    );
+    expect(note.didExceedMaxLines, isFalse);
   });
 
   testWidgets('顯示／隱藏切換新密碼', (tester) async {
