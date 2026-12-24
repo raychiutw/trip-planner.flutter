@@ -42,6 +42,7 @@ import 'entry_mutations.dart';
 import 'entry_place_picker_screen.dart';
 import 'entry_poi_screen.dart';
 import 'trip_providers.dart';
+import 'unsaved_inline_edits.dart';
 import 'widgets/day_card.dart';
 import 'widgets/entry_edit_sheet.dart';
 import 'widgets/entry_map_links.dart';
@@ -623,6 +624,35 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
         (widget.days.isEmpty ? 1 : widget.days.first.dayNum);
     _notifyActiveDayAfterFrame();
     _scheduleInitialFocusScroll();
+    widget.inlineEdit.addListener(_restoreUnsavedEdit);
+    ref.listenManual(
+      unsavedInlineEditsProvider,
+      (_, _) => _restoreUnsavedEdit(),
+    );
+    _restoreUnsavedEdit();
+  }
+
+  /// 上次離開時沒存成的輸入：帶回編輯器，一次一個。
+  void _restoreUnsavedEdit() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.inlineEdit.isActive || !widget.canEdit) return;
+      final key = ref
+          .read(unsavedInlineEditsProvider)
+          .keys
+          .where((key) => key.tripId == widget.tripId)
+          .firstOrNull;
+      if (key == null) return;
+      if (!_entryKeys.containsKey(key.entryId)) {
+        ref.read(unsavedInlineEditsProvider.notifier).remove(key);
+        showAppError(context, '此停留點已被刪除，你的修改無法儲存');
+        return;
+      }
+      if (key.field == InlineEditField.note &&
+          !_expandedEntryIds.contains(key.entryId)) {
+        setState(() => _expandedEntryIds.add(key.entryId));
+      }
+      unawaited(widget.inlineEdit.open(key.entryId, key.field));
+    });
   }
 
   @override
@@ -649,6 +679,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
           (widget.days.isEmpty ? 1 : widget.days.first.dayNum);
       _notifyActiveDayAfterFrame();
       _scheduleInitialFocusScroll();
+      _restoreUnsavedEdit();
       return;
     }
     if (!oldWidget.isEditing && widget.isEditing) {
@@ -777,6 +808,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
       return;
     }
     final hadChanges = widget.inlineEdit.hasChanges;
+    widget.inlineEdit.abandon();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.inlineEdit.discard();
@@ -1063,6 +1095,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
 
   @override
   void dispose() {
+    widget.inlineEdit.removeListener(_restoreUnsavedEdit);
     _stopAutoScroll();
     _scrollController.dispose();
     super.dispose();

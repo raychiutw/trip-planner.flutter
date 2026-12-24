@@ -28,7 +28,9 @@ class AppErrorBannerInset extends StatelessWidget {
 }
 
 /// 顯示會持續留在畫面上的錯誤訊息，直到使用者關閉或重試。
-void showAppError(
+///
+/// 回傳的函式收掉這一則；已被別則取代時不動作。
+VoidCallback showAppError(
   BuildContext context,
   String message, {
   VoidCallback? onRetry,
@@ -83,4 +85,9 @@ void showAppError(
       if (shown == _bannerSerial) _bannerVisible.value = false;
     }),
   );
+  return () {
+    if (messenger.mounted && _bannerVisible.value && shown == _bannerSerial) {
+      dismiss();
+    }
+  };
 }

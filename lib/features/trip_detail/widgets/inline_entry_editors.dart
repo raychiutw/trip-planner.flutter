@@ -9,22 +9,25 @@ import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../api/api_client.dart' show isOfflineError;
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../api/trip_repository.dart';
+import '../../../app/app_feedback.dart';
 import '../../../models/entry.dart';
 import '../../../models/field_merge.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_button.dart';
 import '../../../ui/tp_compact_time_field.dart';
 import '../entry_mutations.dart';
+import '../unsaved_inline_edits.dart';
 import 'entry_edit_sheet.dart' show entryTimeRangeValid;
 import 'entry_field_merge.dart';
 import 'keep_my_version_confirm.dart';
 
-enum InlineEditField { time, note }
+export '../unsaved_inline_edits.dart' show InlineEditField;
 
 /// 目前開著的就地編輯器。離開畫面、排序或開啟其他工作前先呼叫 [close]。
 class InlineEditController extends ChangeNotifier {
@@ -58,9 +61,12 @@ class InlineEditController extends ChangeNotifier {
     return true;
   }
 
+  /// 停留點已不存在：移除編輯器時不再存。
+  void abandon() => _editor?._settled = true;
+
   /// 放棄輸入並關閉。
   void discard() {
-    _editor?._settled = true;
+    abandon();
     _finish();
   }
 
@@ -92,7 +98,14 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   late final EntryMutations mutations = ref.read(
     entryMutationsProvider(tripId).notifier,
   );
+  late final UnsavedInlineEdits unsavedEdits = ref.read(
+    unsavedInlineEditsProvider.notifier,
+  );
+  late BuildContext _rootContext;
+  GoRouter? _router;
+  String? _owner;
   Future<bool>? _saving;
+  Object? _failure;
   String? _error;
 
   /// 已存好或已放棄：移除時不必再存。
@@ -109,6 +122,18 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   /// 使用者同意以自己的版本覆蓋。
   void acceptConflict();
 
+  InlineEditField get field;
+  TimelineEntry get entry;
+
+  /// 輸入本身有問題、不能送出的原因。
+  String? get blockedReason;
+
+  /// 目前的輸入，離開畫面後留著用。
+  UnsavedInlineEdit capture();
+
+  /// 套回上次沒存成的輸入。
+  void restore(UnsavedInlineEdit edit);
+
   /// 送出；成功後把新值交給時間軸並排定重新讀取。
   Future<void> send();
 
@@ -117,22 +142,102 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     super.initState();
     repository;
     mutations;
+    _owner = unsavedEdits.owner;
     controller._editor = this;
+    final key = _unsavedKey;
+    final unsaved = ref.read(unsavedInlineEditsProvider)[key];
+    if (unsaved == null) return;
+    _error = unsaved.error;
+    restore(unsaved);
+    if (!isDirty) _error = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      controller._setHasChanges(isDirty);
+      unsavedEdits.remove(key);
+    });
+  }
+
+  UnsavedInlineEditKey get _unsavedKey =>
+      (tripId: tripId, entryId: entry.id, field: field);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rootContext = Navigator.of(context, rootNavigator: true).context;
+    _router = GoRouter.maybeOf(context);
   }
 
   @override
   void dispose() {
     if (identical(controller._editor, this)) controller._editor = null;
     // 還開著就被移走（例如換行程）：能存的照樣存。
-    if (!_settled &&
-        _saving == null &&
-        isDirty &&
-        canSave &&
-        conflict == null) {
-      unawaited(send().catchError((Object _) {}));
-    }
+    if (!_settled && isDirty) unawaited(_saveAfterLeaving());
     super.dispose();
   }
+
+  Future<void> _saveAfterLeaving() async {
+    final edit = capture();
+    final key = _unsavedKey;
+    final name = entry.master?.name ?? entry.title;
+    final context = _rootContext;
+    final router = _router;
+    final blocked = conflict == null ? blockedReason : '協作者也修改了$conflict';
+    if (_saving case final saving?) {
+      if (await saving) return;
+    } else if (blocked != null) {
+      await Future<void>.value();
+    } else {
+      _failure = null;
+      try {
+        await send();
+        return;
+      } on Object catch (error) {
+        _failure = error;
+      }
+    }
+    if (!unsavedEdits.ownedBy(_owner)) return;
+    final failure = _failure;
+    final gone = failure is ApiError && failure.status == 404;
+    final canReturn = !gone && !(failure is ApiError && failure.status == 403);
+    final reason = switch (failure) {
+      null => blocked ?? '請再儲存一次',
+      _ when gone => '此停留點已被刪除',
+      final Exception error => describe(error),
+      _ => '儲存失敗，請稍後再試',
+    };
+    final what = field == InlineEditField.time ? '時間' : '備註';
+    VoidCallback? dismiss;
+    if (context.mounted) {
+      dismiss = showAppError(
+        context,
+        '「$name」的$what沒有存到。$reason',
+        retryLabel: '回去處理',
+        onRetry: canReturn && router != null
+            ? () => router.go(
+                '/trips/${Uri.encodeComponent(key.tripId)}'
+                '?entry=${key.entryId}',
+              )
+            : null,
+      );
+    }
+    if (!canReturn) return;
+    unsavedEdits.keep(
+      key,
+      UnsavedInlineEdit(
+        base: edit.base,
+        ours: edit.ours,
+        version: edit.version,
+        poiId: edit.poiId,
+        stale: edit.stale || _isStale(failure),
+        error: failure == null ? null : reason,
+        dismissNotice: dismiss,
+      ),
+      owner: _owner,
+    );
+  }
+
+  static bool _isStale(Object? error) =>
+      error is ApiError && error.status == 409 && error.code == 'STALE_ENTRY';
 
   void changed(VoidCallback change) {
     _settled = false;
@@ -151,12 +256,14 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       acceptConflict();
     }
     setState(() => _error = null);
+    _failure = null;
     try {
       await send();
       _settled = true;
       unawaited(HapticFeedback.lightImpact());
       return true;
     } on Exception catch (error) {
+      _failure = error;
       if (mounted) setState(() => _error = describe(error));
       return false;
     }
@@ -254,12 +361,50 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
   int? _staleVersion;
   String? _notice;
 
+  static const _staleMessage = '協作者更新了此停留點，無法直接儲存；你的修改已保留，正在載入新版。';
+  static const _invalidRange = '結束時間需晚於開始時間';
   static const _labels = {'startTime': '開始時間', 'endTime': '結束時間'};
 
   @override
   InlineEditController get controller => widget.controller;
   @override
   String get tripId => widget.tripId;
+
+  @override
+  InlineEditField get field => InlineEditField.time;
+  @override
+  TimelineEntry get entry => _entry;
+  @override
+  String? get blockedReason => _staleVersion != null
+      ? _staleMessage
+      : entryTimeRangeValid(_start, _end)
+      ? null
+      : _invalidRange;
+
+  @override
+  UnsavedInlineEdit capture() => UnsavedInlineEdit(
+    base: _base,
+    ours: _ours,
+    version: _entry.version,
+    stale: _staleVersion != null,
+  );
+
+  @override
+  void restore(UnsavedInlineEdit edit) {
+    _base = edit.base;
+    _start = _parse(edit.ours['startTime'] as String?);
+    _end = _parse(edit.ours['endTime'] as String?);
+    if (edit.stale) _staleVersion = edit.version;
+    if (widget.entry.version >= edit.version) {
+      _merge(widget.entry);
+    } else {
+      _entry = widget.entry.withTimes(
+        startTime: widget.entry.startTime,
+        endTime: widget.entry.endTime,
+        version: edit.version,
+      );
+    }
+  }
 
   EntryFields get _ours => {
     ..._base,
@@ -340,7 +485,7 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
         endTime: end,
       );
     } on ApiError catch (error) {
-      if (error.status == 409 && error.code == 'STALE_ENTRY') {
+      if (_InlineEditorState._isStale(error)) {
         if (mounted && _entry.version == entry.version) {
           _staleVersion = entry.version;
         }
@@ -364,9 +509,8 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
   }, entryId: _entry.id);
 
   @override
-  String describe(Exception error) =>
-      error is ApiError && error.status == 409 && error.code == 'STALE_ENTRY'
-      ? '協作者更新了此停留點，無法直接儲存；你的修改已保留，正在載入新版。'
+  String describe(Exception error) => _InlineEditorState._isStale(error)
+      ? _staleMessage
       : super.describe(error);
 
   void _set(bool isStart, TimeOfDay? value) => changed(() {
@@ -397,7 +541,7 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _field(true),
-        _field(false, errorText: valid ? null : '結束時間需晚於開始時間'),
+        _field(false, errorText: valid ? null : _invalidRange),
         const SizedBox(height: TpSpacing.s2),
         if (_staleVersion != null)
           Align(
@@ -482,6 +626,29 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
   bool get isDirty => _text.text.trim() != _base;
   @override
   bool get canSave => true;
+  @override
+  InlineEditField get field => InlineEditField.note;
+  @override
+  TimelineEntry get entry => widget.entry;
+  @override
+  String? get blockedReason => null;
+
+  @override
+  UnsavedInlineEdit capture() => UnsavedInlineEdit(
+    base: {'note': _base},
+    ours: {'note': _text.text},
+    version: widget.entry.version,
+    poiId: widget.poi.poiId,
+  );
+
+  @override
+  void restore(UnsavedInlineEdit edit) {
+    if (edit.poiId != widget.poi.poiId) return;
+    final theirs = _base;
+    _text.text = edit.ours['note'] as String;
+    _conflicted = theirs != edit.base['note'] && theirs != _text.text.trim();
+  }
+
   @override
   String? get conflict => _conflicted ? '備註' : null;
   @override

@@ -632,6 +632,169 @@ void main() {
     });
   });
 
+  group('離開畫面後才知道沒存到', () {
+    Future<void> leave(WidgetTester tester) async {
+      GoRouter.of(tester.element(find.byType(TripTimelineScreen))).go('/trips');
+      await tester.pumpAndSettle();
+      expect(find.text('trips-page'), findsOneWidget);
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.tap(find.text('回去處理'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TripTimelineScreen), findsOneWidget);
+    }
+
+    testWidgets('時間沒存到：說明原因，回去時輸入還在並可再存', (tester) async {
+      final repo = _repo();
+      _stubTime(
+        repo,
+        (_) async => throw const ApiError(status: 500, code: 'X', message: 'x'),
+      );
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await leave(tester);
+      expect(find.text('「首里城」的時間沒有存到。儲存失敗，請稍後再試'), findsOneWidget);
+
+      await back(tester);
+      expect(_editor, findsOneWidget);
+      expect(find.text('10:15'), findsOneWidget);
+      expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
+
+      _stubTime(repo, (_) async => 4);
+      await _tap(tester, _done);
+      expect(_editor, findsNothing);
+      verify(
+        () => repo.updateEntry(
+          tripId: 't1',
+          entryId: 11,
+          expectedVersion: 3,
+          description: '走石板路',
+          startTime: '10:15',
+          endTime: '13:00',
+        ),
+      ).called(2);
+    });
+
+    testWidgets('按完成後還在儲存就離開，失敗一樣會說明並留住輸入', (tester) async {
+      final repo = _repo();
+      final save = Completer<int?>();
+      _stubTime(repo, (_) => save.future);
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await tester.tap(_done);
+      await tester.pump();
+      GoRouter.of(tester.element(find.byType(TripTimelineScreen))).go('/trips');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      save.completeError(const ApiError(status: 500, code: 'X', message: 'x'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('「首里城」的時間沒有存到。'), findsOneWidget);
+      await back(tester);
+      expect(find.text('10:15'), findsOneWidget);
+    });
+
+    testWidgets('備註離線時不排隊：離開後說明，回去時文字還在', (tester) async {
+      final repo = _repo();
+      _stubNote(
+        repo,
+        (_) async => throw DioException.connectionError(
+          requestOptions: RequestOptions(path: '/'),
+          reason: 'offline',
+        ),
+      );
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, find.text('首里城'));
+      await tester.tapAt(
+        tester.getRect(_noteText).topLeft + const Offset(20, 34),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(_noteField, '離線寫的');
+      await leave(tester);
+      expect(find.text('「首里城」的備註沒有存到。目前無法連線，請檢查網路後再試'), findsOneWidget);
+
+      await back(tester);
+      expect(find.widgetWithText(TextField, '離線寫的'), findsOneWidget);
+    });
+
+    testWidgets('協作者改了同一個時間：不覆蓋對方，回去時先問', (tester) async {
+      final repo = _repo();
+      var server = _days();
+      _stubTime(repo, (_) async {
+        server = _days(version: 9, start: '09:00');
+        throw const ApiError(status: 409, code: 'STALE_ENTRY', message: 'x');
+      });
+      await _pump(tester, repo, server: () => server);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await leave(tester);
+      expect(find.textContaining('協作者更新了此停留點'), findsOneWidget);
+
+      await back(tester);
+      expect(find.textContaining('協作者也修改了開始時間'), findsOneWidget);
+      expect(find.text('10:15'), findsOneWidget);
+      _stubTime(repo, (_) async => 10);
+      await _tap(tester, _done);
+      await _tap(tester, find.text('保留我的版本'));
+      verify(
+        () => repo.updateEntry(
+          tripId: 't1',
+          entryId: 11,
+          expectedVersion: 9,
+          description: '走石板路',
+          startTime: '10:15',
+          endTime: '13:00',
+        ),
+      ).called(1);
+    });
+
+    testWidgets('填到一半的無效時間也留著，不送出', (tester) async {
+      final repo = _repo();
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 15, 0);
+      await leave(tester);
+      expect(find.text('「首里城」的時間沒有存到。結束時間需晚於開始時間'), findsOneWidget);
+      await back(tester);
+      expect(find.text('15:00'), findsOneWidget);
+      verifyNever(
+        () => repo.updateEntry(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          expectedVersion: any(named: 'expectedVersion'),
+          description: any(named: 'description'),
+          startTime: any(named: 'startTime'),
+          endTime: any(named: 'endTime'),
+        ),
+      );
+    });
+
+    testWidgets('停留點已被刪除：只說明，不留下回不去的按鈕', (tester) async {
+      final repo = _repo();
+      _stubTime(
+        repo,
+        (_) async => throw const ApiError(status: 404, code: 'X', message: 'x'),
+      );
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await leave(tester);
+      expect(find.text('「首里城」的時間沒有存到。此停留點已被刪除'), findsOneWidget);
+      expect(find.text('回去處理'), findsNothing);
+    });
+
+    testWidgets('有存到就不出現任何錯誤', (tester) async {
+      final repo = _repo();
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await leave(tester);
+      expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
+    });
+  });
+
   testWidgets('選單的編輯備註：展開卡片並直接開始輸入', (tester) async {
     final repo = _repo();
     await _pump(tester, repo, server: _days);
