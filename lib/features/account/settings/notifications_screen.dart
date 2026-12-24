@@ -370,6 +370,7 @@ class _NotificationSwitchTile extends StatelessWidget {
           : Icon(setting.icon, size: 22),
       title: Text(setting.title),
       subtitle: Text(setting.subtitle),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       value: value,
       onChanged: isDisabled
           ? null
