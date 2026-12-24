@@ -66,8 +66,24 @@ const _scenes = [
   'favorites',
   'explore',
   'expense',
+  'expense-ledger',
+  'expense-viewer',
   'expense-add',
+  'expense-add-discard-menu',
+  'expense-add-split-equal',
+  'expense-add-split-exact',
+  'expense-add-split-percent',
+  'expense-add-split-shares',
+  'expense-detail',
+  'expense-delete-confirm',
+  'expense-summary',
   'expense-settlement',
+  'expense-settlement-combined',
+  'expense-settlement-missing-rates',
+  'expense-settlement-settled',
+  'expense-repayment-add',
+  'expense-rates',
+  'sync-conflict-expense',
   'bot-my-bots',
   'bot-detail-token',
   'account-home',
@@ -101,6 +117,9 @@ const _axScenes = [
   'ax-favorites-2x',
   'ax-trip-create-2x',
   'ax-account-home-2x',
+  'ax-expense-2x',
+  'ax-expense-add-2x',
+  'ax-settlement-2x',
   'ax-entry-add-custom-2x',
 ];
 
@@ -140,7 +159,7 @@ const _accessible = [
 
 /// 紅字只能是錯誤、刪除類動作與緊急聯絡。
 final _redAllowed = RegExp(
-  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確',
+  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配',
 );
 
 ColorScheme _schemeOf(_Mode mode) =>

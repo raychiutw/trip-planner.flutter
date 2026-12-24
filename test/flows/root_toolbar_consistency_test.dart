@@ -141,7 +141,7 @@ void main() {
 
   for (final (name, location, firstContent) in [
     ('我的行程', '/trips', const ValueKey('trips-search-field')),
-    ('分帳', '/expense?tripId=okinawa', const ValueKey('expense-hero')),
+    ('分帳', '/expense?tripId=okinawa', const ValueKey('expense-empty')),
     ('收藏', '/favorites', const ValueKey('favorites-search-input')),
     ('Bot', '/bot', const ValueKey('bot-intro')),
   ]) {

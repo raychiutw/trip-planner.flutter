@@ -23,6 +23,7 @@ import 'package:tripline/app/router.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
+import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
 
 import '../support/app_flow_fixture.dart';
@@ -662,7 +663,6 @@ void main() {
       '/trips/okinawa/print',
       '/trips/okinawa/audit',
       '/favorites/explore',
-      '/expense/okinawa/settlement',
       '/expense/okinawa/members',
     ]) {
       router.go(path);
@@ -693,6 +693,156 @@ void main() {
     await tester.pumpAndSettle();
     expect(open, findsNothing);
     expect(find.byKey(const ValueKey('app-sidebar')), findsOneWidget);
+  });
+
+  group('分帳的明細與結算', () {
+    setUpAll(
+      () => registerFallbackValue(
+        const LedgerOp.delete(LedgerCollection.expenses, 'x', 0),
+      ),
+    );
+
+    void stubExpense(AppFlowFixture fixture) {
+      when(() => fixture.expense.watchLedger('okinawa')).thenAnswer(
+        (_) => Stream.value(
+          fixtureLedger(
+            'okinawa',
+            expenses: const [
+              {
+                'id': 'e-1',
+                'currency': 'JPY',
+                'amount': 4800,
+                'payerId': 'm-mei',
+                'splitMethod': 'equal',
+                'splits': [
+                  {'memberId': 'm-ray'},
+                  {'memberId': 'm-mei'},
+                ],
+                'title': '一蘭拉麵',
+                'date': '2027-03-12',
+                'version': 1,
+              },
+            ],
+          ),
+        ),
+      );
+    }
+
+    final row = find.byKey(const ValueKey('expense-row-e-1'));
+    final detail = find.byKey(const ValueKey('expense-detail-content'));
+    final settlement = find.byKey(const ValueKey('settle-hero'));
+    Finder inPane(Finder finder) =>
+        find.descendant(of: _pane, matching: finder);
+
+    testWidgets('iPad 開在右欄，帳本仍看得到，網址不變', (tester) async {
+      _setView(tester, _padLandscape);
+      final fixture = _signedInFixture();
+      stubExpense(fixture);
+      await _pumpApp(tester, fixture);
+      final router = _routerOf(tester);
+      router.go('/expense?tripId=okinawa');
+      await tester.pumpAndSettle();
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(inPane(detail), findsOneWidget);
+      expect(row, findsOneWidget);
+      expect(router.state.uri.path, '/expense');
+
+      await tester.tap(find.byKey(const ValueKey('expense-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expense-menu-settle')));
+      await tester.pumpAndSettle();
+      expect(inPane(settlement), findsOneWidget);
+      expect(detail, findsNothing);
+
+      await tester.tap(
+        inPane(find.byKey(const ValueKey('app-large-sheet-close'))),
+      );
+      await tester.pumpAndSettle();
+      expect(_pane, findsNothing);
+      expect(row, findsOneWidget);
+    });
+
+    testWidgets('在右欄刪除支出後關閉右欄，留在帳本', (tester) async {
+      _setView(tester, _padLandscape);
+      final fixture = _signedInFixture();
+      stubExpense(fixture);
+      when(() => fixture.expense.submit(any(), any())).thenAnswer((_) async {});
+      await _pumpApp(tester, fixture);
+      final router = _routerOf(tester);
+      router.go('/expense?tripId=okinawa');
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final delete = find.byKey(const ValueKey('expense-detail-delete'));
+      await tester.ensureVisible(delete);
+      await tester.pumpAndSettle();
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刪除支出').last);
+      await tester.pumpAndSettle();
+      expect(_pane, findsNothing);
+      expect(router.state.uri.path, '/expense');
+    });
+
+    testWidgets('直接連結在 iPad 開在右欄，關閉後可以再開；手機維持整頁', (tester) async {
+      _setView(tester, _padPortrait);
+      final fixture = _signedInFixture();
+      stubExpense(fixture);
+      await _pumpApp(tester, fixture);
+      final router = _routerOf(tester);
+      for (final (link, content) in [
+        ('/expense/okinawa/settlement', settlement),
+        ('/expense/okinawa/expenses/e-1', detail),
+        ('/expense/okinawa/settlement', settlement),
+      ]) {
+        router.go(link);
+        await tester.pumpAndSettle();
+        expect(inPane(content), findsOneWidget, reason: link);
+        expect(router.state.uri.toString(), '/expense?tripId=okinawa');
+      }
+      await tester.tap(
+        inPane(find.byKey(const ValueKey('app-large-sheet-close'))),
+      );
+      await tester.pumpAndSettle();
+      router.go('/expense/okinawa/settlement');
+      await tester.pumpAndSettle();
+      expect(inPane(settlement), findsOneWidget);
+
+      await tester.tap(
+        inPane(find.byKey(const ValueKey('app-large-sheet-close'))),
+      );
+      tester.view.physicalSize = _compact;
+      await tester.pumpAndSettle();
+      router.go('/expense/okinawa/settlement');
+      await tester.pumpAndSettle();
+      expect(_pane, findsNothing);
+      expect(settlement, findsOneWidget);
+      expect(router.state.uri.path, '/expense/okinawa/settlement');
+    });
+
+    testWidgets('行程右欄有草稿時去分帳開明細，草稿還在行程的右欄', (tester) async {
+      _setView(tester, _padLandscape);
+      final fixture = _signedInFixture();
+      stubExpense(fixture);
+      await _pumpApp(tester, fixture);
+      await _openOkinawaDay2(tester);
+      await _openEntryEdit(tester, 21);
+      await _typeDraft(tester, '右欄草稿');
+
+      await tester.tap(find.byKey(const ValueKey('sidebar-tab-分帳')));
+      await tester.pumpAndSettle();
+      expect(_pane, findsNothing);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(inPane(detail), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('sidebar-tab-行程')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '右欄草稿'), findsOneWidget);
+    });
   });
 
   testWidgets('地圖停留點在 iPad 是約 300 寬、可左右滑的卡片，手機維持整列', (tester) async {
@@ -1090,8 +1240,8 @@ void main() {
 
     await tester.tap(find.text('檢視'));
     await tester.pumpAndSettle();
-    expect(find.text('協作者備註'), findsOneWidget);
-    expect(find.text('我的離線備註'), findsWidgets);
+    expect(find.text('對方的：協作者備註'), findsOneWidget);
+    expect(find.text('你的：我的離線備註'), findsOneWidget);
     final keepOurs = find.byWidgetPredicate((widget) {
       final key = widget.key;
       return key is ValueKey<String> &&

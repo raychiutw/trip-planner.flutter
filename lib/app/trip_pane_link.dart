@@ -68,14 +68,7 @@ String? tripPaneRedirect(
   Map<String, String> params,
   TripPaneTask task,
 ) {
-  final width = context
-      .getInheritedWidgetOfExactType<MediaQuery>()
-      ?.data
-      .size
-      .width;
-  if (width == null || AppPaneLayout.forWidth(width) == AppPaneLayout.compact) {
-    return null;
-  }
+  if (!hasRightPaneWidth(context)) return null;
   final entryId = _entryId(params['eid']);
   if (task != TripPaneTask.share && entryId == null) {
     return null;

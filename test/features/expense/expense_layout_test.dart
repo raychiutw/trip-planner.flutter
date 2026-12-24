@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -126,14 +125,6 @@ Future<void> _openExpenseForm(
 
 final _amount = find.byKey(const ValueKey('expense-amount-field'));
 final _currency = find.byKey(const ValueKey('expense-currency-button'));
-final _done = find.byKey(const ValueKey('expense-keyboard-done'));
-
-Future<void> _raiseKeyboard(WidgetTester tester) async {
-  await tester.showKeyboard(_amount);
-  tester.view.viewInsets = const FakeViewPadding(bottom: 216);
-  await tester.pumpAndSettle();
-}
-
 Finder _cardOf(Finder child) =>
     find.ancestor(of: child, matching: find.byType(TpGroupedSurface)).first;
 
@@ -147,11 +138,25 @@ Future<void> _openSettlement(
     variant,
     (_) => const ExpenseSettlementScreen(tripId: 'okinawa'),
   );
-  await tester.tap(find.text(combined ? '合併' : '分開'));
+  final mode = find.text(combined ? '合併' : '分開');
+  await _scrollTo(tester, mode);
+  await tester.tap(mode);
   await tester.pumpAndSettle();
 }
 
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+  }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
 }
@@ -162,38 +167,26 @@ List<Rect> _dividers(WidgetTester tester, Finder within) => [
     tester.getRect(find.byWidget(element.widget)),
 ];
 
-void _expectClearOfDividers(WidgetTester tester, Rect rect, Finder card) {
-  final dividers = _dividers(tester, card);
-  expect(dividers, isNotEmpty);
-  for (final divider in dividers) {
-    expect(
-      rect.bottom <= divider.top - 4 || rect.top >= divider.bottom + 1,
-      isTrue,
-      reason: '$rect 碰到分隔線 $divider',
-    );
-  }
-}
-
 void main() {
   group('記支出', () {
-    testWidgets('320pt 與最大字級時金額提示換行、幣別按鈕留在畫面內', (tester) async {
+    testWidgets('320pt 與最大字級時金額、幣別與每個欄位都留在畫面內', (tester) async {
       await _openExpenseForm(tester, _largest);
       expect(tester.takeException(), isNull);
-      for (final finder in [find.text('輸入金額'), _amount, _currency]) {
+      for (final finder in [_amount, _currency]) {
         final rect = tester.getRect(finder);
         expect(rect.left, greaterThanOrEqualTo(15.9), reason: '$finder');
         expect(rect.right, lessThanOrEqualTo(304.1), reason: '$finder');
       }
-      final hint = tester.renderObject<RenderParagraph>(find.text('輸入金額'));
-      expect(hint.textScaler.scale(10), 32);
-      expect(hint.didExceedMaxLines, isFalse);
-
+      expect(
+        tester.getRect(_currency).overlaps(tester.getRect(_amount)),
+        isFalse,
+      );
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('expense-note-field')),
         200,
         scrollable: find
             .descendant(
-              of: find.byType(ListView),
+              of: find.byType(CustomScrollView),
               matching: find.byType(Scrollable),
             )
             .first,
@@ -202,96 +195,45 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('320pt 與最大字級時分攤對不上的摘要完整顯示並標紅', (tester) async {
+    testWidgets('320pt 與最大字級時分攤對不上的說明完整顯示並標紅', (tester) async {
       await _openExpenseForm(tester, _normal);
       await tester.enterText(_amount, '1000');
-      final row = find.byKey(const ValueKey('expense-split-row'));
-      await tester.tap(row);
+      final exact = find.text('金額');
+      await tester.ensureVisible(exact);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('金額'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('expense-split-back')));
+      await tester.tap(exact);
       await tester.pumpAndSettle();
       tester.view.physicalSize = _largest.$1;
       tester.platformDispatcher.textScaleFactorTestValue = _largest.$2;
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        row,
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      final summary = find.descendant(
-        of: row,
-        matching: find.text('指定金額・合計不符'),
-      );
-      expect(tester.getRect(summary).right, lessThanOrEqualTo(304.1));
-      final paragraph = tester.renderObject<RenderParagraph>(summary);
+      final note = find.text('還差 ¥1,000 未分配');
+      await _scrollTo(tester, note);
+      expect(tester.getRect(note).right, lessThanOrEqualTo(304.1));
+      final paragraph = tester.renderObject<RenderParagraph>(note);
       expect(paragraph.didExceedMaxLines, isFalse);
       expect(paragraph.text.style?.color, AppTheme.light().colorScheme.error);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('最大字級時鍵盤上方的「完成」完整顯示，長按顯示放大提示並收鍵盤', (tester) async {
-      await _openExpenseForm(tester, _largest);
-      await _raiseKeyboard(tester);
-      final label = find.descendant(of: _done, matching: find.text('完成'));
-      final bar = tester.getRect(_done);
-      final text = tester.getRect(label);
-      expect(
-        tester.renderObject<RenderParagraph>(label).textScaler.scale(10),
-        closeTo(13.5, 0.001),
-      );
-      expect(text.height, greaterThanOrEqualTo(20));
-      expect(text.top, greaterThanOrEqualTo(bar.top));
-      expect(text.bottom, lessThanOrEqualTo(bar.bottom));
-      expect(bar.height, greaterThanOrEqualTo(44));
-      expect(bar.bottom, lessThanOrEqualTo(568 - 216 + 0.5));
-
-      final gesture = await tester.startGesture(tester.getCenter(_done));
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('large-content-viewer')),
-          matching: find.text('完成'),
-        ),
-        findsOneWidget,
-      );
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(_amount).focusNode!.hasFocus, isFalse);
-    });
-
-    testWidgets('一般字級時金額、幣別與鍵盤列位置不變，輸入時欄位不失焦', (tester) async {
+    testWidgets('一般字級時幣別在金額左邊、同一列置中，輸入時欄位不失焦', (tester) async {
       await _openExpenseForm(tester, _normal);
-      await tester.showKeyboard(_amount);
-      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-      await tester.pumpAndSettle();
-      void at(Finder finder, Rect expected) => expect(
-        tester.getRect(finder),
-        rectMoreOrLessEquals(expected, epsilon: 0.1),
-        reason: '$finder',
-      );
-      at(find.text('輸入金額'), const Rect.fromLTRB(105, 98.5, 241, 141.5));
-      at(_amount, const Rect.fromLTRB(241, 90, 285, 150));
-      at(_currency, const Rect.fromLTRB(130, 156, 260, 200));
-      at(_done, const Rect.fromLTRB(332, 500, 390, 544));
+      final currency = tester.getRect(_currency);
+      var amount = tester.getRect(_amount);
+      expect(currency.right, lessThan(amount.left));
+      expect(currency.center.dy, closeTo(amount.center.dy, 1));
+      expect((currency.left + amount.right) / 2, closeTo(195, 1));
 
       final editable = find.descendant(
         of: _amount,
         matching: find.byType(EditableText),
       );
       final state = tester.state(editable);
-      tester.testTextInput.enterText('1234');
+      tester.testTextInput.enterText('123456789012');
       await tester.pumpAndSettle();
       expect(tester.state(editable), same(state));
-      expect(find.text('輸入金額'), findsNothing);
-      at(_amount, const Rect.fromLTRB(63.5, 90, 326.5, 150));
+      amount = tester.getRect(_amount);
+      expect(amount.right, lessThanOrEqualTo(374.1));
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -315,78 +257,57 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
-
-    testWidgets('$name：「儲存匯率」在匯率卡片內留內距', (tester) async {
-      await _pump(
-        tester,
-        variant,
-        (_) => const ExpenseSettlementScreen(tripId: 'okinawa'),
-      );
-      await tester.tap(find.text('合併'));
-      await tester.pumpAndSettle();
-      final save = find.byKey(const ValueKey('settle-rates-save'));
-      await tester.scrollUntilVisible(
-        save,
-        100,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      final button = tester.getRect(save);
-      final card = tester.getRect(_cardOf(save));
-      expect(card.right - button.right, closeTo(16, 0.1));
-      expect(card.bottom - button.bottom, closeTo(12, 0.1));
-      expect(button.left - card.left, greaterThanOrEqualTo(15.9));
-      expect(tester.takeException(), isNull);
-    });
   }
 
   for (final (name, variant) in [
     ('一般字級', _normal),
     ('320pt 與最大字級', _largest),
   ]) {
-    testWidgets('$name：匯率欄的標籤不碰到結算幣別與分隔線', (tester) async {
+    testWidgets('$name：「幣別與匯率」的匯率欄完整留在卡片內', (tester) async {
       await _openSettlement(tester, variant, combined: true);
+      final open = find.byKey(const ValueKey('settle-open-currencies'));
+      await _scrollTo(tester, open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
       final field = find.byKey(const ValueKey('settle-rate-JPY'));
       await _scrollTo(tester, field);
-      final label = tester.getRect(find.text('1 日圓 ='));
-      expect(
-        label.top,
-        greaterThanOrEqualTo(
-          tester
-              .getRect(find.byKey(const ValueKey('settle-target-button')))
-              .bottom,
-        ),
-      );
-      _expectClearOfDividers(tester, label, _cardOf(field));
-      _expectClearOfDividers(tester, tester.getRect(field), _cardOf(field));
+      final card = tester.getRect(_cardOf(field));
+      for (final finder in [find.text('1 日圓 ='), field]) {
+        final rect = tester.getRect(finder);
+        expect(rect.left, greaterThanOrEqualTo(card.left + 15.9));
+        expect(rect.right, lessThanOrEqualTo(card.right));
+        expect(rect.top, greaterThan(card.top));
+        expect(rect.bottom, lessThanOrEqualTo(card.bottom));
+      }
+      expect(tester.takeException(), isNull);
     });
 
     for (final (mode, combined, card) in [
       ('分開', false, 'settle-card-JPY'),
       ('合併', true, 'settle-card-combined'),
     ]) {
-      testWidgets('$name：結算「$mode」的建議轉帳上方只有一條分隔線', (tester) async {
+      testWidgets('$name：結算「$mode」的每人清單與建議轉帳各自一張卡片', (tester) async {
         await _openSettlement(tester, variant, combined: combined);
         final group = find.byKey(ValueKey(card));
-        final repay = find.descendant(of: group, matching: find.text('記還款'));
+        await _scrollTo(tester, group);
+        expect(
+          find.descendant(of: group, matching: find.byType(TpSettingsRow)),
+          findsNWidgets(2),
+        );
+        expect(_dividers(tester, group), hasLength(1));
+        final transfers = find.byKey(const ValueKey('settle-transfers'));
+        final repay = find.descendant(
+          of: transfers,
+          matching: find.text('記還款'),
+        );
         await _scrollTo(tester, repay);
-        final rows = [
-          for (final element
-              in find
-                  .descendant(of: group, matching: find.byType(TpSettingsRow))
-                  .evaluate())
-            tester.getRect(find.byWidget(element.widget)),
-        ];
-        expect(rows, hasLength(3));
-        for (final (above, below) in [(rows[0], rows[1]), (rows[1], rows[2])]) {
-          expect(below.top - above.bottom, closeTo(1, 0.1));
-        }
-        expect(_dividers(tester, group), hasLength(2));
+        expect(repay, findsOneWidget);
+        expect(_dividers(tester, transfers), isEmpty);
         expect(tester.takeException(), isNull);
       });
     }
 
-    testWidgets('$name：新增還款的「金額」「備註」外框與標籤在卡片內留內距', (tester) async {
+    testWidgets('$name：記還款的「金額」「備註」留在卡片內', (tester) async {
       await _pump(
         tester,
         variant,
@@ -398,29 +319,21 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('open')));
       await tester.pumpAndSettle();
-      for (final (key, label, text) in [
-        ('repayment-amount-field', '金額', '1200'),
-        ('repayment-note-field', '備註', '拉麵錢'),
+      for (final (key, text) in [
+        ('repayment-amount-field', '1200'),
+        ('repayment-note-field', '拉麵錢'),
       ]) {
         final field = find.byKey(ValueKey(key));
         await _scrollTo(tester, field);
         await tester.enterText(field, text);
         await tester.pumpAndSettle();
         await _scrollTo(tester, field);
-        final card = _cardOf(field);
-        final cardRect = tester.getRect(card);
-        final labelRect = tester.getRect(
-          find.descendant(of: field, matching: find.text(label)),
-        );
-        final fieldRect = tester.getRect(field);
-        expect(labelRect.top, greaterThan(cardRect.top), reason: label);
-        expect(
-          cardRect.bottom - fieldRect.bottom,
-          greaterThanOrEqualTo(11.9),
-          reason: label,
-        );
-        _expectClearOfDividers(tester, labelRect, card);
-        _expectClearOfDividers(tester, fieldRect, card);
+        final card = tester.getRect(_cardOf(field));
+        final rect = tester.getRect(field);
+        expect(rect.top, greaterThanOrEqualTo(card.top), reason: key);
+        expect(rect.bottom, lessThanOrEqualTo(card.bottom), reason: key);
+        expect(rect.left, greaterThanOrEqualTo(card.left), reason: key);
+        expect(rect.right, lessThanOrEqualTo(card.right), reason: key);
       }
       expect(tester.takeException(), isNull);
     });
@@ -498,7 +411,7 @@ void main() {
       final repay = find.byKey(
         const ValueKey('expense-transfer-repay-JPY-m-a-m-b'),
       );
-      final title = find.text('阿明（你） → 小美');
+      final title = find.text('付給小美');
       final amount = find.descendant(
         of: _cardOf(repay),
         matching: find.text('¥2,400'),
@@ -522,7 +435,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(repay);
       await tester.pumpAndSettle();
-      expect(find.text('新增還款'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('app-form-header')),
+          matching: find.text('記還款'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('320pt 與最大字級時結算 hero 的統計格上下排', (tester) async {
@@ -593,7 +512,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('一般字級時帳目列、轉帳與統計格的位置不變', (tester) async {
+    testWidgets('一般字級時帳目列、轉帳與統計格各在固定位置', (tester) async {
       await openHome(tester, _normal);
       void at(Finder finder, Rect expected) => expect(
         tester.getRect(finder),
@@ -602,12 +521,12 @@ void main() {
       );
       at(find.text('我付了'), const Rect.fromLTRB(48, 238, 81, 251));
       at(find.text('我的份'), const Rect.fromLTRB(211, 238, 244, 251));
-      at(find.text('阿明（你） → 小美'), const Rect.fromLTRB(32, 356, 202, 378));
-      at(find.text('記還款'), const Rect.fromLTRB(291, 368, 342, 390));
-      at(inRow('一蘭拉麵'), const Rect.fromLTRB(80, 480, 148, 502));
-      at(inRow('小美付 · 2 人均分'), const Rect.fromLTRB(80, 502, 184, 538));
-      at(inRow('¥4,800'), const Rect.fromLTRB(220, 489, 322, 511));
-      at(inRow('你的份 ¥2,400'), const Rect.fromLTRB(192, 511, 322, 529));
+      at(find.text('付給小美'), const Rect.fromLTRB(136, 360, 204, 382));
+      at(find.text('記還款'), const Rect.fromLTRB(299, 373, 344, 393));
+      at(inRow('一蘭拉麵'), const Rect.fromLTRB(80, 476, 148, 498));
+      at(inRow('小美付 · 2 人均分'), const Rect.fromLTRB(80, 498, 184, 534));
+      at(inRow('¥4,800'), const Rect.fromLTRB(220, 485, 322, 507));
+      at(inRow('你的份 ¥2,400'), const Rect.fromLTRB(192, 507, 322, 525));
     });
   });
 }

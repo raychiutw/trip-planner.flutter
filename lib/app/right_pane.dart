@@ -22,6 +22,17 @@ enum AppPaneLayout {
       : compact;
 }
 
+/// 視窗寬度放不放得下右欄；路由轉址時還沒有外殼，只能看視窗寬度。
+bool hasRightPaneWidth(BuildContext context) {
+  final width = context
+      .getInheritedWidgetOfExactType<MediaQuery>()
+      ?.data
+      .size
+      .width;
+  return width != null &&
+      AppPaneLayout.forWidth(width) != AppPaneLayout.compact;
+}
+
 /// 右欄內容在離開前要能回答「可以丟掉嗎」。
 abstract interface class AppRightPaneGuard {
   Future<bool> confirmLeave();
@@ -213,6 +224,7 @@ class AppRightPaneHost extends StatefulWidget {
     required this.subject,
     required this.child,
     this.idlePane,
+    this.separate = false,
   });
 
   /// 右欄內容所屬的對象（行程）；換掉時會請右欄關閉。
@@ -221,6 +233,9 @@ class AppRightPaneHost extends StatefulWidget {
 
   /// 最寬的版面沒有開啟工作時，右欄顯示的內容。
   final WidgetBuilder? idlePane;
+
+  /// 用自己的右欄，不和外殼共用；切換主分頁時各自保留內容。
+  final bool separate;
 
   static double paneWidth(double available) =>
       (available * 0.45).clamp(360.0, 420.0);
@@ -241,7 +256,9 @@ class _AppRightPaneHostState extends State<AppRightPaneHost> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = AppRightPaneScope.maybeOf(context);
-    final next = scope?.controller ?? _fallbackController;
+    final next = widget.separate
+        ? _fallbackController
+        : scope?.controller ?? _fallbackController;
     if (!identical(next, _controller)) {
       _controller
         ..removeListener(_changed)
@@ -280,7 +297,7 @@ class _AppRightPaneHostState extends State<AppRightPaneHost> {
     final idle = layout == AppPaneLayout.wide ? widget.idlePane : null;
     final compact = layout == AppPaneLayout.compact;
     final covering = open && compact;
-    return PopScope(
+    final host = PopScope(
       canPop: !open,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_controller.back());
@@ -358,6 +375,13 @@ class _AppRightPaneHostState extends State<AppRightPaneHost> {
         },
       ),
     );
+    return widget.separate
+        ? AppRightPaneScope(
+            controller: _controller,
+            layout: layout,
+            child: host,
+          )
+        : host;
   }
 }
 

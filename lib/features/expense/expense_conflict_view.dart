@@ -2,6 +2,7 @@
 library;
 
 import '../../api/cache/cache_store.dart';
+import '../../api/cache/flush_policy.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
@@ -22,9 +23,8 @@ class LedgerConflictView {
     required this.tripId,
     required this.entity,
     required this.entityId,
-    required this.kindLabel,
     required this.title,
-    this.danger = false,
+    this.theirsLabel = '對方的',
     this.groups = const [],
     this.autoMerged,
     this.summary,
@@ -35,9 +35,10 @@ class LedgerConflictView {
   final String tripId;
   final LedgerConflictEntity entity;
   final String entityId;
-  final String kindLabel;
   final String title;
-  final bool danger;
+
+  /// 「小美的」；查不到最後修改的人時是「對方的」。
+  final String theirsLabel;
   final List<LedgerConflictGroup> groups;
   final String? autoMerged;
   final String? summary;
@@ -50,12 +51,6 @@ class LedgerConflictView {
 final _path = RegExp(
   r'^/trips/([^/]+)/(expenses|expense-members|repayments)/([^/?]+)',
 );
-
-const _entityLabels = {
-  LedgerConflictEntity.expense: '支出',
-  LedgerConflictEntity.member: '分帳成員',
-  LedgerConflictEntity.repayment: '還款',
-};
 
 const _untitled = {
   LedgerConflictEntity.expense: '未命名支出',
@@ -171,8 +166,19 @@ LedgerConflictView? describeLedgerConflict(
       titleOf(base) ??
       current ??
       _untitled[entity]!;
-  final label = _entityLabels[entity]!;
   final tripId = Uri.decodeComponent(m.group(1)!);
+
+  final currentExpense = entity == LedgerConflictEntity.expense
+      ? ledger?.expenses.where((e) => e.id == entityId).firstOrNull
+      : null;
+  final updatedBy = theirs['updatedBy'] ?? currentExpense?.updatedBy;
+  final updater = updatedBy == null
+      ? null
+      : ledger?.members
+            .where((x) => x.userId == updatedBy && x.id != ledger.myMemberId)
+            .firstOrNull
+            ?.name;
+  final theirsLabel = updater == null ? '對方的' : '$updater的';
 
   switch (c.kind) {
     case ConflictKind.rejected:
@@ -193,9 +199,7 @@ LedgerConflictView? describeLedgerConflict(
         tripId: tripId,
         entity: entity,
         entityId: entityId,
-        kindLabel: '被拒絕、請修正 · $label',
         title: title,
-        danger: true,
         summary: summary.isEmpty ? null : summary,
         message: _rejectionMessage(c, mine),
         fixable:
@@ -217,8 +221,8 @@ LedgerConflictView? describeLedgerConflict(
         tripId: tripId,
         entity: entity,
         entityId: entityId,
-        kindLabel: '刪除與修改衝突 · $label',
         title: title,
+        theirsLabel: theirsLabel,
         groups: [
           LedgerConflictGroup('', const [
             '刪除這筆',
@@ -230,18 +234,13 @@ LedgerConflictView? describeLedgerConflict(
         for (final f in c.conflictFields)
           if (_moneyFields.contains(f)) f,
       ];
-      final dirty = [
-        for (final e in c.ours.entries)
-          if (!c.conflictFields.contains(e.key) &&
-              '${e.value}' != '${base[e.key]}')
-            e.key,
-      ];
+      final merged = autoMergedFields(c);
       return LedgerConflictView(
         tripId: tripId,
         entity: entity,
         entityId: entityId,
-        kindLabel: '雙方都改到 · $label',
         title: title,
+        theirsLabel: theirsLabel,
         groups: [
           if (money.isNotEmpty)
             LedgerConflictGroup(
@@ -259,9 +258,9 @@ LedgerConflictView? describeLedgerConflict(
                 [value(f, theirs[f])],
               ),
         ],
-        autoMerged: dirty.isEmpty
+        autoMerged: merged.isEmpty
             ? null
-            : '${dirty.map((f) => _fieldLabels[f] ?? f).join('、')}只有你改到，會自動合併。',
+            : '${merged.map((f) => _fieldLabels[f] ?? f).join('、')}只有你改到，會自動合併。',
       );
   }
 }

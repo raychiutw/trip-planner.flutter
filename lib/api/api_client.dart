@@ -173,6 +173,9 @@ class ApiClient {
   Future<void> resolveConflictKeepTheirs(ConflictRecord c) =>
       _offline!.resolveConflictKeepTheirs(c);
 
+  Future<void> resolveConflictMergeTheirs(ConflictRecord c) =>
+      _offline!.resolveConflictMergeTheirs(c);
+
   Future<dynamic> get(
     String path, {
     Map<String, dynamic>? query,

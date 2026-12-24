@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/api_client.dart' show isOfflineError;
 import '../../api/api_error.dart';
+import '../../api/cache/expense_offline_ops.dart' show ledgerCacheKey;
 import '../../api/providers.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/expense_settings.dart';
@@ -16,6 +17,23 @@ import '../trips/trip_currencies.dart';
 final expenseLedgerProvider = StreamProvider.family<ExpenseLedger, String>(
   (ref, tripId) => ref.watch(expenseRepositoryProvider).watchLedger(tripId),
 );
+
+/// 這趟帳本裡還沒送出的支出、還款與成員 id。
+final ledgerPendingIdsProvider = StreamProvider.family<Set<String>, String>((
+  ref,
+  tripId,
+) async* {
+  final store = ref.watch(cacheStoreProvider);
+  final key = ledgerCacheKey(tripId);
+  Future<Set<String>> read() async => {
+    for (final m in await store.readQueue())
+      if (m.cacheKey == key && m.args['id'] is String) m.args['id'] as String,
+  };
+  yield await read();
+  await for (final _ in store.changes) {
+    yield await read();
+  }
+});
 
 /// 幣別清單；載入中或讀不到時用空清單，畫面先顯示幣別代碼，
 /// 狀態由 `ExpenseCurrencyOptionsStatus` 呈現。
@@ -63,15 +81,19 @@ const kMemberInUseAlternative = '不想再分到新支出，可以改用「取�
 bool ledgerWriteRetryable(Object error) =>
     error is! ApiError || error.status >= 500 || error.status == 429;
 
-/// 寫入失敗時給使用者看的原因。
-String ledgerWriteErrorMessage(Object error) {
-  if (error is! ApiError) return '目前無法儲存，請稍後再試。';
+/// 寫入失敗的明確原因；沒有可說的原因時是 null。
+String? ledgerWriteErrorReason(Object error) {
+  if (error is! ApiError) return null;
   return switch (error.code) {
     'PERM_DENIED' => '你沒有記帳的權限。',
     'STALE_ENTRY' => '這筆已被其他人修改，請重新整理後再試。',
     'EXPENSE_MEMBER_IN_USE' => '這位成員已出現在支出或還款裡，不能刪除。$kMemberInUseAlternative',
     'EXPENSE_MEMBER_USER_TAKEN' => '這個帳號已經對應到其他分帳成員。',
     'DATA_NOT_FOUND' => '這筆已經不存在。',
-    _ => '目前無法儲存，請稍後再試。',
+    _ => null,
   };
 }
+
+/// 寫入失敗時給使用者看的說明。
+String ledgerWriteErrorMessage(Object error) =>
+    ledgerWriteErrorReason(error) ?? '目前無法儲存，請稍後再試。';
