@@ -377,9 +377,13 @@ class TpRootGlassHeader extends StatelessWidget {
           onPressed: openSidebar,
         ),
       if (config.leading != null)
-        SizedBox.square(
+        ConstrainedBox(
           key: const ValueKey('tp-root-header-leading'),
-          dimension: TpSpacing.tapMin,
+          constraints: const BoxConstraints(
+            minWidth: TpSpacing.tapMin,
+            minHeight: TpSpacing.tapMin,
+            maxHeight: TpSpacing.tapMin,
+          ),
           child: config.leading,
         ),
     ];

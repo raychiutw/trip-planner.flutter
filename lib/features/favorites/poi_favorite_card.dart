@@ -1,80 +1,64 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../../models/poi_favorite.dart';
+import '../../models/poi_type.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_selection_circle.dart';
+import '../../ui/tp_tag.dart';
 import 'poi_rating_label.dart';
+import 'poi_type_badge.dart';
 
-/// 收藏 POI 卡片：共用 Tripline accent + rating/note/usages + 移除入口。
+/// 收藏清單的一列：類型色塊、名稱、地址、分類與評分、備註，右側是「⋯」。
+/// 多選時換成圓形勾選，整列都能點。
 class PoiFavoriteCard extends StatelessWidget {
   const PoiFavoriteCard({
     super.key,
     required this.favorite,
-    required this.onRemove,
-    this.onAddToTrip,
     this.onLongPress,
     this.moreMenu,
     this.selected = false,
     this.selectionMode = false,
     this.onSelectedChanged,
-    this.grouped = false,
     this.matchQuery = '',
   });
 
   final PoiFavorite favorite;
-  final VoidCallback onRemove;
-  final VoidCallback? onAddToTrip;
 
   /// 長按卡片的入口；畫面接的是 [moreMenu] 那顆選單的 controller。
   final VoidCallback? onLongPress;
 
-  /// 卡片尾端的「⋯」選單入口；省略時只有 heart。
   final Widget? moreMenu;
   final bool selected;
   final bool selectionMode;
   final ValueChanged<bool>? onSelectedChanged;
-  final bool grouped;
   final String matchQuery;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final large = isLargeTextScale(context);
-    final tone = theme.colorScheme.tone(
-      TpTone.forPoiType(favorite.poiType ?? 'other'),
-    );
-    final leading = [
-      if (selectionMode && onSelectedChanged != null) ...[
-        TpSelectionCircle(
-          key: ValueKey('favorite-select-${favorite.id}'),
-          selected: selected,
-          semanticLabel: '選取 ${favorite.displayName}',
-          onChanged: onSelectedChanged,
-        ),
-        const SizedBox(width: TpSpacing.s2),
-      ],
-      Container(
-        key: ValueKey('favorite-leading-${favorite.id}'),
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: tone.container,
-          borderRadius: BorderRadius.circular(TpRadius.md),
-        ),
-        child: Icon(
-          CupertinoIcons.location_solid,
-          size: 20,
-          color: tone.foreground,
-        ),
-      ),
-    ];
+    final poiType = mapGooglePrimaryTypeToPoiType(favorite.poiType ?? 'other');
+    final toggle = onSelectedChanged == null
+        ? null
+        : () => onSelectedChanged!(!selected);
+    final leading = selectionMode
+        ? TpSelectionCircle(
+            key: ValueKey('favorite-select-${favorite.id}'),
+            selected: selected,
+            semanticLabel: '選取 ${favorite.displayName}',
+            onChanged: onSelectedChanged,
+          )
+        : PoiTypeBadge(
+            key: ValueKey('favorite-leading-${favorite.id}'),
+            poiType: poiType,
+          );
     // 不再用 MergeSemantics 另立一個節點：外層 SwipeToDelete 的「移除」自訂動作與
     // 長按會合併成「列」節點，文字若在另一個節點，列節點就沒有名稱，VoiceOver 會停在
-    // 一個讀不出內容的元素上（#544 A11）。讓文字併入列節點，心形與更多選單仍是獨立按鈕。
+    // 一個讀不出內容的元素上（#544 A11）。讓文字併入列節點，更多選單仍是獨立按鈕。
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: TpSpacing.s1,
       children: [
         _FavoriteHighlightedText(
           textKey: ValueKey('favorite-title-${favorite.id}'),
@@ -83,95 +67,70 @@ class PoiFavoriteCard extends StatelessWidget {
           primary: true,
           maxLines: large ? null : 1,
         ),
-        if (favorite.poiAddress != null && favorite.poiAddress!.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s1),
-            child: _FavoriteHighlightedText(
-              textKey: ValueKey('favorite-address-${favorite.id}'),
-              text: favorite.poiAddress!,
-              matchQuery: matchQuery,
-              maxLines: large ? null : 1,
+        if (favorite.poiAddress case final address? when address.isNotEmpty)
+          _FavoriteHighlightedText(
+            textKey: ValueKey('favorite-address-${favorite.id}'),
+            text: address,
+            matchQuery: matchQuery,
+            maxLines: large ? null : 1,
+          ),
+        Wrap(
+          spacing: TpSpacing.s2,
+          runSpacing: TpSpacing.s1,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TpTag(
+              label: kPoiTypeLabels[poiType] ?? '其他',
+              tone: TpTone.forPoiType(poiType),
             ),
-          ),
-        if (favorite.poiRating != null)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s1),
-            child: PoiRatingLabel(rating: favorite.poiRating!),
-          ),
-        if (favorite.note != null && favorite.note!.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s1),
-            child: _FavoriteHighlightedText(
-              textKey: ValueKey('favorite-note-${favorite.id}'),
-              text: favorite.note!,
-              matchQuery: matchQuery,
-              maxLines: 2,
-            ),
-          ),
-        if (favorite.usages.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s1),
-            child: Text(
-              '用於 ${favorite.usages.length} 個行程',
-              style: TextStyle(
-                fontSize: 11,
-                color: theme.colorScheme.onPrimaryContainer,
+            if (favorite.poiRating case final rating?)
+              PoiRatingLabel(rating: rating),
+            if (favorite.usages.isNotEmpty)
+              Text(
+                '用於 ${favorite.usages.length} 個行程',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
+          ],
+        ),
+        if (favorite.note case final note? when note.isNotEmpty)
+          _FavoriteHighlightedText(
+            textKey: ValueKey('favorite-note-${favorite.id}'),
+            text: note,
+            matchQuery: matchQuery,
+            maxLines: 2,
           ),
       ],
     );
-    final actions = [
-      IconButton(
-        key: ValueKey('favorite-remove-${favorite.id}'),
-        tooltip: '移除',
-        icon: Icon(
-          CupertinoIcons.heart_fill,
-          color: theme.colorScheme.onPrimaryContainer,
-        ),
-        onPressed: onRemove,
-      ),
-      ?moreMenu,
-    ];
-
     return GestureDetector(
-      onLongPress: onLongPress ?? onAddToTrip,
-      child: AnimatedContainer(
-        key: ValueKey('favorite-card-${favorite.id}'),
-        duration: TpMotion.resolve(context, TpMotion.fast),
-        padding: const EdgeInsets.all(TpSpacing.s3),
-        decoration: BoxDecoration(
-          color: selected
-              ? theme.colorScheme.primaryContainer
-              : grouped
-              ? Colors.transparent
-              : theme.colorScheme.surfaceContainerLow,
-          borderRadius: grouped
-              ? BorderRadius.zero
-              : BorderRadius.circular(TpRadius.lg),
-          border: Border.all(
-            color: !grouped && selected
-                ? theme.colorScheme.tintFill
-                : Colors.transparent,
-            width: selected ? 2 : 1,
-          ),
+      key: ValueKey('favorite-card-${favorite.id}'),
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: selectionMode,
+      onTap: selectionMode ? toggle : null,
+      onLongPress: selectionMode ? null : onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          TpSpacing.s3,
+          TpSpacing.s3,
+          TpSpacing.s1,
+          TpSpacing.s3,
         ),
         child: large
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: TpSpacing.s1,
                 children: [
-                  Row(children: [...leading, const Spacer(), ...actions]),
-                  const SizedBox(height: TpSpacing.s1),
+                  Row(children: [leading, const Spacer(), ?moreMenu]),
                   details,
                 ],
               )
             : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ...leading,
+                  leading,
                   const SizedBox(width: TpSpacing.s3),
                   Expanded(child: details),
-                  ...actions,
+                  ?moreMenu,
                 ],
               ),
       ),

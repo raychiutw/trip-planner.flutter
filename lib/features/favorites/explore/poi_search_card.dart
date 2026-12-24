@@ -7,6 +7,7 @@ import '../../../theme/tokens.dart';
 import '../../../ui/dynamic_type.dart';
 import '../../../ui/tp_tag.dart';
 import '../poi_rating_label.dart';
+import '../poi_type_badge.dart';
 
 /// 探索結果的一列：類型色塊＋名稱、分類、評分、地址，右側是加入行程與收藏。
 /// 外層由 `TpFormSection` 給共用的圓角卡片。
@@ -34,20 +35,7 @@ class PoiSearchCard extends StatelessWidget {
     final categoryLabel =
         poiCategoryLabel(poi.category) ?? kPoiTypeLabels[poiType] ?? 'POI';
     final tone = TpTone.forPoiType(poiType);
-    final colors = theme.colorScheme.tone(tone);
-    final leading = Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: colors.container,
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Icon(
-        CupertinoIcons.location_solid,
-        size: 20,
-        color: colors.foreground,
-      ),
-    );
+    final leading = PoiTypeBadge(poiType: poiType);
     final details = MergeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -9,8 +9,7 @@ import 'package:tripline/theme/tokens.dart';
 Future<void> pumpCard(
   WidgetTester tester,
   PoiFavorite favorite, {
-  VoidCallback? onRemove,
-  VoidCallback? onAddToTrip,
+  VoidCallback? onLongPress,
   String matchQuery = '',
 }) {
   return tester.pumpWidget(
@@ -19,8 +18,7 @@ Future<void> pumpCard(
       home: Scaffold(
         body: PoiFavoriteCard(
           favorite: favorite,
-          onRemove: onRemove ?? () {},
-          onAddToTrip: onAddToTrip,
+          onLongPress: onLongPress,
           matchQuery: matchQuery,
         ),
       ),
@@ -112,7 +110,10 @@ void main() {
       );
 
       final leading = tester.widget<Container>(
-        find.byKey(const ValueKey('favorite-leading-9')),
+        find.descendant(
+          of: find.byKey(const ValueKey('favorite-leading-9')),
+          matching: find.byType(Container),
+        ),
       );
       final decoration = leading.decoration! as BoxDecoration;
       final colors = AppTheme.light().colorScheme;
@@ -129,35 +130,15 @@ void main() {
             .color,
         tone.foreground,
       );
-      expect(
-        tester
-            .widget<Icon>(
-              find.descendant(
-                of: find.byKey(const ValueKey('favorite-remove-9')),
-                matching: find.byType(Icon),
-              ),
-            )
-            .color,
-        colors.onPrimaryContainer,
-      );
+      expect(find.text('飯店'), findsOneWidget);
     });
 
-    testWidgets('點 heart → onRemove 被呼叫', (tester) async {
-      var removed = 0;
-      await pumpCard(tester, _favorite, onRemove: () => removed++);
-      await tester.tap(find.byKey(const ValueKey('favorite-remove-7')));
-      expect(removed, 1);
-    });
-
-    testWidgets('加入行程不常駐顯示,長按才觸發 context action', (tester) async {
-      var added = 0;
-      await pumpCard(tester, _favorite, onAddToTrip: () => added++);
-      expect(
-        find.byKey(const ValueKey('favorite-add-to-trip-7')),
-        findsNothing,
-      );
+    testWidgets('加入行程與移除不常駐顯示，長按才開選單', (tester) async {
+      var opened = 0;
+      await pumpCard(tester, _favorite, onLongPress: () => opened++);
+      expect(find.byType(IconButton), findsNothing);
       await tester.longPress(find.byKey(const ValueKey('favorite-card-7')));
-      expect(added, 1);
+      expect(opened, 1);
     });
   });
 
@@ -185,7 +166,6 @@ void main() {
               matchQuery: '沖繩',
               selectionMode: true,
               onSelectedChanged: (_) {},
-              onRemove: () {},
             ),
           ),
         ),

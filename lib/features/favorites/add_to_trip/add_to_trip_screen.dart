@@ -1,7 +1,6 @@
 /// 收藏或外部地點加入行程：選擇目的行程、日期與時間，並保留可恢復的表單狀態。
 library;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,8 +9,7 @@ import 'package:go_router/go_router.dart' show GoRouter;
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../app/adaptive.dart';
-import '../../../app/adaptive_content.dart';
-import '../../../app/app_feedback.dart';
+import '../../../app/app_form_page.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../models/add_to_trip.dart';
 import '../../../models/day.dart';
@@ -19,20 +17,18 @@ import '../../../models/poi_note.dart';
 import '../../../models/poi_search_result.dart';
 import '../../../models/poi_type.dart';
 import '../../../models/trip.dart';
-import '../../../theme/tokens.dart';
-import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
-import '../../../ui/tp_sidebar_app_bar.dart';
 import '../../../ui/tp_compact_time_field.dart';
+import '../../../ui/tp_form.dart';
+import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_state_view.dart';
 import '../../trip_detail/trip_providers.dart';
 import '../../trips/trip_card.dart';
 import '../../../app/my_trips.dart';
 import '../explore/explore_controller.dart' show poiRepositoryProvider;
 import '../favorites_providers.dart';
+import '../poi_type_badge.dart';
 import '../../../models/display_format.dart';
-import '../../../theme/button_styles.dart';
-import '../../../ui/tp_settings_group.dart';
 
 /// 時間區間有效性：結束須晚於開始。抽為頂層純函式以利單元測試。
 bool isAddToTripTimeValid(TimeOfDay start, TimeOfDay end) =>
@@ -95,19 +91,30 @@ class AddToTripRouteScreen extends ConsumerWidget {
   }
 }
 
-/// 加入行程（fullpage）：選 trip/day/時間 → 送出（favorite / direct mode）。
+enum _Phase { loading, failed, ready }
+
+_Phase _phase(AsyncValue<Object?> value) => value.when(
+  skipLoadingOnReload: value.retrying,
+  skipError: value.hasValue,
+  loading: () => _Phase.loading,
+  error: (_, _) => _Phase.failed,
+  data: (_) => _Phase.ready,
+);
+
+/// 加入行程（填表視窗）：選 trip/day/時間 → 送出（favorite / direct mode）。
 class AddToTripScreen extends ConsumerStatefulWidget {
-  const AddToTripScreen({super.key, required this.args});
+  const AddToTripScreen({super.key, required this.args, this.poiType});
 
   final AddToTripArgs args;
+
+  /// 收藏的分類；直接加入時用地點自己的分類。
+  final String? poiType;
 
   @override
   ConsumerState<AddToTripScreen> createState() => _AddToTripScreenState();
 }
 
 class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
-  final _dismissController = AppUnsavedChangesController();
-
   /// 起訖兩顆共用一個群組：展開其中一顆，另一顆自動收起。
   final _timeFieldGroup = TpTimeFieldGroup();
   String? _tripId;
@@ -116,6 +123,7 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
   TimeOfDay _end = const TimeOfDay(hour: 11, minute: 0);
   bool _submitting = false;
   bool _dirty = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -127,6 +135,11 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
     AddToTripFavorite(:final displayName) => displayName,
     AddToTripDirect(:final poi) => poi.name,
   };
+
+  String get _poiType => mapGooglePrimaryTypeToPoiType(switch (widget.args) {
+    AddToTripFavorite() => widget.poiType ?? 'other',
+    AddToTripDirect(:final poi) => poi.category,
+  });
 
   String _fmt(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -152,7 +165,10 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
   }
 
   Future<void> _submit(String tripId, int dayNum) async {
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
     try {
       switch (widget.args) {
         case AddToTripFavorite(:final favoriteId):
@@ -198,10 +214,12 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
       if (!mounted) return;
       HapticFeedback.lightImpact();
       showAppNotice(context, '已加入行程');
-      setState(() => _dirty = false);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
+      setState(() {
+        _dirty = false;
+        _submitting = false;
       });
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) await closeAppRouteOrSheet(context);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() => _submitting = false);
@@ -214,7 +232,7 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
           return;
         }
       }
-      showAppError(context, '加入行程失敗，請稍後再試');
+      setState(() => _error = '加入行程失敗，請稍後再試');
     }
   }
 
@@ -251,172 +269,117 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
     final canSubmit =
         !_submitting && _timeValid && tripId != null && dayNum != null;
 
-    return AppUnsavedChangesGuard(
-      controller: _dismissController,
+    final tripsPhase = _phase(tripsAsync);
+    final daysPhase = daysAsync == null ? null : _phase(daysAsync);
+    return AppFormPage(
+      title: '加入行程',
       hasChanges: _dirty,
-      dismissalEnabled: !_submitting,
-      child: Scaffold(
-        appBar: TpAppBar(
-          role: TpAppBarRole.modalForm,
-          title: Text('加入行程：$_title'),
-          onCancel: _dismissController.requestPop,
-          primaryActionLabel: '加入',
-          primaryActionKey: const ValueKey('add-to-trip-submit'),
-          primaryActionEnabled: canSubmit,
-          onPrimaryAction: () => _submit(tripId!, dayNum!),
-        ).withSidebarButton(),
-        body: AppAdaptiveContent(
-          maxWidth: AppContentWidth.form,
-          child: tripsAsync.when(
-            skipLoadingOnReload: tripsAsync.retrying,
-            skipError: tripsAsync.hasValue,
-            loading: () => const AppListLoadingSkeleton(
-              key: ValueKey('add-to-trip-loading'),
-            ),
-            error: (e, _) => SingleChildScrollView(
-              child: _RetryState(
-                title: '無法載入行程清單',
-                onRetry: () => ref.read(myTripsRetryProvider).retry(),
-              ),
-            ),
-            data: (trips) => _form(
-              context,
-              trips: trips,
-              tripsError: tripsAsync.hasError,
-              tripId: tripId,
-              daysAsync: daysAsync,
-              days: days,
-              dayNum: dayNum,
-            ),
-          ),
-        ),
+      busy: _submitting,
+      error: _error,
+      onRetry: canSubmit ? () => _submit(tripId, dayNum) : null,
+      action: AppFormAction(
+        label: '加入',
+        busyLabel: '正在加入行程',
+        key: const ValueKey('add-to-trip-submit'),
+        onPressed: canSubmit ? () => _submit(tripId, dayNum) : null,
       ),
-    );
-  }
-
-  Widget _form(
-    BuildContext context, {
-    required List<TripSummary> trips,
-    required bool tripsError,
-    required String? tripId,
-    required AsyncValue<List<TripDay>>? daysAsync,
-    required List<TripDay> days,
-    required int? dayNum,
-  }) {
-    return ListView(
-      padding: const EdgeInsets.all(TpSpacing.s4),
+      body: tripsPhase == _Phase.loading
+          ? const AppListLoadingSkeleton(key: ValueKey('add-to-trip-loading'))
+          : null,
       children: [
-        if (_submitting) ...[
-          Semantics(
-            key: const ValueKey('add-to-trip-progress'),
-            label: '正在加入行程',
-            container: true,
-            excludeSemantics: true,
-            liveRegion: true,
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TpProgressBar(semanticLabel: null),
-                SizedBox(height: TpSpacing.s2),
-                Text('正在加入行程…'),
-              ],
+        TpFormSection(
+          children: [
+            TpFormRow(
+              key: const ValueKey('add-to-trip-place'),
+              label: _title,
+              subtitle: kPoiTypeLabels[_poiType],
+              leading: PoiTypeBadge(poiType: _poiType),
             ),
-          ),
-          const SizedBox(height: TpSpacing.s4),
-        ],
-        if (tripsError)
+          ],
+        ),
+        if (tripsPhase != _Phase.loading && tripsAsync.hasError)
           _RetryState(
             title: '無法載入行程清單',
             onRetry: () => ref.read(myTripsRetryProvider).retry(),
           ),
-        _SelectionField<String>(
-          key: const ValueKey('add-to-trip-trip'),
-          label: '行程',
-          value: tripId,
-          options: [
-            for (final t in trips) (value: t.tripId, label: t.displayTitle),
-          ],
-          onChanged: (v) => setState(() {
-            _tripId = v;
-            _dayNum = null;
-            _dirty = true;
-          }),
-        ),
-        const SizedBox(height: TpSpacing.s4),
-        if (daysAsync != null)
-          daysAsync.when(
-            skipLoadingOnReload: daysAsync.retrying,
-            skipError: daysAsync.hasValue,
-            loading: () => const TpProgressBar(),
-            error: (e, _) => _RetryState(
-              key: ValueKey(tripId),
-              title: '無法載入日期',
-              onRetry: () => ref.read(tripDaysRetryProvider(tripId!)).retry(),
-            ),
-            data: (_) => Column(
-              children: [
-                if (daysAsync.hasError)
-                  _RetryState(
-                    key: ValueKey(tripId),
-                    title: '無法載入日期',
-                    onRetry: () =>
-                        ref.read(tripDaysRetryProvider(tripId!)).retry(),
-                  ),
-                _SelectionField<int>(
-                  key: const ValueKey('add-to-trip-day'),
-                  label: '日期',
-                  value: dayNum,
-                  options: [
-                    for (final d in days)
-                      (
-                        value: d.dayNum,
-                        label: dayLabel(d.dayNum, title: d.displayTitle),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() {
-                    _tripId = tripId;
-                    _dayNum = v;
-                    _dirty = true;
-                  }),
-                ),
-              ],
-            ),
+        if (daysPhase != _Phase.loading && (daysAsync?.hasError ?? false))
+          _RetryState(
+            key: ValueKey(tripId),
+            title: '無法載入日期',
+            onRetry: () => ref.read(tripDaysRetryProvider(tripId!)).retry(),
           ),
-        const SizedBox(height: TpSpacing.s4),
-        // compact picker 就地展開會把下方內容往下推，兩顆必須各佔一列。
-        TpCompactTimeField(
-          key: const ValueKey('add-to-trip-start-group'),
-          buttonKey: const ValueKey('add-to-trip-start'),
-          label: '開始',
-          value: _start,
-          group: _timeFieldGroup,
-          onChanged: (picked) => _pickTime(true, picked),
-        ),
-        const SizedBox(height: TpSpacing.s2),
-        TpCompactTimeField(
-          key: const ValueKey('add-to-trip-end-group'),
-          buttonKey: const ValueKey('add-to-trip-end'),
-          label: '結束',
-          value: _end,
-          group: _timeFieldGroup,
-          onChanged: (picked) => _pickTime(false, picked),
-        ),
-        if (!_timeValid)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s2),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                '結束時間需晚於開始時間',
-                key: const ValueKey('add-to-trip-time-error'),
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 11,
-                ),
+        if (tripsPhase == _Phase.ready) ...[
+          TpFormSection(
+            children: [
+              TpPickerField<String>(
+                key: const ValueKey('add-to-trip-trip'),
+                grouped: true,
+                label: '行程',
+                value: tripId,
+                placeholder: '尚無行程',
+                options: {
+                  for (final trip in trips) trip.tripId: trip.displayTitle,
+                },
+                onChanged: _submitting || trips.isEmpty
+                    ? null
+                    : (picked) {
+                        if (picked == tripId) return;
+                        setState(() {
+                          _tripId = picked;
+                          _dayNum = null;
+                          _dirty = true;
+                        });
+                      },
               ),
-            ),
+              TpPickerField<int>(
+                key: const ValueKey('add-to-trip-day'),
+                grouped: true,
+                label: '日期',
+                value: dayNum,
+                placeholder: daysPhase == _Phase.loading ? '載入中…' : '尚無日期',
+                options: {
+                  for (final day in days)
+                    day.dayNum: dayLabel(day.dayNum, title: day.displayTitle),
+                },
+                onChanged: _submitting || days.isEmpty
+                    ? null
+                    : (picked) {
+                        if (picked == dayNum) return;
+                        setState(() {
+                          _tripId = tripId;
+                          _dayNum = picked;
+                          _dirty = true;
+                        });
+                      },
+              ),
+            ],
           ),
-        const SizedBox(height: TpSpacing.s6),
+          TpFormSection(
+            title: '時間',
+            error: _timeValid ? null : '結束時間需晚於開始時間',
+            noteKey: const ValueKey('add-to-trip-time-error'),
+            children: [
+              TpCompactTimeField(
+                key: const ValueKey('add-to-trip-start-group'),
+                buttonKey: const ValueKey('add-to-trip-start'),
+                label: '開始',
+                value: _start,
+                group: _timeFieldGroup,
+                enabled: !_submitting,
+                onChanged: (picked) => _pickTime(true, picked),
+              ),
+              TpCompactTimeField(
+                key: const ValueKey('add-to-trip-end-group'),
+                buttonKey: const ValueKey('add-to-trip-end'),
+                label: '結束',
+                value: _end,
+                group: _timeFieldGroup,
+                enabled: !_submitting,
+                onChanged: (picked) => _pickTime(false, picked),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -459,78 +422,6 @@ class _RetryStateState extends State<_RetryState> {
   );
 }
 
-/// 行程與日期共用選擇呈現，資料和目前值仍由表單持有。
-class _SelectionField<T> extends StatelessWidget {
-  const _SelectionField({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String label;
-  final T? value;
-  final List<({T value, String label})> options;
-  final ValueChanged<T> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = options
-        .where((option) => option.value == value)
-        .firstOrNull;
-    return TpGroupedSurface(
-      children: [
-        TextButton(
-          style: tpButtonStyle(
-            Theme.of(context),
-            size: TpButtonSize.capsule,
-            role: TpButtonRole.plain,
-          ).copyWith(alignment: Alignment.centerLeft),
-          onPressed: options.isEmpty
-              ? null
-              : () async {
-                  final result = await showAppSelectionSheet<T>(
-                    context,
-                    title: '選擇$label',
-                    builder: (sheetContext, select) => ListView(
-                      children: [
-                        for (final option in options)
-                          ListTile(
-                            title: Text(option.label),
-                            selected: option.value == value,
-                            trailing: option.value == value
-                                ? const Icon(CupertinoIcons.check_mark)
-                                : null,
-                            onTap: () => select(option.value),
-                          ),
-                      ],
-                    ),
-                  );
-                  if (result != null && context.mounted && result != value) {
-                    onChanged(result);
-                  }
-                },
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: Theme.of(context).textTheme.labelLarge),
-                    Text(selected?.label ?? '尚無$label'),
-                  ],
-                ),
-              ),
-              const Icon(CupertinoIcons.chevron_up_chevron_down, size: 16),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _AddToTripRouteState extends StatelessWidget {
   const _AddToTripRouteState({this.message, this.loading = false});
 
@@ -539,15 +430,10 @@ class _AddToTripRouteState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: TpAppBar(
-        role: TpAppBarRole.modalForm,
-        title: const Text('加入行程'),
-        onCancel: () => Navigator.of(context).maybePop(),
-        primaryActionLabel: '加入',
-        primaryActionEnabled: false,
-        onPrimaryAction: () {},
-      ).withSidebarButton(),
+    return AppFormPage(
+      title: '加入行程',
+      hasChanges: false,
+      action: const AppFormAction(label: '加入', onPressed: null),
       body: loading
           ? const AppListLoadingSkeleton(
               key: ValueKey('add-to-trip-route-loading'),

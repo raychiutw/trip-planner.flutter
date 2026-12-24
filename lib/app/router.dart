@@ -16,6 +16,7 @@ import '../features/expense/expense_pane_link.dart';
 import '../features/expense/expense_screen.dart';
 import '../features/expense/expense_settlement_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
+import '../features/favorites/favorites_providers.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
 import '../features/invite/invite_screen.dart';
@@ -242,7 +243,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             navigationShell: navigationShell,
             showRootTab:
                 isShellContentLocation(state.uri.path) &&
-                ref.watch(authStateProvider).value != null,
+                ref.watch(authStateProvider).value != null &&
+                !(state.uri.path == RootTab.favorites.path &&
+                    ref.watch(favoritesSelectingProvider)),
             showSidebar: ref.watch(authStateProvider).value != null,
             exploreSelected: state.uri.path == AppShell.explorePath,
             accountPage: state.uri.queryParameters['account'],
@@ -389,7 +392,8 @@ GoRoute _rootTabRoute(
     routes: [
       GoRoute(
         path: 'explore',
-        builder: (context, state) => const ExploreScreen(),
+        builder: (context, state) =>
+            ExploreScreen(fromFavorites: state.extra == exploreFromFavorites),
       ),
       GoRoute(
         path: ':favoriteId/add-to-trip',

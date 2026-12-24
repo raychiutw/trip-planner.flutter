@@ -3307,7 +3307,7 @@ void main() {
 
     expect(find.byType(AddToTripScreen), findsOneWidget);
     expect(find.byType(AppleRootTabBar), findsOneWidget);
-    expect(find.text('加入行程：美麗海水族館'), findsOneWidget);
+    expect(find.text('美麗海水族館'), findsOneWidget);
 
     container.read(appRouterProvider).go('/trip/trip-1/print');
     await tester.pumpAndSettle();

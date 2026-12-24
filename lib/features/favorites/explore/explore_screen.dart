@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../app/adaptive.dart';
-import '../../../app/adaptive_content.dart';
+import '../../../app/app_form_page.dart';
+import '../../../app/right_pane.dart';
 import '../../../app/app_feedback.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../models/add_to_trip.dart';
@@ -23,6 +23,7 @@ import '../../../ui/dynamic_type.dart';
 import '../../../ui/tp_action_item.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_sidebar_app_bar.dart';
+import '../add_to_trip/add_to_trip_screen.dart';
 import 'explore_controller.dart';
 import 'poi_search_card.dart';
 
@@ -38,11 +39,18 @@ const String _kCustomRegion = '__custom__';
 
 /// 離清單底部不到這個距離就載入下一頁，與 Web 相同。
 const _loadMoreDistance = 200.0;
+
+/// 從收藏開探索時放進路由的 extra。
+const exploreFromFavorites = 'from-favorites';
+
 const _suggestions = ['沖繩美麗海水族館', '首里城', '國際通', '古宇利大橋', '美國村'];
 
 /// 探索畫面：推薦景點與搜尋 POI + region/分類 filter + heart 收藏 toggle。
 class ExploreScreen extends ConsumerStatefulWidget {
-  const ExploreScreen({super.key});
+  const ExploreScreen({super.key, this.fromFavorites = false});
+
+  /// 從收藏推入；iPad 從側欄直接開時沒有上一頁，不顯示 ‹。
+  final bool fromFavorites;
 
   @override
   ConsumerState<ExploreScreen> createState() => _ExploreScreenState();
@@ -90,30 +98,12 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     unawaited(_controller.clearSearch());
   }
 
-  Future<void> _openCustomRegion() async {
-    var regionInput = '';
-    final formController = AppSheetFormController()
-      ..attach(() async => true)
-      ..update(canSubmit: true);
-    try {
-      final submitted = await showAppFormSheet(
-        context,
-        title: '自訂地區',
-        submitLabel: '切換',
-        controller: formController,
-        builder: (_) => _CustomRegionForm(
-          formController: formController,
-          onChanged: (value) => regionInput = value,
-        ),
-      );
-      if ((submitted ?? false) && mounted) {
-        final region = regionInput.trim();
-        await _controller.setRegion(region.isEmpty ? kAllRegions : region);
-      }
-    } finally {
-      formController.dispose();
-    }
-  }
+  Future<void> _openCustomRegion() => showAppTaskSheet<void>(
+    context,
+    builder: (_) => _CustomRegionForm(
+      onSubmitted: (region) => unawaited(_controller.setRegion(region)),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -132,14 +122,18 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       if (next != null && next != prev) showAppError(context, next);
     });
 
+    final compact =
+        AppPaneLayout.forWidth(MediaQuery.sizeOf(context).width) ==
+        AppPaneLayout.compact;
     return Scaffold(
-      appBar: const TpAppBar(
-        role: TpAppBarRole.detail,
-        title: Text('探索'),
+      appBar: TpAppBar(
+        role: compact || widget.fromFavorites
+            ? TpAppBarRole.detail
+            : TpAppBarRole.standalone,
+        title: const Text('探索'),
       ).withSidebarButton(),
-      body: AppAdaptiveContent(
-        maxWidth: AppContentWidth.conversation,
-        contentKey: const ValueKey('explore-content'),
+      body: KeyedSubtree(
+        key: const ValueKey('explore-content'),
         child: Column(
           children: [
             Padding(
@@ -366,9 +360,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     HapticFeedback.selectionClick();
                     unawaited(_controller.toggleFavorite(poi));
                   },
-                  onAddToTrip: () => context.go(
-                    '/favorites/add-to-trip',
-                    extra: AddToTripDirect(poi: poi),
+                  onAddToTrip: () => showAppTaskSheet<void>(
+                    context,
+                    builder: (_) =>
+                        AddToTripScreen(args: AddToTripDirect(poi: poi)),
                   ),
                 ),
             ],
@@ -496,46 +491,56 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   );
 }
 
-/// 輸入 controller 跟隨 sheet 內容卸載，避免離場動畫仍使用已釋放的 controller。
 class _CustomRegionForm extends StatefulWidget {
-  const _CustomRegionForm({
-    required this.formController,
-    required this.onChanged,
-  });
+  const _CustomRegionForm({required this.onSubmitted});
 
-  final AppSheetFormController formController;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
 
   @override
   State<_CustomRegionForm> createState() => _CustomRegionFormState();
 }
 
 class _CustomRegionFormState extends State<_CustomRegionForm> {
-  final _textController = TextEditingController();
+  final _region = TextEditingController();
+  var _submitted = false;
 
   @override
   void dispose() {
-    _textController.dispose();
+    _region.dispose();
     super.dispose();
   }
 
+  Future<void> _submit() async {
+    if (_submitted) return;
+    final region = _region.text.trim();
+    setState(() => _submitted = true);
+    widget.onSubmitted(region.isEmpty ? kAllRegions : region);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await closeAppRouteOrSheet(context);
+  }
+
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(TpSpacing.s4),
-    child: TextField(
-      key: const ValueKey('explore-custom-region-field'),
-      controller: _textController,
-      autofocus: true,
-      textInputAction: TextInputAction.done,
-      decoration: const InputDecoration(
-        labelText: '地區名稱',
-        hintText: '例如：大阪、曼谷、巴黎',
+  Widget build(BuildContext context) => AppFormPage(
+    title: '自訂地區',
+    hasChanges: _region.text.isNotEmpty && !_submitted,
+    action: AppFormAction(label: '切換', onPressed: _submit),
+    children: [
+      TpFormSection(
+        title: '地區名稱',
+        footer: '搜尋時會以這個地區為中心。',
+        children: [
+          TpFormTextField(
+            fieldKey: const ValueKey('explore-custom-region-field'),
+            controller: _region,
+            label: '地區名稱',
+            hint: '例如：大阪、曼谷、巴黎',
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
       ),
-      onChanged: (value) {
-        widget.onChanged(value);
-        widget.formController.update(dirty: true);
-      },
-      onSubmitted: (_) => widget.formController.requestSubmit(),
-    ),
+    ],
   );
 }
