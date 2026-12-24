@@ -11,11 +11,11 @@
 /// 移除也會紅，逼著清單只減不增。
 library;
 
-import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tripline/ui/tp_dialog.dart';
 import '../support/hig_screenshot_scenes.dart';
 
 /// HIG Accessibility 頁：iOS 控制項預設 44×44 pt（檢查表 A1）。
@@ -161,7 +161,7 @@ void main() {
           final owner = tester.binding.pipelineOwner.semanticsOwner!;
           final root = owner.rootSemanticsNode!;
           violations = tapTargetViolations(root, 3.0, 2556);
-          dialogCount = find.byType(CupertinoAlertDialog).evaluate().length;
+          dialogCount = find.byType(TpAlertDialog).evaluate().length;
         });
         debugPrint('HIGTAP\t$name\t${violations.toList()..sort()}');
         // 收集模式：只印不斷言（失敗的測試收尾會多拖約 90 秒，整批掃描太慢）。

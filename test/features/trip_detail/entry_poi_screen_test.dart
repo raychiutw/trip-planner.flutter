@@ -9,6 +9,7 @@ import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
@@ -1296,7 +1297,7 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byType(CupertinoAlertDialog),
+        of: find.byType(TpAlertDialog),
         matching: find.text('取消'),
       ),
     );

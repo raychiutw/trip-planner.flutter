@@ -1,7 +1,7 @@
-import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/oauth/oauth_providers.dart';
 import 'package:tripline/api/oauth/oauth_token_store.dart';
 import 'package:tripline/api/providers.dart';
@@ -131,7 +131,7 @@ void main() {
     await tester.tap(find.byType(Switch));
     await settle(tester);
 
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpAlertDialog), findsNothing);
     expect(bio.authenticateCalls, 0);
     expect(auth().logouts, 0);
     expect(container.read(authStateProvider).value, _user);

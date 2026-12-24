@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_chip.dart';
@@ -557,7 +558,7 @@ void main() {
       expect(find.text('甲'), findsOneWidget);
       await tester.tap(find.byType(TpPickerField<String>));
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
       await tester.tap(find.text('乙'));
       await tester.pumpAndSettle();
       expect(picked, 'b');
@@ -568,7 +569,7 @@ void main() {
       await tester.pumpWidget(_host(field()));
       await tester.tap(find.byType(TpPickerField<String>));
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsNothing);
+      expect(find.byType(TpActionSheet), findsNothing);
       final node = tester.getSemantics(find.bySemanticsLabel('類型'));
       expect(node.flagsCollection.isEnabled, Tristate.isFalse);
       handle.dispose();
@@ -578,7 +579,7 @@ void main() {
       await tester.pumpWidget(_host(field(onChanged: (_) {})));
       await _focusAndPress(tester, LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
     });
 
     testWidgets('compact 點擊區寬高至少 44,即使目前值很短', (tester) async {

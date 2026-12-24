@@ -410,7 +410,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
       TpRootTabGeometry.clearance(context) +
       TpSpacing.s6;
 
-  static const _controlsLength = TpSpacing.tapMin * 2 + TpSpacing.s2;
+  static const _controlsLength = TpSpacing.tapMin * 2;
 
   Axis _controlsAxis({required bool hasAccessory}) =>
       _controlsTop + _controlsLength <=
@@ -422,7 +422,10 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
   Size _controlsSize({required bool hasAccessory}) =>
       switch (_controlsAxis(hasAccessory: hasAccessory)) {
         Axis.vertical => const Size(TpSpacing.tapMin, _controlsLength),
-        Axis.horizontal => const Size(_controlsLength, TpSpacing.tapMin),
+        Axis.horizontal => const Size(
+          _controlsLength + TpToolbarActionGroup.innerGap,
+          TpSpacing.tapMin,
+        ),
       };
 
   EdgeInsets _mapPadding({required bool hasAccessory}) => EdgeInsets.fromLTRB(
@@ -984,10 +987,8 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         Positioned(
           top: noticeTop,
           right: TpSpacing.s4,
-          child: Flex(
+          child: TpToolbarActionGroup(
             direction: _controlsAxis(hasAccessory: hasAccessory),
-            mainAxisSize: MainAxisSize.min,
-            spacing: TpSpacing.s2,
             children: [
               TripMapTypeButton(
                 key: const ValueKey('trip-map-type-button'),

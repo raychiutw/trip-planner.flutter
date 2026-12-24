@@ -16,6 +16,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/tokens.dart';
 import '../ui/tp_action_item.dart';
 import '../ui/tp_app_bar.dart';
+import '../ui/tp_dialog.dart';
 import '../ui/tp_glass_surface.dart';
 
 /// 全 App 的鍵盤收合規則：點欄位外或拖曳任何 scroll view 都只移除焦點。
@@ -199,7 +200,7 @@ Future<bool> showAppConfirm(
 }) async {
   final result = await showCupertinoDialog<bool>(
     context: context,
-    builder: (dialogContext) => CupertinoAlertDialog(
+    builder: (dialogContext) => TpAlertDialog(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
@@ -303,7 +304,7 @@ Future<void> showAppAlert(
 }) {
   return showCupertinoDialog<void>(
     context: context,
-    builder: (dialogContext) => CupertinoAlertDialog(
+    builder: (dialogContext) => TpAlertDialog(
       key: key,
       title: Text(title),
       content: Text(message),
@@ -344,7 +345,7 @@ Future<T?> showAppActionSheet<T>(
 }) {
   return showCupertinoModalPopup<T>(
     context: context,
-    builder: (sheetContext) => CupertinoActionSheet(
+    builder: (sheetContext) => TpActionSheet(
       title: title == null
           ? null
           : Text(
@@ -362,37 +363,45 @@ Future<T?> showAppActionSheet<T>(
       actions: [
         for (final action in actions)
           if (action.enabled)
-            CupertinoActionSheetAction(
-              isDestructiveAction: action.role == TpActionRole.destructive,
+            (
               onPressed: () => Navigator.of(sheetContext).pop(action.value),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (action.selected) ...[
-                    const Icon(CupertinoIcons.check_mark, size: 18),
-                    const SizedBox(width: 8),
+              child: CupertinoActionSheetAction(
+                isDestructiveAction: action.role == TpActionRole.destructive,
+                onPressed: () => Navigator.of(sheetContext).pop(action.value),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (action.selected) ...[
+                      const Icon(CupertinoIcons.check_mark, size: 18),
+                      const SizedBox(width: 8),
+                    ],
+                    Text(
+                      action.label,
+                      // Cupertino 預設畫 systemRed（淺色對白底 3.55:1），
+                      // 改用 Tripline 的高對比 error 色（#469）。
+                      style: action.role == TpActionRole.destructive
+                          ? TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            )
+                          : null,
+                    ),
                   ],
-                  Text(
-                    action.label,
-                    // Cupertino 預設畫 systemRed（淺色對白底 3.55:1），
-                    // 改用 Tripline 的高對比 error 色（#469）。
-                    style: action.role == TpActionRole.destructive
-                        ? TextStyle(color: Theme.of(context).colorScheme.error)
-                        : null,
-                  ),
-                ],
+                ),
               ),
             )
           else
-            Semantics(
-              button: true,
-              enabled: false,
-              label: action.label,
-              child: ExcludeSemantics(
-                child: CupertinoActionSheetAction(
-                  onPressed: () {},
-                  child: Opacity(opacity: 0.45, child: Text(action.label)),
+            (
+              onPressed: null,
+              child: Semantics(
+                button: true,
+                enabled: false,
+                label: action.label,
+                child: ExcludeSemantics(
+                  child: CupertinoActionSheetAction(
+                    onPressed: () {},
+                    child: Opacity(opacity: 0.45, child: Text(action.label)),
+                  ),
                 ),
               ),
             ),

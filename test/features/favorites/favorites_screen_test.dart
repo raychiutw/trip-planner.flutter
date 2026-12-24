@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/ui/tp_selection_circle.dart';
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/favorites_repository.dart';
@@ -808,7 +809,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('favorite-remove-7')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
       expect(find.text('移除「美麗海水族館」？'), findsOneWidget);
       expect(find.text('將從收藏移除「美麗海水族館」。移除後無法復原。'), findsOneWidget);
       expect(
@@ -844,7 +845,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -913,7 +914,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
       expect(find.text('移除「美麗海水族館」？'), findsOneWidget);
       await tester.tap(find.text('保留'));
       await tester.pumpAndSettle();
@@ -951,7 +952,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -993,7 +994,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -1018,7 +1019,7 @@ void main() {
       await tester.longPress(find.byKey(const ValueKey('favorite-card-7')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsNothing);
+      expect(find.byType(TpActionSheet), findsNothing);
       expect(find.text('取消'), findsNothing, reason: '不再是底部動作表');
       const menuLabels = {
         'favorite-menu-add-7': '加入行程',
@@ -1237,7 +1238,7 @@ void main() {
       await tester.tap(find.text('移除'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
       expect(
         tester
             .widget<CupertinoActionSheetAction>(
@@ -1324,7 +1325,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -1346,7 +1347,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -1443,7 +1444,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('favorites-delete-selected')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
       expect(find.text('移除 2 個收藏？'), findsOneWidget);
       expect(find.text('將移除「美麗海水族館」、「暖暮拉麵」。移除後無法復原。'), findsOneWidget);
       expect(
@@ -1457,7 +1458,7 @@ void main() {
 
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -1534,7 +1535,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -1543,7 +1544,7 @@ void main() {
 
       verify(() => mockRepo.deleteFavorite(7)).called(1);
       expect(find.byKey(const ValueKey('favorite-card-7')), findsOneWidget);
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
 
       await tester.tap(
         find.byKey(const ValueKey('favorite-remove-7')),
@@ -1551,7 +1552,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       verifyNever(() => mockRepo.deleteFavorite(7));
 
       deletion.complete();
@@ -1587,7 +1588,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );
@@ -1613,7 +1614,7 @@ void main() {
       expect(find.text('將移除「暖暮拉麵」。移除後無法復原。'), findsOneWidget);
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('移除'),
         ),
       );

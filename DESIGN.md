@@ -320,7 +320,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **HIG 必須**：保留地圖原生 pan、pinch zoom、rotate、double-tap 與 POI 手勢；上層控制不得攔截地圖空白區。
 - **Tripline 決策**：定位使用獨立 floating control。（Maps 與 Privacy 頁查無此句；原標「HIG 必須」，已改標。）
 - **HIG 建議**：首次點擊定位控制才請求位置權限。[Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy)（2023-06-21）："Ideally, wait to request permission until people actually use an app feature that requires access."，強度是 ideally／should；另 Core Location 的 location button 首次點擊才顯示標準 alert。
-- **Tripline 決策（#762）**：定位鈕上方是地圖樣式鈕，選單依序為「路線圖／衛星／混合」並勾選目前樣式，讀屏讀出目前樣式；切換只換底圖，標記、路線、所在位置、選取與鏡頭都不變。兩顆鈕直排；大字級或矮螢幕放不下時改橫排，不壓到底部卡片與版權標示。
+- **Tripline 決策（#762）**：定位鈕上方是地圖樣式鈕，選單依序為「路線圖／衛星／混合」並勾選目前樣式，讀屏讀出目前樣式；切換只換底圖，標記、路線、所在位置、選取與鏡頭都不變。兩顆鈕合成同一顆直式玻璃膠囊（`TpToolbarActionGroup(direction: Axis.vertical)`，每格 44×44、各格相連，#765）；大字級或矮螢幕放不下時同一顆改橫排，不壓到底部卡片與版權標示。
 - **HIG 必須**：地圖控制元件、標記與文字在 App 的 Light／Dark appearance 下維持對比。
 - **Tripline 決策**：App appearance 只切換地圖上的控制元件與 overlay；地圖 provider 圖磚維持既有日間樣式。
 - **Tripline 決策**：地圖玻璃沿用套件公開 `platformViewBackdrop` 共存路徑；這不表示 shader 能折射原生圖磚。全範圍去留與裝置驗收缺口見[1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。
@@ -453,7 +453,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：保留一個可適應 Light、Dark 與 Increased Contrast 的暖褐 app tint，只用於選取、link 與主要動作。
 - **Tripline 決策**：品牌棕分「前景」與「底色」兩個用途（取代 #550 的單一 tint）：淺色所有前景文字與圖示（`colorScheme.primary`）一律用深棕 `#6F4C2C`（tintDeep，對白 7.65:1、對選中底 6.2:1、對 `#E5E5EA` 6.09:1），選中與否靠底色與字重區分；`#8A6038`（tint）只留給底色、邊線、填色等非文字用途，程式取 `colorScheme.tintFill`（`lib/theme/tokens.dart`）。深色不變（`#D0A576` 同時是前景與底色）。守門在 `test/theme/foreground_tint_test.dart`。
 - **已知例外（#550，已由上條解除）**：原 root tab bar 選中標籤 4.39:1、對話框品牌色動作 4.0～4.4:1 的例外，隨前景改用 tintDeep 不再存在。
-- **Tripline 決策**：確認框（alert）的破壞性動作用 Tripline 破壞性紅（淺 `#D70015`、深 `#FF6961`），不用 Cupertino 預設的 systemRed（淺色對白底約 3.0～3.4:1）。`CupertinoDialogAction.isDestructiveAction` 在 alert 上的色來自套件、不吃 Theme，所以以動作文字的 style 覆寫（`tpDestructiveActionStyle`），保留 `isDestructiveAction` 語意；action sheet 本來就用 error 色。停用態的破壞性按鈕維持灰（WCAG 不要求）（#551）。
+- **Tripline 決策（#765）**：確認框、提示與動作表用 `TpAlertDialog`／`TpActionSheet`（`lib/ui/tp_dialog.dart`），不用 Cupertino 內建的灰底：底色 `surfaceContainerLow`、分隔線 `outlineVariant`、按下 `surfaceContainerHigh`、一般動作 `primary`。排列照 iOS：兩個短動作並排、放不下改直排，動作表的取消自成一塊，按住後可滑到另一個動作再放開。破壞性動作用 Tripline 破壞性紅（淺 `#B3261E`、深 `#FF8A7A`），以 `tpDestructiveActionStyle` 覆寫並保留 `isDestructiveAction` 語意；停用時淡化同一個紅（WCAG 不要求對比）（#551）。
 - **Tripline 決策**：淺色次要文字（`secondaryLabel`）不採 iOS 系統值（#3C3C43 @60%，對白底 3.44:1、對 #F2F2F7 3.29:1），改為 @75%，在白、secondary、tertiary 三層底色上都達 WCAG AA 4.5:1；深色維持系統值。由 `app_theme_test` 守門。destructive 紅字（對白底 3.55:1）維持系統值，未調整。
 - **HIG 必須**：destructive、warning、success 使用系統語意色，不套品牌 tint。
 - **Tripline 決策**：地圖 Day marker／route 可使用資料編碼色，但必須搭配編號或線型。
