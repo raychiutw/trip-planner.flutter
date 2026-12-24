@@ -403,6 +403,7 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
           SwitchListTile.adaptive(
             key: const ValueKey('edit-published'),
             title: const Text('公開行程'),
+            materialTapTargetSize: MaterialTapTargetSize.padded,
             value: state.published,
             onChanged: (v) => unawaited(_setPublished(v)),
           ),
