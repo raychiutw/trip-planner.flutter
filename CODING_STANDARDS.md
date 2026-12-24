@@ -363,7 +363,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 改測試視窗尺寸必須成對還原，兩種寫法擇一，不要混：
   - `tester.view.physicalSize = ...` → 同時設 `tester.view.devicePixelRatio = 1`，並 `addTearDown(tester.view.resetPhysicalSize)` + `addTearDown(tester.view.resetDevicePixelRatio)`（`test/features/shell/app_shell_test.dart:255-258`）。
   - `tester.binding.setSurfaceSize(...)` → `addTearDown(() => tester.binding.setSurfaceSize(null))`（`test/features/trips/trips_list_screen_test.dart:61-64`）。
-- **有 size class 分支的畫面，測試必須覆蓋 compact 與 regular 兩種寬度。** 判定規則只有一條：`appIsRegularSizeClass`（`lib/app/adaptive.dart:802-805`，`width >= 720 && height >= 700`）。既有測試的標準尺寸是 compact `Size(390, 844)`、regular `Size(1024, 768)`（`test/features/shell/app_shell_test.dart:255,278`）。`Size(600, 820)` 仍是 compact（寬度未過 720），不要拿它當 regular。
+- **有 size class 分支的畫面，測試必須覆蓋 compact 與 regular 兩種寬度。** 外殼與右欄用 `AppPaneLayout.forWidth`（`lib/app/right_pane.dart`，只看可用寬度：720 以下、720–1023、1024 以上）；sheet 呈現用 `appIsRegularSizeClass`（`lib/app/adaptive.dart`，`width >= 720 && height >= 700`）。標準尺寸是 compact `Size(390, 844)`、iPad 直向 `Size(834, 1194)`、iPad 橫向 `Size(1194, 834)`。`Size(600, 820)` 仍是 compact（寬度未過 720），不要拿它當 regular。
 
 ### 新增程式碼的測試門檻
 

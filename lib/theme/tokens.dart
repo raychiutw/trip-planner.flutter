@@ -225,6 +225,33 @@ abstract final class TpCappedLabel {
       MediaQuery.textScalerOf(context).scale(fontSize) > fontSize * maxScale;
 }
 
+/// 告訴子樹底部分頁列目前是否顯示；未包這層時視為顯示。
+class TpRootBottomTabsScope extends InheritedWidget {
+  const TpRootBottomTabsScope({
+    super.key,
+    required this.visible,
+    this.reservesSpace = true,
+    required super.child,
+  });
+
+  final bool visible;
+
+  /// 這個版面有沒有底部分頁列；鍵盤暫時蓋住分頁列時仍為 true。
+  final bool reservesSpace;
+
+  static TpRootBottomTabsScope? _maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TpRootBottomTabsScope>();
+
+  static bool of(BuildContext context) => _maybeOf(context)?.visible ?? true;
+
+  static bool reservesSpaceOf(BuildContext context) =>
+      _maybeOf(context)?.reservesSpace ?? true;
+
+  @override
+  bool updateShouldNotify(TpRootBottomTabsScope oldWidget) =>
+      visible != oldWidget.visible || reservesSpace != oldWidget.reservesSpace;
+}
+
 /// 浮動五分頁的實際佔位；地圖 accessory 與 root scroll 共用。
 abstract final class TpRootTabGeometry {
   static const horizontalMargin = 16.0;
@@ -270,6 +297,9 @@ abstract final class TpRootTabGeometry {
 
   static double clearance(BuildContext context) {
     final shellInset = MediaQuery.paddingOf(context).bottom;
+    if (!TpRootBottomTabsScope.reservesSpaceOf(context)) {
+      return shellInset > bottomSpacing ? shellInset : bottomSpacing;
+    }
     final fallback = expandedHeight(context);
     return shellInset > fallback ? shellInset : fallback;
   }

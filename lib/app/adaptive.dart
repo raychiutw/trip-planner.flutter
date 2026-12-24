@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import '../ui/tp_action_item.dart';
 import '../ui/tp_app_bar.dart';
 import '../ui/tp_glass_surface.dart';
+import 'right_pane.dart';
 
 /// 全 App 的鍵盤收合規則：點欄位外或拖曳任何 scroll view 都只移除焦點。
 /// [TextFieldTapRegion] 內的附屬控制仍由 Flutter 排除在 outside tap 之外。
@@ -483,14 +484,17 @@ class AppUnsavedChangesGuard extends StatefulWidget {
   State<AppUnsavedChangesGuard> createState() => _AppUnsavedChangesGuardState();
 }
 
-class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard> {
+class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard>
+    implements AppRightPaneGuard {
   bool _allowPop = false;
   Future<void>? _requestPopInFlight;
+  AppRightPaneController? _rightPane;
 
   @override
   void initState() {
     super.initState();
     widget.controller._requestPop = _requestPop;
+    _rightPane = AppRightPane.contentOf(context)?..registerGuard(this);
   }
 
   @override
@@ -505,11 +509,27 @@ class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard> {
   @override
   void dispose() {
     widget.controller._requestPop = null;
+    _rightPane?.unregisterGuard(this);
     super.dispose();
   }
 
   Future<void> _requestPop() => _requestPopInFlight ??= _performRequestPop()
       .whenComplete(() => _requestPopInFlight = null);
+
+  Future<bool> _confirmDiscard() => showAppDestructiveConfirm(
+    context,
+    source: TpDestructiveConfirmSource.direct,
+    title: '捨棄未儲存的變更？',
+    message: '離開後，本次修改不會保留。',
+    confirmLabel: '捨棄',
+  );
+
+  @override
+  Future<bool> confirmLeave() async {
+    if (!mounted || _allowPop) return true;
+    if (!widget.dismissalEnabled) return false;
+    return !widget.hasChanges || await _confirmDiscard();
+  }
 
   Future<void> _performRequestPop() async {
     if (!widget.dismissalEnabled) return;
@@ -517,13 +537,7 @@ class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard> {
       await _popOrCloseSheet();
       return;
     }
-    final discard = await showAppDestructiveConfirm(
-      context,
-      source: TpDestructiveConfirmSource.direct,
-      title: '捨棄未儲存的變更？',
-      message: '離開後，本次修改不會保留。',
-      confirmLabel: '捨棄',
-    );
+    final discard = await _confirmDiscard();
     if (!mounted || !discard) return;
     setState(() => _allowPop = true);
     // 等 PopScope 重建並更新 canPop，再返回真正 push 的內層子頁。

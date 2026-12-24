@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ import '../../../api/providers.dart';
 import '../../../app/adaptive.dart';
 import '../../../models/day.dart';
 import '../../../app/app_feedback.dart';
+import '../../../app/right_pane.dart';
 import '../../../models/entry.dart';
 import '../../../models/poi_type.dart';
 import '../../../theme/tokens.dart';
@@ -17,6 +20,7 @@ import '../../../ui/tp_inline_banner.dart';
 import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_compact_time_field.dart';
 import '../entry_mutations.dart';
+import '../entry_poi_screen.dart';
 import '../trip_providers.dart';
 import 'keep_my_version_confirm.dart';
 import 'entry_field_merge.dart';
@@ -699,6 +703,18 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
                     ? null
                     : () {
                         final entry = _existingEntry;
+                        if (AppRightPane.contentOf(context) != null) {
+                          unawaited(
+                            AppRightPane.push<void>(
+                              context,
+                              (_) => EntryPoiScreen(
+                                tripId: widget.tripId,
+                                entryId: entry.id,
+                              ),
+                            ),
+                          );
+                          return;
+                        }
                         Navigator.of(context).pop();
                         context.push(
                           '/trips/${widget.tripId}/entries/${entry.id}/pois',

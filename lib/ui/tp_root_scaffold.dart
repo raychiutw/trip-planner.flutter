@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -7,6 +8,8 @@ import '../app/accessibility_scope.dart';
 import '../theme/tokens.dart';
 import 'tp_app_bar.dart';
 import 'tp_glass_surface.dart';
+
+export '../theme/tokens.dart' show TpRootBottomTabsScope;
 
 enum TpRootTitleMode { inline, anchored, capsule }
 
@@ -202,25 +205,22 @@ class TpRootPinnedAccessoryBand extends StatelessWidget {
   );
 }
 
-/// 告訴子樹底部分頁列目前是否顯示；未包這層時視為顯示。
-class TpRootBottomTabsScope extends InheritedWidget {
-  const TpRootBottomTabsScope({
+/// 側欄收起時提供叫出側欄的動作；`onOpen` 為 null 代表側欄已在畫面上或沒有側欄。
+class TpRootSidebarScope extends InheritedWidget {
+  const TpRootSidebarScope({
     super.key,
-    required this.visible,
+    required this.onOpen,
     required super.child,
   });
 
-  final bool visible;
+  final VoidCallback? onOpen;
 
-  static bool of(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<TpRootBottomTabsScope>()
-          ?.visible ??
-      true;
+  static VoidCallback? openerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TpRootSidebarScope>()?.onOpen;
 
   @override
-  bool updateShouldNotify(TpRootBottomTabsScope oldWidget) =>
-      visible != oldWidget.visible;
+  bool updateShouldNotify(TpRootSidebarScope oldWidget) =>
+      (onOpen == null) != (oldWidget.onOpen == null);
 }
 
 class TpRootScaffold extends StatefulWidget {
@@ -359,6 +359,22 @@ class TpRootGlassHeader extends StatelessWidget {
       ...actions,
       if (config.showAccount) const TpAccountAvatarButton(),
     ];
+    final openSidebar = TpRootSidebarScope.openerOf(context);
+    final leading = <Widget>[
+      if (openSidebar != null)
+        TpToolbarIconButton(
+          key: const ValueKey('app-sidebar-open'),
+          icon: CupertinoIcons.sidebar_left,
+          tooltip: '顯示側欄',
+          onPressed: openSidebar,
+        ),
+      if (config.leading != null)
+        SizedBox.square(
+          key: const ValueKey('tp-root-header-leading'),
+          dimension: TpSpacing.tapMin,
+          child: config.leading,
+        ),
+    ];
     final title = config.title;
     final pageName = config.pageName;
     final capsule = config.titleMode == TpRootTitleMode.capsule;
@@ -378,16 +394,13 @@ class TpRootGlassHeader extends StatelessWidget {
             ),
           NavigationToolbar(
             centerMiddle: !capsule,
-            middleSpacing: capsule ? 0 : TpSpacing.s2,
-            leading: config.leading == null
+            middleSpacing: capsule && leading.isEmpty ? 0 : TpSpacing.s2,
+            leading: leading.isEmpty
                 ? null
-                : Align(
-                    widthFactor: 1,
-                    child: SizedBox.square(
-                      key: const ValueKey('tp-root-header-leading'),
-                      dimension: TpSpacing.tapMin,
-                      child: config.leading,
-                    ),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: TpSpacing.s2,
+                    children: leading,
                   ),
             middle: !showTitle || title == null
                 ? null

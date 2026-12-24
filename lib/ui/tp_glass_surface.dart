@@ -212,7 +212,7 @@ class _TpNavigationGlassAppearance {
       );
 }
 
-/// root tab 的材質、選取底與前景成套組裝；套件保留上下兩種配置與指標互動。
+/// root tab 的材質、選取底與前景成套組裝；套件負責配置與指標互動。
 /// 呼叫端只提供分頁內容、選取與操作，鍵盤及讀屏 adapter 仍由 root tab 持有。
 class TpNavigationGlassTabBar extends StatelessWidget {
   const TpNavigationGlassTabBar({
@@ -220,13 +220,11 @@ class TpNavigationGlassTabBar extends StatelessWidget {
     required this.tabs,
     required this.selectedIndex,
     required this.onSelected,
-    this.inline = false,
   });
 
   final List<GlassTab> tabs;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool inline;
 
   @override
   Widget build(BuildContext context) {
@@ -249,50 +247,27 @@ class TpNavigationGlassTabBar extends StatelessWidget {
       appearance.settings,
       opaqueColor: appearance.indicatorColor,
     );
-    return inline
-        ? GlassTabBar.inline(
-            tabs: tabs,
-            selectedIndex: selectedIndex,
-            onTabSelected: onSelected,
-            barHeight: TpRootTabGeometry.barHeight(context),
-            barBorderRadius: 32,
-            iconSize: TpRootTabGeometry.iconSize,
-            iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
-            horizontalPadding: 0,
-            verticalPadding: 0,
-            settings: appearance.settings,
-            selectedIconColor: appearance.selectedForeground,
-            selectedLabelColor: appearance.selectedForeground,
-            unselectedIconColor: appearance.foreground,
-            unselectedLabelColor: appearance.foreground,
-            selectedLabelStyle: selectedLabelStyle,
-            unselectedLabelStyle: unselectedLabelStyle,
-            indicatorColor: appearance.indicatorColor,
-            indicatorSettings: indicatorSettings,
-            quality: appearance.quality,
-            platformViewBackdrop: appearance.onMedia,
-          )
-        : GlassTabBar.bottom(
-            iconSize: TpRootTabGeometry.iconSize,
-            iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
-            barHeight: TpRootTabGeometry.barHeight(context),
-            tabs: tabs,
-            selectedIndex: selectedIndex,
-            onTabSelected: onSelected,
-            horizontalPadding: 0,
-            verticalPadding: 0,
-            settings: appearance.settings,
-            selectedIconColor: appearance.selectedForeground,
-            selectedLabelColor: appearance.selectedForeground,
-            unselectedIconColor: appearance.foreground,
-            unselectedLabelColor: appearance.foreground,
-            selectedLabelStyle: selectedLabelStyle,
-            unselectedLabelStyle: unselectedLabelStyle,
-            indicatorColor: appearance.indicatorColor,
-            indicatorSettings: indicatorSettings,
-            quality: appearance.quality,
-            platformViewBackdrop: appearance.onMedia,
-          );
+    return GlassTabBar.bottom(
+      iconSize: TpRootTabGeometry.iconSize,
+      iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
+      barHeight: TpRootTabGeometry.barHeight(context),
+      tabs: tabs,
+      selectedIndex: selectedIndex,
+      onTabSelected: onSelected,
+      horizontalPadding: 0,
+      verticalPadding: 0,
+      settings: appearance.settings,
+      selectedIconColor: appearance.selectedForeground,
+      selectedLabelColor: appearance.selectedForeground,
+      unselectedIconColor: appearance.foreground,
+      unselectedLabelColor: appearance.foreground,
+      selectedLabelStyle: selectedLabelStyle,
+      unselectedLabelStyle: unselectedLabelStyle,
+      indicatorColor: appearance.indicatorColor,
+      indicatorSettings: indicatorSettings,
+      quality: appearance.quality,
+      platformViewBackdrop: appearance.onMedia,
+    );
   }
 }
 

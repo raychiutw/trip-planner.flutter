@@ -50,14 +50,13 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策**：再次點擊目前 tab 時，詳情頁回到該 branch 根畫面；已在根畫面時捲回頂端。不得清除搜尋條件或重新載入資料。
 - **HIG 建議**：成功切換時使用輕量 selection haptic。
 - **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選中膠囊是不透明的淡柔褐 `primaryContainer`，地圖上也一樣（#767），字符與標籤是 tint，選中標籤對底 ≥4.5（2026-12-22 owner 決定，對齊原型與 Web；ADR-0004 第 1 節修訂）。
-- **HIG 必須**：放大文字仍完整可讀且每個 tab 至少 44×44pt；必要時以公開 barHeight 增加高度，並同步 regular 頂部佔位與 compact 底部內容／accessory 留白。
+- **HIG 必須**：放大文字仍完整可讀且每個 tab 至少 44×44pt；必要時以公開 barHeight 增加高度，並同步 compact 底部內容／accessory 留白。
 - **Tripline 決策**：標籤字級封頂 1.35 倍（T3）；字級被封頂時，長按 tab 出現放大提示（Large Content Viewer），放開時切到該 tab。
 - **Tripline 決策**：套件尚未接通的鍵盤與讀屏啟用由薄轉接保留，每次動作只切換一次；轉接區不攔截指標，不取代套件點選或拖曳。
 
 ### 3.2 iPad 與 regular width
 
-- **HIG 必須**：iPad／regular width 使用頂部 tab bar，並可轉換為 sidebar。
-- **Tripline 決策（2026-12-24，[ADR-0023](docs/adr/0023-shared-look-with-web.md)）**：regular width 改用側欄、主區、右欄，隨 #1908 實作；規則見 §4.3「版面」。
+- **Tripline 決策（2026-12-24，[ADR-0023](docs/adr/0023-shared-look-with-web.md)）**：regular width 使用側欄、主區、右欄，沒有頂部 tab bar；規則見 §4.3「版面」。
 - **HIG 必須**：深層行程結構使用 split view；sidebar、內容清單與 detail 各自保留選取狀態。
 - **Tripline 決策**：Android tablet 依相同 width 規則呈現 iPad 型態，而不是 Android navigation rail。
 - **HIG 必須**：compact resize 時回到 iPhone tab bar，內容與選取不得遺失。
@@ -168,7 +167,8 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 **版面**
 
 - iPad 與桌機相同：左側欄（主導覽與行程清單）、中間主區、右欄。
-- 720 到 1023 寬時收起側欄，留主區與右欄。720 以下是手機版面。
+- 720 到 1023 寬時收起側欄，留主區與右欄；沒開右欄時主區滿版，側欄由左上按鈕叫出。720 以下是手機版面。
+- 只看可用寬度。右欄有未儲存內容時，關閉、換停留點、換行程都先確認；換主分頁與縮放保留內容。
 
 **標題列按鈕**
 

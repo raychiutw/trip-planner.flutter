@@ -499,6 +499,8 @@ void main() {
   });
 
   testWidgets('停留點新增／編輯／複製／移動是 shell 外整頁 modal,沒有分頁列', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -2061,6 +2063,8 @@ void main() {
   });
 
   testWidgets('分頁順序為行程、地圖、分帳、收藏、Bot，冷啟動停在行程', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2078,10 +2082,10 @@ void main() {
     expect(tabBar.selectedIndex, 0);
     final labels = [
       for (final label in ['行程', '地圖', '分帳', '收藏', 'Bot'])
-        tester.getCenter(find.byKey(ValueKey('regular-root-tab-$label'))).dx,
+        tester.getCenter(find.byKey(ValueKey('root-tab-$label'))).dx,
     ];
     expect(labels, orderedEquals([...labels]..sort()));
-    expect(find.byKey(const ValueKey('regular-root-tab-聊天')), findsNothing);
+    expect(find.byKey(const ValueKey('root-tab-聊天')), findsNothing);
 
     tabBar.onSelected(RootTab.bot.index);
     await tester.pumpAndSettle();
@@ -2189,6 +2193,8 @@ void main() {
   });
 
   testWidgets('已登入可進入 /trips/:tripId/health 與 web alias', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2237,6 +2243,8 @@ void main() {
   });
 
   testWidgets('舊行程 map alias 保留行程與 Day 及停留點並選中 root 地圖', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       days: const [
@@ -2609,6 +2617,8 @@ void main() {
   });
 
   testWidgets('帳號 deep link 在每個 root tab 上開啟並返回原 branch', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2655,6 +2665,8 @@ void main() {
   });
 
   testWidgets('行程搜尋、篩選與捲動位置通過 root tab 及詳情往返後仍保留', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final trips = [
       for (var index = 0; index < 24; index++)
         TripSummary(
@@ -2802,7 +2814,13 @@ void main() {
       '沖繩',
     );
     await tester.pumpAndSettle();
-    expect(find.text('沖繩家庭旅行'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TripsListScreen),
+        matching: find.text('沖繩家庭旅行'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     router.go('/trips/trip-1');
@@ -2880,6 +2898,8 @@ void main() {
   });
 
   testWidgets('在分帳 tab 換行程後，地圖與行程 tab 都停在同一趟', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       trips: const [
@@ -2934,6 +2954,8 @@ void main() {
   });
 
   testWidgets('root tab 切到地圖分支並沿用共用選取日，反向亦然', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       days: const [
@@ -2991,6 +3013,8 @@ void main() {
   });
 
   testWidgets('地圖選「全部」後切回時間軸不會被打回第 1 天', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       days: const [
@@ -3145,6 +3169,8 @@ void main() {
   });
 
   testWidgets('已登入可使用 web route aliases', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 

@@ -27,6 +27,7 @@ import '../features/trip_detail/entry_action_route_screen.dart';
 import '../features/trip_detail/entry_add_route_screen.dart';
 import '../features/trip_detail/entry_edit_route_screen.dart';
 import '../features/trip_detail/entry_poi_screen.dart';
+import '../features/trip_detail/trip_map_screen.dart';
 import '../features/trip_detail/trip_notes_screen.dart';
 import '../features/trip_detail/trip_print_screen.dart';
 import '../features/trip_detail/trip_timeline_screen.dart';
@@ -40,6 +41,7 @@ import '../features/trips/trips_list_screen.dart';
 import '../models/add_to_trip.dart';
 import 'auth_redirect_policy.dart';
 import 'legacy_aliases.dart';
+import 'right_pane.dart';
 import 'root_tabs.dart';
 
 final tripMapCanvasBuilderProvider = Provider<TripMapCanvasBuilder?>((ref) {
@@ -245,8 +247,13 @@ GoRoute _rootTabRoute(
     routes: [
       GoRoute(
         path: ':tripId',
-        builder: (context, state) => AdaptiveTripDetail(
-          selectedTripId: state.pathParameters['tripId']!,
+        builder: (context, state) => AppRightPaneHost(
+          subject: state.pathParameters['tripId']!,
+          idlePane: (_) => TripMapScreen(
+            tripId: state.pathParameters['tripId']!,
+            mapBuilder: mapBuilder,
+            embedded: true,
+          ),
           child: TripTimelineScreen(
             tripId: state.pathParameters['tripId']!,
             initialEntryId: entryFocusFromQuery(state.uri),
