@@ -314,6 +314,26 @@ void main() {
       ).called(1);
     });
 
+    testWidgets('自訂到期日就地展開日期，建立是 ✓', (tester) async {
+      await pumpFlow(tester);
+      await tapKey(tester, 'bot-connect-method-token');
+      await next(tester);
+      await next(tester);
+      expect(
+        find.byKey(const ValueKey('bot-connect-expiry-date')),
+        findsNothing,
+      );
+      await tapKey(tester, 'bot-connect-expiry-custom');
+      final date = find.byKey(const ValueKey('bot-connect-expiry-date'));
+      expect(date, findsOneWidget);
+      await tester.ensureVisible(date);
+      await tester.pumpAndSettle();
+      await tester.tap(date);
+      await tester.pumpAndSettle();
+      expect(find.byType(CalendarDatePicker), findsOneWidget);
+      expect(find.byTooltip('建立'), findsOneWidget);
+    });
+
     Future<void> createToken(WidgetTester tester, {String name = 'x'}) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
@@ -646,7 +666,7 @@ void main() {
         find.byKey(const ValueKey('bot-connect-scope-trips:delete')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('取消'));
+      await tester.tap(find.byTooltip('取消'));
       await tester.pumpAndSettle();
 
       expect(find.text('放棄這次設定？'), findsOneWidget);
@@ -725,7 +745,7 @@ void main() {
     expect(inRow('kyoto', 'kyoto'), findsOneWidget);
   });
 
-  testWidgets('名稱欄外框與卡片上下緣留 12pt', (tester) async {
+  testWidgets('名稱欄填滿卡片，文字與上下緣留 14pt', (tester) async {
     await pumpFlow(tester);
     await tapKey(tester, 'bot-connect-method-token');
     await next(tester);
@@ -735,8 +755,11 @@ void main() {
     final card = tester.getRect(
       find.ancestor(of: field, matching: find.byType(TpGroupedSurface)).first,
     );
-    final rect = tester.getRect(field);
-    expect(rect.top - card.top, moreOrLessEquals(12, epsilon: 1));
-    expect(card.bottom - rect.bottom, moreOrLessEquals(12, epsilon: 1));
+    expect(tester.getRect(field).height, moreOrLessEquals(card.height));
+    final text = tester.getRect(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    );
+    expect(text.top - card.top, moreOrLessEquals(14, epsilon: 1));
+    expect(card.bottom - text.bottom, moreOrLessEquals(14, epsilon: 1));
   });
 }

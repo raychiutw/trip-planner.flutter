@@ -81,7 +81,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 
 | helper | 呼叫畫面 | 狀態 | 場景 |
 |---|---|---|---|
-| `showAppDatePicker` | 分享、接上 Bot | 尚無場景 | 無（筆記改在欄位下方展開） |
 | `showAppTaskSheet` | 編輯行程、編輯停留點、移動與複製停留點、換景點、交通方式、筆記編輯、記支出、記還款、幣別與匯率、同步衝突；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `travel-edit-sheet` `travel-edit-manual` `travel-edit-other` `travel-edit-discard-menu` `travel-edit-failed` `ax-travel-edit-2x` `note-edit-sheet` `note-edit-date-picker` `note-edit-time-picker` `note-edit-lodgings` `note-edit-reservations` `note-edit-pretrip` `note-edit-emergency` `note-edit-discard-menu` `note-edit-failed` `ax-note-edit-2x` `expense-add` `expense-repayment-add` `expense-rates` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
 | `showAppTimePicker` | 畫面沒有直接呼叫（筆記改在欄位下方展開） | 已排除（沒有使用） | 無 |
 | `showAppConfirm` | 帳號、通知設定、停留點異動、編輯行程的公開 | 部分 | `trip-edit-publish-confirm`；帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |

@@ -17,6 +17,7 @@ import '../../../models/poi_note.dart';
 import '../../../models/poi_search_result.dart';
 import '../../../models/poi_type.dart';
 import '../../../models/trip.dart';
+import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
 import '../../../ui/tp_compact_time_field.dart';
 import '../../../ui/tp_form.dart';
@@ -359,23 +360,35 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
             error: _timeValid ? null : '結束時間需晚於開始時間',
             noteKey: const ValueKey('add-to-trip-time-error'),
             children: [
-              TpCompactTimeField(
-                key: const ValueKey('add-to-trip-start-group'),
-                buttonKey: const ValueKey('add-to-trip-start'),
-                label: '開始',
-                value: _start,
-                group: _timeFieldGroup,
-                enabled: !_submitting,
-                onChanged: (picked) => _pickTime(true, picked),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: TpSpacing.s4,
+                  vertical: TpSpacing.s1,
+                ),
+                child: TpCompactTimeField(
+                  key: const ValueKey('add-to-trip-start-group'),
+                  buttonKey: const ValueKey('add-to-trip-start'),
+                  label: '開始',
+                  value: _start,
+                  group: _timeFieldGroup,
+                  enabled: !_submitting,
+                  onChanged: (picked) => _pickTime(true, picked),
+                ),
               ),
-              TpCompactTimeField(
-                key: const ValueKey('add-to-trip-end-group'),
-                buttonKey: const ValueKey('add-to-trip-end'),
-                label: '結束',
-                value: _end,
-                group: _timeFieldGroup,
-                enabled: !_submitting,
-                onChanged: (picked) => _pickTime(false, picked),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: TpSpacing.s4,
+                  vertical: TpSpacing.s1,
+                ),
+                child: TpCompactTimeField(
+                  key: const ValueKey('add-to-trip-end-group'),
+                  buttonKey: const ValueKey('add-to-trip-end'),
+                  label: '結束',
+                  value: _end,
+                  group: _timeFieldGroup,
+                  enabled: !_submitting,
+                  onChanged: (picked) => _pickTime(false, picked),
+                ),
               ),
             ],
           ),

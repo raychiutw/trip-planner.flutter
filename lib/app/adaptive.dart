@@ -55,47 +55,6 @@ class AppKeyboardDismissRegion extends StatelessWidget {
   }
 }
 
-/// 使用 HIG sheet 與 calendar；取消時不回寫，日期範圍外無法選取。
-Future<DateTime?> showAppDatePicker(
-  BuildContext context, {
-  required DateTime initialDate,
-  required DateTime firstDate,
-  required DateTime lastDate,
-}) {
-  var selected = initialDate;
-  return showCupertinoModalPopup<DateTime>(
-    context: context,
-    builder: (sheetContext) => Material(
-      color: Theme.of(sheetContext).colorScheme.surface,
-      child: SafeArea(
-        top: false,
-        // 高度不寫死：CalendarDatePicker 自己宣告 6 週的高度，固定 410 會把它擠壓、
-        // 最後一週被下緣裁掉（A16）。文字放大時內容超出螢幕就改成可捲動。
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _PickerToolbar(
-                onDone: () => Navigator.of(sheetContext).pop(selected),
-              ),
-              MediaQuery.removePadding(
-                context: sheetContext,
-                removeTop: true,
-                child: CalendarDatePicker(
-                  initialDate: initialDate,
-                  firstDate: firstDate,
-                  lastDate: lastDate,
-                  onDateChanged: (value) => selected = value,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// 以裝置 locale 顯示完整日期；資料層仍維持 date-only wire format。
 String formatAppFullDate(BuildContext context, DateTime date) =>
     MaterialLocalizations.of(context).formatFullDate(date);
@@ -104,84 +63,6 @@ String formatAppFullDate(BuildContext context, DateTime date) =>
 String formatAppDateTime(BuildContext context, DateTime dateTime) =>
     '${formatAppFullDate(context, dateTime)} '
     '${formatClock(dateTime.hour, dateTime.minute)}';
-
-/// 全平台使用符合 iOS HIG 的底部 time wheel，固定五分鐘間隔。
-///
-/// 只剩「筆記日期時間」這種先選日期再選時間的串接流程還用它；表單裡的單一時間
-/// 欄位一律走 `TpCompactTimeField` 就地展開。
-///
-/// **輪盤位置 round 到五分鐘，但不得靜默竄改既有值。** `minuteInterval` 會
-/// assert 初始分鐘是倍數，所以輪盤一定要停在倍數上；但那是「輪盤停在哪」，不是
-/// 使用者的選擇。`selected` 因此以**原值**起頭，只有輪盤真的回報變更才覆蓋 ——
-/// 沒滾動就按完成，`10:07` 仍是 `10:07`。
-Future<TimeOfDay?> showAppTimePicker(
-  BuildContext context, {
-  required TimeOfDay initialTime,
-}) async {
-  final pickerInitialTime = TimeOfDay(
-    hour: initialTime.hour,
-    minute: initialTime.minute - initialTime.minute % 5,
-  );
-  var selected = initialTime;
-  return showCupertinoModalPopup<TimeOfDay>(
-    context: context,
-    builder: (sheetContext) => Material(
-      color: Theme.of(sheetContext).colorScheme.surface,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 300,
-          child: Column(
-            children: [
-              _PickerToolbar(
-                onDone: () => Navigator.of(sheetContext).pop(selected),
-              ),
-              Expanded(
-                child: CupertinoDatePicker(
-                  mode: CupertinoDatePickerMode.time,
-                  minuteInterval: 5,
-                  use24hFormat: true,
-                  initialDateTime: DateTime(
-                    2000,
-                    1,
-                    1,
-                    pickerInitialTime.hour,
-                    pickerInitialTime.minute,
-                  ),
-                  onDateTimeChanged: (value) => selected = TimeOfDay(
-                    hour: value.hour,
-                    minute: value.minute,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _PickerToolbar extends StatelessWidget {
-  const _PickerToolbar({required this.onDone});
-
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s5),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        TpToolbarTextButton(
-          label: '取消',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        TpToolbarDoneButton(onPressed: onDone),
-      ],
-    ),
-  );
-}
 
 /// 確認框破壞性動作的文字樣式：Tripline 破壞性紅（#551）。
 ///

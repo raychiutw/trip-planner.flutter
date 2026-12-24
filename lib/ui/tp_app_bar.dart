@@ -192,13 +192,13 @@ class TpToolbarDoneButton extends StatelessWidget {
       TpToolbarConfirmButton(onPressed: onPressed);
 }
 
-/// 頂列主要動作：「完成」畫成打勾圖示，其餘維持文字。
+/// 頂列主要動作：「完成」與「建立」畫成打勾圖示，其餘維持文字。
 Widget tpToolbarPrimaryButton({
   Key? key,
   required String label,
   required VoidCallback? onPressed,
-}) => label == kToolbarDoneLabel
-    ? TpToolbarDoneButton(key: key, onPressed: onPressed)
+}) => label == kToolbarDoneLabel || label == '建立'
+    ? TpToolbarConfirmButton(key: key, label: label, onPressed: onPressed)
     : TpToolbarTextButton(
         key: key,
         label: label,

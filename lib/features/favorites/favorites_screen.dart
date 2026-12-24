@@ -844,6 +844,7 @@ class _FavoritesFilterFormState extends State<_FavoritesFilterForm> {
     children: [
       _FilterChipRow(
         label: '類型',
+        showLabel: false,
         children: [
           for (final option in _typeFilterOptions)
             TpChip(
@@ -887,10 +888,15 @@ class _FavoritesFilterFormState extends State<_FavoritesFilterForm> {
 }
 
 class _FilterChipRow extends StatelessWidget {
-  const _FilterChipRow({required this.label, required this.children});
+  const _FilterChipRow({
+    required this.label,
+    required this.children,
+    this.showLabel = true,
+  });
 
   final String label;
   final List<Widget> children;
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -901,12 +907,13 @@ class _FilterChipRow extends StatelessWidget {
       spacing: TpSpacing.s2,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.only(right: TpSpacing.s1),
-            child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+        if (showLabel)
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(right: TpSpacing.s1),
+              child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+            ),
           ),
-        ),
         ...children,
       ],
     ),
