@@ -17,7 +17,6 @@ import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/clock.dart';
 import '../../app/my_trips.dart';
-import '../../app/right_pane.dart';
 import '../../models/display_format.dart';
 import '../../models/trip.dart';
 import '../../models/trip_countdown.dart';
