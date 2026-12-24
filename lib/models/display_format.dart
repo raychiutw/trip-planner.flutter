@@ -69,6 +69,19 @@ String? formatMonthDayWeekday(String? value) {
   return '${date.month}/${date.day}（${_weekdays[date.weekday - 1]}）';
 }
 
+/// `2026-07-01` → `7/1`；格式不合回 null。
+String? formatMonthDay(String? value) =>
+    formatMonthDayWeekday(value)?.split('（').first;
+
+/// 表單日期欄位的目前值，例如 `7 月 1 日（三）`；不是 [thisYear] 的加上年份。
+String formatFormDate(DateTime date, {int? thisYear}) {
+  final year = date.year == (thisYear ?? DateTime.now().year)
+      ? ''
+      : '${date.year} 年 ';
+  return '$year${date.month} 月 ${date.day} 日'
+      '（${_weekdays[date.weekday - 1]}）';
+}
+
 /// 行程日期範圍，例如 `7/1（三）– 7/5（日）`；同一天或沒有迄日只顯示一天，沒有起日回 null。
 String? formatTripDateRange(String? start, String? end) {
   final first = formatMonthDayWeekday(start);

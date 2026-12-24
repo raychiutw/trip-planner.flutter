@@ -251,7 +251,7 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('選擇'), findsOneWidget);
+    expect(row(tester, 'create-destinations').value, '選擇');
     expect(find.text('行程名稱（可不填）'), findsOneWidget);
     expect(find.byKey(const ValueKey('create-countries')), findsNothing);
     expect(find.byKey(const ValueKey('create-currencies')), findsNothing);
@@ -299,11 +299,82 @@ void main() {
     expect(find.byKey(const ValueKey('dest-recent-東京')), findsOneWidget);
   });
 
-  testWidgets('切到彈性模式 → 顯示天數 stepper', (tester) async {
+  testWidgets('大概時間：月份用選單挑，天數用加減，到上下限就停用', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await chooseFlexible(tester);
-    expect(find.byKey(const ValueKey('create-flex-count')), findsOneWidget);
+    final now = DateTime.now();
+    String label(DateTime m) => '${m.year} 年 ${m.month} 月';
+    final next = DateTime(now.year, now.month + 1);
+    final month = find.byKey(const ValueKey('create-flex-month'));
+    expect(
+      find.descendant(of: month, matching: find.text(label(now))),
+      findsOneWidget,
+    );
+
+    await tester.tap(month);
+    await tester.pumpAndSettle();
+    expect(find.text('出發月份'), findsOneWidget);
+    await tester.tap(find.text(label(next)));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: month, matching: find.text(label(next))),
+      findsOneWidget,
+    );
+
+    final minus = find.byKey(const ValueKey('create-flex-minus'));
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(minus);
+      await tester.pump();
+    }
+    expect(find.text('1 天'), findsOneWidget);
+    expect(tester.widget<IconButton>(minus).onPressed, isNull);
+  });
+
+  testWidgets('旅伴列說明建立後再邀請', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    final companions = find.byKey(const ValueKey('create-companions'));
+    await tester.scrollUntilVisible(
+      companions,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(row(tester, 'create-companions').label, '旅伴');
+    expect(row(tester, 'create-companions').value, '建立後再邀請');
+    expect(row(tester, 'create-companions').onTap, isNull);
+  });
+
+  testWidgets('每地天數寫出已分配幾天，不能減到負數', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await completeBasics(tester);
+    await addHotPlace(tester, '京都');
+    expect(find.text('已分配 2 / 5 天'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('增加東京天數'));
+    await tester.pumpAndSettle();
+    expect(find.text('已分配 3 / 5 天'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('減少東京天數'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('已分配 1 / 5 天'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip('減少東京天數'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('新增送出中暫停日期編輯並宣告進度', (tester) async {
@@ -328,7 +399,7 @@ void main() {
     await completeBasics(tester);
     final count = find.byKey(const ValueKey('create-flex-count'));
     await tester.ensureVisible(count);
-    expect(tester.widget<Text>(count).data, '5');
+    expect(tester.widget<Text>(count).data, '5 天');
 
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pump();
@@ -336,7 +407,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-flex-plus')));
     await tester.pump();
 
-    expect(tester.widget<Text>(count).data, '5');
+    expect(tester.widget<Text>(count).data, '5 天');
     final progress = tester.getSemantics(find.bySemanticsLabel('建立中'));
     expect(progress.flagsCollection.isLiveRegion, isTrue);
     expect(submitButton(tester).busy, isTrue);
@@ -427,7 +498,7 @@ void main() {
     expect(tester.widget<TextField>(description).enabled, isTrue);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
-      '6',
+      '6 天',
     );
     expect(row(tester, 'create-destinations').value, '東京、京都');
     await tester.tap(find.byKey(const ValueKey('create-submit')));
@@ -537,7 +608,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
-      '5',
+      '5 天',
     );
     await tester.scrollUntilVisible(
       find.text('重試'),
@@ -686,7 +757,7 @@ void main() {
     await tester.pump();
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
-      '5',
+      '5 天',
     );
     await tester.tap(submit);
     await tester.pump();

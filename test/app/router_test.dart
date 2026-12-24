@@ -256,9 +256,6 @@ ProviderContainer _buildContainer({
   when(
     () => mockTripRepository.fetchDays(any()),
   ).thenAnswer((_) async => <TripDay>[]);
-  when(
-    () => mockTripRepository.fetchDaySummaries(any()),
-  ).thenAnswer((_) async => <TripDay>[]);
   when(mockTripRepository.watchMyTrips).thenAnswer(
     (_) => Stream.value(
       trips ?? const [TripSummary(tripId: 'trip-1', name: '沖繩')],

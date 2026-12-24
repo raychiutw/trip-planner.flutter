@@ -250,7 +250,7 @@ void main() {
       () => fixture.trips.watchDays('okinawa'),
     ).thenAnswer((_) => Stream.value(longDays));
     when(
-      () => fixture.trips.fetchDaySummaries('okinawa'),
+      () => fixture.trips.fetchDays('okinawa'),
     ).thenAnswer((_) async => longDays);
     await _pumpApp(tester, fixture);
     await _openOkinawaDay2(tester);
