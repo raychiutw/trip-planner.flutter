@@ -73,6 +73,12 @@ class AccountRepository {
     return AccountNotificationPreferences.fromJson(preferencesJson);
   }
 
+  /// GET /account/stats，行程數、旅程總天數與旅伴數。
+  Future<AccountStats> fetchAccountStats() async {
+    final responseBody = await _client.get('/account/stats');
+    return AccountStats.fromJson(responseBody as Map<String, dynamic>);
+  }
+
   /// GET /account/sessions，列出目前帳號登入裝置。
   Future<AccountSessionsPage> fetchAccountSessions() async {
     final responseBody = await _client.get('/account/sessions');

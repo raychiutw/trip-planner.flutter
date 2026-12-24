@@ -10,6 +10,7 @@ import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/features/account/account_sessions_screen.dart';
+import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/models/oauth.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -150,11 +151,6 @@ void main() {
       find.byKey(const Key('account-session-revoke-sid-phone')),
       findsNothing,
     );
-    expect(
-      find.byKey(const Key('account-sessions-revoke-others')),
-      findsNothing,
-    );
-
     await tester.tap(find.byKey(const Key('account-session-row-sid-phone')));
     await tester.pumpAndSettle();
     expect(
@@ -273,7 +269,7 @@ void main() {
     expect(tester.widget<TpButton>(revokeFinder).onPressed, isNotNull);
   });
 
-  testWidgets('不提供死按鈕的批次登出，逐一登出失敗仍可重試', (tester) async {
+  testWidgets('逐一登出失敗仍可重試，不會動到其他裝置', (tester) async {
     var attempts = 0;
     when(
       () => mockAccountRepository.revokeAccountSession('sid-phone'),
@@ -289,11 +285,6 @@ void main() {
     );
     await pumpScreen(tester);
 
-    expect(
-      find.byKey(const Key('account-sessions-revoke-others')),
-      findsNothing,
-    );
-    expect(find.byTooltip('登出其他裝置'), findsNothing);
     verifyNever(() => mockAccountRepository.revokeOtherAccountSessions());
     verifyNever(() => mockAccountRepository.revokeAccountSession(any()));
 
@@ -324,6 +315,160 @@ void main() {
     verifyNever(
       () => mockAccountRepository.revokeAccountSession('sid-current'),
     );
+  });
+
+  group('登出其他所有裝置（#769）', () {
+    final revokeOthers = find.byKey(
+      const Key('account-sessions-revoke-others'),
+    );
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tester.ensureVisible(revokeOthers);
+      await tester.tap(revokeOthers);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出全部'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('只有目前這台時不出現', (tester) async {
+      when(() => mockAccountRepository.fetchAccountSessions()).thenAnswer(
+        (_) async => const AccountSessionsPage(
+          currentSid: 'sid-current',
+          sessions: [currentSession],
+        ),
+      );
+      await pumpScreen(tester);
+
+      expect(find.text('Chrome on Windows'), findsOneWidget);
+      expect(revokeOthers, findsNothing);
+    });
+
+    testWidgets('紅字，先確認；取消不送出，確認後只剩目前這台且維持登入', (tester) async {
+      final container = await pumpScreen(tester);
+
+      expect(
+        tester.widget<Text>(find.text('登出其他所有裝置')).style?.color,
+        AppTheme.light().colorScheme.error,
+      );
+      await tester.ensureVisible(revokeOthers);
+      await tester.tap(revokeOthers);
+      await tester.pumpAndSettle();
+      expect(find.text('登出其他所有裝置？'), findsOneWidget);
+      expect(find.text('目前裝置不受影響。其他登入過的瀏覽器 / 手機都會立即跳回登入畫面。'), findsOneWidget);
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
+      await tester.pumpAndSettle();
+      verifyNever(() => mockAccountRepository.revokeOtherAccountSessions());
+
+      await confirm(tester);
+
+      verify(
+        () => mockAccountRepository.revokeOtherAccountSessions(),
+      ).called(1);
+      expect(find.text('Safari on iPhone'), findsNothing);
+      expect(find.text('Chrome on Windows'), findsOneWidget);
+      expect(revokeOthers, findsNothing);
+      expect(find.text('已登出其他所有裝置'), findsOneWidget);
+      expect(logoutCalls, isEmpty);
+      expect(
+        container.read(accountSessionsProvider).value?.sessions,
+        hasLength(1),
+      );
+    });
+
+    testWidgets('登出中不能重複送出，也不能進其他裝置的詳情', (tester) async {
+      final pending = Completer<int>();
+      when(
+        () => mockAccountRepository.revokeOtherAccountSessions(),
+      ).thenAnswer((_) => pending.future);
+      await pumpScreen(tester);
+      await tester.ensureVisible(revokeOthers);
+      await tester.tap(revokeOthers);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出全部'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(find.text('登出中…'), findsOneWidget);
+      await tester.tap(revokeOthers, warnIfMissed: false);
+      await tester.tap(
+        find.byKey(const Key('account-session-row-sid-phone')),
+        warnIfMissed: false,
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(TpAlertDialog), findsNothing);
+      expect(
+        find.byKey(const ValueKey('account-session-details')),
+        findsNothing,
+      );
+
+      pending.complete(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Safari on iPhone'), findsNothing);
+    });
+
+    testWidgets('失敗時保留清單並說明，重試直接再送一次', (tester) async {
+      var attempts = 0;
+      when(() => mockAccountRepository.revokeOtherAccountSessions()).thenAnswer(
+        (_) async {
+          attempts++;
+          if (attempts == 1) throw Exception('offline');
+          return 1;
+        },
+      );
+      await pumpScreen(tester);
+      await confirm(tester);
+
+      expect(find.text('登出其他裝置失敗，其他裝置可能仍保持登入。'), findsOneWidget);
+      expect(find.text('Safari on iPhone'), findsOneWidget);
+      expect(revokeOthers, findsOneWidget);
+
+      final retry = find.widgetWithText(TextButton, '重試');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text('登出其他裝置失敗，其他裝置可能仍保持登入。'), findsNothing);
+      expect(find.text('Safari on iPhone'), findsNothing);
+    });
+
+    testWidgets('離線時變灰不能按並說明原因，連線後恢復', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final container = await pumpScreen(tester);
+      const reason = '目前離線，連線後才能登出其他裝置。';
+      expect(find.text(reason), findsNothing);
+
+      container.read(deviceOnlineProvider.notifier).set(false);
+      await tester.pumpAndSettle();
+      expect(find.text(reason), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('登出其他所有裝置')).style?.color,
+        AppTheme.light().colorScheme.onSurfaceVariant,
+      );
+      expect(
+        tester.getSemantics(revokeOthers),
+        isSemantics(
+          label: '登出其他所有裝置',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: false,
+          hasTapAction: false,
+        ),
+      );
+      await tester.ensureVisible(revokeOthers);
+      await tester.tap(revokeOthers, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byType(TpAlertDialog), findsNothing);
+
+      container.read(deviceOnlineProvider.notifier).set(true);
+      await tester.pumpAndSettle();
+      expect(find.text(reason), findsNothing);
+      await confirm(tester);
+      expect(find.text('Safari on iPhone'), findsNothing);
+      semantics.dispose();
+    });
   });
 
   testWidgets('顯示帳號 email、OAuth 提醒與頁尾登出', (tester) async {

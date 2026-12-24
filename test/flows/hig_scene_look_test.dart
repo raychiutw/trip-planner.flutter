@@ -69,7 +69,12 @@ const _scenes = [
   'bot-my-bots',
   'bot-detail-token',
   'account-home',
+  'account-home-stats-loading',
+  'account-home-stats-failed',
   'account-sessions',
+  'account-sessions-revoke-others-confirm',
+  'account-sessions-revoke-others-failed',
+  'account-sessions-offline',
   'share-manage',
   'collab',
   'trip-health-findings',
@@ -93,6 +98,7 @@ const _axScenes = [
   'ax-trip-map-2x',
   'ax-favorites-2x',
   'ax-trip-create-2x',
+  'ax-account-home-2x',
   'ax-entry-add-custom-2x',
 ];
 

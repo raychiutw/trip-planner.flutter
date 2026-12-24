@@ -130,6 +130,14 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 新增 `trip-menu`、`trip-menu-viewer`、`trip-card-menu`、`trip-card-hold`、`trip-stop-menu`、`trip-stop-hold`、`trip-sort`、`ax-trip-card-menu-2x`、`ax-trip-stop-menu-2x`，並重拍 `entry-move`（標題改為「移到其他天」），淺深共 20 張，做法同 #762。
 
+## 登出其他所有裝置（flutter#769）
+
+新增 `account-sessions-revoke-others-confirm`、`account-sessions-revoke-others-failed`、`account-sessions-offline`，並重拍 `account-sessions`，淺深共 8 張，做法同 flutter#754。
+
+## 帳號統計（flutter#770）
+
+新增 `account-home-stats-loading`、`account-home-stats-failed`，並重拍 `account-home`、`ax-account-home-2x`，淺深共 8 張，做法同 flutter#754。
+
 ## 新增停留點（flutter#758）
 
 新增 `entry-add-partly-failed`、`entry-add-custom`、`entry-add-address-candidates`、`entry-add-address-missing`、`ax-entry-add-custom-2x`，並重拍 `entry-add`，淺深共 12 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。地圖是測試用的替代畫面。
