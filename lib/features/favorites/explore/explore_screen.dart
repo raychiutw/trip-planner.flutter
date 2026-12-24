@@ -15,6 +15,7 @@ import '../../../ui/tp_chip.dart';
 import '../../../ui/dynamic_type.dart';
 import '../../../ui/tp_action_item.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_sidebar_app_bar.dart';
 import 'explore_controller.dart';
 import 'poi_search_card.dart';
 
@@ -119,7 +120,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     });
 
     return Scaffold(
-      appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('探索')),
+      appBar: const TpAppBar(
+        role: TpAppBarRole.detail,
+        title: Text('探索'),
+      ).withSidebarButton(),
       body: AppAdaptiveContent(
         maxWidth: AppContentWidth.conversation,
         contentKey: const ValueKey('explore-content'),

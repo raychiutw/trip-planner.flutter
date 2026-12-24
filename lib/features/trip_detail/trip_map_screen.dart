@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/right_pane.dart';
 import '../../api/providers.dart';
 import '../../app/app_feedback.dart';
 import '../../app/app_loading_skeleton.dart';
@@ -389,6 +391,8 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
 
   final TripMapController _mapController = TripMapController();
   late final PageController _pageController;
+  final _cardsController = ScrollController();
+  var _showsCards = false;
   TripMapTilePreset _tilePreset = kTripMapTilePresets.first;
   TripMapPoint? _userLocation;
   bool _locating = false;
@@ -489,6 +493,41 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     });
   }
 
+  static const _cardGap = 10.0;
+
+  double get _cardWidth => math.min(
+    MediaQuery.textScalerOf(context).scale(30) * 10,
+    MediaQuery.sizeOf(context).width / 2,
+  );
+
+  double _cardOffset(int index) => math.min(
+    index * (_cardWidth + _cardGap),
+    _cardsController.position.maxScrollExtent,
+  );
+
+  void _jumpToStop(int index) {
+    if (_pageController.hasClients) _pageController.jumpToPage(index);
+    if (_cardsController.hasClients) {
+      _cardsController.jumpTo(_cardOffset(index));
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layout = AppRightPaneScope.maybeOf(context)?.layout;
+    final showsCards = layout != null && layout != AppPaneLayout.compact;
+    if (showsCards == _showsCards) return;
+    _showsCards = showsCards;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final index = _stopsForTab(
+        _selectedTabIndex,
+      ).indexWhere((stop) => stop.entry.id == _previewEntryId);
+      if (index >= 0) _jumpToStop(index);
+    });
+  }
+
   @override
   void didUpdateWidget(covariant _TripMapView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -549,7 +588,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         widget.onActiveDayChanged(_dayNumForTab(_selectedTabIndex));
-        if (_pageController.hasClients) _pageController.jumpToPage(page);
+        _jumpToStop(page);
         if (refocus && _mapIsReady) _applyInitialFocus();
       });
     }
@@ -558,6 +597,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
   @override
   void dispose() {
     _pageController.dispose();
+    _cardsController.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -649,7 +689,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
       _selectedGooglePoi = null;
     });
     widget.onActiveDayChanged(_dayNumForTab(tabIndex));
-    if (_pageController.hasClients) _pageController.jumpToPage(0);
+    _jumpToStop(0);
     _focusDay(_pinsForTab(tabIndex));
     unawaited(_loadRoutes());
   }
@@ -780,6 +820,15 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
       final index = _stopsForTab(
         _selectedTabIndex,
       ).indexWhere((candidate) => candidate.entry.id == stop.entry.id);
+      if (index >= 0 && _cardsController.hasClients) {
+        unawaited(
+          _cardsController.animateTo(
+            _cardOffset(index),
+            duration: TpMotion.resolve(context, TpMotion.normal),
+            curve: TpMotion.appleEase,
+          ),
+        );
+      }
       if (index >= 0 && _pageController.hasClients) {
         unawaited(
           _pageController.animateToPage(
@@ -1059,24 +1108,86 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     );
   }
 
+  Widget _buildStopCards(List<_MapStop> stops) => Positioned(
+    key: const ValueKey('trip-map-poi-drawer'),
+    left: 0,
+    right: 0,
+    bottom: _accessoryBottom,
+    height: _poiAccessoryHeight,
+    child: ListView.separated(
+      key: const ValueKey('trip-map-stop-cards'),
+      controller: _cardsController,
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s3),
+      itemCount: stops.length,
+      separatorBuilder: (_, _) => const SizedBox(width: _cardGap),
+      itemBuilder: (context, index) => SizedBox(
+        width: _cardWidth,
+        child: TpGlassSurface(
+          platformViewBackdrop: TpMediaBackdropScope.of(context),
+          borderRadius: const BorderRadius.all(Radius.circular(TpSpacing.s7)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s2),
+            child: _buildEntryCard(
+              context,
+              stops[index],
+              index: index,
+              total: stops.length,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  double get _accessoryBottom =>
+      TpRootTabGeometry.clearance(context) + TpRootTabGeometry.bandExtraHeight;
+
+  Widget _poiAccessoryContent(List<_MapStop> visibleStops) => AnimatedSwitcher(
+    duration: TpMotion.resolve(context, TpMotion.fast),
+    child: _selectedGooglePoi == null
+        ? KeyedSubtree(
+            key: const ValueKey('tripline-poi-accessory'),
+            child: _buildTriplinePoiPager(visibleStops),
+          )
+        : GooglePoiAccessoryCard(
+            key: const ValueKey('google-poi-accessory'),
+            selection: _selectedGooglePoi!,
+            onClose: _clearGooglePoi,
+            onOpen: () => unawaited(_openGooglePoi(_selectedGooglePoi!)),
+          ),
+  );
+
   Widget _buildPoiAccessory(List<_MapStop> visibleStops) {
+    if (_showsCards && _selectedGooglePoi == null && visibleStops.isNotEmpty) {
+      return _buildStopCards(visibleStops);
+    }
+    if (_showsCards) {
+      return Positioned(
+        left: TpSpacing.s3,
+        right: TpSpacing.s3,
+        bottom: _accessoryBottom,
+        height: _poiAccessoryHeight,
+        child: Center(
+          child: SizedBox(
+            key: const ValueKey('trip-map-poi-drawer'),
+            width: _cardWidth * 1.4,
+            child: TpGlassSurface(
+              platformViewBackdrop: TpMediaBackdropScope.of(context),
+              borderRadius: const BorderRadius.all(
+                Radius.circular(TpSpacing.s7),
+              ),
+              child: _poiAccessoryContent(visibleStops),
+            ),
+          ),
+        ),
+      );
+    }
     return TpBottomAccessory(
       key: const ValueKey('trip-map-poi-drawer'),
       accessoryHeight: _poiAccessoryHeight,
-      child: AnimatedSwitcher(
-        duration: TpMotion.resolve(context, TpMotion.fast),
-        child: _selectedGooglePoi == null
-            ? KeyedSubtree(
-                key: const ValueKey('tripline-poi-accessory'),
-                child: _buildTriplinePoiPager(visibleStops),
-              )
-            : GooglePoiAccessoryCard(
-                key: const ValueKey('google-poi-accessory'),
-                selection: _selectedGooglePoi!,
-                onClose: _clearGooglePoi,
-                onOpen: () => unawaited(_openGooglePoi(_selectedGooglePoi!)),
-              ),
-      ),
+      child: _poiAccessoryContent(visibleStops),
     );
   }
 

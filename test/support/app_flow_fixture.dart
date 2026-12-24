@@ -634,7 +634,17 @@ Future<void> runAppOwnedReleaseFlow(
   expect(find.byKey(const ValueKey('fake-trip-map-canvas')), findsOneWidget);
   expect(find.byKey(const ValueKey('trip-map-day-selector')), findsOneWidget);
   expect(find.text('全部'), findsOneWidget);
-  expect(tester.widget<PageView>(find.byType(PageView)).pageSnapping, isFalse);
+  final stopCards = find.byKey(const ValueKey('trip-map-stop-cards'));
+  if (tester.view.physicalSize.width / tester.view.devicePixelRatio >= 720) {
+    expect(stopCards, findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+  } else {
+    expect(stopCards, findsNothing);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).pageSnapping,
+      isFalse,
+    );
+  }
   await captureState('map-tripline-poi');
   tester
       .widget<GestureDetector>(

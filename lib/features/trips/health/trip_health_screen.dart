@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/trip_pane_link.dart';
+import '../../../app/right_pane.dart';
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../app/adaptive_content.dart';
@@ -19,6 +21,7 @@ import '../../../models/trip_health.dart';
 import '../../../models/trip_poi_health.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_sidebar_app_bar.dart';
 import '../../../ui/tp_inline_banner.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_settings_group.dart';
@@ -138,7 +141,7 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
             icon: CupertinoIcons.refresh,
           ),
         ],
-      ),
+      ).withSidebarButton(),
       body: SafeArea(
         child: _loading && _trip == null
             ? Semantics(
@@ -454,6 +457,15 @@ class _FindingRow extends StatelessWidget {
   void _open(BuildContext context, TripHealthActionTarget target) {
     final encodedTripId = Uri.encodeComponent(tripId);
     if (target.entryId case final entryId?) {
+      if (AppPaneLayout.forWidth(MediaQuery.sizeOf(context).width) !=
+          AppPaneLayout.compact) {
+        final router = GoRouter.of(context);
+        TpLargeSheetNavigationScope.maybeOf(context)?.onClose();
+        router.go(
+          tripPaneLocation(tripId, TripPaneTask.edit, entryId: entryId),
+        );
+        return;
+      }
       context.push('/trips/$encodedTripId/entries/$entryId/edit');
       return;
     }

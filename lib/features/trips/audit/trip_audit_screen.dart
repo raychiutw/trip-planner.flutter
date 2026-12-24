@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/right_pane.dart';
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../app/adaptive_content.dart';
@@ -18,6 +19,7 @@ import '../../../theme/tokens.dart';
 import '../../../ui/tp_tag.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_sidebar_app_bar.dart';
 import '../trip_card.dart';
 
 const _auditLimit = 50;
@@ -111,7 +113,7 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
     final tripTitle = _tripTitle();
     return Scaffold(
       appBar: TpAppBar(
-        role: TpAppBarRole.detail,
+        role: AppRightPane.detailRole(context),
         title: const Text('異動紀錄'),
         actions: [
           TpToolbarIconButton(
@@ -121,7 +123,7 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
             icon: CupertinoIcons.refresh,
           ),
         ],
-      ),
+      ).withSidebarButton(),
       body: SafeArea(
         child: _loading && _trip == null
             ? Semantics(

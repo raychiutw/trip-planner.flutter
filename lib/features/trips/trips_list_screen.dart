@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/trip_pane_link.dart';
+import '../../app/right_pane.dart';
 import '../../api/api_error.dart';
 import '../../app/error_message.dart';
 import '../../api/providers.dart';
@@ -15,7 +17,6 @@ import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/clock.dart';
 import '../../app/my_trips.dart';
-import '../../app/right_pane.dart';
 import '../../models/display_format.dart';
 import '../../models/trip.dart';
 import '../../models/trip_countdown.dart';
@@ -904,7 +905,11 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
   ) async {
     switch (action) {
       case _TripListAction.share:
-        context.push('/share-trip/${trip.tripId}');
+        if (AppRightPane.isAvailable(context)) {
+          context.go(tripPaneLocation(trip.tripId, TripPaneTask.share));
+        } else {
+          context.push('/share-trip/${trip.tripId}');
+        }
       case _TripListAction.collab:
         context.push('/collab/${trip.tripId}');
       case _TripListAction.health:

@@ -44,6 +44,7 @@ import 'auth_redirect_policy.dart';
 import 'legacy_aliases.dart';
 import 'right_pane.dart';
 import 'root_tabs.dart';
+import 'trip_pane_link.dart';
 
 final tripMapCanvasBuilderProvider = Provider<TripMapCanvasBuilder?>((ref) {
   return null;
@@ -59,7 +60,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     authChangeNotifier.value++;
   });
 
-  final router = GoRouter(
+  late final GoRouter router;
+  GoRouterRedirect toRightPane(TripPaneTask task) => (context, state) {
+    final alreadyOpen = router.routerDelegate.currentConfiguration.matches.any(
+      (match) => match.matchedLocation == state.matchedLocation,
+    );
+    return alreadyOpen || state.extra == tripPaneFullPage
+        ? null
+        : tripPaneRedirect(context, state.pathParameters, task);
+  };
+
+  router = GoRouter(
     initialLocation: '/trips',
     errorBuilder: (context, state) => const InvalidLinkScreen(),
     refreshListenable: authChangeNotifier,
@@ -150,6 +161,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/share-trip/:tripId',
+        redirect: toRightPane(TripPaneTask.share),
         builder: (context, state) =>
             ShareScreen(tripId: state.pathParameters['tripId']!),
       ),
@@ -184,6 +196,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/edit',
+        redirect: toRightPane(TripPaneTask.edit),
         pageBuilder: (context, state) => _modalPage(
           _entryRoute(
             state,
@@ -194,6 +207,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/copy',
+        redirect: toRightPane(TripPaneTask.copy),
         pageBuilder: (context, state) => _modalPage(
           _entryRoute(
             state,
@@ -207,6 +221,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/move',
+        redirect: toRightPane(TripPaneTask.move),
         pageBuilder: (context, state) => _modalPage(
           _entryRoute(
             state,
@@ -225,6 +240,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             showRootTab:
                 isShellContentLocation(state.uri.path) &&
                 ref.watch(authStateProvider).value != null,
+            showSidebar: ref.watch(authStateProvider).value != null,
+            exploreSelected: state.uri.path == AppShell.explorePath,
             accountPage: state.uri.queryParameters['account'],
             accountReturnLocation: withoutAccount(state.uri),
           ),
@@ -262,6 +279,7 @@ GoRoute _rootTabRoute(
             tripId: state.pathParameters['tripId']!,
             initialEntryId: entryFocusFromQuery(state.uri),
             initialDayNum: dayFocusFromQuery(state.uri),
+            paneRequest: tripPaneFromQuery(state.uri),
           ),
         ),
         routes: [
