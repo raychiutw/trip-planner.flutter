@@ -799,6 +799,7 @@ Future<T?> showAppContentSheet<T>(
       context: context,
       useRootNavigator: true,
       barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.38),
       builder: (dialogContext) => _RegularAppSheet<T>(
         navigatorKey: sheetNavigatorKey,
         dismissible: dismissible,
