@@ -615,7 +615,7 @@ void main() {
         endTime: '12:43',
       ),
     ).called(1);
-    expect(dayReads, 2);
+    expect(dayReads, 3, reason: '加入後重新讀取');
     expect(tripReads, 2);
   });
 
@@ -1262,6 +1262,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('launcher'), findsOneWidget);
     expect(find.text('景點資料缺漏，請從探索頁重新進入'), findsNothing);
+  });
+
+  testWidgets('加入後，已載入的行程重新讀取停留點與交通', (tester) async {
+    var days = 0;
+    var segments = 0;
+    when(() => tripRepo.watchDays('okinawa')).thenAnswer((_) {
+      days++;
+      return Stream.value(_days);
+    });
+    when(() => tripRepo.watchSegments(tripId: 'okinawa')).thenAnswer((_) {
+      segments++;
+      return Stream.value(const []);
+    });
+    when(
+      () => favRepo.addFavoriteToTrip(
+        favoriteId: any(named: 'favoriteId'),
+        tripId: any(named: 'tripId'),
+        dayNum: any(named: 'dayNum'),
+        startTime: any(named: 'startTime'),
+        endTime: any(named: 'endTime'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => tripRepo.recomputeTravel(tripId: 'okinawa', day: '1'),
+    ).thenThrow(Exception('重算失敗也要重新讀取'));
+
+    await tester.pumpWidget(
+      buildScoped(
+        Consumer(
+          builder: (_, ref, _) {
+            ref.watch(tripSegmentsProvider('okinawa'));
+            ref.watch(tripDaysProvider('okinawa'));
+            return const AddToTripScreen(
+              args: AddToTripFavorite(favoriteId: 7, displayName: '首里城'),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect((days, segments), (1, 1));
+    await tester.tap(find.byKey(const ValueKey('add-to-trip-submit')));
+    await tester.pumpAndSettle();
+    expect((days, segments), (2, 2));
   });
 
   testWidgets('favorite mode：選 trip/day(預設)→ 送出呼叫 addFavoriteToTrip', (

@@ -23,6 +23,7 @@ import '../../../ui/tp_compact_time_field.dart';
 import '../../../ui/tp_form.dart';
 import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_state_view.dart';
+import '../../trip_detail/entry_mutations.dart';
 import '../../trip_detail/trip_providers.dart';
 import '../../trips/trip_card.dart';
 import '../../../app/my_trips.dart';
@@ -147,16 +148,6 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
   /// 結束須晚於開始（避免零長度或負區間 entry）。
   bool get _timeValid => isAddToTripTimeValid(_start, _end);
 
-  Future<void> _recomputeDay(String tripId, int dayNum) async {
-    try {
-      await ref
-          .read(tripRepositoryProvider)
-          .recomputeTravel(tripId: tripId, day: '$dayNum');
-    } on Exception {
-      // 交通重算失敗不影響加入行程結果。
-    }
-  }
-
   void _pickTime(bool isStart, TimeOfDay picked) {
     setState(() {
       isStart ? _start = picked : _end = picked;
@@ -169,6 +160,7 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
       _submitting = true;
       _error = null;
     });
+    final mutations = ref.read(entryMutationsProvider(tripId).notifier);
     try {
       switch (widget.args) {
         case AddToTripFavorite(:final favoriteId):
@@ -210,7 +202,7 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
                 source: 'google',
               );
       }
-      await _recomputeDay(tripId, dayNum);
+      await mutations.record(EntryMutation.added, dayNum: dayNum);
       if (!mounted) return;
       HapticFeedback.lightImpact();
       showAppNotice(context, '已加入行程');

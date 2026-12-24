@@ -1210,6 +1210,63 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('搜尋後切換地區：清掉舊結果並用新地區重查，已選的留著', (tester) async {
+    final poiRepo = _MockPoiRepository();
+    PoiSearchResult poi(String id, String name) => PoiSearchResult(
+      placeId: id,
+      name: name,
+      address: '',
+      lat: 26,
+      lng: 127,
+      category: 'cafe',
+    );
+    final tokyo = Completer<List<PoiSearchResult>>();
+    when(
+      () => poiRepo.searchPois(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer(
+      (call) => call.namedArguments[#region] == '東京'
+          ? tokyo.future
+          : Future.value([poi('a', '沖繩咖啡'), poi('b', '沖繩茶館')]),
+    );
+    await tester.pumpWidget(
+      _buildScreen(
+        _MockTripRepository(),
+        poiRepo: poiRepo,
+        initialMode: EntryAddMode.search,
+        initialRegion: '沖繩',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-add-search-field')),
+      '咖啡',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('entry-add-poi-a')));
+    await tester.pumpAndSettle();
+    expect(find.text('沖繩茶館'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('切換搜尋地區'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('東京'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('沖繩茶館'), findsNothing, reason: '查詢中不留舊地區的結果');
+    expect(find.text('沖繩咖啡'), findsOneWidget, reason: '已選的地點不會不見');
+    expect(find.text('其他已選的地點'), findsOneWidget);
+
+    tokyo.complete([poi('c', '東京咖啡')]);
+    await tester.pumpAndSettle();
+    expect(find.text('東京咖啡'), findsOneWidget);
+    expect(find.text('沖繩茶館'), findsNothing);
+  });
+
   testWidgets('新增停留點地區選單標示目前選取並更新查詢', (tester) async {
     final repo = _MockTripRepository();
     final poiRepo = _MockPoiRepository();

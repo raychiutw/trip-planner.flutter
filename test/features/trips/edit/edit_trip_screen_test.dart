@@ -26,6 +26,7 @@ import 'package:tripline/models/destination_input.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
+import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_more_menu.dart';
@@ -787,6 +788,49 @@ void main() {
     expect(day(2).subtitle, '2 個停留點');
     expect(day(3).subtitle, '沒有停留點');
     expect(find.text('共 3 天'), findsOneWidget);
+  });
+
+  testWidgets('每日距離與時間軸相同：以交通段為準', (tester) async {
+    const timeline = [
+      TimelineEntry(
+        id: 1,
+        sortOrder: 0,
+        title: '首里城',
+        version: 1,
+        travel: Travel(type: 'driving', distanceM: 2000),
+      ),
+      TimelineEntry(id: 2, sortOrder: 1, title: '波上宮', version: 1),
+    ];
+    const segments = [
+      TripSegment(
+        id: 5,
+        fromEntryId: 1,
+        toEntryId: 2,
+        mode: 'driving',
+        distanceM: 8000,
+        version: 1,
+      ),
+    ];
+    const day = TripDay(
+      id: 11,
+      dayNum: 1,
+      date: '2026-07-01',
+      version: 1,
+      timeline: timeline,
+    );
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => [day]);
+    when(
+      () => tripRepo.watchSegments(tripId: 'okinawa'),
+    ).thenAnswer((_) => Stream.value(segments));
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const ValueKey('edit-add-day-end')));
+    expect(
+      tester
+          .widget<TpFormRow>(find.byKey(const ValueKey('edit-day-1')))
+          .subtitle,
+      '2 個停留點 · 8\u00a0km',
+    );
   });
 
   testWidgets('只剩一天時沒有刪除選單', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
@@ -97,8 +99,10 @@ class PlacePickerController extends ChangeNotifier {
   }
 
   void _setRegion(String region) {
+    if (region == _region) return;
     _region = region;
-    notifyListeners();
+    _results = const [];
+    unawaited(searchPois());
   }
 
   void _setCategory(PlaceCategory category) {

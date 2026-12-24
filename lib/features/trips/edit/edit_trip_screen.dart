@@ -15,6 +15,7 @@ import '../../../app/app_form_page.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../models/day.dart';
 import '../../../models/expense_ledger.dart';
+import '../../../models/segment.dart';
 import '../../../models/trip_countries.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_activity_indicator.dart';
@@ -27,6 +28,7 @@ import '../../../ui/tp_form.dart';
 import '../../../ui/tp_more_menu.dart';
 import '../widgets/destination_picker.dart';
 import '../../expense/expense_providers.dart';
+import '../../trip_detail/trip_providers.dart';
 import '../../trip_detail/widgets/day_card.dart' show dayTotalDistanceM;
 import '../../offline/offline_sync.dart';
 import '../trip_currencies.dart';
@@ -378,6 +380,10 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
       if (firstDay != null) _dateSection(state, firstDay),
       _DayManagementSection(
         days: state.days,
+        segments: switch (ref.watch(tripSegmentsProvider(widget.tripId))) {
+          AsyncData(:final value) => value,
+          _ => const [],
+        },
         mutating: state.daysMutating,
         enabled: !state.daysMutating && !state.shifting,
         error: _shiftedLast ? null : state.error,
@@ -778,6 +784,7 @@ class _CurrencySettings extends ConsumerWidget {
 class _DayManagementSection extends StatelessWidget {
   const _DayManagementSection({
     required this.days,
+    required this.segments,
     required this.mutating,
     required this.enabled,
     required this.error,
@@ -788,6 +795,7 @@ class _DayManagementSection extends StatelessWidget {
   });
 
   final List<TripDay> days;
+  final List<TripSegment> segments;
   final bool mutating;
   final bool enabled;
   final String? error;
@@ -799,7 +807,7 @@ class _DayManagementSection extends StatelessWidget {
   Widget _dayRow(TripDay day) {
     final name = day.label?.trim() ?? '';
     final date = formatMonthDayWeekday(day.date);
-    final km = (dayTotalDistanceM(day, const []) / 1000).round();
+    final km = (dayTotalDistanceM(day, segments) / 1000).round();
     return TpFormRow(
       key: ValueKey('edit-day-${day.dayNum}'),
       leading: _DayBadge(day.dayNum),
