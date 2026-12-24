@@ -1026,6 +1026,7 @@ class _RegularAppSheetState<T> extends State<_RegularAppSheet<T>> {
       height: 720,
       child: GlassContainer(
         useOwnLayer: true,
+        shape: const LiquidRoundedSuperellipse(borderRadius: TpRadius.hero),
         clipBehavior: Clip.antiAlias,
         settings: tpSheetGlassSettings(context),
         quality: tpGlassQuality(context),

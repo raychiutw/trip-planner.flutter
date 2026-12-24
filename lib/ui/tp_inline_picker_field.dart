@@ -31,6 +31,7 @@ class TpInlinePickerField extends StatefulWidget {
     this.errorKey,
     this.errorText,
     this.onExpand,
+    this.rowPadding = EdgeInsets.zero,
   });
 
   final String label;
@@ -53,6 +54,9 @@ class TpInlinePickerField extends StatefulWidget {
 
   /// 展開前呼叫一次。
   final VoidCallback? onExpand;
+
+  /// 只加在名稱與值那一列；選擇器用滿寬度，月曆每一格才夠大。
+  final EdgeInsets rowPadding;
 
   @override
   State<TpInlinePickerField> createState() => _TpInlinePickerFieldState();
@@ -93,7 +97,10 @@ class _TpInlinePickerFieldState extends State<TpInlinePickerField> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildRow(context, expanded: expanded),
+            Padding(
+              padding: widget.rowPadding,
+              child: _buildRow(context, expanded: expanded),
+            ),
             AnimatedSize(
               duration: TpMotion.resolve(context, TpMotion.normal),
               curve: TpMotion.appleEase,
@@ -115,9 +122,11 @@ class _TpInlinePickerFieldState extends State<TpInlinePickerField> {
             ),
             if (widget.errorText case final error?)
               Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: TpSpacing.s2,
-                  top: TpSpacing.s1,
+                padding: EdgeInsets.fromLTRB(
+                  widget.rowPadding.left + TpSpacing.s2,
+                  TpSpacing.s1,
+                  widget.rowPadding.right,
+                  widget.rowPadding.bottom,
                 ),
                 child: Semantics(
                   liveRegion: true,

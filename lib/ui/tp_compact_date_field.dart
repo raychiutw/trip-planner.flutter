@@ -63,34 +63,32 @@ class _TpCompactDateFieldState extends State<TpCompactDateField> {
   @override
   Widget build(BuildContext context) {
     final value = widget.value;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
+    return TpInlinePickerField(
+      rowPadding: const EdgeInsets.symmetric(
         horizontal: TpSpacing.s4,
         vertical: TpSpacing.s1,
       ),
-      child: TpInlinePickerField(
-        label: widget.label,
-        display: value == null
-            ? widget.emptyLabel
-            : formatAppFullDate(context, value),
-        pickerName: '日期',
-        group: widget.group,
-        enabled: widget.enabled,
-        buttonKey: widget.buttonKey,
-        errorKey: widget.errorKey,
-        errorText: widget.errorText,
-        pickerBuilder: (context) {
-          final today = DateUtils.dateOnly(DateTime.now());
-          return CalendarDatePicker(
-            initialDate: value != null && _inRange(value) ? value : null,
-            currentDate: _inRange(today) ? today : widget.firstDate,
-            firstDate: widget.firstDate,
-            lastDate: widget.lastDate,
-            onDateChanged: _changed,
-            onDisplayedMonthChanged: _paged,
-          );
-        },
-      ),
+      label: widget.label,
+      display: value == null
+          ? widget.emptyLabel
+          : formatAppFullDate(context, value),
+      pickerName: '日期',
+      group: widget.group,
+      enabled: widget.enabled,
+      buttonKey: widget.buttonKey,
+      errorKey: widget.errorKey,
+      errorText: widget.errorText,
+      pickerBuilder: (context) {
+        final today = DateUtils.dateOnly(DateTime.now());
+        return CalendarDatePicker(
+          initialDate: value != null && _inRange(value) ? value : null,
+          currentDate: _inRange(today) ? today : widget.firstDate,
+          firstDate: widget.firstDate,
+          lastDate: widget.lastDate,
+          onDateChanged: _changed,
+          onDisplayedMonthChanged: _paged,
+        );
+      },
     );
   }
 }

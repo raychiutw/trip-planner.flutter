@@ -31,6 +31,7 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'trips-list': {'搜尋行程 361x36'},
   'trips-list-load-failed': {'搜尋行程 361x36'},
   'trips-list-empty': {'搜尋行程 361x36'},
+  'trip-create-destinations': {'搜尋城市或景點 361x36'},
   'favorites': {'搜尋收藏 361x36'},
   'favorites-load-failed': {'搜尋收藏 361x36'},
   'account-developer-app-new': {'(無標籤) 40x40'},

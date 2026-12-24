@@ -15,7 +15,6 @@ import '../ui/tp_action_item.dart';
 import '../ui/tp_app_bar.dart';
 import '../ui/tp_button.dart';
 import '../ui/tp_inline_banner.dart';
-import '../ui/tp_root_scaffold.dart' show TpRootPinnedAccessoryBand;
 import 'adaptive.dart';
 
 /// 標題列右側的主要動作。[onPressed] 為 null 時原位變灰。
@@ -281,8 +280,9 @@ class _AppFormPageState extends State<AppFormPage> {
     final headerBottom =
         media.padding.top + TpSpacing.s3 + barHeight + TpSpacing.s2;
     final leading = widget._leading == _Leading.none ? null : _leaveButton();
+    final surface = theme.colorScheme.surface;
     return Theme(
-      data: theme.copyWith(scaffoldBackgroundColor: theme.colorScheme.surface),
+      data: theme.copyWith(scaffoldBackgroundColor: surface),
       child: Scaffold(
         bottomNavigationBar: widget.status == null ? null : _status(media),
         body: Stack(
@@ -309,9 +309,21 @@ class _AppFormPageState extends State<AppFormPage> {
               left: 0,
               right: 0,
               height: headerBottom + TpSpacing.s2,
-              child: TpRootPinnedAccessoryBand(
-                accessoryBottom: headerBottom,
-                featherExtent: TpSpacing.s2,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [
+                        0,
+                        headerBottom / (headerBottom + TpSpacing.s2),
+                        1,
+                      ],
+                      colors: [surface, surface, surface.withValues(alpha: 0)],
+                    ),
+                  ),
+                ),
               ),
             ),
             Positioned(

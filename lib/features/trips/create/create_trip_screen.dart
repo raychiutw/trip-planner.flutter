@@ -361,19 +361,22 @@ class _FlexibleDate extends StatelessWidget {
             horizontal: TpSpacing.s4,
             vertical: TpSpacing.s2,
           ),
-          child: Wrap(
-            spacing: TpSpacing.s2,
-            children: [
-              for (final m in months)
-                TpChip(
-                  label: '${m.year}/${m.month}',
-                  selected:
-                      state.flexYear == m.year && state.flexMonth == m.month,
-                  onPressed: ctrl.editingEnabled
-                      ? () => ctrl.setFlexMonth(m.year, m.month)
-                      : null,
-                ),
-            ],
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: TpSpacing.s2,
+              children: [
+                for (final m in months)
+                  TpChip(
+                    label: '${m.year}/${m.month}',
+                    selected:
+                        state.flexYear == m.year && state.flexMonth == m.month,
+                    onPressed: ctrl.editingEnabled
+                        ? () => ctrl.setFlexMonth(m.year, m.month)
+                        : null,
+                  ),
+              ],
+            ),
           ),
         ),
       ],

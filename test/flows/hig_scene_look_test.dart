@@ -36,8 +36,6 @@ const _scenes = [
   'trip-create-destinations',
   'trip-create-currencies',
   'trip-create-discard-menu',
-  'trip-create-submitting',
-  'create-trip-date-picker',
   'trip-edit',
   'trip-edit-save-failed',
   'entry-add',

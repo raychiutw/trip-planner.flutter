@@ -1,7 +1,7 @@
 # App HIG 截圖（#531：#534～#536 新補場景＋既有場景重拍）
 
 iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測試 `integration_test/hig_screenshots_test.dart` 產生，全程走 mock repository，不碰 prod。
-現有 164 個場景 × 淺／深 = 328 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 332 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 162 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
+現有 168 個場景 × 淺／深 = 336 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 340 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 162 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
 
 **#664 的八個 `bot-*` 場景是主機渲染**：本機沒有 iOS 26 模擬器 runtime（Xcode SDK 23C57 只接受 26.x），整合測試建不起來。改在 `flutter test`（flutter_tester）以同一批 `higScenes()` 場景、393×852 pt @3x 渲染根圖層存成 PNG，中文字與系統字一律用 `test/fixtures/fonts/noto-sans-tc` 的 Noto Sans TC，圖示載入 CupertinoIcons 與 MaterialIcons 字型，再縮到寬 603。字型、陰影與玻璃 shader 的細節與模擬器不同；有模擬器時應以整合測試重拍。（已由 #731、#740 以模擬器重拍取代。）
 
@@ -83,6 +83,10 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 地圖樣式選單（#762）
 
 新增 `trip-map-type-menu`，淺深共 2 張，以 `flutter test` 主機渲染（Noto Sans TC 代替系統字，393×852 pt @3x），縮到寬 603，逐張看過。`trip-map`、`trip-map-route-failed`、`ax-trip-map-2x` 等地圖場景多了一顆地圖樣式鈕，現有的圖沒有重拍。
+
+## 新標題列與表單（flutter#753）
+
+新增 `trip-create-destinations`、`trip-create-currencies`、`trip-create-discard-menu`、`trip-create-submitting`，淺深共 8 張，做法同 #762。`trip-create`、`create-trip-date-picker`、`trip-edit*`、`ax-trip-create-2x` 改成新標題列與底部視窗，現有的圖沒有重拍。
 
 ## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
 
