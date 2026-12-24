@@ -1,51 +1,90 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../api/api_error.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/adaptive_content.dart';
 import '../../app/app_feedback.dart';
-import '../../app/error_message.dart';
-import '../../app/irreversible_action.dart';
 import '../../app/app_loading_skeleton.dart';
+import '../../app/irreversible_action.dart';
+import '../../app/my_trips.dart';
+import '../../models/note_content.dart' show noteTelUri;
 import '../../models/note_section.dart';
 import '../../models/notes.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
-import '../../ui/tp_action_item.dart';
-import '../../ui/tp_app_bar.dart';
-import '../../ui/tp_sidebar_app_bar.dart';
 import '../../ui/swipe_to_delete.dart';
-import 'notes/note_edit_sheet.dart';
-import 'notes/note_field_spec.dart';
+import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_button.dart';
+import '../../ui/tp_settings_group.dart' show TpGroupedSurface;
+import '../../ui/tp_sidebar_app_bar.dart';
+import '../../ui/tp_tag.dart';
 import '../bot/ask_your_bot_card.dart';
 import '../bot/bot_source_label.dart';
+import 'note_content_field.dart' show openNoteLink;
+import 'notes/note_edit_sheet.dart';
+import 'notes/note_field_spec.dart';
 import 'reorder_helpers.dart';
 import 'trip_providers.dart';
 import 'widgets/reorderable_row.dart';
 
-/// 行程筆記：5-section accordion（航班/住宿/預訂/行前須知/緊急聯絡）。
+/// 行程筆記：先看五類總覽方塊，[section] 給了就是那一類的清單。
 class TripNotesScreen extends ConsumerStatefulWidget {
-  const TripNotesScreen({super.key, required this.tripId});
+  const TripNotesScreen({super.key, required this.tripId, this.section});
 
   final String tripId;
+  final NoteSection? section;
 
   @override
   ConsumerState<TripNotesScreen> createState() => _TripNotesScreenState();
 }
 
 class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
+  void _openSheet([NoteRow? row]) {
+    final start = ref.read(tripDetailProvider(widget.tripId)).value?.startDate;
+    unawaited(
+      showNoteEditSheet(
+        context,
+        tripId: widget.tripId,
+        section: widget.section!,
+        row: row,
+        month: start == null ? null : DateTime.tryParse(start),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final notesAsync = ref.watch(tripNotesProvider(widget.tripId));
+    ref.watch(tripDetailProvider(widget.tripId));
+    // 清單還沒載入時先當作可以編輯；真正的權限由伺服器判斷。
+    final canEdit =
+        ref
+            .watch(myTripsProvider)
+            .value
+            ?.where((trip) => trip.tripId == widget.tripId)
+            .firstOrNull
+            ?.canEdit ??
+        true;
+    final section = widget.section;
+    final title = noteSectionTitles[section];
     return Scaffold(
-      appBar: const TpAppBar(
+      appBar: TpAppBar(
         role: TpAppBarRole.detail,
-        title: Text('行程筆記'),
+        title: Text(title ?? '行程筆記'),
+        actions: [
+          if (section != null && canEdit && notesAsync.hasValue)
+            TpToolbarIconButton(
+              key: const ValueKey('note-add'),
+              icon: CupertinoIcons.add,
+              tooltip: '新增$title',
+              onPressed: _openSheet,
+            ),
+        ],
       ).withSidebarButton(),
       body: AppAdaptiveContent(
         maxWidth: AppContentWidth.feed,
@@ -55,10 +94,36 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
           loading: () =>
               const AppListLoadingSkeleton(key: ValueKey('trip-notes-loading')),
           error: (error, _) => Center(child: _buildLoadError()),
-          data: (notes) => _buildSections(
-            context,
-            notes,
-            showRefreshError: notesAsync.hasError,
+          data: (notes) => Column(
+            children: [
+              if (notesAsync.hasError)
+                _buildLoadError(showingPreviousNotes: true)
+              else
+                const SizedBox.shrink(),
+              Expanded(
+                child: ListView(
+                  key: const ValueKey('trip-notes-list'),
+                  padding: const EdgeInsets.all(TpSpacing.s4),
+                  children: section == null
+                      ? [
+                          _Overview(tripId: widget.tripId, notes: notes),
+                          if (canEdit) ...[
+                            const SizedBox(height: TpSpacing.s5),
+                            _buildAskBot(),
+                          ],
+                        ]
+                      : [
+                          _SectionList(
+                            tripId: widget.tripId,
+                            section: section,
+                            rows: notes.rows(section),
+                            canEdit: canEdit,
+                            onOpen: _openSheet,
+                          ),
+                        ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -86,38 +151,6 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
       ),
     ),
   );
-
-  Widget _buildSections(
-    BuildContext context,
-    TripNotes notes, {
-    bool showRefreshError = false,
-  }) {
-    return Column(
-      children: [
-        if (showRefreshError)
-          _buildLoadError(showingPreviousNotes: true)
-        else
-          const SizedBox.shrink(),
-        Expanded(
-          child: ListView(
-            key: const ValueKey('trip-notes-list'),
-            padding: const EdgeInsets.all(TpSpacing.s4),
-            children: [
-              for (final section in NoteSection.values)
-                _NotesSection(
-                  tripId: widget.tripId,
-                  section: section,
-                  // mobile 預設展開航班(對齊 web TripNotesPage 行為)
-                  initiallyExpanded: section == NoteSection.flights,
-                  rows: _rowsFor(section, notes),
-                ),
-              _buildAskBot(),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 
   Widget _buildAskBot() => ref
       .watch(tripDetailProvider(widget.tripId))
@@ -148,136 +181,203 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
           ),
         ),
         data: (trip) => AskYourBotCard(
-          command: '幫我整理『${trip.title ?? trip.name}』的行前筆記',
-          description: '把這句話貼給你的 Bot，它會讀取行程，把航班、住宿、預訂、行前須知與緊急聯絡寫進筆記。',
+          command: '幫我整理『${trip.title ?? trip.name}』的行程筆記',
+          description: '把這句話貼給你的 Bot',
         ),
       );
-
-  List<_NoteRowData> _rowsFor(NoteSection section, TripNotes notes) =>
-      switch (section) {
-        NoteSection.flights => [
-          for (final f in notes.flights)
-            _NoteRowData(
-              id: f.id,
-              version: f.version,
-              editFields: f.toEditFields(),
-              display: _FlightRow(f),
-              name: '${f.airline} ${f.flightNo}'.trim(),
-            ),
-        ],
-        NoteSection.lodgings => [
-          for (final l in notes.lodgings)
-            _NoteRowData(
-              id: l.id,
-              version: l.version,
-              editFields: l.toEditFields(),
-              display: _LodgingRow(l),
-              name: l.name,
-            ),
-        ],
-        NoteSection.reservations => [
-          for (final r in notes.reservations)
-            _NoteRowData(
-              id: r.id,
-              version: r.version,
-              editFields: r.toEditFields(),
-              display: _ReservationRow(r),
-              name: r.title,
-            ),
-        ],
-        NoteSection.pretrip => [
-          for (final p in notes.pretripNotes)
-            _NoteRowData(
-              id: p.id,
-              version: p.version,
-              editFields: p.toEditFields(),
-              display: _PretripNoteRow(p),
-              name: p.title,
-              canReassignToAi: p.canReassignToAi,
-            ),
-        ],
-        NoteSection.emergency => [
-          for (final c in notes.emergencyContacts)
-            _NoteRowData(
-              id: c.id,
-              version: c.version,
-              editFields: c.toEditFields(),
-              display: _EmergencyContactRow(c),
-              name: c.name,
-              canReassignToAi: c.canReassignToAi,
-            ),
-        ],
-      };
 }
 
-/// 單一筆記 row 的資料：id/version（OCC）、editFields（編輯預填）、display（唯讀卡片）。
-class _NoteRowData {
-  const _NoteRowData({
-    required this.id,
-    required this.version,
-    required this.editFields,
-    required this.display,
-    this.name = '',
-    this.canReassignToAi = false,
-  });
+typedef _SectionLook = ({IconData icon, Color fill, Color onFill, Color text});
 
-  final int id;
-  final int version;
-  final Map<String, dynamic> editFields;
-  final Widget display;
+_SectionLook _lookOf(BuildContext context, NoteSection section) {
+  final scheme = Theme.of(context).colorScheme;
+  _SectionLook toned(IconData icon, TpTone tone) {
+    final colors = scheme.tone(tone);
+    return (
+      icon: icon,
+      fill: colors.fill,
+      onFill: colors.onFill,
+      text: colors.foreground,
+    );
+  }
 
-  /// 這筆資料的辨識名稱(航班、住宿名、標題…);刪除確認拿來具名,空字串退回區名。
-  final String name;
-
-  /// 原本 AI 產生、目前人工維護 —— 只有這種才給「交還 Bot 維護」。
-  final bool canReassignToAi;
+  return switch (section) {
+    NoteSection.flights => toned(CupertinoIcons.airplane, TpTone.caramel),
+    NoteSection.lodgings => toned(CupertinoIcons.bed_double, TpTone.caramel),
+    NoteSection.reservations => toned(CupertinoIcons.ticket, TpTone.cocoa),
+    NoteSection.pretrip => toned(CupertinoIcons.doc_text, TpTone.brown),
+    NoteSection.emergency => (
+      icon: CupertinoIcons.phone_fill,
+      fill: scheme.error,
+      onFill: scheme.onError,
+      text: scheme.error,
+    ),
+  };
 }
 
-const _sectionIcons = <NoteSection, IconData>{
-  NoteSection.flights: CupertinoIcons.airplane,
-  NoteSection.lodgings: CupertinoIcons.bed_double,
-  NoteSection.reservations: CupertinoIcons.ticket,
-  NoteSection.pretrip: CupertinoIcons.list_bullet,
-  NoteSection.emergency: CupertinoIcons.phone,
-};
+/// 五類方塊：手機兩欄、寬的三欄，大字級一欄。
+class _Overview extends StatelessWidget {
+  const _Overview({required this.tripId, required this.notes});
 
-/// 單一 accordion section：hairline 卡片 + ExpansionTile header（icon/標題/count badge）。
-/// 區內 rows 可拖曳排序、點擊編輯、左滑刪除;底部「+ 新增」。
-class _NotesSection extends ConsumerWidget {
-  const _NotesSection({
+  final String tripId;
+  final TripNotes notes;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = isLargeTextScale(context)
+          ? 1
+          : constraints.maxWidth >= 560
+          ? 3
+          : 2;
+      const sections = NoteSection.values;
+      return Column(
+        children: [
+          for (var start = 0; start < sections.length; start += columns) ...[
+            if (start > 0) const SizedBox(height: TpSpacing.s3),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = start; i < start + columns; i++) ...[
+                    if (i > start) const SizedBox(width: TpSpacing.s3),
+                    Expanded(
+                      child: i < sections.length
+                          ? _Tile(
+                              tripId: tripId,
+                              section: sections[i],
+                              rows: notes.rows(sections[i]),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({
     required this.tripId,
     required this.section,
     required this.rows,
-    this.initiallyExpanded = false,
   });
 
   final String tripId;
   final NoteSection section;
-  IconData get icon => _sectionIcons[section]!;
-  String get title => noteSectionTitles[section]!;
-  final List<_NoteRowData> rows;
-  final bool initiallyExpanded;
+  final List<NoteRow> rows;
 
-  Future<void> _delete(
-    BuildContext context,
-    WidgetRef ref,
-    int rowId,
-    String name,
-  ) {
-    return confirmAndDelete(
-      context,
-      // 筆記列只有左滑刪除這條路徑，不是選單來源，alert 仍合規。
-      source: TpDestructiveConfirmSource.direct,
-      title: '刪除筆記',
-      message: name.trim().isEmpty
-          ? '「$title」中的這筆資料會永久刪除，且無法復原。'
-          : '「${name.trim()}」會永久刪除，且無法復原。',
-      delete: () => ref
-          .read(tripRepositoryProvider)
-          .deleteNote(section, tripId: tripId, rowId: rowId),
-      onSuccess: () => ref.invalidate(tripNotesProvider(tripId)),
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final look = _lookOf(context, section);
+    final title = noteSectionTitles[section]!;
+    final first = rows.isEmpty ? '還沒有資料' : noteRowName(section, rows.first);
+    void open() => unawaited(
+      context.push(
+        '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}',
+      ),
+    );
+    return Semantics(
+      key: ValueKey('notes-tile-${section.name}'),
+      container: true,
+      button: true,
+      label: '$title，${rows.length} 筆，$first',
+      onTap: open,
+      excludeSemantics: true,
+      child: Material(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(TpRadius.grouped),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: look.fill,
+                        borderRadius: BorderRadius.circular(TpRadius.lg),
+                      ),
+                      child: Icon(look.icon, size: 22, color: look.onFill),
+                    ),
+                    Text(
+                      '${rows.length}',
+                      key: ValueKey('notes-count-${section.name}'),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: look.text,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: TpSpacing.s3),
+                Text(
+                  title,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  first,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// 單類清單：可編輯的人點一列開視窗、拖把手排序、左滑刪除；檢視成員只看內容。
+class _SectionList extends ConsumerWidget {
+  const _SectionList({
+    required this.tripId,
+    required this.section,
+    required this.rows,
+    required this.canEdit,
+    required this.onOpen,
+  });
+
+  final String tripId;
+  final NoteSection section;
+  final List<NoteRow> rows;
+  final bool canEdit;
+  final void Function([NoteRow? row]) onOpen;
+
+  String get _title => noteSectionTitles[section]!;
+
+  Future<void> _delete(BuildContext context, WidgetRef ref, NoteRow row) =>
+      confirmAndDelete(
+        context,
+        source: TpDestructiveConfirmSource.direct,
+        title: '刪除$_title？',
+        message: '「${noteRowName(section, row)}」會永久刪除，無法復原。',
+        actionLabel: '刪除$_title',
+        delete: () => ref
+            .read(tripRepositoryProvider)
+            .deleteNote(section, tripId: tripId, rowId: row.id),
+        onSuccess: () => ref.invalidate(tripNotesProvider(tripId)),
+      );
 
   Future<void> _reorder(
     BuildContext context,
@@ -286,7 +386,7 @@ class _NotesSection extends ConsumerWidget {
     int newIndex,
   ) async {
     final items = reorderedSortOrders(
-      [for (final r in rows) r.id],
+      [for (final row in rows) row.id],
       oldIndex,
       newIndex,
     );
@@ -295,9 +395,7 @@ class _NotesSection extends ConsumerWidget {
           .read(tripRepositoryProvider)
           .reorderNotes(section, tripId: tripId, items: items);
     } on Exception {
-      if (context.mounted) {
-        showAppError(context, '排序失敗，請稍後再試');
-      }
+      if (context.mounted) showAppError(context, '排序失敗，請稍後再試');
     } finally {
       ref.invalidate(tripNotesProvider(tripId));
     }
@@ -305,566 +403,257 @@ class _NotesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Card(
-      key: ValueKey('notes-section-${section.name}'),
-      margin: const EdgeInsets.only(bottom: TpSpacing.s3),
-      clipBehavior: Clip.antiAlias,
-      child: Theme(
-        data: theme.copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
-          expansionAnimationStyle: AnimationStyle(
-            duration: TpMotion.resolve(
-              context,
-              const Duration(milliseconds: 200),
-            ),
-          ),
-          shape: const Border(),
-          collapsedShape: const Border(),
-          iconColor: colors.onSurfaceVariant,
-          collapsedIconColor: colors.onSurfaceVariant,
-          leading: Icon(icon, size: 20, color: colors.onSurfaceVariant),
-          title: Row(
-            children: [
-              Flexible(child: Text(title, style: theme.textTheme.titleMedium)),
-              const SizedBox(width: TpSpacing.s2),
-              Container(
-                key: ValueKey('notes-count-${section.name}'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: TpSpacing.s2,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(999)),
-                ),
-                child: Text(
-                  '${rows.length}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+    if (rows.isEmpty) return _buildEmpty(context);
+    final sortable = canEdit && rows.length > 1;
+    return TpGroupedSurface(
+      children: [
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: rows.length,
+          onReorderItem: (oldIndex, newIndex) =>
+              _reorder(context, ref, oldIndex, newIndex),
+          itemBuilder: (context, i) {
+            final row = rows[i];
+            final content = _Row(
+              section: section,
+              row: row,
+              onOpen: canEdit ? () => onOpen(row) : null,
+              handle: !sortable
+                  ? null
+                  : ReorderDragHandle(
+                      index: i,
+                      iconKey: ValueKey('note-drag-${section.name}-${row.id}'),
+                      onMoveUp: i == 0
+                          ? null
+                          : () => _reorder(context, ref, i, i - 1),
+                      onMoveDown: i == rows.length - 1
+                          ? null
+                          : () => _reorder(context, ref, i, i + 1),
+                    ),
+            );
+            return Column(
+              key: ValueKey('note-row-${section.name}-${row.id}'),
+              children: [
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: TpSpacing.s4,
+                    endIndent: TpSpacing.s4,
+                    color: Theme.of(context).colorScheme.outlineVariant,
                   ),
-                ),
-              ),
-            ],
-          ),
-          childrenPadding: const EdgeInsets.fromLTRB(
-            TpSpacing.s4,
-            0,
-            TpSpacing.s4,
-            TpSpacing.s4,
-          ),
-          children: [
-            if (rows.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: TpSpacing.s2),
-                child: Align(
-                  alignment: Alignment.centerLeft,
+                if (canEdit)
+                  SwipeToDelete(
+                    dismissKey: ValueKey(
+                      'note-dismiss-${section.name}-${row.id}',
+                    ),
+                    onDelete: () => _delete(context, ref, row),
+                    child: content,
+                  )
+                else
+                  content,
+              ],
+            );
+          },
+        ),
+        if (canEdit) _buildAddRow(context),
+      ],
+    );
+  }
+
+  Widget _buildAddRow(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.primary;
+    return InkWell(
+      key: ValueKey('note-add-${section.name}'),
+      onTap: onOpen,
+      child: Semantics(
+        button: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: TpSpacing.s4,
+              vertical: TpSpacing.s2,
+            ),
+            child: Row(
+              children: [
+                Icon(CupertinoIcons.add, size: 20, color: color),
+                const SizedBox(width: TpSpacing.s3),
+                Expanded(
                   child: Text(
-                    '尚無資料',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    '新增$_title',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-              )
-            else
-              ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                itemCount: rows.length,
-                onReorderItem: (oldIndex, newIndex) =>
-                    _reorder(context, ref, oldIndex, newIndex),
-                itemBuilder: (context, i) => _NoteRowTile(
-                  key: ValueKey('note-row-${section.name}-${rows[i].id}'),
-                  section: section,
-                  tripId: tripId,
-                  row: rows[i],
-                  index: i,
-                  onDelete: () =>
-                      _delete(context, ref, rows[i].id, rows[i].name),
-                  onMoveUp: i == 0
-                      ? null
-                      : () => _reorder(context, ref, i, i - 1),
-                  onMoveDown: i == rows.length - 1
-                      ? null
-                      : () => _reorder(context, ref, i, i + 1),
-                ),
-              ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: ValueKey('note-add-${section.name}'),
-                onPressed: () => showNoteEditSheet(
-                  context,
-                  tripId: tripId,
-                  section: section,
-                ),
-                icon: const Icon(CupertinoIcons.add),
-                label: Text('新增$title'),
-              ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmpty(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      key: const ValueKey('trip-notes-empty'),
+      padding: const EdgeInsets.symmetric(vertical: TpSpacing.s8),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Icon(
+              _lookOf(context, section).icon,
+              size: 28,
+              color: scheme.primary,
+            ),
+          ),
+          const SizedBox(height: TpSpacing.s4),
+          Text(
+            '還沒有資料',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: TpSpacing.s2),
+          Text(
+            '訂位、訂房與聯絡方式都可以記在這裡。',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          if (canEdit) ...[
+            const SizedBox(height: TpSpacing.s4),
+            TpButton(
+              key: ValueKey('note-add-${section.name}'),
+              label: '新增$_title',
+              onPressed: onOpen,
             ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-/// 可拖曳/點擊/左滑的筆記 row：唯讀 display 卡 + drag handle + 左滑刪除。
-/// 可交還 AI 的列另有「⋯」，與長按開同一份錨定選單。
-class _NoteRowTile extends ConsumerStatefulWidget {
-  const _NoteRowTile({
-    super.key,
+class _Row extends StatelessWidget {
+  const _Row({
     required this.section,
-    required this.tripId,
     required this.row,
-    required this.index,
-    required this.onDelete,
-    this.onMoveUp,
-    this.onMoveDown,
+    this.onOpen,
+    this.handle,
   });
 
   final NoteSection section;
-  final String tripId;
-  final _NoteRowData row;
-  final int index;
-  final Future<void> Function() onDelete;
-  final VoidCallback? onMoveUp;
-  final VoidCallback? onMoveDown;
-
-  @override
-  ConsumerState<_NoteRowTile> createState() => _NoteRowTileState();
-}
-
-class _NoteRowTileState extends ConsumerState<_NoteRowTile> {
-  /// 「⋯」與長按共用，讓兩個入口開同一份選單。
-  final _menuController = TpMoreMenuController();
-
-  NoteSection get section => widget.section;
-  String get tripId => widget.tripId;
-  _NoteRowData get row => widget.row;
-
-  /// 交還 Bot 維護。**兩個入口並存** —— 這是列上的捷徑,編輯 sheet 內另有一列
-  /// 主介面入口。Apple HIG「Context menus」明文:context menu 的動作在主介面
-  /// 也必須拿得到。
-  Future<void> _reassign() async {
-    try {
-      await ref
-          .read(tripRepositoryProvider)
-          .setNoteMaintainer(
-            section,
-            tripId: tripId,
-            rowId: row.id,
-            managedBy: NoteMaintainer.ai,
-            expectedVersion: row.version,
-          );
-      if (!mounted) return;
-      ref.invalidate(tripNotesProvider(tripId));
-      showAppNotice(context, '已交還 Bot 維護');
-    } on ApiError catch (error) {
-      if (!mounted) return;
-      showAppError(context, _maintenanceErrorMessage(error));
-    }
-  }
-
-  static String _maintenanceErrorMessage(ApiError error) =>
-      switch (error.code) {
-        'NOTES_AI_NOT_REASSIGNABLE' => '這一則不是 Bot 寫入的，不能交還 Bot 維護。',
-        'NOTES_AI_JOB_STALE' => '這一則已經被更新過，請重新整理後再試。',
-        _ => hasCjk(error.message) ? error.message : '目前無法變更維護方式。',
-      };
+  final NoteRow row;
+  final VoidCallback? onOpen;
+  final Widget? handle;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      // 長按必須掛在 SwipeToDelete **外面** —— flutter_slidable 會先攔下
-      // 手勢,掛在內層的 InkWell.onLongPress 永遠不會觸發。
-      onLongPress: row.canReassignToAi ? _menuController.open : null,
-      child: _buildRow(context),
-    );
-  }
-
-  /// 只有可交還的列才有選單；純人工的列不留可聚焦的空按鈕。
-  Widget _reassignMenu() {
-    return TpMoreMenuButton<int>(
-      key: ValueKey('note-more-${section.name}-${row.id}'),
-      controller: _menuController,
-      tooltip: '筆記選項',
-      plain: true,
-      items: [
-        TpActionItem(
-          key: ValueKey('note-menu-reassign-${section.name}-${row.id}'),
-          value: 0,
-          label: '交還 Bot 維護',
-          icon: Icons.smart_toy_outlined,
-        ),
-      ],
-      onSelected: (_) => unawaited(_reassign()),
-    );
-  }
-
-  Widget _buildRow(BuildContext context) {
-    return SwipeToDelete(
-      dismissKey: ValueKey('note-dismiss-${section.name}-${row.id}'),
-      onDelete: widget.onDelete,
-      backgroundMargin: const EdgeInsets.only(bottom: TpSpacing.s3),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final name = noteRowName(section, row);
+    final viewing = onOpen == null;
+    final detail = viewing
+        ? noteFilledLines(context, section, row).join('\n')
+        : noteRowDetail(context, section, row);
+    final tel = section == NoteSection.emergency
+        ? noteTelUri(row.fields['phone']?.toString() ?? '')
+        : null;
+    final muted = scheme.onSurfaceVariant;
+    final text = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TpSpacing.s4,
+        vertical: TpSpacing.s3,
+      ),
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
-              onTap: () => showNoteEditSheet(
-                context,
-                tripId: tripId,
-                section: section,
-                initialFields: row.editFields,
-                rowId: row.id,
-                version: row.version,
-              ),
-              // 長按掛在這裡沒用 —— 外層 SwipeToDelete(flutter_slidable)
-              // 會先攔下手勢。改掛在 SwipeToDelete 之外(見 build 開頭)。
-              borderRadius: const BorderRadius.all(
-                Radius.circular(TpRadius.md),
-              ),
-              child: row.display,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (detail.isNotEmpty)
+                  Text(
+                    detail,
+                    maxLines: viewing || isLargeTextScale(context) ? null : 2,
+                    overflow: viewing || isLargeTextScale(context)
+                        ? null
+                        : TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: muted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                if (row.managedByAi)
+                  Padding(
+                    key: ValueKey('note-ai-badge-${section.name}-${row.id}'),
+                    padding: const EdgeInsets.only(top: TpSpacing.s1),
+                    child: const TpTag(label: 'Bot 維護', emphasized: true),
+                  ),
+                if (row.botSource case final source?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: TpSpacing.s1),
+                    child: Text(
+                      botSourceLabel(
+                        botName: source.name,
+                        at: source.writtenAt,
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (row.canReassignToAi) _reassignMenu(),
-          ReorderDragHandle(
-            index: widget.index,
-            iconKey: ValueKey('note-drag-${section.name}-${row.id}'),
-            onMoveUp: widget.onMoveUp,
-            onMoveDown: widget.onMoveDown,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// section 內的唯讀 row 卡片（hairline、radius md）。
-class _NoteRowCard extends StatelessWidget {
-  const _NoteRowCard({required this.children, this.botSource});
-
-  final List<Widget> children;
-  final NoteBotSource? botSource;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: TpSpacing.s2),
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: const BorderRadius.all(Radius.circular(TpRadius.md)),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ...children,
-          if (botSource case final source?) ...[
-            const SizedBox(height: TpSpacing.s1),
-            Text(
-              botSourceLabel(botName: source.name, at: source.writtenAt),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 時間/日期文字（tabular figures）。
-class _TimeText extends StatelessWidget {
-  const _TimeText(this.values) : formatAsDateTime = true;
-
-  /// 不是日期時間的短文字（如電話）：照原字串顯示，不嘗試解析。
-  _TimeText.plain(String text) : values = [text], formatAsDateTime = false;
-
-  final bool formatAsDateTime;
-
-  /// 後端原字串（如 `2026-04-01 08:30`）；多個值以「 ~ 」連接（區間）。
-  final List<String> values;
-
-  /// 能解析就走裝置 locale 與 12/24 小時偏好，解析不了才退回原字串。
-  static String _format(BuildContext context, String raw) {
-    final parsed = DateTime.tryParse(raw);
-    return parsed == null ? raw : formatAppDateTime(context, parsed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final stacked = isLargeTextScale(context);
-    final style = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    if (stacked && formatAsDateTime && values.length == 1) {
-      final parsed = DateTime.tryParse(values.single);
-      if (parsed != null) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(formatAppFullDate(context, parsed), style: style),
-            Text(TimeOfDay.fromDateTime(parsed).format(context), style: style),
-          ],
-        );
-      }
-    }
-    return Text(
-      values.map((v) => formatAsDateTime ? _format(context, v) : v).join(' ~ '),
-      style: style,
-    );
-  }
-}
-
-/// kind 小 chip；舊 tone API 目前映射為中性色。
-class _KindChip extends StatelessWidget {
-  const _KindChip({required this.label, required this.bg, required this.fg});
-
-  final String label;
-  final Color bg;
-  final Color fg;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: TpSpacing.s2,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: const BorderRadius.all(Radius.circular(999)),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: fg),
-      ),
-    );
-  }
-}
-
-class _FlightRow extends StatelessWidget {
-  const _FlightRow(this.flight);
-
-  final TripFlight flight;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final flightTitle = '${flight.airline} ${flight.flightNo}'.trim();
-    return _NoteRowCard(
-      botSource: flight.botSource,
-      children: [
-        if (flightTitle.isNotEmpty)
-          Text(flightTitle, style: theme.textTheme.titleMedium),
-        const SizedBox(height: TpSpacing.s1),
-        Text(
-          '${flight.departAirport} → ${flight.arriveAirport}',
-          style: theme.textTheme.bodyMedium,
-        ),
-        if (flight.departAt.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s1),
-          _TimeText([flight.departAt]),
-        ],
-      ],
-    );
-  }
-}
-
-class _LodgingRow extends StatelessWidget {
-  const _LodgingRow(this.lodging);
-
-  final TripLodging lodging;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _NoteRowCard(
-      botSource: lodging.botSource,
-      children: [
-        Text(lodging.name, style: theme.textTheme.titleMedium),
-        if (lodging.checkInAt.isNotEmpty || lodging.checkOutAt.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s1),
-          _TimeText([lodging.checkInAt, lodging.checkOutAt]),
-        ],
-        if (lodging.address.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s1),
-          Text(
-            lodging.address,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ReservationRow extends StatelessWidget {
-  const _ReservationRow(this.reservation);
-
-  final TripReservation reservation;
-
-  static const _kindLabels = {
-    'restaurant': '餐廳',
-    'experience': '體驗',
-    'ticket': '票券',
-    'transport': '交通',
-    'other': '其他',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return _NoteRowCard(
-      botSource: reservation.botSource,
-      children: [
-        Row(
-          children: [
-            _KindChip(
-              label: _kindLabels[reservation.kind] ?? reservation.kind,
-              bg: colors.surfaceContainerHighest,
-              fg: colors.onSurfaceVariant,
-            ),
+          if (!viewing && tel == null) ...[
             const SizedBox(width: TpSpacing.s2),
-            Expanded(
-              child: Text(
-                reservation.title,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
+            Icon(CupertinoIcons.chevron_forward, size: 16, color: muted),
           ],
-        ),
-        if (reservation.reservedAt.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s1),
-          _TimeText([reservation.reservedAt]),
         ],
-      ],
-    );
-  }
-}
-
-/// 「Bot 維護」標記。走中性語意層 —— 不另外調色、無 gradient、無 emoji。
-class _NoteAiBadge extends StatelessWidget {
-  const _NoteAiBadge({required this.rowKey});
-
-  final String rowKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-    return Semantics(
-      label: 'Bot 維護',
-      container: true,
-      excludeSemantics: true,
-      child: Padding(
-        key: ValueKey('note-ai-badge-$rowKey'),
-        padding: const EdgeInsets.only(top: TpSpacing.s1),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.smart_toy_outlined, size: 13, color: muted),
-            const SizedBox(width: 4),
-            Text(
-              'Bot 維護',
-              style: theme.textTheme.labelSmall?.copyWith(color: muted),
-            ),
-          ],
-        ),
       ),
     );
-  }
-}
-
-class _PretripNoteRow extends StatelessWidget {
-  const _PretripNoteRow(this.pretripNote);
-
-  final TripPretripNote pretripNote;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _NoteRowCard(
-      botSource: pretripNote.botSource,
+    return Row(
       children: [
-        if (pretripNote.showsAiBadge && pretripNote.botSource == null)
-          _NoteAiBadge(rowKey: 'pretrip-${pretripNote.id}'),
-        if (pretripNote.section.isNotEmpty)
-          Text(
-            pretripNote.section,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        Expanded(
+          child: MergeSemantics(
+            child: viewing
+                ? text
+                : Semantics(
+                    button: true,
+                    child: InkWell(onTap: onOpen, child: text),
+                  ),
           ),
-        if (pretripNote.title.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s1),
-          Text(pretripNote.title, style: theme.textTheme.titleMedium),
-        ],
-        if (pretripNote.content.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s1),
-          Text(pretripNote.content, style: theme.textTheme.bodyMedium),
-        ],
-      ],
-    );
-  }
-}
-
-class _EmergencyContactRow extends StatelessWidget {
-  const _EmergencyContactRow(this.contact);
-
-  final TripEmergencyContact contact;
-
-  static const _kindLabels = {
-    'personal': '個人',
-    'embassy': '大使館',
-    'police': '警察',
-    'medical': '醫療',
-    'insurance': '保險',
-    'hotel': '飯店',
-    'other': '其他',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return _NoteRowCard(
-      botSource: contact.botSource,
-      children: [
-        if (contact.showsAiBadge && contact.botSource == null)
-          _NoteAiBadge(rowKey: 'emergency-${contact.id}'),
-        Row(
-          children: [
-            Expanded(
-              child: Text(contact.name, style: theme.textTheme.titleMedium),
-            ),
-            const SizedBox(width: TpSpacing.s2),
-            _KindChip(
-              label: _kindLabels[contact.kind] ?? contact.kind,
-              bg: colors.surfaceContainerHighest,
-              fg: colors.onSurfaceVariant,
-            ),
-          ],
         ),
-        if (contact.phone.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s1),
-          _TimeText.plain(contact.phone),
-        ],
+        if (tel != null)
+          IconButton(
+            key: ValueKey('note-call-${row.id}'),
+            tooltip: '撥打 $name',
+            icon: const Icon(CupertinoIcons.phone_fill, size: 20),
+            color: scheme.error,
+            onPressed: () => unawaited(openNoteLink(context, tel)),
+          ),
+        ?handle,
+        if (tel != null || handle != null) const SizedBox(width: TpSpacing.s1),
       ],
     );
   }

@@ -121,6 +121,7 @@ class TpFormRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.role = TpFormRowRole.value,
+    this.enabled = true,
   });
 
   final String label;
@@ -133,6 +134,9 @@ class TpFormRow extends StatelessWidget {
   final VoidCallback? onTap;
   final TpFormRowRole role;
 
+  /// 動作列暫時不能用時變灰，位置不動。
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -141,7 +145,9 @@ class TpFormRow extends StatelessWidget {
       subtitle: subtitle,
       value: value,
       leading: leading,
+      enabled: enabled,
       labelColor: switch (role) {
+        _ when !enabled => null,
         TpFormRowRole.value => null,
         TpFormRowRole.action => scheme.primary,
         TpFormRowRole.destructive => scheme.error,
@@ -158,14 +164,16 @@ class TpFormRow extends StatelessWidget {
               : null),
     );
     if (onTap == null) return layout;
+    final tap = enabled ? onTap : null;
     return Semantics(
       container: true,
       button: true,
+      enabled: enabled,
       label: label,
       value: [?subtitle, ?value].join('，'),
-      onTap: onTap,
+      onTap: tap,
       excludeSemantics: true,
-      child: InkWell(onTap: onTap, child: layout),
+      child: InkWell(onTap: tap, child: layout),
     );
   }
 }

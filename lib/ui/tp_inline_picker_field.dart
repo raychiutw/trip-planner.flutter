@@ -20,6 +20,7 @@ class TpInlinePickerField extends StatefulWidget {
   const TpInlinePickerField({
     super.key,
     required this.label,
+    this.semanticLabel,
     required this.display,
     required this.pickerName,
     required this.pickerBuilder,
@@ -35,6 +36,9 @@ class TpInlinePickerField extends StatefulWidget {
   });
 
   final String label;
+
+  /// 同一頁有兩組日期時，讀屏與清除鈕用的完整名稱（「出發日期」）。
+  final String? semanticLabel;
 
   /// 膠囊上的目前值。
   final String display;
@@ -155,28 +159,35 @@ class _TpInlinePickerFieldState extends State<TpInlinePickerField> {
       runSpacing: TpSpacing.s2,
       children: [
         Text(widget.label, style: theme.textTheme.bodyLarge),
-        if (widget.onCleared != null)
-          IconButton(
-            key: widget.clearKey,
-            onPressed: widget.enabled ? widget.onCleared : null,
-            tooltip: '清除${widget.label}${widget.pickerName}',
-            icon: const Icon(CupertinoIcons.xmark_circle_fill, size: 18),
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        TextButton(
-          key: widget.buttonKey,
-          onPressed: widget.enabled ? _toggle : null,
-          style: tpButtonStyle(
-            theme,
-            size: TpButtonSize.value,
-            role: TpButtonRole.secondary,
-          ),
-          child: Semantics(
-            hint: expanded
-                ? '點兩下收合${widget.pickerName}選擇'
-                : '點兩下展開${widget.pickerName}選擇',
-            child: Text(widget.display),
-          ),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (widget.onCleared != null)
+              IconButton(
+                key: widget.clearKey,
+                onPressed: widget.enabled ? widget.onCleared : null,
+                tooltip:
+                    '清除${widget.semanticLabel ?? '${widget.label}${widget.pickerName}'}',
+                icon: const Icon(CupertinoIcons.xmark_circle_fill, size: 18),
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            TextButton(
+              key: widget.buttonKey,
+              onPressed: widget.enabled ? _toggle : null,
+              style: tpButtonStyle(
+                theme,
+                size: TpButtonSize.value,
+                role: TpButtonRole.secondary,
+              ),
+              child: Semantics(
+                label: widget.semanticLabel,
+                hint: expanded
+                    ? '點兩下收合${widget.pickerName}選擇'
+                    : '點兩下展開${widget.pickerName}選擇',
+                child: Text(widget.display),
+              ),
+            ),
+          ],
         ),
       ],
     );

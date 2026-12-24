@@ -30,6 +30,7 @@ import '../features/trip_detail/entry_edit_route_screen.dart';
 import '../features/trip_detail/entry_poi_screen.dart';
 import '../features/trip_detail/trip_map_screen.dart';
 import '../features/trip_detail/trip_notes_screen.dart';
+import '../models/note_section.dart';
 import '../features/trip_detail/trip_print_screen.dart';
 import '../features/trip_detail/trip_timeline_screen.dart';
 import '../features/trips/audit/trip_audit_screen.dart';
@@ -311,6 +312,18 @@ GoRoute _rootTabRoute(
             path: 'notes',
             builder: (context, state) =>
                 TripNotesScreen(tripId: state.pathParameters['tripId']!),
+            routes: [
+              GoRoute(
+                path: ':section',
+                redirect: (context, state) => _noteSectionOf(state) == null
+                    ? '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}/notes'
+                    : null,
+                builder: (context, state) => TripNotesScreen(
+                  tripId: state.pathParameters['tripId']!,
+                  section: _noteSectionOf(state),
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: 'print',
@@ -435,3 +448,6 @@ Widget _entryRoute(
   if (entryId == null || entryId <= 0) return const InvalidLinkScreen();
   return build(state.pathParameters['tripId']!, entryId);
 }
+
+NoteSection? _noteSectionOf(GoRouterState state) =>
+    NoteSection.values.asNameMap()[state.pathParameters['section']];

@@ -149,6 +149,8 @@ final Map<String, AliasLocation> redirectAliases = {
   '/trip/:tripId': (p, _) => tripAlias(p),
   '/trip/:tripId/map': rootMapAlias,
   '/trip/:tripId/notes': (p, _) => tripAlias(p, suffix: '/notes'),
+  '/trip/:tripId/notes/:section': (p, _) =>
+      tripAlias(p, suffix: '/notes/${Uri.encodeComponent(p['section']!)}'),
   '/trip/:tripId/print': (p, _) => tripAlias(p, suffix: '/print'),
   '/trip/:tripId/health': (p, _) => tripAlias(p, suffix: '/health'),
   '/trip/:tripId/audit': (p, _) => tripAlias(p, suffix: '/audit'),

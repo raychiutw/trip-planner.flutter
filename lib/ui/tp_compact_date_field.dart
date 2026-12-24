@@ -14,12 +14,16 @@ class TpCompactDateField extends StatefulWidget {
   const TpCompactDateField({
     super.key,
     required this.label,
+    this.semanticLabel,
     required this.value,
     required this.firstDate,
     required this.lastDate,
     required this.onChanged,
     this.group,
     this.buttonKey,
+    this.clearKey,
+    this.onCleared,
+    this.initialMonth,
     this.enabled = true,
     this.emptyLabel = '選擇',
     this.errorKey,
@@ -27,12 +31,22 @@ class TpCompactDateField extends StatefulWidget {
   });
 
   final String label;
+
+  /// 讀屏與清除鈕用的完整名稱（「出發日期」）。
+  final String? semanticLabel;
   final DateTime? value;
   final DateTime firstDate;
   final DateTime lastDate;
   final ValueChanged<DateTime> onChanged;
   final TpTimeFieldGroup? group;
   final Key? buttonKey;
+  final Key? clearKey;
+
+  /// 給了才可以清除。
+  final VoidCallback? onCleared;
+
+  /// 還沒選日期時月曆先翻到這一天的月份；省略是本月。
+  final DateTime? initialMonth;
   final bool enabled;
   final String emptyLabel;
   final Key? errorKey;
@@ -69,18 +83,26 @@ class _TpCompactDateFieldState extends State<TpCompactDateField> {
         vertical: TpSpacing.s1,
       ),
       label: widget.label,
+      semanticLabel: widget.semanticLabel,
       display: value == null ? widget.emptyLabel : formatFormDate(value),
       pickerName: '日期',
       group: widget.group,
       enabled: widget.enabled,
       buttonKey: widget.buttonKey,
+      clearKey: widget.clearKey,
+      onCleared: value == null ? null : widget.onCleared,
       errorKey: widget.errorKey,
       errorText: widget.errorText,
       pickerBuilder: (context) {
         final today = DateUtils.dateOnly(DateTime.now());
+        final month = value == null ? widget.initialMonth : null;
+        final opensAt = month != null && _inRange(month) ? month : null;
         return CalendarDatePicker(
           initialDate: value != null && _inRange(value) ? value : null,
-          currentDate: _inRange(today) ? today : widget.firstDate,
+          currentDate: opensAt ?? (_inRange(today) ? today : widget.firstDate),
+          calendarDelegate: opensAt == null
+              ? const GregorianCalendarDelegate()
+              : _OpensAtDelegate(opensAt),
           firstDate: widget.firstDate,
           lastDate: widget.lastDate,
           onDateChanged: _changed,
@@ -89,4 +111,20 @@ class _TpCompactDateFieldState extends State<TpCompactDateField> {
       },
     );
   }
+}
+
+/// `CalendarDatePicker` 只能用 `currentDate` 決定先翻到哪個月，但那一天會被標成
+/// 「今天」。這裡認得那個起點，不讓它被當成今天。
+class _OpensAtDelegate extends GregorianCalendarDelegate {
+  const _OpensAtDelegate(this.opensAt);
+
+  final DateTime opensAt;
+
+  @override
+  DateTime dateOnly(DateTime date) =>
+      identical(date, opensAt) ? date : super.dateOnly(date);
+
+  @override
+  bool isSameDay(DateTime? dateA, DateTime? dateB) =>
+      !identical(dateA, opensAt) && super.isSameDay(dateA, dateB);
 }

@@ -437,6 +437,19 @@ final higNotes = TripNotes.fromJson({
       'arriveAirport': 'OKA',
       'departAt': '2026-11-01T09:00',
       'arriveAt': '2026-11-01T11:30',
+      'cabinClass': '經濟艙',
+    },
+    {
+      'id': 6,
+      'sortOrder': 1,
+      'airline': '長榮航空',
+      'flightNo': 'BR107',
+      'departAirport': 'OKA',
+      'arriveAirport': 'TPE',
+      'departAt': '2026-11-03T12:30',
+      'arriveAt': '2026-11-03T13:10',
+      'botName': 'MuseBot',
+      'botWrittenAt': '2026-10-20 02:00:00',
     },
   ],
   'lodgings': [
@@ -463,6 +476,17 @@ final higNotes = TripNotes.fromJson({
       'section': 'pretrip',
       'title': '行前確認',
       'content': '- 護照效期\n- 租車駕照日文譯本',
+      'origin': 'ai',
+      'managedBy': 'human',
+    },
+    {
+      'id': 7,
+      'sortOrder': 1,
+      'section': 'pretrip',
+      'title': '入境申報',
+      'content': '出發前填好 Visit Japan Web，截圖存在手機。',
+      'origin': 'ai',
+      'managedBy': 'ai',
     },
   ],
   'emergencyContacts': [
@@ -825,7 +849,17 @@ List<HigScene> higPadScenes() => [
     act: (tester, f) async => _tapKey(tester, 'travel-edit-50'),
     proof: () => find.text('5.3 km · 自動計算'),
   ),
-  const HigScene('pad-notes', '#768', location: '/trips/okinawa/notes'),
+  const HigScene('pad-notes', '#768 #763', location: '/trips/okinawa/notes'),
+  HigScene(
+    'pad-note-edit',
+    '#763',
+    location: '/trips/okinawa/notes/flights',
+    act: (tester, f) async {
+      await _tapKey(tester, 'note-row-flights-1');
+      await _tapKey(tester, 'note-date-depart_at');
+    },
+    proof: () => find.byType(CalendarDatePicker),
+  ),
   const HigScene('pad-explore', '#768', location: '/favorites/explore'),
   HigScene(
     'pad-settlement',
@@ -2248,7 +2282,41 @@ List<HigScene> higScenes() => [
     },
     proof: () => find.byKey(const ValueKey('trip-map-route-error')),
   ),
-  const HigScene('trip-notes', '#419 #422', location: '/trips/okinawa/notes'),
+  HigScene(
+    'trip-notes',
+    '#419 #422 #763',
+    location: '/trips/okinawa/notes',
+    proof: () => find.byKey(const ValueKey('notes-tile-emergency')),
+  ),
+  for (final (section, proof) in [
+    (NoteSection.flights, '出發 · 經濟艙'),
+    (NoteSection.lodgings, '11/1 – 11/3 · 2 晚'),
+    (NoteSection.reservations, ' · 4 人'),
+    (NoteSection.pretrip, 'Bot 維護'),
+    (NoteSection.emergency, '駐外館處 · +81-98-862-7008'),
+  ])
+    HigScene(
+      'trip-notes-${section.name}',
+      '#763',
+      location: '/trips/okinawa/notes/${section.name}',
+      proof: () => find.textContaining(proof),
+    ),
+  HigScene(
+    'trip-notes-empty',
+    '#763',
+    location: '/trips/okinawa/notes/flights',
+    stub: (f) => when(
+      () => f.trips.watchNotes('okinawa'),
+    ).thenAnswer((_) => Stream.value(const TripNotes())),
+    proof: () => find.text('還沒有資料'),
+  ),
+  HigScene(
+    'trip-notes-viewer',
+    '#763',
+    location: '/trips/okinawa/notes/flights',
+    stub: _asViewer,
+    proof: () => find.textContaining('出發機場：TPE'),
+  ),
   const HigScene('trip-print', '#419', location: '/trips/okinawa/print'),
 
   // ── 收藏／探索 ──
@@ -3003,35 +3071,93 @@ List<HigScene> higScenes() => [
   ),
   HigScene(
     'note-edit-sheet',
-    '#531',
-    location: '/trips/okinawa/notes',
+    '#531 #763',
+    location: '/trips/okinawa/notes/flights',
     act: (tester, f) async => _tapKey(tester, 'note-add-flights'),
-    proof: () => find.text('新增航班'),
+    proof: () => find.text('和編號至少填一個'),
   ),
   HigScene(
     'note-edit-date-picker',
-    '#531',
-    location: '/trips/okinawa/notes',
+    '#531 #763',
+    location: '/trips/okinawa/notes/flights',
     act: (tester, f) async {
       await _tapKey(tester, 'note-add-flights');
-      await _tapKey(tester, 'note-datetime-depart_at');
+      await _tapKey(tester, 'note-date-depart_at');
     },
     proof: () => find.byType(CalendarDatePicker),
   ),
   HigScene(
     'note-edit-time-picker',
-    '#531',
-    location: '/trips/okinawa/notes',
+    '#531 #763',
+    location: '/trips/okinawa/notes/flights',
     act: (tester, f) async {
-      await _tapKey(tester, 'note-add-flights');
-      await _tapKey(tester, 'note-datetime-depart_at');
-      // 日期選擇器按「完成」後，接著開時間選擇器。
-      await tester.tap(find.byType(TpToolbarDoneButton).last);
-      await higSettle(tester);
+      await _tapKey(tester, 'note-row-flights-1');
+      await _tapKey(tester, 'note-time-depart_at');
     },
     proof: () => find.byWidgetPredicate(
       (w) => w is CupertinoDatePicker && w.mode == CupertinoDatePickerMode.time,
     ),
+  ),
+  for (final (section, title) in [
+    (NoteSection.lodgings, '編輯住宿'),
+    (NoteSection.reservations, '編輯預訂'),
+    (NoteSection.pretrip, '編輯行前須知'),
+    (NoteSection.emergency, '編輯緊急聯絡'),
+  ])
+    HigScene(
+      'note-edit-${section.name}',
+      '#763',
+      location: '/trips/okinawa/notes/${section.name}',
+      act: (tester, f) async =>
+          _tapKeyPrefix(tester, 'note-row-${section.name}-'),
+      proof: () => find.text(title),
+    ),
+  HigScene(
+    'note-edit-discard-menu',
+    '#763',
+    location: '/trips/okinawa/notes/flights',
+    act: (tester, f) async {
+      await _tapKey(tester, 'note-add-flights');
+      await tester.enterText(
+        find.byKey(const ValueKey('note-field-flight_no')),
+        'NH1863',
+      );
+      await higSettle(tester);
+      await tester.tap(find.byTooltip('取消'));
+      await higSettle(tester);
+    },
+    proof: () => find.text('捨棄變更'),
+  ),
+  HigScene(
+    'note-edit-failed',
+    '#763',
+    location: '/trips/okinawa/notes/flights',
+    stub: (f) =>
+        when(
+          () => f.trips.updateNote(
+            NoteSection.flights,
+            tripId: any(named: 'tripId'),
+            rowId: any(named: 'rowId'),
+            fields: any(named: 'fields'),
+            expectedVersion: any(named: 'expectedVersion'),
+          ),
+        ).thenAnswer(
+          (_) async => throw const ApiError(
+            status: 500,
+            code: 'HTTP_500',
+            message: '伺服器暫時無法處理',
+          ),
+        ),
+    act: (tester, f) async {
+      await _tapKey(tester, 'note-row-flights-1');
+      await tester.enterText(
+        find.byKey(const ValueKey('note-field-cabin_class')),
+        '商務艙',
+      );
+      await tester.pump();
+      await _tapKey(tester, 'note-edit-submit');
+    },
+    proof: () => find.text('沒有存到，輸入的內容還在。請稍後再試。'),
   ),
   HigScene(
     'favorites-filter-sheet',
@@ -3194,10 +3320,10 @@ List<HigScene> higScenes() => [
   // ── 彈出層補強 4：左滑刪除確認與各表單 sheet ──
   HigScene(
     'note-delete-confirm',
-    '#531',
-    location: '/trips/okinawa/notes',
+    '#531 #763',
+    location: '/trips/okinawa/notes/flights',
     act: (tester, f) async => _swipeDeleteFirst(tester, 'note-dismiss-'),
-    proof: () => find.text('刪除筆記'),
+    proof: () => find.text('刪除航班？'),
   ),
   HigScene(
     'entry-alternate-remove-confirm',
@@ -3253,7 +3379,7 @@ List<HigScene> higScenes() => [
   HigScene(
     'note-edit-overwrite-confirm',
     '#561',
-    location: '/trips/okinawa/notes',
+    location: '/trips/okinawa/notes/flights',
     stub: _noteConflictStub,
     act: (tester, f) async {
       await _tapKeyPrefix(tester, 'note-dismiss-flights-');
@@ -3722,6 +3848,14 @@ List<HigScene> higScenes() => [
     '#422',
     location: '/trips/okinawa/notes',
     textScale: 2.0,
+  ),
+  HigScene(
+    'ax-note-edit-2x',
+    '#763',
+    location: '/trips/okinawa/notes/flights',
+    textScale: 2.0,
+    act: (tester, f) async => _tapKey(tester, 'note-row-flights-1'),
+    proof: () => find.text('編輯航班'),
   ),
   const HigScene(
     'ax-trip-print-2x',

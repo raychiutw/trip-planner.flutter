@@ -87,7 +87,7 @@ void main() {
   });
 
   test('alias 表:每一行的目標都釘住;表就是規格,少一行或改錯都要紅', () {
-    const params = {'tripId': 't 1', 'entryId': '11'};
+    const params = {'tripId': 't 1', 'entryId': '11', 'section': 'flights'};
     final expected = <String, String>{
       '/admin': '/trips',
       '/manage': '/bot',
@@ -101,6 +101,7 @@ void main() {
       '/trip/:tripId': '/trips/t%201',
       '/trip/:tripId/map': '/map?place_id=p1&tripId=t+1',
       '/trip/:tripId/notes': '/trips/t%201/notes',
+      '/trip/:tripId/notes/:section': '/trips/t%201/notes/flights',
       '/trip/:tripId/print': '/trips/t%201/print',
       '/trip/:tripId/health': '/trips/t%201/health',
       '/trip/:tripId/audit': '/trips/t%201/audit',

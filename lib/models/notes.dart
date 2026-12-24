@@ -346,6 +346,29 @@ class TripEmergencyContact {
   };
 }
 
+/// 五類共用的一列：編輯要送的欄位、OCC 版本與維護者。
+class NoteRow {
+  const NoteRow({
+    required this.id,
+    required this.version,
+    required this.fields,
+    this.botSource,
+    this.managedByAi = false,
+    this.canReassignToAi = false,
+  });
+
+  final int id;
+  final int version;
+
+  /// snake_case 欄位，含表單上不顯示的（行前須知的 `section`）。
+  final Map<String, dynamic> fields;
+  final NoteBotSource? botSource;
+  final bool managedByAi;
+
+  /// 原本 AI 產生、目前人工維護 —— 只有這種才給「交還 Bot 維護」。
+  final bool canReassignToAi;
+}
+
 /// `GET /trips/:id/notes` 回應的 5 區聚合。
 class TripNotes {
   const TripNotes({
@@ -362,31 +385,61 @@ class TripNotes {
   final List<TripPretripNote> pretripNotes;
   final List<TripEmergencyContact> emergencyContacts;
 
-  ({int version, Map<String, dynamic> fields})? editableRow(
-    NoteSection section,
-    int rowId,
-  ) {
-    for (final row in switch (section) {
-      NoteSection.flights => flights.map(
-        (row) => (row.id, row.version, row.toEditFields()),
-      ),
-      NoteSection.lodgings => lodgings.map(
-        (row) => (row.id, row.version, row.toEditFields()),
-      ),
-      NoteSection.reservations => reservations.map(
-        (row) => (row.id, row.version, row.toEditFields()),
-      ),
-      NoteSection.pretrip => pretripNotes.map(
-        (row) => (row.id, row.version, row.toEditFields()),
-      ),
-      NoteSection.emergency => emergencyContacts.map(
-        (row) => (row.id, row.version, row.toEditFields()),
-      ),
-    }) {
-      if (row.$1 == rowId) return (version: row.$2, fields: row.$3);
-    }
-    return null;
-  }
+  /// 某一類的每一列；清單與編輯視窗共用。
+  List<NoteRow> rows(NoteSection section) => switch (section) {
+    NoteSection.flights => [
+      for (final row in flights)
+        NoteRow(
+          id: row.id,
+          version: row.version,
+          fields: row.toEditFields(),
+          botSource: row.botSource,
+        ),
+    ],
+    NoteSection.lodgings => [
+      for (final row in lodgings)
+        NoteRow(
+          id: row.id,
+          version: row.version,
+          fields: row.toEditFields(),
+          botSource: row.botSource,
+        ),
+    ],
+    NoteSection.reservations => [
+      for (final row in reservations)
+        NoteRow(
+          id: row.id,
+          version: row.version,
+          fields: row.toEditFields(),
+          botSource: row.botSource,
+        ),
+    ],
+    NoteSection.pretrip => [
+      for (final row in pretripNotes)
+        NoteRow(
+          id: row.id,
+          version: row.version,
+          fields: row.toEditFields(),
+          botSource: row.botSource,
+          managedByAi: row.showsAiBadge,
+          canReassignToAi: row.canReassignToAi,
+        ),
+    ],
+    NoteSection.emergency => [
+      for (final row in emergencyContacts)
+        NoteRow(
+          id: row.id,
+          version: row.version,
+          fields: row.toEditFields(),
+          botSource: row.botSource,
+          managedByAi: row.showsAiBadge,
+          canReassignToAi: row.canReassignToAi,
+        ),
+    ],
+  };
+
+  NoteRow? editableRow(NoteSection section, int rowId) =>
+      rows(section).where((row) => row.id == rowId).firstOrNull;
 
   factory TripNotes.fromJson(Map<String, dynamic> json) {
     return TripNotes(

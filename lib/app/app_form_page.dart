@@ -60,6 +60,7 @@ class AppFormPage extends StatefulWidget {
     this.busy = false,
     this.error,
     this.onRetry,
+    this.retryLabel = '重試',
     this.children = const [],
     this.body,
   }) : _leading = _Leading.cancel,
@@ -84,6 +85,7 @@ class AppFormPage extends StatefulWidget {
        action = null,
        error = null,
        onRetry = null,
+       retryLabel = '重試',
        _closable = false;
 
   /// 同一個視窗裡的下一步：左 ‹，通常沒有右側動作。
@@ -101,6 +103,7 @@ class AppFormPage extends StatefulWidget {
        onDone = null,
        doneKey = null,
        status = null,
+       retryLabel = '重試',
        _closable = false;
 
   /// 只供檢視：只有右邊的 ✕「關閉」。
@@ -118,6 +121,7 @@ class AppFormPage extends StatefulWidget {
        onDone = null,
        doneKey = null,
        status = null,
+       retryLabel = '重試',
        _closable = true;
 
   final String title;
@@ -132,6 +136,9 @@ class AppFormPage extends StatefulWidget {
   /// 送出失敗的說明，顯示在內容最上方；輸入由呼叫端保留。
   final String? error;
   final VoidCallback? onRetry;
+
+  /// 錯誤旁那顆按鈕的字；不是單純重送時才需要改。
+  final String retryLabel;
   final VoidCallback? onDone;
   final Key? doneKey;
 
@@ -392,7 +399,7 @@ class _AppFormPageState extends State<AppFormPage> {
                   action: widget.onRetry == null
                       ? null
                       : TpButton(
-                          label: '重試',
+                          label: widget.retryLabel,
                           onPressed: widget.busy ? null : widget.onRetry,
                           size: TpButtonSize.inline,
                         ),

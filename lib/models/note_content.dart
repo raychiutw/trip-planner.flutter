@@ -138,15 +138,19 @@ List<NoteContentSection> projectTripNotes(TripNotes notes) => List.unmodifiable(
   ].where((section) => section.rows.isNotEmpty),
 );
 
-NoteContentField _phoneField(String value) {
+/// 撥打用的網址；不是電話號碼時是 null。
+Uri? noteTelUri(String value) {
   final number = value.replaceAll(RegExp(r'[\s().-]'), '');
-  final valid = RegExp(r'^\+?[0-9]+$').hasMatch(number);
-  return NoteContentField(
-    '電話',
-    value,
-    links: [if (valid) (label: value, uri: Uri(scheme: 'tel', path: number))],
-  );
+  return RegExp(r'^\+?[0-9]+$').hasMatch(number)
+      ? Uri(scheme: 'tel', path: number)
+      : null;
 }
+
+NoteContentField _phoneField(String value) => NoteContentField(
+  '電話',
+  value,
+  links: [if (noteTelUri(value) case final uri?) (label: value, uri: uri)],
+);
 
 NoteContentField _emailField(String value) {
   final address = value.trim();
