@@ -479,7 +479,7 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
           // 與 root tab「地圖」重複的 bar button 已移除，切換交由 tab 承擔；
           // 目前看的是第幾天改由共用選取日跨 tab 沿用。
           if (isEditing)
-            TpToolbarDoneButton(
+            TpToolbarConfirmButton(
               key: const ValueKey('tp-root-header-primary-action'),
               onPressed: () => setState(() => _editingTripId = null),
             )

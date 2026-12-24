@@ -253,21 +253,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('sheet 拖至 medium 與頁面同色且獨立不透明降級 ${state.name}', (tester) async {
+    testWidgets('sheet 停穩與拖曳途中都與頁面同色，不透出背景 ${state.name}', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final boundaryKey = GlobalKey();
-      final form = AppSheetFormController();
-      addTearDown(form.dispose);
-      final opaque = state.increasedContrast || state.reduceTransparency;
-      Widget scene({bool reference = false, Color background = Colors.black}) =>
+      final theme = state.brightness == Brightness.light
+          ? AppTheme.light()
+          : AppTheme.dark();
+      for (final background in [Colors.black, Colors.white]) {
+        await tester.pumpWidget(
           AppAccessibilityScope(
+            key: ValueKey(background),
             reduceTransparency: state.reduceTransparency,
             child: MaterialApp(
-              theme: state.brightness == Brightness.light
-                  ? AppTheme.light()
-                  : AppTheme.dark(),
+              theme: theme,
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context).copyWith(
                   highContrast: state.increasedContrast,
@@ -284,108 +284,69 @@ void main() {
                 child: Center(
                   child: Builder(
                     builder: (context) => FilledButton(
-                      onPressed: () {
-                        if (reference) {
-                          showGeneralDialog<void>(
-                            context: context,
-                            barrierColor: Colors.black.withValues(alpha: 0.38),
-                            pageBuilder: (_, _, _) => GlassModalSheetScaffold(
-                              body: const SizedBox.expand(),
-                              sheet: const SizedBox.expand(),
-                              initialState: GlassSheetState.full,
-                              padding: EdgeInsets.zero,
-                            ),
-                          );
-                        } else {
-                          showAppFormSheet(
-                            context,
-                            title: '編輯停留點',
-                            submitLabel: '儲存',
-                            controller: form,
-                            builder: (_) => const SizedBox.expand(),
-                          );
-                        }
-                      },
+                      onPressed: () => showAppSelectionSheet<void>(
+                        context,
+                        title: '切換行程',
+                        builder: (_, _) => const SizedBox.expand(
+                          key: ValueKey('sheet-content'),
+                        ),
+                      ),
                       child: const Text('開啟'),
                     ),
                   ),
                 ),
               ),
             ),
-          );
-      Future<(Rect, List<int>)> openAndSample() async {
+          ),
+        );
         await tester.tap(find.text('開啟'));
         await tester.pumpAndSettle();
-        final scaffold = tester.widget<GlassModalSheetScaffold>(
-          find.byType(GlassModalSheetScaffold),
-        );
-        final sheet = find.byWidget(scaffold.sheet);
-        final start = tester.getRect(sheet);
-        await tester.timedDragFrom(
-          Offset(start.center.dx, start.top + 10),
-          const Offset(0, 320),
-          const Duration(milliseconds: 800),
-        );
-        await tester.pumpAndSettle();
-        final rect = tester.getRect(sheet);
-        expect(
-          rect.top,
-          greaterThan(start.top),
-          reason: '手勢確實將 sheet 收到 medium',
-        );
-        late List<int> pixels;
-        await tester.runAsync(() async {
-          final boundary =
-              boundaryKey.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary;
-          final image = await (boundary.debugLayer! as OffsetLayer).toImage(
-            boundary.paintBounds,
-          );
-          final data = (await image.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          ))!;
-          final offset =
-              ((rect.bottom - 60).floor() * image.width +
-                  rect.center.dx.floor()) *
-              4;
-          pixels = List.generate(4, (i) => data.getUint8(offset + i));
-          if (!opaque) {
-            // 同時比較可見的左下圓角，不能只讓中央材質相同。
-            final corner =
-                ((rect.top + 4).floor() * image.width +
-                    (rect.left + 12).floor()) *
+        final sheet = find.byKey(const ValueKey('sheet-content'));
+        Future<List<int>> sample() async {
+          final rect = tester.getRect(sheet);
+          late List<int> pixels;
+          await tester.runAsync(() async {
+            final boundary =
+                boundaryKey.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await (boundary.debugLayer! as OffsetLayer).toImage(
+              boundary.paintBounds,
+            );
+            final data = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            final offset =
+                (rect.center.dy.floor() * image.width +
+                    rect.center.dx.floor()) *
                 4;
-            pixels.addAll(List.generate(4, (i) => data.getUint8(corner + i)));
-          }
-          image.dispose();
-        });
-        return (rect, pixels);
-      }
+            pixels = List.generate(4, (i) => data.getUint8(offset + i));
+            image.dispose();
+          });
+          return pixels;
+        }
 
-      await tester.pumpWidget(scene(reference: !opaque));
-      final reference = await openAndSample();
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(
-        scene(background: opaque ? Colors.white : Colors.black),
-      );
-      final actual = await openAndSample();
-      final surface =
-          (state.brightness == Brightness.light
-                  ? AppTheme.light()
-                  : AppTheme.dark())
-              .colorScheme
-              .surface;
-      expect(actual.$2.take(4), _rgba(surface), reason: 'medium 與頁面同色，不得穿透背景');
-      expect(actual.$2.skip(4), reference.$2.skip(4), reason: '左下圓角沿用套件外形');
-      expect(actual.$1, rectMoreOrLessEquals(reference.$1));
-      expect(
-        tester.getSize(find.text('取消').hitTestable()).height,
-        greaterThan(0),
-      );
-      await tester.tap(find.text('取消'));
-      await tester.pumpAndSettle();
-      expect(find.text('開啟').hitTestable(), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        final surface = _rgba(theme.colorScheme.surface);
+        expect(await sample(), surface, reason: '停穩時');
+        final start = tester.getRect(sheet);
+        final gesture = await tester.startGesture(
+          Offset(start.center.dx, start.top - 50),
+        );
+        for (var i = 0; i < 6; i++) {
+          await gesture.moveBy(const Offset(0, 40));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(tester.getRect(sheet).top, greaterThan(start.top + 100));
+        expect(await sample(), surface, reason: '拖曳途中');
+        await gesture.moveBy(const Offset(0, -240));
+        await tester.pump(const Duration(milliseconds: 300));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(sheet), rectMoreOrLessEquals(start));
+        await tester.tap(find.byTooltip('取消'));
+        await tester.pumpAndSettle();
+        expect(find.text('開啟').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('日期選擇器淡柔褐選取底實際移動且可操作 ${state.name}', (tester) async {

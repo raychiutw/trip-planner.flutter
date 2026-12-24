@@ -110,16 +110,13 @@ class TpToolbarTextButton extends StatelessWidget {
   );
 }
 
-/// 「完成」確認動作的標準文字；頂列看到這個標籤時改畫成打勾圖示（#1877）。
-const kToolbarDoneLabel = '完成';
-
 /// 頂列的 ✓：44pt 柔褐實底圓鈕，讀屏念 [label]（「完成」「儲存」「加入」「建立」）。
 ///
 /// [onPressed] 為 null 時原位變灰；[busy] 時換成進度圈並停用。
 class TpToolbarConfirmButton extends StatelessWidget {
   const TpToolbarConfirmButton({
     super.key,
-    this.label = kToolbarDoneLabel,
+    this.label = '完成',
     required this.onPressed,
     this.busy = false,
     this.busyLabel,
@@ -178,33 +175,6 @@ class TpToolbarConfirmButton extends StatelessWidget {
     );
   }
 }
-
-/// 頂列「完成」：主色打勾圖示按鈕，輔助技術仍讀出「完成」，停用時語意也是停用。
-///
-/// 還沒換到新標題列的畫面用；鍵盤上方工具列的「完成」是收鍵盤，不走這裡。
-class TpToolbarDoneButton extends StatelessWidget {
-  const TpToolbarDoneButton({super.key, required this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) =>
-      TpToolbarConfirmButton(onPressed: onPressed);
-}
-
-/// 頂列主要動作：「完成」與「建立」畫成打勾圖示，其餘維持文字。
-Widget tpToolbarPrimaryButton({
-  Key? key,
-  required String label,
-  required VoidCallback? onPressed,
-}) => label == kToolbarDoneLabel || label == '建立'
-    ? TpToolbarConfirmButton(key: key, label: label, onPressed: onPressed)
-    : TpToolbarTextButton(
-        key: key,
-        label: label,
-        onPressed: onPressed,
-        prominent: true,
-      );
 
 /// 群組容器把更多選單包起來後，`action is TpMoreMenuButton` 的直接型別判斷
 /// 就不成立了，改用這個會遞迴進群組的判斷。
@@ -399,20 +369,11 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
     final pageActions = <Widget>[
       ...actions,
       if (primaryActionLabel != null)
-        if (role == TpAppBarRole.modalForm)
-          TpToolbarConfirmButton(
-            key:
-                primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
-            label: primaryActionLabel!,
-            onPressed: primaryActionEnabled ? onPrimaryAction : null,
-          )
-        else
-          tpToolbarPrimaryButton(
-            key:
-                primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
-            label: primaryActionLabel!,
-            onPressed: primaryActionEnabled ? onPrimaryAction : null,
-          ),
+        TpToolbarConfirmButton(
+          key: primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
+          label: primaryActionLabel!,
+          onPressed: primaryActionEnabled ? onPrimaryAction : null,
+        ),
     ];
     assert(
       !isContentHeader ||

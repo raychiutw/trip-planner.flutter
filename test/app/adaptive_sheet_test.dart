@@ -7,89 +7,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/adaptive.dart';
+import 'package:tripline/app/app_form_page.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 
 void main() {
   testWidgets('表單 sheet 內容貼著標題列，不再疊一份狀態列的上方留白', (tester) async {
-    tester.view.physicalSize = const Size(1170, 2532);
-    tester.view.devicePixelRatio = 3;
-    tester.view.padding = const FakeViewPadding(top: 177);
-    tester.view.viewPadding = const FakeViewPadding(top: 177);
-    addTearDown(tester.view.reset);
-    final form = AppSheetFormController();
-    addTearDown(form.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showAppFormSheet(
-              context,
-              title: '編輯',
-              submitLabel: '儲存',
-              controller: form,
-              // ListView 會自動吃 MediaQuery 的上方 padding，與實際表單一致。
-              builder: (_) => ListView(children: const [Text('第一個欄位')]),
-            ),
-            child: const Text('開啟'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('開啟'));
-    await tester.pumpAndSettle();
+    tester.view.padding = const FakeViewPadding(top: 59);
+    tester.view.viewPadding = const FakeViewPadding(top: 59);
+    await _openForm(tester, child: const Text('第一個欄位'));
 
-    final header = tester.getRect(find.byType(TpSheetHeader));
+    final header = tester.getRect(
+      find.byKey(const ValueKey('app-form-header')),
+    );
     final first = tester.getRect(find.text('第一個欄位'));
-    // ListView 沒有自己的 padding：內容貼著標題列＝間距 0；若又疊一次 59pt 狀態列 inset 就不是 0。
-    expect(first.top - header.bottom, closeTo(0, 0.5));
+    expect(first.top - header.bottom, closeTo(TpSpacing.s2, 0.5));
   });
 
   testWidgets('表單 Escape 與語意取消都先確認未儲存草稿', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
     final semantics = tester.ensureSemantics();
-    final form = AppSheetFormController();
-    addTearDown(form.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showAppFormSheet(
-              context,
-              title: '編輯',
-              submitLabel: '儲存',
-              controller: form,
-              builder: (_) => TextField(
-                onChanged: (_) => form.update(dirty: true, canSubmit: true),
-              ),
-            ),
-            child: const Text('開啟'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('開啟'));
-    await tester.pumpAndSettle();
+    await _openForm(tester);
     await tester.enterText(find.byType(TextField), '保留草稿');
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    await tester.tap(find.text('取消').last);
+    expect(_discard, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(_discard, findsNothing);
     expect(find.text('保留草稿'), findsOneWidget);
 
-    final cancel = find.widgetWithText(TextButton, '取消');
-    final node = tester.getSemantics(cancel);
+    final node = tester.getSemantics(find.bySemanticsLabel('取消'));
     tester.binding.renderViews.first.owner!.semanticsOwner!.performAction(
       node.id,
       SemanticsAction.tap,
     );
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+    expect(_discard, findsOneWidget);
     semantics.dispose();
   });
 
@@ -129,34 +84,8 @@ void main() {
 
   for (final reduced in [false, true]) {
     testWidgets('表單慢拖放手後${reduced ? '直接停穩' : '保留吸附動畫'}', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final form = AppSheetFormController();
-      addTearDown(form.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-            child: child!,
-          ),
-          home: Builder(
-            builder: (context) => FilledButton(
-              onPressed: () => showAppFormSheet(
-                context,
-                title: '編輯',
-                submitLabel: '儲存',
-                controller: form,
-                builder: (_) => const SizedBox.expand(key: ValueKey('表單內容')),
-              ),
-              child: const Text('開啟'),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('開啟'));
-      await tester.pumpAndSettle();
-      final content = find.byKey(const ValueKey('表單內容'));
+      await _openForm(tester, reduced: ValueNotifier(reduced));
+      final content = _content;
       final initial = tester.getTopLeft(content).dy;
       expect(MediaQuery.disableAnimationsOf(tester.element(content)), reduced);
       final title = tester.getRect(find.text('編輯'));
@@ -188,109 +117,35 @@ void main() {
     });
   }
 
-  testWidgets('降低動態效果時 medium sheet 按住及放手不縮放', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final form = AppSheetFormController();
-    addTearDown(form.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: true),
-          child: child!,
-        ),
-        home: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showAppFormSheet(
-              context,
-              title: '編輯',
-              submitLabel: '儲存',
-              controller: form,
-              builder: (_) => const SizedBox.expand(key: ValueKey('表單內容')),
-            ),
-            child: const Text('開啟'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('開啟'));
-    await tester.pumpAndSettle();
-    final content = find.byKey(const ValueKey('表單內容'));
-    final full = tester.getRect(content);
+  testWidgets('降低動態效果時表單按住及放手不縮放', (tester) async {
+    await _openForm(tester, reduced: ValueNotifier(true));
+    final full = tester.getRect(_content);
+    final gesture = await tester.startGesture(tester.getCenter(_content));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.getRect(_content), rectMoreOrLessEquals(full));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getRect(_content), rectMoreOrLessEquals(full));
     final title = tester.getRect(find.text('編輯'));
     await tester.timedDragFrom(
       Offset(title.center.dx, title.top - 10),
-      const Offset(0, 320),
-      const Duration(milliseconds: 800),
-    );
-    await tester.pumpAndSettle();
-    final half = tester.getRect(content);
-    expect(half.top, greaterThan(full.top + 100));
-    final gesture = await tester.startGesture(tester.getCenter(content));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(tester.getRect(content), rectMoreOrLessEquals(half));
-    await gesture.up();
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(tester.getRect(content), rectMoreOrLessEquals(half));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(content), rectMoreOrLessEquals(half));
-    final mediumTitle = tester.getRect(find.text('編輯'));
-    await tester.timedDragFrom(
-      Offset(mediumTitle.center.dx, mediumTitle.top - 10),
       const Offset(0, -60),
       const Duration(milliseconds: 800),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     expect(
-      tester.getRect(content),
-      rectMoreOrLessEquals(half),
-      reason: '短上拖回到 medium 後也不殘留伸縮回彈',
+      tester.getRect(_content),
+      rectMoreOrLessEquals(full),
+      reason: '短上拖後也不殘留伸縮回彈',
     );
   });
 
-  testWidgets('降低動態效果仍可拖到 medium 再上拖至 large，下一幀即停穩', (tester) async {
-    await _openReducedMotionForm(tester);
-    final content = find.byKey(const ValueKey('動態內容'));
+  testWidgets('降低動態效果的 focus 與旋轉直接停穩並保留草稿', (tester) async {
+    await _openForm(tester, reduced: ValueNotifier(true));
+    final content = _content;
     final full = tester.getRect(content);
-    for (final dy in [320.0, -230.0]) {
-      final title = tester.getRect(find.text('編輯'));
-      await tester.timedDragFrom(
-        Offset(title.center.dx, title.top - 10),
-        Offset(0, dy),
-        const Duration(milliseconds: 800),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      final firstFrame = tester.getRect(content);
-      await tester.pumpAndSettle();
-      expect(firstFrame, rectMoreOrLessEquals(tester.getRect(content)));
-      if (dy > 0) {
-        expect(firstFrame.top, greaterThan(full.top + 100));
-      } else {
-        expect(firstFrame, rectMoreOrLessEquals(full));
-      }
-    }
-  });
-
-  testWidgets('降低動態效果的 focus 展開與旋轉直接停穩並保留草稿', (tester) async {
-    final draft = TextEditingController(text: '京都草稿');
-    addTearDown(draft.dispose);
-    await _openReducedMotionForm(
-      tester,
-      child: ListView(children: [TextField(controller: draft)]),
-    );
-    final content = find.byKey(const ValueKey('動態內容'));
-    final full = tester.getRect(content);
-    final title = tester.getRect(find.text('編輯'));
-    await tester.timedDragFrom(
-      Offset(title.center.dx, title.top - 10),
-      const Offset(0, 320),
-      const Duration(milliseconds: 800),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.getRect(content).top, greaterThan(full.top + 100));
+    await tester.enterText(find.byType(TextField), '京都草稿');
     await tester.tap(find.byType(TextField));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
@@ -322,7 +177,9 @@ void main() {
       tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
       isTrue,
     );
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(_discard);
     await tester.pumpAndSettle();
     await tester.tap(find.text('開啟'));
     await tester.pumpAndSettle();
@@ -349,8 +206,8 @@ void main() {
   });
 
   testWidgets('降低動態效果保留多指與取消拖曳，下一次操作仍可停穩', (tester) async {
-    await _openReducedMotionForm(tester);
-    final content = find.byKey(const ValueKey('動態內容'));
+    await _openForm(tester, reduced: ValueNotifier(true));
+    final content = _content;
     final original = tester.getRect(content);
     final title = tester.getRect(find.text('編輯'));
     final start = Offset(title.center.dx, title.top - 10);
@@ -379,7 +236,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     expect(tester.getRect(content), rectMoreOrLessEquals(original));
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('開啟').hitTestable(), findsOneWidget);
     await tester.tap(find.text('開啟'));
@@ -391,40 +248,10 @@ void main() {
   });
 
   testWidgets('sheet 開啟中切換降低動態效果，可立即取消並恢復吸附動畫', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final reduced = ValueNotifier(false);
-    final form = AppSheetFormController();
     addTearDown(reduced.dispose);
-    addTearDown(form.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        builder: (context, child) => ValueListenableBuilder<bool>(
-          valueListenable: reduced,
-          builder: (context, value, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: value),
-            child: child!,
-          ),
-          child: child,
-        ),
-        home: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showAppFormSheet(
-              context,
-              title: '編輯',
-              submitLabel: '儲存',
-              controller: form,
-              builder: (_) => const SizedBox.expand(key: ValueKey('動態內容')),
-            ),
-            child: const Text('開啟'),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('開啟'));
-    await tester.pumpAndSettle();
-    final content = find.byKey(const ValueKey('動態內容'));
+    await _openForm(tester, reduced: reduced);
+    final content = _content;
     final initial = tester.getTopLeft(content).dy;
     for (final setting in [false, true, false]) {
       reduced.value = setting;
@@ -577,61 +404,26 @@ void main() {
 
   for (final reduced in [false, true]) {
     testWidgets('表單確認去重且送出中拒絕拖曳外點返回，失敗保留輸入（降低動態效果=$reduced）', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final form = AppSheetFormController();
+      // large 停在狀態列之下；外點要落在狀態列帶才真的在 sheet 外。
+      tester.view.padding = const FakeViewPadding(top: 47);
+      tester.view.viewPadding = const FakeViewPadding(top: 47);
       final pending = Completer<bool>();
       var submissions = 0;
-      form.attach(() {
-        submissions++;
-        return pending.future;
-      });
-      addTearDown(form.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              disableAnimations: reduced,
-              // large 停在狀態列之下；外點要落在狀態列帶才真的在 sheet 外。
-              padding: const EdgeInsets.only(top: 47),
-              viewPadding: const EdgeInsets.only(top: 47),
-            ),
-            child: child!,
-          ),
-          home: Builder(
-            builder: (context) => FilledButton(
-              onPressed: () => showAppFormSheet(
-                context,
-                title: '編輯',
-                submitLabel: '儲存',
-                controller: form,
-                builder: (_) => TextField(
-                  onChanged: (_) => form.update(dirty: true, canSubmit: true),
-                ),
-              ),
-              child: const Text('開啟'),
-            ),
-          ),
-        ),
+      await _openForm(
+        tester,
+        reduced: ValueNotifier(reduced),
+        submit: () {
+          submissions++;
+          return pending.future;
+        },
       );
-      await tester.tap(find.text('開啟'));
-      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '不能遺失');
       await tester.pump();
-      final cancelPosition = tester.getCenter(find.text('取消'));
-      await tester.tapAt(cancelPosition);
-      await tester.tapAt(cancelPosition);
-      await tester.pumpAndSettle();
-      expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-      await tester.tap(find.text('取消').last);
-      await tester.pumpAndSettle();
-      expect(find.text('不能遺失'), findsOneWidget);
-      await tester.tap(find.text('儲存'));
-      await tester.tap(find.text('儲存'));
+      final submit = tester.getCenter(find.byTooltip('儲存'));
+      await tester.tapAt(submit);
+      await tester.tapAt(submit);
       await tester.pump();
       expect(submissions, 1);
-      expect(form.isSubmitting, isTrue);
       final scaffold = tester.widget<GlassModalSheetScaffold>(
         find.byType(GlassModalSheetScaffold),
       );
@@ -639,110 +431,59 @@ void main() {
       final original = tester.getRect(sheet);
       expect(original.top, greaterThan(20), reason: '外點座標必須在 sheet 之外');
       await tester.tapAt(const Offset(10, 20));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
       await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
       await tester.timedDragFrom(
         Offset(original.center.dx, original.top + 10),
         const Offset(0, 650),
         const Duration(milliseconds: 800),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
       expect(tester.getRect(sheet), rectMoreOrLessEquals(original));
-      expect(find.text('捨棄未儲存的變更？'), findsNothing);
+      expect(_discard, findsNothing);
       expect(find.text('不能遺失'), findsOneWidget);
       pending.complete(false);
       await tester.pumpAndSettle();
-      expect(form.isSubmitting, isFalse);
       expect(find.text('不能遺失'), findsOneWidget);
-      await tester.tap(find.text('取消'));
+      await tester.tap(find.byTooltip('取消'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('捨棄'));
+      await tester.tap(_discard);
       await tester.pumpAndSettle();
       expect(find.text('開啟').hitTestable(), findsOneWidget);
     });
   }
 
   for (final reduced in [false, true]) {
-    testWidgets('表單同一次上拖先展開再捲內容，收鍵盤不清草稿（降低動態效果=$reduced）', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final form = AppSheetFormController();
-      final draft = TextEditingController(text: '京都草稿');
-      final focus = FocusNode();
-      final scroll = ScrollController();
-      addTearDown(form.dispose);
-      addTearDown(draft.dispose);
-      addTearDown(focus.dispose);
-      addTearDown(scroll.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-            child: AppKeyboardDismissRegion(child: child!),
-          ),
-          home: Builder(
-            builder: (context) => FilledButton(
-              onPressed: () => showAppFormSheet(
-                context,
-                title: '編輯',
-                submitLabel: '儲存',
-                controller: form,
-                builder: (_) => ListView(
-                  controller: scroll,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  children: [
-                    TextField(controller: draft, focusNode: focus),
-                    for (var i = 0; i < 40; i++) ListTile(title: Text('欄位 $i')),
-                  ],
-                ),
-              ),
-              child: const Text('開啟'),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('開啟'));
-      await tester.pumpAndSettle();
+    testWidgets('表單上拖捲動內容並收鍵盤，不清草稿也不移動視窗（降低動態效果=$reduced）', (tester) async {
+      await _openForm(tester, reduced: ValueNotifier(reduced));
+      final original = tester.getRect(_content);
       await tester.tap(find.byType(TextField));
       await tester.enterText(find.byType(TextField), '保留京都草稿');
-      await tester.drag(find.byType(ListView), const Offset(0, -100));
+      final focus = tester
+          .widget<EditableText>(find.byType(EditableText))
+          .focusNode;
+      expect(focus.hasFocus, isTrue);
+      await tester.drag(find.text('欄位 5'), const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(focus.hasFocus, isFalse);
-      expect(draft.text, '保留京都草稿');
-      // 捲回頂端，再從 header 收到 medium；後續上拖從內容內開始。
-      await tester.drag(find.byType(ListView), const Offset(0, 200));
-      await tester.pumpAndSettle();
-      final scaffold = tester.widget<GlassModalSheetScaffold>(
-        find.byType(GlassModalSheetScaffold),
+      expect(
+        tester
+            .state<ScrollableState>(
+              find
+                  .descendant(of: _content, matching: find.byType(Scrollable))
+                  .first,
+            )
+            .position
+            .pixels,
+        greaterThan(0),
       );
-      final sheet = find.byWidget(scaffold.sheet);
-      final fullRect = tester.getRect(sheet);
-      await tester.timedDragFrom(
-        Offset(fullRect.center.dx, fullRect.top + 10),
-        const Offset(0, 320),
-        const Duration(milliseconds: 800),
-      );
+      expect(tester.getRect(_content), rectMoreOrLessEquals(original));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 300));
       await tester.pumpAndSettle();
-      final halfRect = tester.getRect(sheet);
-      expect(halfRect.top, greaterThan(fullRect.top));
-      expect(scroll.offset, 0);
-      final gesture = await tester.startGesture(
-        Offset(halfRect.center.dx, halfRect.bottom - 80),
-      );
-      for (var i = 0; i < 12; i++) {
-        await gesture.moveBy(const Offset(0, -50));
-        await tester.pump(const Duration(milliseconds: 60));
-      }
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(tester.getRect(sheet), rectMoreOrLessEquals(fullRect));
-      expect(scroll.offset, greaterThan(0), reason: '同一手勢到達 large 後必須交接給清單');
-      expect(draft.text, '保留京都草稿');
+      expect(find.text('保留京都草稿').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -776,58 +517,57 @@ void main() {
   });
 
   for (final contentSheet in [false, true]) {
-    testWidgets(
-      '拖曳關閉 ${contentSheet ? 'content' : 'screen'} sheet 仍先確認子頁草稿且拒絕後復位',
-      (tester) async {
-        tester.view.physicalSize = const Size(390, 844);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final guard = AppUnsavedChangesController();
-        Widget content(BuildContext context) => AppUnsavedChangesGuard(
-          controller: guard,
-          hasChanges: true,
-          child: const Scaffold(body: Text('尚未儲存的草稿')),
-        );
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Builder(
-              builder: (context) => FilledButton(
-                onPressed: () => contentSheet
-                    ? showAppContentSheet<void>(
-                        context,
-                        title: '帳號',
-                        builder: content,
-                      )
-                    : showAppScreenSheet<void>(context, builder: content),
-                child: const Text('開啟'),
-              ),
+    testWidgets('拖曳關閉 ${contentSheet ? '帳號' : '編輯'}視窗 仍先確認子頁草稿且拒絕後復位', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final guard = AppUnsavedChangesController();
+      Widget content(BuildContext context) => AppUnsavedChangesGuard(
+        controller: guard,
+        hasChanges: true,
+        child: const Scaffold(body: Text('尚未儲存的草稿')),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => contentSheet
+                  ? showAppContentSheet<void>(
+                      context,
+                      title: '帳號',
+                      builder: content,
+                    )
+                  : showAppTaskSheet<void>(context, builder: content),
+              child: const Text('開啟'),
             ),
           ),
-        );
-        await tester.tap(find.text('開啟'));
-        await tester.pumpAndSettle();
-        final sheet = find.byKey(
-          ValueKey(contentSheet ? 'app-large-sheet' : 'app-large-screen-sheet'),
-        );
-        final original = tester.getRect(sheet);
-        await tester.timedDragFrom(
-          Offset(original.center.dx, original.top + 10),
-          const Offset(0, 650),
-          const Duration(milliseconds: 800),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-        await tester.tap(find.text('取消'));
-        await tester.pumpAndSettle();
-        expect(tester.getRect(sheet), rectMoreOrLessEquals(original));
-        expect(find.text('尚未儲存的草稿').hitTestable(), findsOneWidget);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('捨棄'));
-        await tester.pumpAndSettle();
-        expect(find.text('開啟').hitTestable(), findsOneWidget);
-      },
-    );
+        ),
+      );
+      await tester.tap(find.text('開啟'));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(
+        ValueKey(contentSheet ? 'app-large-sheet' : 'app-large-screen-sheet'),
+      );
+      final original = tester.getRect(sheet);
+      await tester.timedDragFrom(
+        Offset(original.center.dx, original.top + 10),
+        const Offset(0, 650),
+        const Duration(milliseconds: 800),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheet), rectMoreOrLessEquals(original));
+      expect(find.text('尚未儲存的草稿').hitTestable(), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('捨棄'));
+      await tester.pumpAndSettle();
+      expect(find.text('開啟').hitTestable(), findsOneWidget);
+    });
   }
 
   testWidgets('固定 sheet 頂緣停在狀態列下方溝槽且長清單可捲至末項', (tester) async {
@@ -941,14 +681,13 @@ void main() {
     });
   }
 
-  for (final resizable in [false, true]) {
-    testWidgets('${resizable ? '表單' : '選擇'} sheet 的 large 同樣停在狀態列下方，'
-        '${resizable ? 'medium 維持套件預設且可來回' : '關閉仍走取消'}', (tester) async {
+  for (final form in [false, true]) {
+    testWidgets('${form ? '表單' : '選擇'} sheet 的 large 同樣停在狀態列下方，關閉仍走取消', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final form = AppSheetFormController();
-      addTearDown(form.dispose);
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
@@ -960,13 +699,15 @@ void main() {
           ),
           home: Builder(
             builder: (context) => FilledButton(
-              onPressed: () => resizable
-                  ? showAppFormSheet(
+              onPressed: () => form
+                  ? showAppTaskSheet<void>(
                       context,
-                      title: '編輯',
-                      submitLabel: '儲存',
-                      controller: form,
-                      builder: (_) => const Center(child: Text('共用內容')),
+                      builder: (_) => AppFormPage(
+                        title: '編輯',
+                        action: AppFormAction(label: '儲存', onPressed: () {}),
+                        hasChanges: false,
+                        children: const [Text('共用內容')],
+                      ),
                     )
                   : showAppSelectionSheet<int>(
                       context,
@@ -989,26 +730,7 @@ void main() {
       expect(large.top, lessThanOrEqualTo(47 + 12));
       expect(large.bottom, greaterThanOrEqualTo(844));
       expect(find.text('共用內容').hitTestable(), findsOneWidget);
-      if (resizable) {
-        // medium 仍是套件預設的 52.5%：只有 large 的停留高度換了來源。
-        final title = tester.getRect(find.text('編輯'));
-        await tester.timedDragFrom(
-          Offset(title.center.dx, title.top - 10),
-          const Offset(0, 320),
-          const Duration(milliseconds: 800),
-        );
-        await tester.pumpAndSettle();
-        final medium = tester.getRect(sheet);
-        expect(medium.top, closeTo(844 * (1 - 0.525), 1));
-        await tester.timedDragFrom(
-          Offset(medium.center.dx, medium.top + 10),
-          const Offset(0, -320),
-          const Duration(milliseconds: 800),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.getRect(sheet), rectMoreOrLessEquals(large));
-      }
-      await tester.tap(resizable ? find.text('取消') : find.byTooltip('取消'));
+      await tester.tap(find.byTooltip('取消'));
       await tester.pumpAndSettle();
       expect(find.text('開啟').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1370,76 +1092,6 @@ void main() {
     );
   });
 
-  testWidgets('dirty form asks before Cancel and stays open when kept', (
-    tester,
-  ) async {
-    final controller = AppSheetFormController();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showAppFormSheet(
-              context,
-              title: '編輯停留點',
-              submitLabel: '儲存',
-              controller: controller,
-              builder: (_) => TextField(
-                onChanged: (_) =>
-                    controller.update(dirty: true, canSubmit: true),
-              ),
-            ),
-            child: const Text('開啟'),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('開啟'));
-    await tester.pumpAndSettle();
-    final sheet = tester.widget<GlassModalSheetScaffold>(
-      find.byType(GlassModalSheetScaffold),
-    );
-    expect(sheet.showDragIndicator, isTrue);
-    await tester.enterText(find.byType(TextField), '京都');
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    await tester.tap(find.text('取消').last);
-    await tester.pumpAndSettle();
-    expect(find.text('編輯停留點'), findsOneWidget);
-  });
-
-  testWidgets('dirty form asks before system Back', (tester) async {
-    final controller = AppSheetFormController();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => showAppFormSheet(
-              context,
-              title: '編輯停留點',
-              submitLabel: '儲存',
-              controller: controller,
-              builder: (_) =>
-                  TextField(onChanged: (_) => controller.update(dirty: true)),
-            ),
-            child: const Text('開啟'),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('開啟'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '京都');
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    expect(find.text('編輯停留點'), findsOneWidget);
-  });
-
   testWidgets('dirty routed form asks before explicit Cancel', (tester) async {
     final controller = AppUnsavedChangesController();
     await tester.pumpWidget(
@@ -1471,7 +1123,7 @@ void main() {
         MaterialApp(
           home: Builder(
             builder: (context) => FilledButton(
-              onPressed: () => showAppScreenSheet<void>(
+              onPressed: () => showAppTaskSheet<void>(
                 context,
                 builder: (_) => AppUnsavedChangesGuard(
                   controller: controller,
@@ -1506,7 +1158,7 @@ void main() {
       MaterialApp(
         home: Builder(
           builder: (context) => FilledButton(
-            onPressed: () => showAppScreenSheet<void>(
+            onPressed: () => showAppTaskSheet<void>(
               context,
               builder: (_) => const Scaffold(
                 appBar: TpAppBar(
@@ -1544,7 +1196,7 @@ void main() {
       MaterialApp(
         home: Builder(
           builder: (context) => FilledButton(
-            onPressed: () => showAppScreenSheet<void>(
+            onPressed: () => showAppTaskSheet<void>(
               context,
               builder: (_) => AppUnsavedChangesGuard(
                 controller: controller,
@@ -1615,30 +1267,34 @@ void main() {
   });
 }
 
-Future<void> _openReducedMotionForm(
+final _content = find.byKey(const ValueKey('app-large-screen-sheet'));
+final _discard = find.text('捨棄變更');
+
+Future<void> _openForm(
   WidgetTester tester, {
+  ValueNotifier<bool>? reduced,
+  Future<bool> Function()? submit,
   Widget? child,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final form = AppSheetFormController();
-  addTearDown(form.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: true),
-        child: child!,
+      theme: AppTheme.light(),
+      builder: (context, child) => ValueListenableBuilder<bool>(
+        valueListenable: reduced ?? ValueNotifier(false),
+        builder: (context, value, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: value),
+          child: child!,
+        ),
+        child: child,
       ),
       home: Builder(
         builder: (context) => FilledButton(
-          onPressed: () => showAppFormSheet(
+          onPressed: () => showAppTaskSheet<void>(
             context,
-            title: '編輯',
-            submitLabel: '儲存',
-            controller: form,
-            builder: (_) =>
-                SizedBox.expand(key: const ValueKey('動態內容'), child: child),
+            builder: (_) => _DraftForm(submit: submit, child: child),
           ),
           child: const Text('開啟'),
         ),
@@ -1647,4 +1303,56 @@ Future<void> _openReducedMotionForm(
   );
   await tester.tap(find.text('開啟'));
   await tester.pumpAndSettle();
+}
+
+class _DraftForm extends StatefulWidget {
+  const _DraftForm({this.submit, this.child});
+
+  final Future<bool> Function()? submit;
+  final Widget? child;
+
+  @override
+  State<_DraftForm> createState() => _DraftFormState();
+}
+
+class _DraftFormState extends State<_DraftForm> {
+  final _draft = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() => _busy = true);
+    await widget.submit?.call();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => AppFormPage(
+    title: '編輯',
+    action: AppFormAction(
+      label: '儲存',
+      onPressed: _draft.text.isEmpty ? null : _submit,
+    ),
+    hasChanges: _draft.text.isNotEmpty,
+    busy: _busy,
+    children: [
+      if (widget.child case final child?)
+        child
+      else ...[
+        Material(
+          type: MaterialType.transparency,
+          child: TextField(
+            controller: _draft,
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        for (var i = 0; i < 40; i++) SizedBox(height: 48, child: Text('欄位 $i')),
+      ],
+    ],
+  );
 }

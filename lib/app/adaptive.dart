@@ -301,58 +301,6 @@ Future<T?> showAppActionSheet<T>(
   );
 }
 
-class AppSheetFormController extends ChangeNotifier {
-  Future<bool> Function()? _submit;
-  Future<void> Function()? _requestSubmit;
-  bool _dirty = false;
-  bool _canSubmit = false;
-  bool _submitting = false;
-  Widget? _headerOverride;
-  VoidCallback? _onBlockedSubmit;
-
-  /// 表單內推進子頁時，用子頁自己的標題列取代 sheet 標題列（null 即還原）。
-  Widget? get headerOverride => _headerOverride;
-  set headerOverride(Widget? value) {
-    _headerOverride = value;
-    notifyListeners();
-  }
-
-  /// 「加入」停用時仍被按下要做什麼（例如標出缺漏欄位）；null 就單純按不下。
-  /// 外觀與語意維持停用，只是不吞掉這次點擊。
-  set onBlockedSubmit(VoidCallback? value) => _onBlockedSubmit = value;
-
-  bool get isDirty => _dirty;
-  bool get canSubmit => _canSubmit && !_submitting && _submit != null;
-  bool get isSubmitting => _submitting;
-
-  void attach(Future<bool> Function() submit) {
-    _submit = submit;
-    notifyListeners();
-  }
-
-  void update({bool? dirty, bool? canSubmit, bool? submitting}) {
-    _dirty = dirty ?? _dirty;
-    _canSubmit = canSubmit ?? _canSubmit;
-    _submitting = submitting ?? _submitting;
-    notifyListeners();
-  }
-
-  Future<bool> submit() async {
-    final callback = _submit;
-    if (!canSubmit || callback == null) return false;
-    update(submitting: true);
-    try {
-      return await callback();
-    } finally {
-      update(submitting: false);
-    }
-  }
-
-  /// 讓鍵盤提交與 toolbar 按鈕走同一條完成流程。
-  Future<void> requestSubmit() =>
-      _requestSubmit?.call() ?? Future<void>.value();
-}
-
 /// Connects a routed form's explicit Cancel action to the shared dirty guard.
 class AppUnsavedChangesController {
   Future<void> Function()? _requestPop;
@@ -506,7 +454,6 @@ Future<T?> _showAppSheet<T>({
   required BuildContext context,
   required _AppSheetBuilder<T> builder,
   required GlassSheetState initialState,
-  required bool resizable,
   Future<bool> Function()? canDismiss,
   Future<bool> Function()? onSystemBack,
 }) {
@@ -532,7 +479,6 @@ Future<T?> _showAppSheet<T>({
         _ThemeAwareAppSheet<T>(
           controller: controller,
           initialState: initialState,
-          resizable: resizable,
           canDismiss: canDismiss,
           onSystemBack: onSystemBack,
           onClosed: (value) =>
@@ -560,7 +506,6 @@ class _ThemeAwareAppSheet<T> extends StatefulWidget {
   const _ThemeAwareAppSheet({
     required this.controller,
     required this.initialState,
-    required this.resizable,
     required this.canDismiss,
     required this.onSystemBack,
     required this.onClosed,
@@ -569,7 +514,6 @@ class _ThemeAwareAppSheet<T> extends StatefulWidget {
 
   final GlassModalSheetController controller;
   final GlassSheetState initialState;
-  final bool resizable;
   final Future<bool> Function()? canDismiss;
   final Future<bool> Function()? onSystemBack;
   final ValueChanged<T?> onClosed;
@@ -691,9 +635,7 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
           fullSize: appSheetLargeHeight(context),
           // 固定 sheet 只提供一個 detent；同位置的 medium/large 會讓 1.x
           // 永遠視為尚未展開，阻止內容向上捲動。
-          detents: widget.resizable
-              ? const {GlassSheetDetent.medium, GlassSheetDetent.large}
-              : const {GlassSheetDetent.large},
+          detents: const {GlassSheetDetent.large},
           settings: tpSheetGlassSettings(context),
           expandedColor: surface,
           quality: quality,
@@ -702,7 +644,7 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
               ? 1
               : packageDefaults.interactionScale,
           stretch: _reduceMotion ? 0 : packageDefaults.stretch,
-          showDragIndicator: widget.resizable,
+          showDragIndicator: false,
           onStateChanged: (state) {
             if (state == GlassSheetState.hidden) {
               widget.controller.snapToState(
@@ -730,7 +672,6 @@ Future<T?> showAppSelectionSheet<T>(
   return _showAppSheet<T>(
     context: context,
     initialState: GlassSheetState.full,
-    resizable: false,
     canDismiss: dismissalLocked == null && hasUnsavedChanges == null
         ? null
         : () async {
@@ -818,7 +759,6 @@ Future<T?> showAppContentSheet<T>(
   return _showAppSheet<T>(
     context: context,
     initialState: GlassSheetState.full,
-    resizable: false,
     onSystemBack: () async {
       final navigator = sheetNavigatorKey.currentState;
       if (navigator != null && await navigator.maybePop()) return true;
@@ -1087,7 +1027,6 @@ class _AppTaskSheetState<T> extends State<_AppTaskSheet<T>> {
         : _ThemeAwareAppSheet<T>(
             controller: _controller,
             initialState: GlassSheetState.full,
-            resizable: false,
             canDismiss: null,
             onSystemBack: () async =>
                 await _navigatorKey.currentState?.maybePop() ?? false,
@@ -1100,115 +1039,6 @@ class _AppTaskSheetState<T> extends State<_AppTaskSheet<T>> {
       child: sheet,
     );
   }
-}
-
-Future<T?> showAppScreenSheet<T>(
-  BuildContext context, {
-  required WidgetBuilder builder,
-}) {
-  final sheetNavigatorKey = GlobalKey<NavigatorState>();
-  return _showAppSheet<T>(
-    context: context,
-    initialState: GlassSheetState.full,
-    resizable: false,
-    onSystemBack: () async {
-      final navigator = sheetNavigatorKey.currentState;
-      if (navigator == null) return false;
-      return navigator.maybePop();
-    },
-    builder: (sheetContext, close) => _AppScreenSheet<T>(
-      contentBuilder: builder,
-      onClose: close,
-      navigatorKey: sheetNavigatorKey,
-    ),
-  );
-}
-
-Future<bool?> showAppFormSheet(
-  BuildContext context, {
-  required String title,
-  required String submitLabel,
-  required AppSheetFormController controller,
-  required WidgetBuilder builder,
-  Key? submitKey,
-  Key? titleKey,
-  Key? cancelKey,
-}) {
-  return _showAppSheet<bool>(
-    context: context,
-    initialState: GlassSheetState.full,
-    resizable: true,
-    canDismiss: () async {
-      if (controller.isSubmitting) return false;
-      if (!controller.isDirty) return true;
-      return showAppDestructiveConfirm(
-        context,
-        source: TpDestructiveConfirmSource.direct,
-        title: '捨棄未儲存的變更？',
-        message: '離開後，本次修改不會保留。',
-        confirmLabel: '捨棄',
-      );
-    },
-    builder: (sheetContext, close) {
-      controller._requestSubmit = () async {
-        if (await controller.submit()) {
-          controller.update(dirty: false);
-          await close(true);
-        }
-      };
-      return Material(
-        color: Colors.transparent,
-        child: AnimatedBuilder(
-          animation: controller,
-          builder: (_, child) => Column(
-            children: [
-              controller.headerOverride ??
-                  TpSheetHeader(
-                    title: title,
-                    titleKey: titleKey,
-                    leading: TpToolbarTextButton(
-                      key: cancelKey,
-                      label: '取消',
-                      onPressed: controller.isSubmitting
-                          ? null
-                          : () => unawaited(close()),
-                    ),
-                    trailing: Listener(
-                      // 停用的「加入」仍收得到點擊，讓表單能指出缺什麼；
-                      // 按鈕本身維持停用（語意與外觀都是）。
-                      onPointerUp:
-                          controller.canSubmit ||
-                              controller.isSubmitting ||
-                              controller._onBlockedSubmit == null
-                          ? null
-                          : (_) => controller._onBlockedSubmit?.call(),
-                      child: tpToolbarPrimaryButton(
-                        key: submitKey,
-                        label: submitLabel,
-                        onPressed: controller.canSubmit
-                            ? controller.requestSubmit
-                            : null,
-                      ),
-                    ),
-                  ),
-              Expanded(child: child!),
-            ],
-          ),
-          // 標題列已在狀態列下方；內容再吃一次上方 inset 會在標題下留一塊空白（A17）。
-          // Builder 讓 removePadding 在自己的 context 上讀 MediaQuery。MediaQuery 一變動
-          // （含鍵盤動畫每一幀）都會重新呼叫呼叫端的 builder，所以 builder 只能回傳
-          // `(_) => SomeForm(...)` 這種無狀態包裝，不可在裡面建立有狀態物件（controller 等）。
-          child: Builder(
-            builder: (innerContext) => MediaQuery.removePadding(
-              context: innerContext,
-              removeTop: true,
-              child: builder(sheetContext),
-            ),
-          ),
-        ),
-      );
-    },
-  ).whenComplete(() => controller._requestSubmit = null);
 }
 
 class _AppContentSheet<T> extends StatelessWidget {
