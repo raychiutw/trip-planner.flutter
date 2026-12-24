@@ -932,6 +932,10 @@ Future<void> _lookUpAddress(WidgetTester tester, String address) async {
 Future<void> _pickAddress(WidgetTester tester, HigFakes f) async {
   await _lookUpAddress(tester, '首里');
   await _tapKey(tester, 'custom-stop-place-shuri');
+  await Scrollable.ensureVisible(
+    tester.element(find.byKey(const ValueKey('custom-stop-name'))),
+  );
+  await higSettle(tester);
 }
 
 Future<void> _tapKey(WidgetTester tester, String key) async {
