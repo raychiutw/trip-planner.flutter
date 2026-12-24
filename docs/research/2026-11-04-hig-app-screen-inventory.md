@@ -22,7 +22,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/auth/verify-email` | VerifyEmailScreen | 已有場景 | `auth-verify-email` `auth-verify-email-success` `auth-verify-email-incomplete` |
 | `/new-trip` | CreateTripScreen | 已有場景 | `trip-create` `trip-create-destinations` `trip-create-currencies` `trip-create-discard-menu` `trip-create-submitting` `trip-create-flexible` `ax-trip-create-2x` |
 | `/edit-trip/:tripId` | EditTripScreen | 已有場景 | `trip-edit` `trip-edit-days` `trip-edit-shift-preview` `trip-edit-publish-confirm` `trip-edit-save-failed` `trip-edit-finish-blocked-confirm` `trip-edit-load-failed` |
-| `/collab/:tripId` | CollabScreen | 已有場景 | `collab` `collab-load-failed` `collab-remove-member-confirm` `collab-revoke-invite-confirm` |
+| `/collab/:tripId` | CollabScreen | 已有場景 | `collab` `collab-members` `collab-load-failed` `collab-remove-member-confirm` `collab-revoke-invite-confirm` |
 | `/share-trip/:tripId` | ShareScreen | 已有場景 | `share-manage` `share-custom-expiry-missing` `share-created-card` `share-create-failed` `share-list-load-failed` `share-revoke-confirm` `ax-share-manage-2x` |
 | `/oauth/consent` | InvalidLinkScreen（固定提示文字） | 已有場景 | `oauth-consent-invalid` |
 | `/invite` | InviteScreen | 已有場景 | `invite-signed-in` `invite-wrong-account` `invite-wrong-account-pending` `invite-load-failed` `invite-logged-out` `ax-invite-2x` |
@@ -81,16 +81,15 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 
 | helper | 呼叫畫面 | 狀態 | 場景 |
 |---|---|---|---|
-| `showAppTaskSheet` | 編輯行程、編輯停留點、移動與複製停留點、換景點、交通方式、筆記編輯、記支出、記還款、幣別與匯率、同步衝突；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `travel-edit-sheet` `travel-edit-manual` `travel-edit-other` `travel-edit-discard-menu` `travel-edit-failed` `ax-travel-edit-2x` `note-edit-sheet` `note-edit-date-picker` `note-edit-time-picker` `note-edit-lodgings` `note-edit-reservations` `note-edit-pretrip` `note-edit-emergency` `note-edit-discard-menu` `note-edit-failed` `ax-note-edit-2x` `expense-add` `expense-repayment-add` `expense-rates` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
-| `showAppTimePicker` | 畫面沒有直接呼叫（筆記改在欄位下方展開） | 已排除（沒有使用） | 無 |
+| `showAppTaskSheet` | 編輯行程、編輯停留點、移動與複製停留點、換景點、交通方式、筆記編輯、記支出、記還款、幣別與匯率、同步衝突、收藏篩選、自訂地區、加入行程、分享連結、分帳成員；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `travel-edit-sheet` `travel-edit-manual` `travel-edit-other` `travel-edit-discard-menu` `travel-edit-failed` `ax-travel-edit-2x` `note-edit-sheet` `note-edit-date-picker` `note-edit-time-picker` `note-edit-lodgings` `note-edit-reservations` `note-edit-pretrip` `note-edit-emergency` `note-edit-discard-menu` `note-edit-failed` `ax-note-edit-2x` `expense-add` `expense-repayment-add` `expense-rates` `expense-member-edit` `favorites-filter-sheet` `explore-custom-region-sheet` `share-edit-sheet` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
 | `showAppConfirm` | 帳號、通知設定、停留點異動、編輯行程的公開 | 部分 | `trip-edit-publish-confirm`；帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
-| `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、我的 Bot、登入裝置 | 部分 | `account-logout-confirm` `bot-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `account-sessions-revoke-others-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選的批次移除）|
+| `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、我的 Bot、登入裝置 | 部分 | `account-logout-confirm` `bot-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `account-sessions-revoke-others-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選按下移除後的確認；多選畫面是 `favorites-selecting`）|
 | `showAppAlert` | 加入行程、帳號 | 已有場景（兩處呼叫端都有） | `account-delete-preview-failed` `add-to-trip-time-conflict-alert`（帳號與加入行程時段衝突） |
 | `showAppActionSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppSelectionSheet` | 切換行程（地圖、分帳、時間軸） | 已有場景 | `trip-switcher` |
 | `showAppContentSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppScreenSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
-| `showAppFormSheet` | 收藏、探索、分帳成員、分享 | 已有場景（四處呼叫端都有） | `favorites-filter-sheet` `explore-custom-region-sheet` `share-edit-sheet` `expense-member-edit` |
+| `showAppFormSheet` | 畫面沒有直接呼叫（改用 `showAppTaskSheet`） | 已排除（沒有使用） | 無 |
 | `showAppNotice` | 幾乎所有可操作的畫面（Snackbar／提示） | 部分 | `favorites-removed-notice`（只覆蓋收藏移除成功；其餘畫面的通知仍無場景） |
 | `confirmAndRunIrreversibleAction` | 協作、分享、編輯停留點的刪除 | 部分 | `entry-edit-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `collab-revoke-invite-confirm`（重新產生、刪除分享連結同一支元件，未各拍一張） |
 | `confirmAndDelete` | 停留點 POI、時間軸、筆記 | 已有場景 | `timeline-delete-entry-confirm` `note-delete-confirm` `entry-alternate-remove-confirm` |
@@ -99,6 +98,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 ## 三、缺口摘要
 
 - 路由缺口 0 個，另有 1 個部分（#534～#536 補了 15 個）：`:favoriteId/add-to-trip` 只有無效 ID 狀態（正常載入狀態沒有場景）。
-- 彈出層：#531 補了 23 個，#558～#561 再補 8 個（衝突解決 sheet 兩個、加入行程時段衝突 alert、刪除行程日確認〔原稱編輯行程放棄確認〕、三處『保留你的版本？』覆寫確認、停留點遠端衝突狀態），另有編輯行程的完成攔截框 1 個，共 32 個。`showAppFormSheet`、`showAppAlert` 的呼叫端已全數有場景。仍標「部分」的是 spec #557 範圍外的呼叫端：日期選擇器（編輯行程、分享）、`showAppConfirm` 四處、`showAppDestructiveConfirm` 一處（收藏批次移除；編輯行程的完成攔截框已有 `trip-edit-finish-blocked-confirm`）、`confirmAndRunIrreversibleAction`（重新產生、刪除分享連結）、`showAppNotice`（其餘畫面）。這些場景用測試替身造狀態的限制見缺口文件第 1 節。App 鎖開啟提示是全螢幕狀態，不算彈出層。
+- 彈出層：#531 補了 23 個，#558～#561 再補 8 個（衝突解決 sheet 兩個、加入行程時段衝突 alert、刪除行程日確認〔原稱編輯行程放棄確認〕、三處『保留你的版本？』覆寫確認、停留點遠端衝突狀態），另有編輯行程的完成攔截框 1 個，共 32 個。`showAppAlert` 的呼叫端已全數有場景。仍標「部分」的是 spec #557 範圍外的呼叫端：`showAppConfirm` 四處、`showAppDestructiveConfirm` 一處（收藏批次移除；編輯行程的完成攔截框已有 `trip-edit-finish-blocked-confirm`）、`confirmAndRunIrreversibleAction`（重新產生、刪除分享連結）、`showAppNotice`（其餘畫面）。這些場景用測試替身造狀態的限制見缺口文件第 1 節。App 鎖開啟提示是全螢幕狀態，不算彈出層。
 - 已排除的 4 個 helper 沒有呼叫端；若之後有人開始使用，守門測試會逼著更新這份清單。
 - 後續取證票補場景時，把狀態從「**缺口**」改成「已有場景」並填上場景名稱，守門測試會檢查場景名稱真的存在。

@@ -28,17 +28,7 @@ const _collectOnly = bool.fromEnvironment('HIG_COLLECT');
 /// 更新方式：`--dart-define=HIG_COLLECT=true` 跑一次，把印出的 `HIGTAP` 行貼進來。
 const _knownTapTargetViolations = <String, Set<String>>{
   'auth-signup': {'(無標籤) 40x40'},
-  'account-developer-app-new': {'(無標籤) 40x40'},
-  'share-manage': {'(無標籤) 40x40'},
-  'share-custom-expiry-missing': {'(無標籤) 40x40'},
-  'share-created-card': {'(無標籤) 40x40'},
-  'share-create-failed': {'(無標籤) 40x40'},
-  'share-list-load-failed': {'(無標籤) 40x40'},
-  // 「匿名分享」勾選框 40x40，與分享頁建立表單同一個元件（'share-manage'）。
-  'share-edit-sheet': {'(無標籤) 40x40'},
   'expense-member-edit': {'(無標籤) 60x40'},
-  'pad-pane-share-834': {'(無標籤) 40x40'},
-  'pad-pane-share-1194': {'(無標籤) 40x40'},
 };
 
 /// 刻意在畫面上顯示對話框的場景。其餘場景若出現對話框，代表畫面被不相干的詢問蓋住
