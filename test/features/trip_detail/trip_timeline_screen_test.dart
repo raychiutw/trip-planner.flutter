@@ -229,9 +229,8 @@ _MockTripRepository _sheetRepo() {
   registerFallbackValue(CacheReadPolicy.cached);
   final repo = _MockTripRepository();
   when(() => repo.fetchTrip(any())).thenAnswer((_) async => _fakeTrip);
-  when(() => repo.fetchDays(any())).thenAnswer((_) async => _fakeDays);
   when(
-    () => repo.fetchDaySummaries(any(), policy: any(named: 'policy')),
+    () => repo.fetchDays(any(), policy: any(named: 'policy')),
   ).thenAnswer((_) async => _fakeDays);
   when(() => repo.fetchNotes(any())).thenAnswer((_) async => const TripNotes());
   return repo;

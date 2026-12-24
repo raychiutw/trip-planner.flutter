@@ -86,7 +86,7 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 ## 新標題列與表單（flutter#753）
 
-新增 `trip-create-destinations`、`trip-create-currencies`、`trip-create-discard-menu`、`trip-create-submitting`，淺深共 8 張，做法同 #762。`trip-create`、`create-trip-date-picker`、`trip-edit*`、`ax-trip-create-2x` 改成新標題列與底部視窗，現有的圖沒有重拍。
+新增 `trip-create-destinations`、`trip-create-currencies`、`trip-create-discard-menu`、`trip-create-submitting`，淺深共 8 張，做法同 #762。`trip-create`、`create-trip-date-picker`、`trip-edit*`、`ax-trip-create-2x` 改成新標題列與底部視窗，已在 flutter#754 重拍。
 
 ## 搜尋欄（flutter#755）
 
@@ -121,3 +121,7 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 停留點卡片與就地編輯（flutter#760）
 
 新增 `trip-stop-expanded`、`trip-stop-time-edit`、`trip-stop-note-failed`、`trip-stop-viewer`、`ax-trip-stop-expanded-2x`，並重拍 `trip-timeline`，淺深共 12 張，做法同 #762。主機渲染的平台是 Android，所以只有 Google 鈕，iPhone 與 iPad 另有 Apple 鈕。
+
+## 編輯行程與新增行程（flutter#754）
+
+新增 `trip-create-flexible`、`trip-edit-days`、`trip-edit-shift-preview`、`trip-edit-publish-confirm`，並重拍 `trip-create`、`trip-create-*`、`create-trip-date-picker`、`trip-edit`、`trip-edit-*`、`ax-trip-create-2x`，淺深共 32 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。

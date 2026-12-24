@@ -114,7 +114,7 @@ void main() {
     await tester.tap(find.text('15'));
     await tester.pumpAndSettle();
     expect(start, DateTime(2026, 7, 15));
-    expect(find.textContaining('July 15, 2026'), findsOneWidget);
+    expect(find.textContaining('7 月 15 日（三）'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('end')));
     await tester.pumpAndSettle();

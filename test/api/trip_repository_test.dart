@@ -397,41 +397,18 @@ void main() {
     expect(kokusaiStreetEntry.alternates, isEmpty);
   });
 
-  test('fetchDaySummaries：GET /trips/:id/days 不帶 all query', () async {
-    dioAdapter.onGet(
-      '/trips/okinawa-trip-2026-Ray/days',
-      (server) => server.reply(200, [
-        {
-          'id': 11,
-          'day_num': 1,
-          'date': '2026-04-23',
-          'day_of_week': '四',
-          'label': 'Day 1',
-          'title': '抵達那霸',
-        },
-      ]),
-    );
-
-    final days = await tripRepository.fetchDaySummaries(
-      'okinawa-trip-2026-Ray',
-    );
-
-    expect(days.single.dayNum, 1);
-    expect(days.single.displayTitle, '2026-04-23（四）');
-    expect(days.single.timeline, isEmpty);
-  });
-
-  test('fetchDaySummaries 可用 networkOnly 取得 server truth', () async {
+  test('fetchDays 可用 networkOnly 取得 server truth', () async {
     final client = _MockApiClient();
     when(
       () => client.get(
         '/trips/okinawa-trip-2026-Ray/days',
+        query: {'all': '1'},
         policy: CacheReadPolicy.networkOnly,
       ),
     ).thenAnswer((_) async => <dynamic>[]);
     final repository = TripRepository(client: client);
 
-    final days = await repository.fetchDaySummaries(
+    final days = await repository.fetchDays(
       'okinawa-trip-2026-Ray',
       policy: CacheReadPolicy.networkOnly,
     );
@@ -440,6 +417,7 @@ void main() {
     verify(
       () => client.get(
         '/trips/okinawa-trip-2026-Ray/days',
+        query: {'all': '1'},
         policy: CacheReadPolicy.networkOnly,
       ),
     ).called(1);
