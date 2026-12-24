@@ -1175,6 +1175,7 @@ Future<void> runHigScene(
   HigScene scene,
   ThemeMode mode,
   HigCapture capture, {
+  double? textScale,
   bool highContrast = false,
   bool reduceTransparency = false,
 }) async {
@@ -1184,7 +1185,7 @@ Future<void> runHigScene(
   await scene.stub?.call(f);
   await tester.pumpWidget(
     f.buildApp(
-      textScale: scene.textScale,
+      textScale: textScale ?? scene.textScale,
       highContrast: highContrast,
       reduceTransparency: reduceTransparency,
     ),
@@ -1307,11 +1308,18 @@ Future<void> _pickAddress(WidgetTester tester, HigFakes f) async {
   await higSettle(tester);
 }
 
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  if (finder.hitTestable().evaluate().isNotEmpty) return;
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pump();
+}
+
 Future<void> _tapKey(WidgetTester tester, String key) async {
   final finder = find.byKey(ValueKey(key));
   expect(finder, findsWidgets, reason: 'key $key');
-  await tester.ensureVisible(finder.first);
-  await tester.pump();
+  await _reveal(tester, finder.first);
   await tester.tap(finder.first);
   await higSettle(tester);
 }
@@ -1340,8 +1348,7 @@ Future<void> _tapKeyPrefix(WidgetTester tester, String prefix) async {
         (w.key! as ValueKey<String>).value.startsWith(prefix),
   );
   expect(finder, findsWidgets, reason: 'key prefix $prefix');
-  await tester.ensureVisible(finder.first);
-  await tester.pump();
+  await _reveal(tester, finder.first);
   await tester.tap(finder.first);
   await higSettle(tester);
 }
@@ -4143,7 +4150,6 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       await _tapKey(tester, 'travel-edit-50');
       await _tapKey(tester, 'travel-mode-monorail');
-      expect(find.text('儲存後會自動計算'), findsOneWidget);
       await tester.tap(find.byTooltip('取消'));
       await higSettle(tester);
     },

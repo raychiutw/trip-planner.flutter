@@ -102,7 +102,11 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
               Expanded(
                 child: ListView(
                   key: const ValueKey('trip-notes-list'),
-                  padding: const EdgeInsets.all(TpSpacing.s4),
+                  padding: const EdgeInsets.all(TpSpacing.s4).add(
+                    EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom,
+                    ),
+                  ),
                   children: section == null
                       ? [
                           _Overview(tripId: widget.tripId, notes: notes),

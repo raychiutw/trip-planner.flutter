@@ -176,6 +176,37 @@ List<String> chromeViolations(
   return found.toList()..sort();
 }
 
+/// 捲到最底後，仍被底部分頁列蓋住的文字。
+Future<List<String>> tabBarCoveredTexts(WidgetTester tester) async {
+  final bar = find.byKey(const ValueKey('apple-root-tab-bar')).hitTestable();
+  if (bar.evaluate().isEmpty) return const [];
+  final barRect = tester.getRect(bar);
+  final covered = <String>{};
+  for (final element in find.byType(Scrollable).hitTestable().evaluate()) {
+    final state = (element as StatefulElement).state as ScrollableState;
+    if (state.position.axis != Axis.vertical ||
+        !_rectOf(element).overlaps(barRect)) {
+      continue;
+    }
+    for (var i = 0; i < 3; i++) {
+      state.position.jumpTo(state.position.maxScrollExtent);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    for (final text
+        in find
+            .descendant(of: _at(element), matching: find.byType(RichText))
+            .evaluate()) {
+      final rect = _rectOf(text);
+      if (rect.height > 0 && rect.bottom > barRect.top + 1) {
+        covered.add(
+          '捲到底仍被分頁列蓋住：${(text.widget as RichText).text.toPlainText()}',
+        );
+      }
+    }
+  }
+  return covered.toList()..sort();
+}
+
 bool _isHeader(Widget widget) =>
     widget is TpAppBar ||
     widget is TpSheetHeader ||

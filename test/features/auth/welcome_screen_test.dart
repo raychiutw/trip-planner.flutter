@@ -285,6 +285,7 @@ void main() {
     expect(appBar.backgroundColor, AppTheme.light().colorScheme.surface);
     expect(appBar.backgroundColor?.a, 1);
     expect(appBar.bottom, isNull);
+    expect(AppTheme.light().appBarTheme.shape, isNull);
   });
 
   testWidgets('手機的登入與建立帳號上下分開', (tester) async {

@@ -1,5 +1,5 @@
 /// 守住 HIG 逐張檢查報告的數字對帳（#562）：
-/// 摘要表合計 = 逐場景表列數 = 場景數 = 淺／深色各自的截圖數（`-hc` 提高對比變體不算場景）。
+/// 摘要表合計 = 逐場景表列數 = 場景數 = 淺／深色各自的截圖數；iPad 場景在兩種寬度各一張。
 library;
 
 import 'dart:io';
@@ -19,12 +19,15 @@ void main() {
           case final m?)
         m.group(1)!,
   ];
-  // 元件示範頁兩個場景當初由已移除的整合測試另外拍，
-  // 不在 higScenes() 內；實際場景總數 = higScenes() + 這兩個。
-  final scenes = {
-    for (final s in higScenes()) s.name,
-    'components',
-    'ax-components-2x',
+  final scenes = {for (final s in higScenes()) s.name};
+  final padShots = {
+    for (final s in higPadScenes())
+      for (final size in higPadSizes) '${s.name}-${size.width.round()}',
+  };
+  Set<String> shotsIn(String folder) => {
+    for (final f in Directory('$_shots/$folder').listSync())
+      if (f.path.endsWith('.png'))
+        f.uri.pathSegments.last.replaceFirst('.png', ''),
   };
 
   test('摘要表合計 = 逐場景表列數 = 場景數', () {
@@ -50,14 +53,9 @@ void main() {
   });
 
   for (final mode in ['light', 'dark']) {
-    test('$mode 截圖（不含 -hc）與場景一一對應', () {
-      final pngs = {
-        for (final f in Directory('$_shots/$mode').listSync())
-          if (f.path.endsWith('.png') && !f.path.endsWith('-hc.png'))
-            f.uri.pathSegments.last.replaceFirst('.png', ''),
-      };
-      expect(pngs.difference(scenes), isEmpty);
-      expect(scenes.difference(pngs), isEmpty);
+    test('$mode 截圖與場景一一對應', () {
+      expect(shotsIn(mode), scenes);
+      expect(shotsIn('ipad-$mode'), padShots);
     });
   }
 }

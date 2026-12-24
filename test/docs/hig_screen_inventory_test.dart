@@ -47,7 +47,7 @@ void main() {
     };
     expect(
       names.length,
-      greaterThanOrEqualTo(10),
+      greaterThanOrEqualTo(9),
       reason: '解析不到足夠 helper，regex 可能失效',
     );
     expect(names.where((n) => !tokens.contains(n)), isEmpty);

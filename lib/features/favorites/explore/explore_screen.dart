@@ -324,6 +324,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         return const AppListLoadingSkeleton(key: ValueKey('explore-loading'));
       }
       return SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: _message(state),
       );

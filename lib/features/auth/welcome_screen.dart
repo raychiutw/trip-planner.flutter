@@ -58,7 +58,7 @@ class WelcomeScreen extends StatelessWidget {
 
                   child: const Text('登入'),
                 ),
-                SizedBox(width: TpSpacing.s1 + inset.right),
+                SizedBox(width: 18 + inset.right),
               ],
             ),
             SliverToBoxAdapter(

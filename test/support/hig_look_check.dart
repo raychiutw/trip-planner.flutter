@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' show GlassMenu;
 import 'package:tripline/theme/app_theme.dart';
 
 import 'hig_screenshot_scenes.dart';
@@ -186,6 +187,7 @@ void runHigLookTests(HigLookPart part) {
       addTearDown(tester.view.reset);
       final violations = <String>[];
       await runHigScene(tester, scene, modes.first.theme, (_) async {
+        final menuOpen = find.byType(GlassMenu).evaluate().isNotEmpty;
         for (final mode in modes) {
           await showHigDisplay(
             tester,
@@ -195,6 +197,18 @@ void runHigLookTests(HigLookPart part) {
             highContrast: mode.highContrast,
             reduceTransparency: mode.reduceTransparency,
           );
+          if (menuOpen && find.byType(GlassMenu).evaluate().isEmpty) {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await runHigScene(
+              tester,
+              scene,
+              mode.theme,
+              (_) async {},
+              textScale: mode.textScale,
+              highContrast: mode.highContrast,
+              reduceTransparency: mode.reduceTransparency,
+            );
+          }
           final overflow = tester.takeException();
           final scheme = _schemeOf(mode);
           final found = [
@@ -214,6 +228,9 @@ void runHigLookTests(HigLookPart part) {
           if (_shotsDir.isNotEmpty) {
             await _shoot(tester, '${scene.name}-$device-${mode.name}');
           }
+        }
+        if (_shotsDir.isEmpty) {
+          violations.addAll(await tabBarCoveredTexts(tester));
         }
       });
       await tester.pumpWidget(const SizedBox.shrink());
