@@ -34,6 +34,10 @@ String? expensePaneRedirect(BuildContext context, Map<String, String> params) {
   ).toString();
 }
 
+/// 右欄裡支出明細（[expenseId]）或結算的識別。
+Object expensePaneId(String tripId, String? expenseId) =>
+    ('expense', tripId, expenseId);
+
 /// 打開支出明細（[expenseId]）或結算。
 Future<void> openExpensePane(
   BuildContext context,
@@ -42,7 +46,7 @@ Future<void> openExpensePane(
 }) async {
   final opened = await AppRightPane.open(
     context,
-    id: ('expense', tripId, expenseId),
+    id: expensePaneId(tripId, expenseId),
     builder: (_) => expenseId == null
         ? ExpenseSettlementScreen(tripId: tripId)
         : ExpenseDetailScreen(tripId: tripId, expenseId: expenseId),

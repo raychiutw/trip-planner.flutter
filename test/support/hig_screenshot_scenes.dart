@@ -834,6 +834,37 @@ List<HigScene> higPadScenes() => [
         _inRightPane(find.byKey(const ValueKey('expense-detail-content'))),
   ),
   HigScene(
+    'pad-expense-table',
+    'flutter#773',
+    location: '/expense?tripId=okinawa',
+    stub: _stubTableLedger,
+    act: (tester, f) => _seedLedgerConflicts(tester),
+    proof: () => find.byKey(const ValueKey('expense-table-header')),
+  ),
+  HigScene(
+    'pad-expense-table-selected',
+    'flutter#773',
+    location: '/expense/okinawa/expenses/e-taxi',
+    stub: _stubTableLedger,
+    act: (tester, f) => _seedLedgerConflicts(tester),
+    proof: () => find.byKey(const ValueKey('expense-table-header')),
+  ),
+  HigScene(
+    'pad-ax-expense-table-3x',
+    'flutter#773',
+    location: '/expense?tripId=okinawa',
+    textScale: 3,
+    stub: _stubTableLedger,
+    act: (tester, f) async {
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(const ValueKey('expense-row-e-ramen'))),
+        alignment: 0.5,
+      );
+      await higSettle(tester);
+    },
+    proof: () => find.byKey(const ValueKey('expense-row-e-ramen')),
+  ),
+  HigScene(
     'pad-expense-add',
     '#763',
     location: '/expense?tripId=okinawa',
@@ -3869,6 +3900,62 @@ const _ramenJson = {
   'category': 'food',
   'version': 1,
 };
+
+void _stubTableLedger(HigFakes f) =>
+    when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+      (_) => Stream.value(
+        fixtureLedger(
+          'okinawa',
+          expenses: const [
+            {
+              'id': 'e-hotel',
+              'currency': 'TWD',
+              'amount': 6000,
+              'payerId': 'm-ray',
+              'splitMethod': 'equal',
+              'splits': [
+                {'memberId': 'm-ray'},
+                {'memberId': 'm-mei'},
+              ],
+              'title': '民宿訂金',
+              'date': '2027-03-11',
+              'category': 'lodging',
+              'version': 1,
+            },
+            _ramenJson,
+            {
+              'id': 'e-taxi',
+              'currency': 'JPY',
+              'amount': 1800,
+              'payerId': 'm-ray',
+              'splitMethod': 'shares',
+              'splits': [
+                {'memberId': 'm-ray', 'value': 1},
+                {'memberId': 'm-mei', 'value': 2},
+              ],
+              'title': '機場到旅館的計程車',
+              'date': '2027-03-12',
+              'category': 'transport',
+              'version': 1,
+            },
+            {
+              'id': 'e-aquarium',
+              'currency': 'JPY',
+              'amount': 4360,
+              'payerId': 'm-mei',
+              'splitMethod': 'equal',
+              'splits': [
+                {'memberId': 'm-mei'},
+              ],
+              'title': '美麗海水族館',
+              'date': '2027-03-13',
+              'category': 'ticket',
+              'version': 1,
+            },
+          ],
+        ),
+      ),
+    );
 
 void _stubSettlementLedger(
   HigFakes f, {
