@@ -673,7 +673,7 @@ List<HigScene> higPadScenes() => [
     act: (tester, f) async {
       await tester.drag(
         find.byKey(const ValueKey('entry-more-11')),
-        const Offset(0, -420),
+        const Offset(0, -400),
       );
       await higSettle(tester);
     },
