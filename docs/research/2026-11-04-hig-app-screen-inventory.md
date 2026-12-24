@@ -29,7 +29,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/s/:token` | PublicShareScreen | 已有場景 | `public-share` `public-share-signed-in` `ax-public-share-2x` |
 | `/trips` | TripsListScreen | 已有場景 | `trips-list` `trips-list-load-failed` `trips-list-empty` `offline-banner-network` `offline-banner-pending` `ax-trips-list-2x` `ax-trips-list-3x` |
 | `:tripId` | TripTimelineScreen | 已有場景 | `trip-timeline` `timeline-delete-entry-confirm` `ax-trip-timeline-2x` |
-| `map` | 行程地圖（TripMap） | 已有場景 | `trip-map` `trip-map-route-failed` `ax-trip-map-2x` |
+| `map` | 行程地圖（TripMap） | 已有場景 | `trip-map` `trip-map-type-menu` `trip-map-route-failed` `ax-trip-map-2x` |
 | `notes` | TripNotesScreen | 已有場景 | `trip-notes` `ax-trip-notes-2x` |
 | `print` | TripPrintScreen | 已有場景 | `trip-print` `ax-trip-print-2x` |
 | `health` | TripHealthScreen | 已有場景 | `trip-health-not-run` `trip-health-findings` `trip-health-load-failed` |

@@ -320,6 +320,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **HIG 必須**：保留地圖原生 pan、pinch zoom、rotate、double-tap 與 POI 手勢；上層控制不得攔截地圖空白區。
 - **Tripline 決策**：定位使用獨立 floating control。（Maps 與 Privacy 頁查無此句；原標「HIG 必須」，已改標。）
 - **HIG 建議**：首次點擊定位控制才請求位置權限。[Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy)（2023-06-21）："Ideally, wait to request permission until people actually use an app feature that requires access."，強度是 ideally／should；另 Core Location 的 location button 首次點擊才顯示標準 alert。
+- **Tripline 決策（#762）**：定位鈕上方是地圖樣式鈕，選單依序為「路線圖／衛星／混合」並勾選目前樣式，讀屏讀出目前樣式；切換只換底圖，標記、路線、所在位置、選取與鏡頭都不變。兩顆鈕直排；大字級或矮螢幕放不下時改橫排，不壓到底部卡片與版權標示。
 - **HIG 必須**：地圖控制元件、標記與文字在 App 的 Light／Dark appearance 下維持對比。
 - **Tripline 決策**：App appearance 只切換地圖上的控制元件與 overlay；地圖 provider 圖磚維持既有日間樣式。
 - **Tripline 決策**：地圖玻璃沿用套件公開 `platformViewBackdrop` 共存路徑及媒體暗化／前景語意；這不表示 shader 能折射原生圖磚。全範圍去留與裝置驗收缺口見[1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。

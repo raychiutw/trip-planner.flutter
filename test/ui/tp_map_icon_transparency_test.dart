@@ -107,7 +107,7 @@ void main() {
       }
     });
   }
-  testWidgets('真行程地圖的帳號與定位保留一致透出和圖示對比', (tester) async {
+  testWidgets('真行程地圖的帳號、地圖樣式與定位保留一致透出和圖示對比', (tester) async {
     for (final brightness in Brightness.values) {
       final samples = <List<Color>>[];
       for (final background in [Colors.white, Colors.black]) {
@@ -119,6 +119,7 @@ void main() {
         );
         final rects = [
           tester.getRect(find.byIcon(CupertinoIcons.person_crop_circle)),
+          tester.getRect(find.byIcon(CupertinoIcons.layers_alt)),
           tester.getRect(find.byIcon(CupertinoIcons.location)),
         ];
         samples.add(rects.map(raster.backing).toList());
@@ -126,7 +127,7 @@ void main() {
           expect(raster.contrast(rect), greaterThanOrEqualTo(3));
         }
       }
-      for (var index = 0; index < 2; index++) {
+      for (var index = 0; index < 3; index++) {
         expect(
           samples.first[index].r - samples.last[index].r,
           inInclusiveRange(.5, .7),
