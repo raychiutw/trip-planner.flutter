@@ -1518,7 +1518,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
         ),
         prefixInsets: const EdgeInsetsDirectional.only(start: TpSpacing.s3),
         suffixInsets: EdgeInsets.zero,
-        itemSize: _iconSize,
+        prefixIcon: const Icon(CupertinoIcons.search, size: _iconSize),
         borderRadius: const BorderRadius.all(
           Radius.circular(TpSpacing.tapMin / 2),
         ),
@@ -1553,6 +1553,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
                 style: IconButton.styleFrom(
                   backgroundColor: scheme.surfaceContainerHigh,
                   foregroundColor: scheme.onSurface,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(CupertinoIcons.xmark, size: _iconSize),
                 onPressed: _end,
@@ -1570,7 +1571,10 @@ class _AppSearchFieldState extends State<AppSearchField> {
 // SDK 的 suffixIcon 只接受 Icon；擴大原生按鈕的點擊區，保留原生清除與焦點行為。
 class _SearchClearIcon extends Icon {
   const _SearchClearIcon({required super.semanticLabel})
-    : super(CupertinoIcons.xmark_circle_fill);
+    : super(
+        CupertinoIcons.xmark_circle_fill,
+        size: _AppSearchFieldState._iconSize,
+      );
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(

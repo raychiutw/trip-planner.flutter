@@ -28,27 +28,15 @@ const _collectOnly = bool.fromEnvironment('HIG_COLLECT');
 /// 更新方式：`--dart-define=HIG_COLLECT=true` 跑一次，把印出的 `HIGTAP` 行貼進來。
 const _knownTapTargetViolations = <String, Set<String>>{
   'auth-signup': {'(無標籤) 40x40'},
-  'trips-list': {'搜尋行程 361x36'},
-  'trips-list-load-failed': {'搜尋行程 361x36'},
-  'trips-list-empty': {'搜尋行程 361x36'},
-  'trip-create-destinations': {'搜尋城市或景點 361x36'},
-  'favorites': {'搜尋收藏 361x36'},
-  'favorites-load-failed': {'搜尋收藏 361x36'},
   'account-developer-app-new': {'(無標籤) 40x40'},
   'share-manage': {'(無標籤) 40x40'},
   'share-custom-expiry-missing': {'(無標籤) 40x40'},
   'share-created-card': {'(無標籤) 40x40'},
   'share-create-failed': {'(無標籤) 40x40'},
   'share-list-load-failed': {'(無標籤) 40x40'},
-  'offline-banner-network': {'搜尋行程 361x36'},
-  'offline-banner-pending': {'搜尋行程 361x36'},
-  // 通知橫幅場景的底下是收藏頁，搜尋欄同 'favorites'。
   // 「匿名分享」勾選框 40x40，與分享頁建立表單同一個元件（'share-manage'）。
   'share-edit-sheet': {'(無標籤) 40x40'},
-  'favorites-removed-notice': {'搜尋收藏 361x36'},
   'expense-member-edit': {'(無標籤) 60x40'},
-  'pad-trips-list-834': {'搜尋行程 802x36'},
-  'pad-trips-list-1194': {'搜尋行程 932x36'},
   'pad-pane-share-834': {'(無標籤) 40x40'},
   'pad-pane-share-1194': {'(無標籤) 40x40'},
 };

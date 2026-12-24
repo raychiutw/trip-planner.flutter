@@ -1128,6 +1128,14 @@ void main() {
         greaterThanOrEqualTo(22),
       );
       expect(clear(tester), findsNothing);
+      expect(
+        tester.getCenter(find.text('搜尋行程')).dy,
+        closeTo(tester.getCenter(field).dy, 1),
+      );
+      expect(
+        tester.getCenter(find.byIcon(CupertinoIcons.search)).dy,
+        closeTo(tester.getCenter(field).dy, 1),
+      );
 
       await tester.enterText(field, '沖繩');
       await tester.pumpAndSettle();
@@ -1138,6 +1146,7 @@ void main() {
     testWidgets('大字級會跟著長高，不裁掉文字', (tester) async {
       await pumpSearch(tester, textScale: 3);
       expect(tester.getSize(field).height, greaterThan(44));
+      expect(tester.getSize(find.byIcon(CupertinoIcons.search)).height, 20);
       expect(tester.takeException(), isNull);
     });
 
@@ -1159,12 +1168,18 @@ void main() {
       await pumpSearch(tester);
       expect(end, findsNothing);
       expect(find.text('篩選'), findsOneWidget);
+      final below = tester.getTopLeft(find.text('旁邊'));
 
       await tester.tap(field);
       await tester.enterText(field, '沖繩');
       await tester.pumpAndSettle();
       expect(end, findsOneWidget);
       expect(tester.getSize(end), const Size(44, 44));
+      expect(
+        tester.getTopLeft(find.text('旁邊')),
+        below,
+        reason: '✕ 出現時底下的內容不能跳動',
+      );
       expect(find.text('篩選'), findsNothing);
       expect(
         tester.getRect(end).left,
