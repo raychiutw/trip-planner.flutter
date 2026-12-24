@@ -607,6 +607,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   int? _programmaticDayNum;
   var _programmaticScrollGeneration = 0;
   final _expandedEntryIds = <int>{};
+  final _savedEntries = <int, TimelineEntry>{};
   var _reorderSubmitting = false;
   final _settingMasterEntryIds = <int>{};
   Timer? _autoScrollTimer;
@@ -630,7 +631,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     final tripChanged = oldWidget.tripId != widget.tripId;
     final daysChanged = !identical(oldWidget.days, widget.days);
     if (daysChanged && !_reorderSubmitting) {
-      _visibleEntriesByDayId = _entriesFromDays(widget.days);
+      _visibleEntriesByDayId = _keepNewerSaves(_entriesFromDays(widget.days));
       if (!tripChanged) _closeEditOfRemovedEntry();
     }
     if (tripChanged) {
@@ -638,6 +639,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
       _entryKeys = {};
       _entryMenuControllers = {};
       _expandedEntryIds.clear();
+      _savedEntries.clear();
       _reorderSubmitting = false;
       _settingMasterEntryIds.clear();
       _visibleEntriesByDayId = _entriesFromDays(widget.days);
@@ -729,9 +731,32 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     });
   }
 
+  /// 晚到的讀取若比剛存好的版本舊，保留剛存好的時間與版本。
+  _EntriesSnapshot _keepNewerSaves(_EntriesSnapshot loaded) {
+    TimelineEntry newest(TimelineEntry entry) {
+      final saved = _savedEntries[entry.id];
+      if (saved == null) return entry;
+      if (entry.version >= saved.version) {
+        _savedEntries.remove(entry.id);
+        return entry;
+      }
+      return entry.withTimes(
+        startTime: saved.startTime,
+        endTime: saved.endTime,
+        version: saved.version,
+      );
+    }
+
+    return {
+      for (final day in loaded.entries)
+        day.key: [for (final entry in day.value) newest(entry)],
+    };
+  }
+
   /// 存檔成功後立刻換上新值；伺服器的內容隨後重新讀取。
   void _replaceEntry(TimelineEntry saved) {
     if (!mounted) return;
+    _savedEntries[saved.id] = saved;
     setState(() {
       _visibleEntriesByDayId = {
         for (final day in _visibleEntriesByDayId.entries)
@@ -1454,6 +1479,7 @@ class _DaySection extends ConsumerWidget {
           canEditInline && inlineEdit.isEditing(entry.id, InlineEditField.time)
           ? EntryTimeEditor(
               tripId: tripId,
+              dayNum: day.dayNum,
               entry: entry,
               controller: inlineEdit,
               onSaved: onEntrySaved,

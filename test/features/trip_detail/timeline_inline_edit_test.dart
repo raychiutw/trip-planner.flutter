@@ -74,12 +74,12 @@ _MockTripRepository _repo() {
       day: any(named: 'day'),
     ),
   ).thenAnswer((_) async => const RecomputeTravelStats());
-  _stubTime(repo, (_) async {});
+  _stubTime(repo, (_) async => null);
   _stubNote(repo, (_) async {});
   return repo;
 }
 
-void _stubTime(_MockTripRepository repo, Answer<Future<void>> answer) => when(
+void _stubTime(_MockTripRepository repo, Answer<Future<int?>> answer) => when(
   () => repo.updateEntry(
     tripId: any(named: 'tripId'),
     entryId: any(named: 'entryId'),
@@ -105,6 +105,7 @@ Future<void> _pump(
   _MockTripRepository repo, {
   required List<TripDay> Function() server,
   String role = 'owner',
+  Future<List<TripDay>> Function(List<TripDay> Function() server)? read,
 }) async {
   tester.view.physicalSize = const Size(390, 1400);
   tester.view.devicePixelRatio = 1;
@@ -133,9 +134,9 @@ Future<void> _pump(
         tripDetailProvider(
           't1',
         ).overrideWith((ref) => Stream.value(const Trip(id: 't1', name: '沖繩'))),
-        tripDaysProvider(
-          't1',
-        ).overrideWith((ref) => Stream.fromFuture(Future(() => server()))),
+        tripDaysProvider('t1').overrideWith(
+          (ref) => Stream.fromFuture(read?.call(server) ?? Future(server)),
+        ),
         tripSegmentsProvider(
           't1',
         ).overrideWith((ref) => Stream.value(const <TripSegment>[])),
@@ -182,6 +183,7 @@ void main() {
       var server = _days();
       _stubTime(repo, (_) async {
         server = _days(version: 4, start: '10:15');
+        return 4;
       });
       await _pump(tester, repo, server: () => server);
 
@@ -277,7 +279,7 @@ void main() {
       expect(find.text('10:15'), findsOneWidget);
       expect(find.text('重試'), findsOneWidget);
 
-      _stubTime(repo, (_) async {});
+      _stubTime(repo, (_) async => null);
       await _tap(tester, _done);
       expect(_editor, findsNothing);
       expect(find.text('儲存失敗，請稍後再試'), findsNothing);
@@ -301,6 +303,86 @@ void main() {
       expect(calls, 1);
     });
 
+    testWidgets('連改兩次時間：第二次帶伺服器回來的新版本，不等車程重算', (tester) async {
+      final repo = _repo();
+      final recompute = Completer<RecomputeTravelStats>();
+      when(
+        () => repo.recomputeTravel(
+          tripId: any(named: 'tripId'),
+          day: any(named: 'day'),
+        ),
+      ).thenAnswer((_) => recompute.future);
+      final versions = <int>[];
+      var current = 3;
+      var start = '11:30';
+      _stubTime(repo, (call) async {
+        final expected = call.namedArguments[#expectedVersion] as int;
+        versions.add(expected);
+        if (expected != current) {
+          throw const ApiError(status: 409, code: 'STALE_ENTRY', message: 'x');
+        }
+        start = call.namedArguments[#startTime] as String;
+        return ++current;
+      });
+      var reads = 0;
+      final slow = Completer<List<TripDay>>();
+      await _pump(
+        tester,
+        repo,
+        server: () => _days(version: current, start: start),
+        read: (server) => reads++ == 0 ? Future(server) : slow.future,
+      );
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await _tap(tester, _done);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 45);
+      await _tap(tester, _done);
+
+      expect(versions, [3, 4]);
+      expect(find.textContaining('協作者'), findsNothing);
+      expect(find.text('10:45 - 13:00'), findsOneWidget);
+
+      slow.complete(_days(version: 4, start: '10:15'));
+      await tester.pumpAndSettle();
+      expect(find.text('10:45 - 13:00'), findsOneWidget, reason: '晚到的舊資料不蓋掉');
+      recompute.complete(const RecomputeTravelStats());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('存好之後協作者又改了：第二次仍被擋下，載入對方的版本', (tester) async {
+      final repo = _repo();
+      var server = _days();
+      _stubTime(repo, (call) async {
+        if (call.namedArguments[#expectedVersion] != 3) {
+          server = _days(version: 9, start: '09:00');
+          throw const ApiError(status: 409, code: 'STALE_ENTRY', message: 'x');
+        }
+        server = _days(version: 4, start: '10:15');
+        return 4;
+      });
+      await _pump(tester, repo, server: () => server);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await _tap(tester, _done);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 45);
+      await _tap(tester, _done);
+
+      expect(find.textContaining('協作者也修改了開始時間'), findsOneWidget);
+      expect(find.text('10:45'), findsOneWidget);
+    });
+
+    testWidgets('改時間只重算當天的車程', (tester) async {
+      final repo = _repo();
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await _tap(tester, _done);
+      verify(() => repo.recomputeTravel(tripId: 't1', day: '1')).called(1);
+      verifyNever(() => repo.recomputeTravel(tripId: 't1', day: 'all'));
+    });
+
     testWidgets('協作者改了別的欄位：載入新版後保留修改，再按一次就存成新版', (tester) async {
       final repo = _repo();
       var server = _days();
@@ -317,7 +399,7 @@ void main() {
       expect(find.text('10:15'), findsOneWidget);
       expect(find.text('15:00'), findsOneWidget, reason: '沒改的欄位帶入對方的值');
 
-      _stubTime(repo, (_) async {});
+      _stubTime(repo, (_) async => null);
       await _tap(tester, _done);
       verify(
         () => repo.updateEntry(
@@ -345,7 +427,7 @@ void main() {
       expect(find.textContaining('協作者也修改了開始時間'), findsOneWidget);
       expect(find.text('10:15'), findsOneWidget);
 
-      _stubTime(repo, (_) async {});
+      _stubTime(repo, (_) async => null);
       await _tap(tester, _done);
       await _tap(tester, find.text('保留我的版本'));
       verify(
@@ -402,7 +484,7 @@ void main() {
       await _tap(tester, find.text('取消'));
       expect(_editor, findsOneWidget);
 
-      _stubTime(repo, (_) async {});
+      _stubTime(repo, (_) async => null);
       await _tap(tester, find.byKey(const ValueKey('trip-timeline-back')));
       expect(find.text('trips-page'), findsOneWidget);
       verify(

@@ -539,16 +539,16 @@ class TripRepository {
   }
 
   /// PATCH /trips/:id/entries/:eid（meta 編輯;欄位 snake_case + OCC camelCase expectedVersion）。
-  /// 409 STALE_ENTRY 時 ApiClient 丟 ApiError(status 409)。
-  Future<void> updateEntry({
+  /// 409 STALE_ENTRY 時 ApiClient 丟 ApiError(status 409)。回傳寫入後的 version；離線排入佇列時為 null。
+  Future<int?> updateEntry({
     required String tripId,
     required int entryId,
     required int expectedVersion,
     String? description,
     String? startTime,
     String? endTime,
-  }) {
-    return _client.sendMutation(
+  }) async {
+    final body = await _client.sendMutation(
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/entries/$entryId',
       body: {
@@ -564,6 +564,7 @@ class TripRepository {
         'endTime': endTime,
       }),
     );
+    return body is Map ? (body['version'] as num?)?.toInt() : null;
   }
 
   /// POST /trips/:id/entries/:eid/copy（複製到指定 day id;回傳新 entry id）。

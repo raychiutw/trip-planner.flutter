@@ -79,6 +79,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
   bool _submitting = false;
   bool _dirty = false;
   bool _finished = false;
+  bool _saved = false;
   String? _saveError;
   bool _syncingFromModel = false;
   bool _waitingForFresh = false;
@@ -104,6 +105,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
 
   /// provider 給了比已接受版本更新的停留點 → 合併進表單。
   void _acceptFresh(TimelineEntry entry) {
+    if (_saved) return;
     final accepted = _acceptedEntry;
     if (accepted != null && !_entryChanged(accepted, entry)) return;
     _acceptedEntry = entry;
@@ -261,9 +263,9 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     }, entryId: _existingEntry.id);
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit(int? dayNum) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (await _save()) await _close();
+    if (!_dirty || await _save(dayNum)) await _close();
   }
 
   Future<void> _close() async {
@@ -272,7 +274,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     if (mounted) await closeAppRouteOrSheet(context);
   }
 
-  Future<bool> _save() async {
+  Future<bool> _save(int? dayNum) async {
     if (_hasRemoteConflict) {
       final overwrite = await confirmKeepMyVersion(
         context,
@@ -300,7 +302,12 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
         startTime: _fmt(_start),
         endTime: _fmt(_end),
       );
-      await mutations.record(EntryMutation.updated, entryId: entry.id);
+      _saved = true;
+      await mutations.record(
+        EntryMutation.updated,
+        dayNum: dayNum,
+        entryId: entry.id,
+      );
       if (!mounted) return false;
       HapticFeedback.lightImpact();
       _dirty = false;
@@ -393,7 +400,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     final day = days
         .where((day) => day.timeline.any((item) => item.id == entry.id))
         .firstOrNull;
-    final submit = _canSubmit ? () => unawaited(_submit()) : null;
+    final submit = _canSubmit ? () => unawaited(_submit(day?.dayNum)) : null;
     return AppFormPage(
       title: '編輯停留點',
       action: AppFormAction(

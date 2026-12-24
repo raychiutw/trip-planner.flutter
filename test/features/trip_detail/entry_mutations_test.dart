@@ -313,19 +313,37 @@ void main() {
     expect(builds['segments'], before['segments']! + 1);
   });
 
-  test('編輯停留點重算整趟並失效 days、entry 與 segments', () async {
+  test('編輯停留點先重抓新版本，再只重算當天', () async {
+    final recompute = Completer<RecomputeTravelStats>();
+    when(
+      () => repo.recomputeTravel(tripId: 't', day: '2'),
+    ).thenAnswer((_) => recompute.future);
     final c = makeContainer();
     final before = Map.of(builds);
 
+    final recording = c
+        .read(entryMutationsProvider('t').notifier)
+        .record(EntryMutation.updated, dayNum: 2, entryId: 11);
+    await Future<void>.delayed(Duration.zero);
+    expect(builds['days'], before['days']! + 1);
+    expect(builds['entry'], before['entry']! + 1);
+    expect(builds['segments'], before['segments']);
+
+    recompute.complete(const RecomputeTravelStats());
+    await recording;
+    await Future<void>.delayed(Duration.zero);
+    verify(() => repo.recomputeTravel(tripId: 't', day: '2')).called(1);
+    verifyNever(() => repo.recomputeTravel(tripId: 't', day: 'all'));
+    expect(builds['days'], before['days']! + 2);
+    expect(builds['segments'], before['segments']! + 1);
+  });
+
+  test('不知道是哪一天時，編輯停留點仍重算整趟', () async {
+    final c = makeContainer();
     await c
         .read(entryMutationsProvider('t').notifier)
         .record(EntryMutation.updated, entryId: 11);
-    await Future<void>.delayed(Duration.zero);
-
     verify(() => repo.recomputeTravel(tripId: 't', day: 'all')).called(1);
-    expect(builds['days'], before['days']! + 1);
-    expect(builds['entry'], before['entry']! + 1);
-    expect(builds['segments'], before['segments']! + 1);
   });
 
   test('交通設定異動只失效 days 與 segments，不觸發重算', () async {

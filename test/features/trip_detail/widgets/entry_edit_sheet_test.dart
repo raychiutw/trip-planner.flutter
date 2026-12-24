@@ -135,7 +135,7 @@ void main() {
         startTime: any(named: 'startTime'),
         endTime: any(named: 'endTime'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     when(
       () => repo.recomputeTravel(tripId: 't1'),
     ).thenAnswer((_) async => const RecomputeTravelStats());
@@ -143,6 +143,10 @@ void main() {
     await _open(tester, repo, const EntryEditExisting(_entry));
     expect(find.byKey(const ValueKey('entry-edit-title')), findsNothing);
 
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-edit-desc')),
+      '改過的說明',
+    );
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pumpAndSettle();
 
@@ -362,7 +366,7 @@ void main() {
         startTime: any(named: 'startTime'),
         endTime: any(named: 'endTime'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     when(
       () => repo.recomputeTravel(tripId: 't1'),
     ).thenAnswer((_) async => const RecomputeTravelStats());
@@ -420,7 +424,7 @@ void main() {
         startTime: any(named: 'startTime'),
         endTime: any(named: 'endTime'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     when(
       () => repo.recomputeTravel(tripId: 't1'),
     ).thenAnswer((_) async => const RecomputeTravelStats());
@@ -446,6 +450,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-edit-start')));
     await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-edit-desc')),
+      '改過的說明',
+    );
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pumpAndSettle();
 
@@ -454,7 +462,7 @@ void main() {
         tripId: 't1',
         entryId: 11,
         expectedVersion: 2,
-        description: '世界遺產',
+        description: '改過的說明',
         startTime: '09:07',
         endTime: '10:00',
       ),
@@ -534,6 +542,7 @@ void main() {
           message: 'stale',
         );
       }
+      return null;
     });
     when(
       () => repo.recomputeTravel(tripId: 't1'),
@@ -607,7 +616,7 @@ void main() {
         startTime: any(named: 'startTime'),
         endTime: any(named: 'endTime'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     when(
       () => repo.recomputeTravel(tripId: 't1'),
     ).thenAnswer((_) async => const RecomputeTravelStats());
@@ -644,6 +653,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(TextField, '時間軸剛載入的新版'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-edit-desc')),
+      '我的草稿',
+    );
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pumpAndSettle();
     verify(
@@ -651,7 +664,7 @@ void main() {
         tripId: 't1',
         entryId: 11,
         expectedVersion: 5,
-        description: '時間軸剛載入的新版',
+        description: '我的草稿',
         startTime: '09:00',
         endTime: '10:00',
       ),
@@ -661,7 +674,7 @@ void main() {
   testWidgets('新版在 STALE 回應前先到達時，可直接用最新 version 重試', (tester) async {
     final repo = _MockTripRepository();
     final entries = StreamController<TimelineEntry>.broadcast();
-    final firstSave = Completer<void>();
+    final firstSave = Completer<int?>();
     final submittedVersions = <int>[];
     addTearDown(entries.close);
     when(
@@ -678,7 +691,7 @@ void main() {
       submittedVersions.add(version);
       return submittedVersions.length == 1
           ? firstSave.future
-          : Future<void>.value();
+          : Future<int?>.value();
     });
     when(
       () => repo.recomputeTravel(tripId: 't1'),
@@ -743,6 +756,7 @@ void main() {
           message: 'stale',
         );
       }
+      return null;
     });
     when(
       () => repo.recomputeTravel(tripId: 't1'),
@@ -884,6 +898,7 @@ void main() {
           message: 'stale',
         );
       }
+      return null;
     });
     when(
       () => repo.recomputeTravel(tripId: 't1'),
@@ -1091,7 +1106,7 @@ void main() {
         startTime: any(named: 'startTime'),
         endTime: any(named: 'endTime'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     when(
       () => repo.recomputeTravel(tripId: 't1'),
     ).thenAnswer((_) async => const RecomputeTravelStats());
@@ -1378,6 +1393,44 @@ void main() {
       verify(() => repo.recomputeTravel(tripId: 't1', day: '1')).called(1);
       expect(find.text('編輯停留點'), findsNothing);
       expect(find.text('捨棄變更'), findsNothing);
+    });
+
+    testWidgets('沒改就按儲存：不送出也不重算，直接關閉', (tester) async {
+      final repo = _MockTripRepository();
+      await _open(tester, repo, const EntryEditExisting(entry), days: days);
+      await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('編輯停留點'), findsNothing);
+      expect(find.text('已儲存'), findsNothing);
+      verifyZeroInteractions(repo);
+    });
+
+    testWidgets('改過才儲存，只重算當天的車程', (tester) async {
+      final repo = _MockTripRepository();
+      when(
+        () => repo.updateEntry(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          expectedVersion: any(named: 'expectedVersion'),
+          description: any(named: 'description'),
+          startTime: any(named: 'startTime'),
+          endTime: any(named: 'endTime'),
+        ),
+      ).thenAnswer((_) async => 3);
+      when(
+        () => repo.recomputeTravel(tripId: 't1', day: '1'),
+      ).thenAnswer((_) async => const RecomputeTravelStats());
+      await _open(tester, repo, const EntryEditExisting(entry), days: days);
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-edit-desc')),
+        '改過的說明 ',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('編輯停留點'), findsNothing);
+      verify(() => repo.recomputeTravel(tripId: 't1', day: '1')).called(1);
+      verifyNever(() => repo.recomputeTravel(tripId: 't1'));
     });
 
     testWidgets('改過才詢問捨棄，沒改過直接關閉', (tester) async {

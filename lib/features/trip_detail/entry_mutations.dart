@@ -220,7 +220,7 @@ class EntryMutations extends Notifier<TravelRecomputeState> {
           TripChange.entry,
           TripChange.segments,
         },
-        scopes: <int?>[null],
+        scopes: <int?>[dayNum],
       ),
       EntryMutation.poiUpdated => (
         changed: <TripChange>{TripChange.days, TripChange.entry},
@@ -231,6 +231,9 @@ class EntryMutations extends Notifier<TravelRecomputeState> {
         scopes: <int?>[],
       ),
     };
+    if (mutation == EntryMutation.updated) {
+      refreshAfter({TripChange.days, TripChange.entry}, entryId: entryId);
+    }
     for (final scope in effects.scopes) {
       await recomputeTravel(dayNum: scope);
     }

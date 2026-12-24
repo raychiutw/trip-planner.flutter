@@ -834,7 +834,7 @@ void main() {
         startTime: '09:30',
         endTime: '10:30',
       ),
-      completes,
+      completion(3),
     );
     expect(recordedRequests.single.data, isNot(contains('title')));
   });

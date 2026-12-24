@@ -28,7 +28,7 @@ void _stubSuccessfulEntryUpdate(_MockTripRepository repository) {
       startTime: any(named: 'startTime'),
       endTime: any(named: 'endTime'),
     ),
-  ).thenAnswer((_) async {});
+  ).thenAnswer((_) async => null);
   when(
     () => repository.recomputeTravel(tripId: 'trip-1'),
   ).thenAnswer((_) async => const RecomputeTravelStats());
@@ -407,7 +407,7 @@ void main() {
 
   testWidgets('送出中停用備註輸入，避免請求完成時丟失新草稿', (tester) async {
     final repository = _MockTripRepository();
-    final save = Completer<void>();
+    final save = Completer<int?>();
     when(
       () => repository.updateEntry(
         tripId: any(named: 'tripId'),
@@ -424,6 +424,7 @@ void main() {
 
     await tester.pumpWidget(_buildApp(repository));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('entry-edit-desc')), '草稿');
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pump();
 
@@ -470,6 +471,7 @@ void main() {
         description: description,
         version: version + 1,
       );
+      return version + 1;
     });
     when(
       () => repository.recomputeTravel(tripId: 'trip-1'),
@@ -494,6 +496,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '儲存後的新備註'), findsOneWidget);
 
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-edit-desc')),
+      '第三版備註',
+    );
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pumpAndSettle();
     expect(submittedVersions, [2, 3]);
@@ -533,6 +539,7 @@ void main() {
           message: 'stale',
         );
       }
+      return null;
     });
     when(
       () => repository.recomputeTravel(tripId: 'trip-1'),

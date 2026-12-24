@@ -228,12 +228,14 @@ class EntryTimeEditor extends ConsumerStatefulWidget {
   const EntryTimeEditor({
     super.key,
     required this.tripId,
+    required this.dayNum,
     required this.entry,
     required this.controller,
     required this.onSaved,
   });
 
   final String tripId;
+  final int dayNum;
   final TimelineEntry entry;
   final InlineEditController controller;
   final ValueChanged<TimelineEntry> onSaved;
@@ -326,8 +328,10 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
     final start = _format(_start);
     final end = _format(_end);
     final onSaved = widget.onSaved;
+    final dayNum = widget.dayNum;
+    final int? version;
     try {
-      await repository.updateEntry(
+      version = await repository.updateEntry(
         tripId: tripId,
         entryId: entry.id,
         expectedVersion: entry.version,
@@ -344,8 +348,14 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
       }
       rethrow;
     }
-    onSaved(entry.withTimes(startTime: start, endTime: end));
-    unawaited(mutations.record(EntryMutation.updated, entryId: entry.id));
+    onSaved(entry.withTimes(startTime: start, endTime: end, version: version));
+    unawaited(
+      mutations.record(
+        EntryMutation.updated,
+        dayNum: dayNum,
+        entryId: entry.id,
+      ),
+    );
   }
 
   void _reload() => mutations.refreshAfter({

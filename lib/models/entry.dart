@@ -146,11 +146,13 @@ class TimelineEntry {
   final EntryPoiInfo? master;
   final List<EntryPoiInfo> alternates;
 
-  /// 只換起訖時間；其餘照舊。
+  /// 只換起訖時間；其餘照舊。[version] 是伺服器寫入後的版本。
   TimelineEntry withTimes({
     required String? startTime,
     required String? endTime,
+    int? version,
   }) => _with(
+    version: version,
     time: startTime,
     startTime: startTime,
     endTime: endTime,
@@ -170,6 +172,7 @@ class TimelineEntry {
     required String? startTime,
     required String? endTime,
     required EntryPoiInfo? master,
+    int? version,
   }) => TimelineEntry(
     id: id,
     dayId: dayId,
@@ -180,7 +183,7 @@ class TimelineEntry {
     title: title,
     description: description,
     note: note,
-    version: version,
+    version: version ?? this.version,
     entryPoisVersion: entryPoisVersion,
     travel: travel,
     master: master,
