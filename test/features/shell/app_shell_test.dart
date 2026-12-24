@@ -11,8 +11,8 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/app/accessibility_scope.dart';
+import 'package:tripline/app/right_pane.dart';
 import 'package:tripline/app/root_tabs.dart';
-import 'package:tripline/features/shell/app_shell.dart';
 import 'package:tripline/features/trips/current_trip_provider.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -76,8 +76,8 @@ GoRouter buildSplitShellRouter() => rootTabProbeRouter(
           routes: [
             GoRoute(
               path: ':tripId',
-              builder: (_, state) => AdaptiveTripDetail(
-                selectedTripId: state.pathParameters['tripId']!,
+              builder: (_, state) => AppRightPaneHost(
+                subject: state.pathParameters['tripId']!,
                 child: const _AdaptiveDetailStateProbe(),
               ),
             ),
@@ -86,6 +86,46 @@ GoRouter buildSplitShellRouter() => rootTabProbeRouter(
       ],
     ),
   },
+);
+
+void _useSize(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+const _phone = Size(390, 844);
+const _padPortrait = Size(834, 1194);
+const _padLandscape = Size(1194, 834);
+
+GoRouter _sidebarRouter() => rootTabProbeRouter(
+  children: {
+    RootTab.bot: const TpRootScaffold(
+      header: TpRootHeaderConfig(pageName: 'Bot', showAccount: false),
+      body: Center(child: Text('BOT-BODY')),
+    ),
+  },
+);
+
+Widget _shellApp(GoRouter router, {double textScale = 1}) => ProviderScope(
+  overrides: [
+    myTripsProvider.overrideWith(
+      (ref) => Stream.value([
+        TripSummary(tripId: 'trip-1', name: 'okinawa', title: '沖繩旅行'),
+        TripSummary(tripId: 'trip-2', name: 'tokyo', title: '東京旅行'),
+      ]),
+    ),
+  ],
+  child: MaterialApp.router(
+    theme: AppTheme.light(),
+    routerConfig: router,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
+  ),
 );
 
 /// 選取表面的公開設定；HIG 矩陣另驗實際繪製與操作。
@@ -99,7 +139,7 @@ Color _selectedPillColor(WidgetTester tester, String label) => tester
     .indicatorColor!;
 
 void main() {
-  for (final size in [const Size(390, 844), const Size(1024, 768)]) {
+  for (final size in [const Size(390, 844), const Size(600, 820)]) {
     for (final highContrast in [true, false]) {
       testWidgets('地圖不透明降級時未選取 tabs 仍清楚可讀 $size highContrast=$highContrast', (
         tester,
@@ -208,56 +248,33 @@ void main() {
     }
   }
   group('AppShell 5-tab 導航', () {
-    testWidgets('iOS／Android 尺寸矩陣依可用寬度選擇導覽', (tester) async {
-      final cases = [
-        (
-          name: 'iPhone 直向',
-          size: const Size(390, 844),
-          platform: TargetPlatform.iOS,
-          regular: false,
-        ),
-        (
-          name: 'iPhone 橫向',
-          size: const Size(844, 390),
-          platform: TargetPlatform.iOS,
-          regular: true,
-        ),
-        (
-          name: 'iPad',
-          size: const Size(1024, 768),
-          platform: TargetPlatform.iOS,
-          regular: true,
-        ),
-        (
-          name: 'iPad Split View',
-          size: const Size(600, 820),
-          platform: TargetPlatform.iOS,
-          regular: false,
-        ),
-        (
-          name: 'Android 手機',
-          size: const Size(412, 915),
-          platform: TargetPlatform.android,
-          regular: false,
-        ),
-        (
-          name: 'Android 平板',
-          size: const Size(1280, 800),
-          platform: TargetPlatform.android,
-          regular: true,
-        ),
+    testWidgets('iOS／Android 尺寸矩陣依可用寬度選擇三種版面', (tester) async {
+      const ios = TargetPlatform.iOS;
+      const android = TargetPlatform.android;
+      final cases = <(String, Size, TargetPlatform, AppPaneLayout)>[
+        ('iPhone 直向', const Size(390, 844), ios, AppPaneLayout.compact),
+        ('iPhone 橫向', const Size(844, 390), ios, AppPaneLayout.medium),
+        ('iPad 分割畫面', const Size(600, 820), ios, AppPaneLayout.compact),
+        ('門檻前', const Size(719, 900), ios, AppPaneLayout.compact),
+        ('門檻', const Size(720, 900), ios, AppPaneLayout.medium),
+        ('iPad 直向', const Size(834, 1194), ios, AppPaneLayout.medium),
+        ('側欄門檻前', const Size(1023, 768), ios, AppPaneLayout.medium),
+        ('側欄門檻', const Size(1024, 768), ios, AppPaneLayout.wide),
+        ('iPad 橫向', const Size(1194, 834), ios, AppPaneLayout.wide),
+        ('Android 手機', const Size(412, 915), android, AppPaneLayout.compact),
+        ('Android 平板', const Size(1280, 800), android, AppPaneLayout.wide),
       ];
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      for (final testCase in cases) {
-        tester.view.physicalSize = testCase.size;
-        final router = buildShellRouter();
+      for (final (name, size, platform, layout) in cases) {
+        tester.view.physicalSize = size;
+        final router = _sidebarRouter();
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp.router(
-              theme: AppTheme.light().copyWith(platform: testCase.platform),
+              theme: AppTheme.light().copyWith(platform: platform),
               routerConfig: router,
             ),
           ),
@@ -265,24 +282,28 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.byKey(const ValueKey('apple-regular-root-tabs')),
-          testCase.regular ? findsOneWidget : findsNothing,
-          reason: testCase.name,
+          find.byKey(const ValueKey('apple-root-tab-bar')),
+          layout == AppPaneLayout.compact ? findsOneWidget : findsNothing,
+          reason: name,
         );
         expect(
-          find.byType(NavigationRail),
-          findsNothing,
-          reason: testCase.name,
+          find.byKey(const ValueKey('app-sidebar')),
+          layout == AppPaneLayout.wide ? findsOneWidget : findsNothing,
+          reason: name,
         );
+        expect(
+          find.byKey(const ValueKey('app-sidebar-open')),
+          layout == AppPaneLayout.medium ? findsOneWidget : findsNothing,
+          reason: name,
+        );
+        expect(find.byType(NavigationRail), findsNothing, reason: name);
 
         await tester.pumpWidget(const SizedBox.shrink());
         router.dispose();
       }
     });
 
-    testWidgets('依可用寬度切換 compact bottom tabs 與 regular top tabs', (
-      tester,
-    ) async {
+    testWidgets('依可用寬度切換 compact 底部分頁列與側欄', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -301,25 +322,150 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('apple-root-tab-bar')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('apple-regular-root-tabs')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('app-sidebar')), findsNothing);
 
       tester.view.physicalSize = const Size(1024, 768);
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const ValueKey('apple-regular-root-tabs')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('app-sidebar')), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
       for (final label in ['行程', '地圖', '收藏', 'Bot']) {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
     });
 
-    testWidgets('regular top tabs 支援外接鍵盤焦點與啟用', (tester) async {
+    testWidgets('側欄列出五個主分頁與行程清單，目前分頁與行程讀作已選取', (tester) async {
+      _useSize(tester, _padLandscape);
+      final semantics = tester.ensureSemantics();
+      final router = _sidebarRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_shellApp(router));
+      await tester.pumpAndSettle();
+
+      final sidebar = find.byKey(const ValueKey('app-sidebar'));
+      final tops = [
+        for (final label in ['行程', '地圖', '分帳', '收藏', 'Bot', '沖繩旅行', '東京旅行'])
+          tester
+              .getTopLeft(
+                find.descendant(
+                  of: sidebar,
+                  matching: find.bySemanticsLabel(label),
+                ),
+              )
+              .dy,
+      ];
+      expect(tops, orderedEquals([...tops]..sort()));
+      Tristate selected(String key) => tester
+          .getSemantics(find.byKey(ValueKey(key)))
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected;
+      expect(selected('sidebar-tab-Bot'), Tristate.isTrue);
+      expect(selected('sidebar-tab-行程'), Tristate.isFalse);
+      expect(selected('trip-sidebar-item-trip-1'), Tristate.isTrue);
+      expect(selected('trip-sidebar-item-trip-2'), Tristate.isFalse);
+      semantics.dispose();
+    });
+
+    testWidgets('收起的側欄讀不到，叫出後可用鍵盤選分頁，選完自動收起', (tester) async {
+      _useSize(tester, _padPortrait);
+      final semantics = tester.ensureSemantics();
+      final router = _sidebarRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_shellApp(router));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('收藏'), findsNothing);
+      expect(find.semantics.byLabel('BOT-BODY'), findsOne);
+
+      await tester.tap(find.byKey(const ValueKey('app-sidebar-open')));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('收藏'), findsOneWidget);
+      expect(
+        find.semantics.byLabel('BOT-BODY'),
+        findsNothing,
+        reason: '側欄蓋住主區時，讀屏不能走進底下的內容',
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('收藏'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('app-sidebar-open')));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, RootTab.map.path);
+      expect(find.bySemanticsLabel('收藏'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('點側欄外面或系統返回會收起側欄，留在原畫面', (tester) async {
+      _useSize(tester, _padPortrait);
+      final router = _sidebarRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_shellApp(router));
+      await tester.pumpAndSettle();
+      final drawer = find.byKey(const ValueKey('app-sidebar-drawer'));
+
+      await tester.tap(find.byKey(const ValueKey('app-sidebar-open')));
+      await tester.pumpAndSettle();
+      expect(drawer, findsOneWidget);
+      await tester.tapAt(const Offset(780, 600));
+      await tester.pumpAndSettle();
+      expect(drawer, findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('app-sidebar-open')));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(drawer, findsNothing);
+      expect(router.state.uri.path, '/bot');
+    });
+
+    for (final size in [_padLandscape, _padPortrait]) {
+      testWidgets('最大字級時側欄每一列完整可按 $size', (tester) async {
+        _useSize(tester, size);
+        final router = _sidebarRouter();
+        addTearDown(router.dispose);
+        await tester.pumpWidget(_shellApp(router, textScale: 3.2));
+        await tester.pumpAndSettle();
+        if (size == _padPortrait) {
+          await tester.tap(find.byKey(const ValueKey('app-sidebar-open')));
+          await tester.pumpAndSettle();
+        }
+        final list = find.descendant(
+          of: find.byKey(const PageStorageKey('app-sidebar-list')),
+          matching: find.byType(Scrollable),
+        );
+        for (final key in [
+          for (final tab in RootTab.values) 'sidebar-tab-${tab.label}',
+          'trip-sidebar-item-trip-2',
+        ]) {
+          final row = find.byKey(ValueKey(key));
+          await tester.scrollUntilVisible(row, 80, scrollable: list);
+          expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(of: row, matching: find.byType(RichText)).last,
+          );
+          expect(text.didExceedMaxLines, isFalse, reason: key);
+          expect(
+            text.size.width,
+            lessThanOrEqualTo(tester.getSize(row).width),
+            reason: key,
+          );
+        }
+        await tester.tap(
+          find.byKey(const ValueKey('trip-sidebar-item-trip-2')),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('側欄支援外接鍵盤焦點與啟用', (tester) async {
       tester.view.physicalSize = const Size(1024, 768);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -360,7 +506,7 @@ void main() {
       expect(find.text('PROBE-MAP'), findsOneWidget);
     });
 
-    testWidgets('regular top tabs 避開頂部 safe area', (tester) async {
+    testWidgets('側欄避開頂部 safe area', (tester) async {
       tester.view.physicalSize = const Size(1024, 768);
       tester.view.devicePixelRatio = 1;
       tester.view.padding = const FakeViewPadding(top: 44);
@@ -380,7 +526,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final bar = find.byKey(const ValueKey('apple-root-tab-bar'));
+      final bar = find.byKey(const ValueKey('sidebar-tab-行程'));
       expect(tester.getTopLeft(bar).dy, greaterThanOrEqualTo(44));
       expect(tester.takeException(), isNull);
     });
@@ -410,10 +556,7 @@ void main() {
       tester.view.physicalSize = const Size(1024, 768);
       await tester.pumpAndSettle();
       expect(find.text('跨尺寸保留'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('apple-regular-root-tabs')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('app-sidebar')), findsOneWidget);
 
       await tester.tap(find.bySemanticsLabel('地圖'));
       await tester.pumpAndSettle();
@@ -422,10 +565,7 @@ void main() {
       tester.view.physicalSize = const Size(600, 820);
       await tester.pumpAndSettle();
       expect(find.text('PROBE-MAP'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('apple-regular-root-tabs')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('app-sidebar')), findsNothing);
       expect(find.byKey(const ValueKey('apple-root-tab-bar')), findsOneWidget);
     });
 
@@ -454,14 +594,6 @@ void main() {
       await tester.pumpAndSettle();
 
       final item = find.byKey(const ValueKey('trip-sidebar-item-trip-2'));
-      expect(
-        tester
-            .widget<ListTile>(
-              find.descendant(of: item, matching: find.byType(ListTile)),
-            )
-            .onTap,
-        isNotNull,
-      );
       var focused = false;
       for (var i = 0; i < 40 && !focused; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -476,7 +608,7 @@ void main() {
       expect(router.state.uri.path, '/trips/trip-2');
     });
 
-    testWidgets('regular width 行程 detail 使用保留選取的 split view', (tester) async {
+    testWidgets('側欄行程清單與主區在縮放後各自保留選取與捲動', (tester) async {
       tester.view.physicalSize = const Size(1024, 768);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -508,10 +640,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const ValueKey('trip-regular-split-view')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('app-sidebar')), findsOneWidget);
       expect(find.byKey(const ValueKey('trip-detail-probe')), findsOneWidget);
       final selected = tester.getSemantics(
         find.byKey(const ValueKey('trip-sidebar-item-trip-1')),
@@ -525,12 +654,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/trips/trip-2');
       final container = ProviderScope.containerOf(
-        tester.element(find.byType(AdaptiveTripDetail)),
+        tester.element(find.byType(AppRightPaneHost)),
       );
       expect(container.read(currentTripIdProvider).value, 'trip-2');
-      final sidebarList = find.byKey(
-        const PageStorageKey('trip-regular-sidebar-list'),
-      );
+      final sidebarList = find.byKey(const PageStorageKey('app-sidebar-list'));
       await tester.drag(sidebarList, const Offset(0, -300));
       await tester.pump();
       final sidebarScrollBeforeResize = tester
@@ -567,10 +694,7 @@ void main() {
 
       tester.view.physicalSize = const Size(600, 820);
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('trip-regular-split-view')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('app-sidebar')), findsNothing);
       expect(router.state.uri.path, '/trips/trip-2');
       expect(find.text('保留 detail 狀態'), findsOneWidget);
       expect(find.text('Day 2'), findsOneWidget);
@@ -646,6 +770,7 @@ void main() {
     });
 
     testWidgets('4 個 tab,點擊切換到對應 branch', (tester) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -675,6 +800,7 @@ void main() {
     });
 
     testWidgets('地圖 branch 跟隨深色主題並使用深色 Liquid Glass', (tester) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -712,6 +838,7 @@ void main() {
     testWidgets('root branches keep content visible through Liquid Glass', (
       tester,
     ) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -772,6 +899,7 @@ void main() {
     });
 
     testWidgets('Reduce Transparency 使用不透明且無模糊的 root tab 選取底色', (tester) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         AppAccessibilityScope(
           reduceTransparency: true,
@@ -823,6 +951,7 @@ void main() {
     // tab bar 尺寸與 label 不隨捲動改變：Apple 的 minimize 語意綁定「tab bar 底下
     // 是可捲動內容」,本 app 多數 root 畫面底下是固定版面,縮放只會讓導覽跳動。
     testWidgets('捲動不改變 root tab 尺寸與 label', (tester) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -858,6 +987,7 @@ void main() {
     });
 
     testWidgets('重點 detail tab 回 root；重點 root 回頂端且保留輸入', (tester) async {
+      _useSize(tester, _phone);
       final router = buildReselectShellRouter();
       addTearDown(router.dispose);
       await tester.pumpWidget(
@@ -914,6 +1044,7 @@ void main() {
     });
 
     testWidgets('鍵盤顯示時隱藏 root tab bar', (tester) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -934,6 +1065,7 @@ void main() {
     });
 
     testWidgets('載入、空白、離線與錯誤狀態都保留五個可用 tabs', (tester) async {
+      _useSize(tester, _phone);
       final router = buildStateShellRouter();
       addTearDown(router.dispose);
       await tester.pumpWidget(
@@ -968,6 +1100,7 @@ void main() {
     testWidgets('五個 tab 都有 label、系統圖示且目前 tab 具 selected semantics', (
       tester,
     ) async {
+      _useSize(tester, _phone);
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         ProviderScope(
@@ -1066,6 +1199,7 @@ void main() {
     });
 
     testWidgets('root tab bar 選取態是淡柔褐膠囊加品牌柔褐字符，Bot 選中時換實心機器人', (tester) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(
@@ -1114,6 +1248,7 @@ void main() {
     });
 
     testWidgets('深色 root tab 使用中性黑玻璃與淡柔褐選取膠囊', (tester) async {
+      _useSize(tester, _phone);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp.router(

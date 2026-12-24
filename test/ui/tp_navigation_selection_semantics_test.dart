@@ -9,34 +9,31 @@ import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 
 void main() {
-  testWidgets('上下 root tab 在圖磚上維持自己的深淺與前景，無障礙各自隔離亮暗背景', (tester) async {
-    for (final inline in [false, true]) {
-      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
-        for (final mode in ['一般', '提高對比', '降低透明度']) {
-          final samples = <Color>[];
-          for (final background in [Colors.white, Colors.black]) {
-            final boundary = GlobalKey();
-            await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                home: MediaQuery(
-                  data: MediaQueryData(highContrast: mode == '提高對比'),
-                  child: AppAccessibilityScope(
-                    reduceTransparency: mode == '降低透明度',
-                    child: TpMediaBackdropScope(
-                      onMedia: true,
-                      child: RepaintBoundary(
-                        key: boundary,
-                        child: ColoredBox(
-                          color: background,
-                          child: Center(
-                            child: SizedBox(
-                              width: 390,
-                              child: AppleRootTabBar(
-                                inline: inline,
-                                selectedIndex: 3,
-                                onSelected: (_) {},
-                              ),
+  testWidgets('root tab 在圖磚上維持自己的深淺與前景，無障礙各自隔離亮暗背景', (tester) async {
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      for (final mode in ['一般', '提高對比', '降低透明度']) {
+        final samples = <Color>[];
+        for (final background in [Colors.white, Colors.black]) {
+          final boundary = GlobalKey();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: MediaQuery(
+                data: MediaQueryData(highContrast: mode == '提高對比'),
+                child: AppAccessibilityScope(
+                  reduceTransparency: mode == '降低透明度',
+                  child: TpMediaBackdropScope(
+                    onMedia: true,
+                    child: RepaintBoundary(
+                      key: boundary,
+                      child: ColoredBox(
+                        color: background,
+                        child: Center(
+                          child: SizedBox(
+                            width: 390,
+                            child: AppleRootTabBar(
+                              selectedIndex: 3,
+                              onSelected: (_) {},
                             ),
                           ),
                         ),
@@ -45,29 +42,29 @@ void main() {
                   ),
                 ),
               ),
-            );
-            await tester.pumpAndSettle();
-            final paragraph = tester.renderObject<RenderParagraph>(
-              find.text('行程').first,
-            );
-            expect(
-              paragraph.text.style?.color,
-              theme.colorScheme.onSurface,
-              reason: '未選取標籤的最終前景跟著 App 深淺',
-            );
-            samples.add(await _tabBackground(tester, boundary, '行程'));
-          }
-          if (mode == '一般') {
-            expect(
-              samples.first.r - samples.last.r,
-              inInclusiveRange(.02, .2),
-              reason: 'root tab 維持自己的深淺，只微微透出圖磚',
-            );
-          } else {
-            expect(samples.first, samples.last, reason: mode);
-          }
-          expect(tester.takeException(), isNull);
+            ),
+          );
+          await tester.pumpAndSettle();
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text('行程').first,
+          );
+          expect(
+            paragraph.text.style?.color,
+            theme.colorScheme.onSurface,
+            reason: '未選取標籤的最終前景跟著 App 深淺',
+          );
+          samples.add(await _tabBackground(tester, boundary, '行程'));
         }
+        if (mode == '一般') {
+          expect(
+            samples.first.r - samples.last.r,
+            inInclusiveRange(.02, .2),
+            reason: 'root tab 維持自己的深淺，只微微透出圖磚',
+          );
+        } else {
+          expect(samples.first, samples.last, reason: mode);
+        }
+        expect(tester.takeException(), isNull);
       }
     }
   });

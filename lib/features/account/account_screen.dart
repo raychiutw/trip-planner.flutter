@@ -21,6 +21,7 @@ import '../../models/user.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_brand_hero.dart';
+import '../../ui/tp_dialog.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_tap_target.dart';
 import '../../app/my_trips.dart';
@@ -506,7 +507,8 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final preview = widget.preview;
-    return CupertinoAlertDialog(
+    final scheme = Theme.of(context).colorScheme;
+    return TpAlertDialog(
       key: const ValueKey('delete-account-dialog'),
       title: const Text('永久刪除帳號？'),
       content: Column(
@@ -527,6 +529,14 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             enableSuggestions: false,
             autofillHints: const [AutofillHints.password],
             placeholder: '目前密碼（重新驗證）',
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+            placeholderStyle: TextStyle(color: scheme.onSurfaceVariant),
+            style: TextStyle(color: scheme.onSurface),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              border: Border.all(color: scheme.outlineVariant),
+              borderRadius: BorderRadius.circular(8),
+            ),
             onSubmitted: (_) => _delete(),
           ),
           if (_error != null) ...[
@@ -551,14 +561,11 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         CupertinoDialogAction(
           key: const ValueKey('delete-account-confirm-button'),
           isDestructiveAction: true,
+          textStyle: tpDestructiveActionStyle(context),
           onPressed: _canSubmit && !_submitting ? _delete : null,
           child: _submitting
               ? const CupertinoActivityIndicator()
-              : Text(
-                  '永久刪除',
-                  // 停用態維持 Cupertino 的灰（依 WCAG 不要求對比），啟用才畫紅。
-                  style: _canSubmit ? tpDestructiveActionStyle(context) : null,
-                ),
+              : const Text('永久刪除'),
         ),
       ],
     );

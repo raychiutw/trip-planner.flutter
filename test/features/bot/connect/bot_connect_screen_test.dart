@@ -1,10 +1,10 @@
-import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/api_error.dart';
@@ -381,7 +381,7 @@ void main() {
       expect(find.text('已複製給 Bot 的連線說明'), findsOneWidget);
 
       await tapKey(tester, 'bot-connect-done');
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       expect(find.text('bot-list'), findsOneWidget);
       expect(find.text('tripline_pat_SECRET1234'), findsNothing);
     });
@@ -636,7 +636,7 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       expect(find.text('bot-list'), findsOneWidget);
     });
 

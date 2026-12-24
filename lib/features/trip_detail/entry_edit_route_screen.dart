@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../app/pop_or_go.dart';
+import '../../models/entry.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
 import 'trip_providers.dart';
@@ -17,10 +18,14 @@ class EntryEditRouteScreen extends ConsumerStatefulWidget {
     super.key,
     required this.tripId,
     required this.entryId,
+    this.initialEntry,
   });
 
   final String tripId;
   final int entryId;
+
+  /// 呼叫端已有的資料；先顯示表單，最新版本到了再合併。
+  final TimelineEntry? initialEntry;
 
   @override
   ConsumerState<EntryEditRouteScreen> createState() =>
@@ -78,7 +83,7 @@ class _EntryEditRouteScreenState extends ConsumerState<EntryEditRouteScreen> {
         seedVersion: 0,
       )),
     );
-    final visibleEntry = source.fresher;
+    final visibleEntry = source.fresher ?? widget.initialEntry;
     final entryDeleted = source.deleted;
     return AnimatedBuilder(
       animation: _formController,

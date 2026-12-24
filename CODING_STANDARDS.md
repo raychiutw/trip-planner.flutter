@@ -195,8 +195,8 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 確認框、action sheet、搜尋列、日期／時間選擇、短暫通知一律重用 `lib/app/adaptive.dart`，不得在 feature 內重寫平台判斷。
 - 標題與動作幾何來自 `TpRootScaffold`（浮動 header）或 `TpAppBar`（固定 bar），不自己建。
 - **以下由 `test/ui/shared_ui_usage_test.dart` 機器強制，Standards 審查不必再看**：`lib/features/**` 不得出現平台 sheet API（`showModalBottomSheet` 等，只有 `lib/app/adaptive.dart` 能碰）、不得出現 `AppBar` 家族、不得讓 `TpRootScrollScaffold` 等已移除符號復活、地圖 SDK 只能從 `lib/features/map/map_canvas_mobile.dart` import。違反會直接紅燈。
-- **唯一例外：`lib/app/app_lock_host.dart`** 位於 Navigator 之上（沒有 Navigator 也沒有 Overlay），`adaptive.dart` 的確認框與 `showAppNotice` 都用不了，所以它自繪提示框與橫幅。其他地方出現自繪確認框一律退回。
-- 破壞性確認一律經 `showAppDestructiveConfirm`（`lib/app/adaptive.dart:249`），不得自己組 `showAppConfirm`；`test/app/destructive_confirm_audit_test.dart` 會阻止呼叫端直接設定 `isDestructive: true`。`source` 參數是必填且有語意：
+- **唯一例外：`lib/app/app_lock_host.dart`** 位於 Navigator 之上（沒有 Navigator 也沒有 Overlay），`adaptive.dart` 的確認框與 `showAppNotice` 都用不了，所以它直接用 `TpAlertDialog`（`lib/ui/tp_dialog.dart`）並自繪橫幅。其他地方出現自繪確認框一律退回。
+- 破壞性確認一律經 `showAppDestructiveConfirm`（`lib/app/adaptive.dart:262`），不得自己組 `showAppConfirm`；`test/app/destructive_confirm_audit_test.dart` 會阻止呼叫端直接設定 `isDestructive: true`。`source` 參數是必填且有語意：
   - `TpDestructiveConfirmSource.menu` —— 從 `TpMoreMenuButton`（`lib/ui/tp_more_menu.dart`）選單選中，確認走 action sheet
   - `TpDestructiveConfirmSource.direct` —— 左滑刪除、列上按鈕這類直接觸發，確認走 alert
   - 同一個動作同時掛在選單與左滑上時，`source` 由呼叫端各自傳，不得在 helper 內寫死（`lib/app/irreversible_action.dart:12`）
@@ -363,7 +363,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 改測試視窗尺寸必須成對還原，兩種寫法擇一，不要混：
   - `tester.view.physicalSize = ...` → 同時設 `tester.view.devicePixelRatio = 1`，並 `addTearDown(tester.view.resetPhysicalSize)` + `addTearDown(tester.view.resetDevicePixelRatio)`（`test/features/shell/app_shell_test.dart:255-258`）。
   - `tester.binding.setSurfaceSize(...)` → `addTearDown(() => tester.binding.setSurfaceSize(null))`（`test/features/trips/trips_list_screen_test.dart:61-64`）。
-- **有 size class 分支的畫面，測試必須覆蓋 compact 與 regular 兩種寬度。** 判定規則只有一條：`appIsRegularSizeClass`（`lib/app/adaptive.dart:802-805`，`width >= 720 && height >= 700`）。既有測試的標準尺寸是 compact `Size(390, 844)`、regular `Size(1024, 768)`（`test/features/shell/app_shell_test.dart:255,278`）。`Size(600, 820)` 仍是 compact（寬度未過 720），不要拿它當 regular。
+- **有 size class 分支的畫面，測試必須覆蓋 compact 與 regular 兩種寬度。** 外殼與右欄用 `AppPaneLayout.forWidth`（`lib/app/right_pane.dart`，只看可用寬度：720 以下、720–1023、1024 以上）；sheet 呈現用 `appIsRegularSizeClass`（`lib/app/adaptive.dart`，`width >= 720 && height >= 700`）。標準尺寸是 compact `Size(390, 844)`、iPad 直向 `Size(834, 1194)`、iPad 橫向 `Size(1194, 834)`。`Size(600, 820)` 仍是 compact（寬度未過 720），不要拿它當 regular。
 
 ### 新增程式碼的測試門檻
 

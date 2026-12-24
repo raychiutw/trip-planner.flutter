@@ -212,7 +212,7 @@ class _TpNavigationGlassAppearance {
       );
 }
 
-/// root tab 的材質、選取底與前景成套組裝；套件保留上下兩種配置與指標互動。
+/// root tab 的材質、選取底與前景成套組裝；套件負責配置與指標互動。
 /// 呼叫端只提供分頁內容、選取與操作，鍵盤及讀屏 adapter 仍由 root tab 持有。
 class TpNavigationGlassTabBar extends StatelessWidget {
   const TpNavigationGlassTabBar({
@@ -220,13 +220,11 @@ class TpNavigationGlassTabBar extends StatelessWidget {
     required this.tabs,
     required this.selectedIndex,
     required this.onSelected,
-    this.inline = false,
   });
 
   final List<GlassTab> tabs;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool inline;
 
   @override
   Widget build(BuildContext context) {
@@ -249,50 +247,27 @@ class TpNavigationGlassTabBar extends StatelessWidget {
       appearance.settings,
       opaqueColor: appearance.indicatorColor,
     );
-    return inline
-        ? GlassTabBar.inline(
-            tabs: tabs,
-            selectedIndex: selectedIndex,
-            onTabSelected: onSelected,
-            barHeight: TpRootTabGeometry.barHeight(context),
-            barBorderRadius: 32,
-            iconSize: TpRootTabGeometry.iconSize,
-            iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
-            horizontalPadding: 0,
-            verticalPadding: 0,
-            settings: appearance.settings,
-            selectedIconColor: appearance.selectedForeground,
-            selectedLabelColor: appearance.selectedForeground,
-            unselectedIconColor: appearance.foreground,
-            unselectedLabelColor: appearance.foreground,
-            selectedLabelStyle: selectedLabelStyle,
-            unselectedLabelStyle: unselectedLabelStyle,
-            indicatorColor: appearance.indicatorColor,
-            indicatorSettings: indicatorSettings,
-            quality: appearance.quality,
-            platformViewBackdrop: appearance.onMedia,
-          )
-        : GlassTabBar.bottom(
-            iconSize: TpRootTabGeometry.iconSize,
-            iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
-            barHeight: TpRootTabGeometry.barHeight(context),
-            tabs: tabs,
-            selectedIndex: selectedIndex,
-            onTabSelected: onSelected,
-            horizontalPadding: 0,
-            verticalPadding: 0,
-            settings: appearance.settings,
-            selectedIconColor: appearance.selectedForeground,
-            selectedLabelColor: appearance.selectedForeground,
-            unselectedIconColor: appearance.foreground,
-            unselectedLabelColor: appearance.foreground,
-            selectedLabelStyle: selectedLabelStyle,
-            unselectedLabelStyle: unselectedLabelStyle,
-            indicatorColor: appearance.indicatorColor,
-            indicatorSettings: indicatorSettings,
-            quality: appearance.quality,
-            platformViewBackdrop: appearance.onMedia,
-          );
+    return GlassTabBar.bottom(
+      iconSize: TpRootTabGeometry.iconSize,
+      iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
+      barHeight: TpRootTabGeometry.barHeight(context),
+      tabs: tabs,
+      selectedIndex: selectedIndex,
+      onTabSelected: onSelected,
+      horizontalPadding: 0,
+      verticalPadding: 0,
+      settings: appearance.settings,
+      selectedIconColor: appearance.selectedForeground,
+      selectedLabelColor: appearance.selectedForeground,
+      unselectedIconColor: appearance.foreground,
+      unselectedLabelColor: appearance.foreground,
+      selectedLabelStyle: selectedLabelStyle,
+      unselectedLabelStyle: unselectedLabelStyle,
+      indicatorColor: appearance.indicatorColor,
+      indicatorSettings: indicatorSettings,
+      quality: appearance.quality,
+      platformViewBackdrop: appearance.onMedia,
+    );
   }
 }
 
@@ -472,12 +447,16 @@ class _TpToolbarGroupScope extends InheritedWidget {
 /// 分隔線是選單語彙，選單內部的分組分隔線是另一回事，仍然正確。
 /// 不相關的動作各自成一顆容器，一列最多約三組。
 class TpToolbarActionGroup extends StatelessWidget {
-  const TpToolbarActionGroup({super.key, required this.children})
-    : assert(children.length >= 2, '單一動作不需要群組容器');
+  const TpToolbarActionGroup({
+    super.key,
+    this.direction = Axis.horizontal,
+    required this.children,
+  }) : assert(children.length >= 2, '單一動作不需要群組容器');
 
+  final Axis direction;
   final List<Widget> children;
 
-  /// 群組內按鈕之間的間距，比群組與群組之間更窄。
+  /// 橫式群組內按鈕之間的間距，比群組與群組之間更窄；直式各格相連。
   static const innerGap = TpSpacing.s1;
 
   @override
@@ -489,6 +468,7 @@ class TpToolbarActionGroup extends StatelessWidget {
         child: _TpToolbarGroupScope(
           child: GlassButtonGroup(
             key: const ValueKey('tp-toolbar-action-group'),
+            direction: direction,
             showDividers: false,
             useOwnLayer: true,
             borderRadius: 22,
@@ -497,7 +477,8 @@ class TpToolbarActionGroup extends StatelessWidget {
             platformViewBackdrop: appearance.onMedia,
             children: [
               for (var index = 0; index < children.length; index++) ...[
-                if (index > 0) const SizedBox(width: innerGap),
+                if (index > 0 && direction == Axis.horizontal)
+                  const SizedBox(width: innerGap),
                 children[index],
               ],
             ],

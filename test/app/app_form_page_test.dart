@@ -9,6 +9,7 @@ import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/app/app_form_page.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 
 const _phone = Size(390, 844);
 const _pad = Size(1024, 768);
@@ -181,7 +182,7 @@ void main() {
         await tester.tap(_button('取消'));
         await tester.pumpAndSettle();
         expect(_discard, findsOneWidget);
-        expect(find.byType(CupertinoAlertDialog), findsNothing);
+        expect(find.byType(TpAlertDialog), findsNothing);
         expect(
           (tester.getTopLeft(_discard) - cancel.topLeft).distance,
           lessThan(120),

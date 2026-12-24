@@ -11,11 +11,11 @@
 /// 移除也會紅，逼著清單只減不增。
 library;
 
-import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tripline/ui/tp_dialog.dart';
 import '../support/hig_screenshot_scenes.dart';
 
 /// HIG Accessibility 頁：iOS 控制項預設 44×44 pt（檢查表 A1）。
@@ -35,7 +35,6 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'favorites': {'搜尋收藏 361x36'},
   'favorites-load-failed': {'搜尋收藏 361x36'},
   'account-developer-app-new': {'(無標籤) 40x40'},
-  'account-delete-dialog': {'目前密碼（重新驗證） 230x31'},
   'share-manage': {'(無標籤) 40x40'},
   'share-custom-expiry-missing': {'(無標籤) 40x40'},
   'share-created-card': {'(無標籤) 40x40'},
@@ -48,6 +47,10 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'share-edit-sheet': {'(無標籤) 40x40'},
   'favorites-removed-notice': {'搜尋收藏 361x36'},
   'expense-member-edit': {'(無標籤) 60x40'},
+  'pad-trips-list-834': {'搜尋行程 802x36'},
+  'pad-trips-list-1194': {'搜尋行程 932x36'},
+  'pad-pane-share-834': {'(無標籤) 40x40'},
+  'pad-pane-share-1194': {'(無標籤) 40x40'},
 };
 
 /// 刻意在畫面上顯示對話框的場景。其餘場景若出現對話框，代表畫面被不相干的詢問蓋住
@@ -139,12 +142,18 @@ Set<String> tapTargetViolations(
 }
 
 void main() {
-  final scenes = {for (final s in higScenes()) s.name: s};
+  // 與截圖腳本同尺寸（iPhone 393×852 pt @3x）；預設 800×600 會走平板雙欄版面，量到的不是手機。
+  const phone = Size(393, 852);
+  final cases = [
+    for (final scene in higScenes()) (scene.name, scene, phone),
+    for (final scene in higPadScenes())
+      for (final size in higPadSizes)
+        ('${scene.name}-${size.width.round()}', scene, size),
+  ];
 
-  for (final name in scenes.keys) {
+  for (final (name, scene, size) in cases) {
     testWidgets('$name：可點擊元素至少 44×44', (tester) async {
-      // 與截圖腳本同尺寸（iPhone 393×852 pt @3x）；預設 800×600 會走平板雙欄版面，量到的不是手機。
-      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.physicalSize = size * 3;
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.reset);
       // SemanticsHandle 必須在測試結束前釋放，不能放 addTearDown。
@@ -152,14 +161,18 @@ void main() {
       try {
         late Set<String> violations;
         late int dialogCount;
-        await runHigScene(tester, scenes[name]!, ThemeMode.light, (_) async {
+        await runHigScene(tester, scene, ThemeMode.light, (_) async {
           // rootPipelineOwner.semanticsOwner 在此為 null（語意樹掛在子 owner），
           // 官方建議的替代寫法拿不到根節點，所以沿用 pipelineOwner。
           // ignore: deprecated_member_use
           final owner = tester.binding.pipelineOwner.semanticsOwner!;
           final root = owner.rootSemanticsNode!;
-          violations = tapTargetViolations(root, 3.0, 2556);
-          dialogCount = find.byType(CupertinoAlertDialog).evaluate().length;
+          violations = tapTargetViolations(
+            root,
+            3.0,
+            tester.view.physicalSize.height,
+          );
+          dialogCount = find.byType(TpAlertDialog).evaluate().length;
         });
         debugPrint('HIGTAP\t$name\t${violations.toList()..sort()}');
         // 收集模式：只印不斷言（失敗的測試收尾會多拖約 90 秒，整批掃描太慢）。

@@ -45,6 +45,7 @@ class TripMapScreen extends ConsumerStatefulWidget {
     this.onTripSelected,
     this.onActiveDayChanged,
     this.externalLauncher = const GoogleMapsExternalLauncher(),
+    this.embedded = false,
   });
 
   final String tripId;
@@ -68,6 +69,9 @@ class TripMapScreen extends ConsumerStatefulWidget {
   final ValueChanged<String>? onTripSelected;
   final ValueChanged<int?>? onActiveDayChanged;
   final GoogleMapsExternalLauncher externalLauncher;
+
+  /// 只畫時間軸目前那天的標記與路線，不帶標題列、日期與控制項，也不改共用的選取日。
+  final bool embedded;
 
   @override
   ConsumerState<TripMapScreen> createState() => _TripMapScreenState();
@@ -126,7 +130,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
             index: index,
             routeDayNum: widget.initialDayNum,
             entryId: widget.initialEntryId,
-            allowAll: true,
+            allowAll: !widget.embedded,
           );
       _viewStartSelection ??= _displaySelection;
       if (isActiveBranch && shared != _lastObservedShared) {
@@ -159,11 +163,65 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
       locationService: widget.locationService,
       locationSettingsOpener: widget.locationSettingsOpener,
       externalLauncher: widget.externalLauncher,
+      embedded: widget.embedded,
       onActiveDayChanged: (dayNum) {
+        if (widget.embedded) return;
         _publishSelectedDay(dayNum);
         widget.onActiveDayChanged?.call(dayNum);
       },
     );
+    final content = Stack(
+      children: [
+        Positioned.fill(
+          child: daysAsync.when(
+            skipError: false,
+            skipLoadingOnReload: false,
+            data: mapView,
+            loading: () => switch (_lastIndex) {
+              final TripDaysIndex index => mapView(index),
+              null when widget.embedded => ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+              ),
+              null => const AppListLoadingSkeleton(),
+            },
+            error: (error, stackTrace) => switch (_lastIndex) {
+              final TripDaysIndex index => mapView(index),
+              null => ColoredBox(color: Theme.of(context).colorScheme.surface),
+            },
+          ),
+        ),
+        if (daysAsync.hasError && !widget.embedded)
+          Center(
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(TpSpacing.s3),
+              child: Padding(
+                padding: const EdgeInsets.all(TpSpacing.s6),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('無法載入日期', textAlign: TextAlign.center),
+                      TextButton(
+                        onPressed: () => unawaited(
+                          ref
+                              .read(tripDaysRetryProvider(widget.tripId))
+                              .retry(),
+                        ),
+                        child: const Text('重試'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (widget.embedded) {
+      return TpMediaBackdropScope(onMedia: true, child: content);
+    }
     return AnnotatedRegion<SystemUiOverlayStyle>(
       key: const ValueKey('trip-map-status-style'),
       value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -191,54 +249,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
               },
             ),
           ),
-          body: Stack(
-            children: [
-              Positioned.fill(
-                child: daysAsync.when(
-                  skipError: false,
-                  skipLoadingOnReload: false,
-                  data: mapView,
-                  loading: () => switch (_lastIndex) {
-                    final TripDaysIndex index => mapView(index),
-                    null => const AppListLoadingSkeleton(),
-                  },
-                  error: (error, stackTrace) => switch (_lastIndex) {
-                    final TripDaysIndex index => mapView(index),
-                    null => ColoredBox(
-                      color: Theme.of(context).colorScheme.surface,
-                    ),
-                  },
-                ),
-              ),
-              if (daysAsync.hasError)
-                Center(
-                  child: Material(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(TpSpacing.s3),
-                    child: Padding(
-                      padding: const EdgeInsets.all(TpSpacing.s6),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('無法載入日期', textAlign: TextAlign.center),
-                            TextButton(
-                              onPressed: () => unawaited(
-                                ref
-                                    .read(tripDaysRetryProvider(widget.tripId))
-                                    .retry(),
-                              ),
-                              child: const Text('重試'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          body: content,
         ),
       ),
     );
@@ -353,6 +364,7 @@ class _TripMapView extends ConsumerStatefulWidget {
     this.locationService,
     this.locationSettingsOpener,
     required this.externalLauncher,
+    required this.embedded,
     required this.onActiveDayChanged,
   });
 
@@ -365,6 +377,7 @@ class _TripMapView extends ConsumerStatefulWidget {
   final Future<bool> Function(TripMapLocationSettingsTarget)?
   locationSettingsOpener;
   final GoogleMapsExternalLauncher externalLauncher;
+  final bool embedded;
   final ValueChanged<int?> onActiveDayChanged;
 
   @override
@@ -399,18 +412,19 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
   double get _daySelectorHeight =>
       TpHorizontalSelector.preferredHeight(context);
 
-  double get _controlsTop =>
-      TpRootGeometry.headerBottom(context) +
-      TpSpacing.s2 +
-      _daySelectorHeight +
-      TpSpacing.s2;
+  double get _controlsTop => widget.embedded
+      ? MediaQuery.paddingOf(context).top + TpSpacing.s4
+      : TpRootGeometry.headerBottom(context) +
+            TpSpacing.s2 +
+            _daySelectorHeight +
+            TpSpacing.s2;
 
   double _mapBottomPadding({required bool hasAccessory}) =>
       (hasAccessory ? _poiAccessoryHeight : 0) +
       TpRootTabGeometry.clearance(context) +
       TpSpacing.s6;
 
-  static const _controlsLength = TpSpacing.tapMin * 2 + TpSpacing.s2;
+  static const _controlsLength = TpSpacing.tapMin * 2;
 
   Axis _controlsAxis({required bool hasAccessory}) =>
       _controlsTop + _controlsLength <=
@@ -419,11 +433,15 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
       ? Axis.vertical
       : Axis.horizontal;
 
-  Size _controlsSize({required bool hasAccessory}) =>
-      switch (_controlsAxis(hasAccessory: hasAccessory)) {
-        Axis.vertical => const Size(TpSpacing.tapMin, _controlsLength),
-        Axis.horizontal => const Size(_controlsLength, TpSpacing.tapMin),
-      };
+  Size _controlsSize({required bool hasAccessory}) => widget.embedded
+      ? Size.zero
+      : switch (_controlsAxis(hasAccessory: hasAccessory)) {
+          Axis.vertical => const Size(TpSpacing.tapMin, _controlsLength),
+          Axis.horizontal => const Size(
+            _controlsLength + TpToolbarActionGroup.innerGap,
+            TpSpacing.tapMin,
+          ),
+        };
 
   EdgeInsets _mapPadding({required bool hasAccessory}) => EdgeInsets.fromLTRB(
     TpSpacing.s10,
@@ -887,7 +905,9 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
   ) {
     final initialCenter =
         _centerForPins(visiblePins) ?? allPins.firstOrNull?.point;
-    final hasAccessory = visibleStops.isNotEmpty || _selectedGooglePoi != null;
+    final hasAccessory =
+        !widget.embedded &&
+        (visibleStops.isNotEmpty || _selectedGooglePoi != null);
     final noticeTop = _controlsTop;
     final controlsSize = _controlsSize(hasAccessory: hasAccessory);
     return Stack(
@@ -903,7 +923,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
               initialPadding: _mapPadding(hasAccessory: hasAccessory),
               onMapReady: _handleMapReady,
               onTap: (_) => _clearGooglePoi(),
-              onGooglePoiSelected: _selectGooglePoi,
+              onGooglePoiSelected: widget.embedded ? null : _selectGooglePoi,
               routes: _buildRoutes(),
               clusterMarkers: visiblePins.length >= 12,
               markers: [
@@ -955,53 +975,53 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
               ),
             ),
           ),
-        Positioned(
-          top: TpRootGeometry.headerBottom(context) + TpSpacing.s2,
-          left: TpSpacing.s3,
-          right: TpSpacing.s3,
-          child: TpHorizontalSelector<int>(
-            semanticLabel: '行程日期',
-            key: const ValueKey('trip-map-day-selector'),
-            value: _selectedTabIndex,
-            options: [
-              TpScopeOption(
-                value: 0,
-                label: '全部',
-                semanticsLabel: '全部，共 ${widget.index.days.length} 天',
-              ),
-              for (final (index, day) in widget.index.days.indexed)
+        if (!widget.embedded)
+          Positioned(
+            top: TpRootGeometry.headerBottom(context) + TpSpacing.s2,
+            left: TpSpacing.s3,
+            right: TpSpacing.s3,
+            child: TpHorizontalSelector<int>(
+              semanticLabel: '行程日期',
+              key: const ValueKey('trip-map-day-selector'),
+              value: _selectedTabIndex,
+              options: [
                 TpScopeOption(
-                  value: index + 1,
-                  label: dayLabel(day.dayNum),
-                  semanticsLabel:
-                      '第 ${day.dayNum} 天，共 ${widget.index.days.length} 天',
-                  key: ValueKey('trip-map-day-${day.dayNum}'),
+                  value: 0,
+                  label: '全部',
+                  semanticsLabel: '全部，共 ${widget.index.days.length} 天',
                 ),
-            ],
-            onSelected: _selectTab,
+                for (final (index, day) in widget.index.days.indexed)
+                  TpScopeOption(
+                    value: index + 1,
+                    label: dayLabel(day.dayNum),
+                    semanticsLabel:
+                        '第 ${day.dayNum} 天，共 ${widget.index.days.length} 天',
+                    key: ValueKey('trip-map-day-${day.dayNum}'),
+                  ),
+              ],
+              onSelected: _selectTab,
+            ),
           ),
-        ),
-        Positioned(
-          top: noticeTop,
-          right: TpSpacing.s4,
-          child: Flex(
-            direction: _controlsAxis(hasAccessory: hasAccessory),
-            mainAxisSize: MainAxisSize.min,
-            spacing: TpSpacing.s2,
-            children: [
-              TripMapTypeButton(
-                key: const ValueKey('trip-map-type-button'),
-                selected: _tilePreset,
-                onSelected: (preset) => setState(() => _tilePreset = preset),
-              ),
-              TripMapLocateButton(
-                key: const ValueKey('trip-map-locate-button'),
-                locating: _locating,
-                onPressed: _locateMe,
-              ),
-            ],
+        if (!widget.embedded)
+          Positioned(
+            top: noticeTop,
+            right: TpSpacing.s4,
+            child: TpToolbarActionGroup(
+              direction: _controlsAxis(hasAccessory: hasAccessory),
+              children: [
+                TripMapTypeButton(
+                  key: const ValueKey('trip-map-type-button'),
+                  selected: _tilePreset,
+                  onSelected: (preset) => setState(() => _tilePreset = preset),
+                ),
+                TripMapLocateButton(
+                  key: const ValueKey('trip-map-locate-button'),
+                  locating: _locating,
+                  onPressed: _locateMe,
+                ),
+              ],
+            ),
           ),
-        ),
         if (visiblePins.isEmpty)
           Positioned(
             top: noticeTop + controlsSize.height + TpSpacing.s4,

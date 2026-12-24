@@ -14,13 +14,11 @@ class AppleRootTabBar extends StatefulWidget {
     super.key,
     required this.selectedIndex,
     required this.onSelected,
-    this.inline = false,
     this.focusNodes,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool inline;
   final List<FocusNode>? focusNodes;
 
   @override
@@ -49,9 +47,7 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
           TpRootTabGeometry.horizontalMargin,
           0,
           TpRootTabGeometry.horizontalMargin,
-          widget.inline
-              ? TpSpacing.s2
-              : TpRootTabGeometry.bottomOffset(context),
+          TpRootTabGeometry.bottomOffset(context),
         ),
         child: _buildBar(context),
       ),
@@ -59,10 +55,8 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
   }
 
   Widget _buildBar(BuildContext context) {
-    final inline = widget.inline;
     final selectedIndex = widget.selectedIndex;
     final tabBar = TpNavigationGlassTabBar(
-      inline: inline,
       selectedIndex: selectedIndex,
       onSelected: _select,
       tabs: [
@@ -99,11 +93,7 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
                     icon: RootTab.values[index].activeIcon,
                     labelFontSize: TpRootTabGeometry.labelFontSize,
                     child: Semantics(
-                      key: ValueKey(
-                        inline
-                            ? 'regular-root-tab-${RootTab.values[index].label}'
-                            : 'root-tab-${RootTab.values[index].label}',
-                      ),
+                      key: ValueKey('root-tab-${RootTab.values[index].label}'),
                       label: RootTab.values[index].label,
                       selected: index == selectedIndex,
                       button: true,

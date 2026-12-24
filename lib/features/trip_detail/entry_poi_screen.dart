@@ -8,6 +8,7 @@ import '../../api/api_error.dart';
 import '../../api/providers.dart';
 import '../../api/trip_repository.dart' show CustomEntryPoi;
 import '../../app/adaptive.dart';
+import '../../app/right_pane.dart';
 import '../../app/app_feedback.dart';
 import '../../app/error_message.dart';
 import '../../app/irreversible_action.dart';
@@ -392,7 +393,7 @@ class EntryPoiScreen extends ConsumerWidget {
     final dismissalLocked = ValueNotifier(false);
     final hasUnsavedChanges = ValueNotifier(false);
     try {
-      await showAppSelectionSheet<_EntryPoiPick>(
+      await _openPoiPicker(
         context,
         title: '選擇地點',
         dismissalLocked: dismissalLocked,
@@ -444,7 +445,7 @@ class EntryPoiScreen extends ConsumerWidget {
     final dismissalLocked = ValueNotifier(false);
     final hasUnsavedChanges = ValueNotifier(false);
     try {
-      await showAppSelectionSheet<_EntryPoiPick>(
+      await _openPoiPicker(
         context,
         title: '選擇地點',
         dismissalLocked: dismissalLocked,
@@ -488,6 +489,69 @@ class EntryPoiScreen extends ConsumerWidget {
       hasUnsavedChanges.dispose();
     }
   }
+}
+
+Future<_EntryPoiPick?> _openPoiPicker(
+  BuildContext context, {
+  required String title,
+  required ValueNotifier<bool> dismissalLocked,
+  required ValueNotifier<bool> hasUnsavedChanges,
+  required Widget Function(BuildContext, ValueChanged<_EntryPoiPick>) builder,
+}) => AppRightPane.contentOf(context) == null
+    ? showAppSelectionSheet<_EntryPoiPick>(
+        context,
+        title: title,
+        dismissalLocked: dismissalLocked,
+        hasUnsavedChanges: hasUnsavedChanges,
+        builder: builder,
+      )
+    : AppRightPane.push<_EntryPoiPick>(
+        context,
+        (_) => _PoiPickerPane(
+          title: title,
+          dismissalLocked: dismissalLocked,
+          hasUnsavedChanges: hasUnsavedChanges,
+          builder: builder,
+        ),
+      );
+
+class _PoiPickerPane extends StatefulWidget {
+  const _PoiPickerPane({
+    required this.title,
+    required this.dismissalLocked,
+    required this.hasUnsavedChanges,
+    required this.builder,
+  });
+
+  final String title;
+  final ValueNotifier<bool> dismissalLocked;
+  final ValueNotifier<bool> hasUnsavedChanges;
+  final Widget Function(BuildContext, ValueChanged<_EntryPoiPick>) builder;
+
+  @override
+  State<_PoiPickerPane> createState() => _PoiPickerPaneState();
+}
+
+class _PoiPickerPaneState extends State<_PoiPickerPane> {
+  final _dismissController = AppUnsavedChangesController();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      widget.dismissalLocked,
+      widget.hasUnsavedChanges,
+    ]),
+    builder: (context, child) => AppUnsavedChangesGuard(
+      controller: _dismissController,
+      hasChanges: widget.hasUnsavedChanges.value,
+      dismissalEnabled: !widget.dismissalLocked.value,
+      child: child!,
+    ),
+    child: Scaffold(
+      appBar: TpAppBar(role: TpAppBarRole.detail, title: Text(widget.title)),
+      body: widget.builder(context, Navigator.of(context).pop),
+    ),
+  );
 }
 
 class _EntryPoiPick {

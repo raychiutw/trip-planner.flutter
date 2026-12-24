@@ -8,8 +8,6 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart'
     show
         CupertinoIcons,
-        CupertinoActionSheet,
-        CupertinoAlertDialog,
         CupertinoDatePicker,
         CupertinoDatePickerMode,
         CupertinoDialogAction;
@@ -20,6 +18,7 @@ import 'package:dio/dio.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/auth_repository.dart' show AccountDeletionPreview;
@@ -535,6 +534,114 @@ Future<void> _resetErrorBanner(WidgetTester tester) async {
   showAppError(context, '');
   ScaffoldMessenger.of(context).removeCurrentMaterialBanner();
   await tester.pump();
+}
+
+/// iPad 直向與橫向，[higPadScenes] 兩種都要跑。
+const higPadSizes = [Size(834, 1194), Size(1194, 834)];
+
+/// 只在 iPad 寬度成立的場景（#768）；不列入以手機量測的 [higScenes]。
+List<HigScene> higPadScenes() => [
+  const HigScene('pad-trips-list', '#768', location: '/trips'),
+  HigScene(
+    'pad-sidebar',
+    '#768',
+    location: '/trips/okinawa',
+    act: _showSidebar,
+    proof: () => find.byKey(const ValueKey('trip-sidebar-item-okinawa')),
+  ),
+  const HigScene('pad-timeline', '#768', location: '/trips/okinawa'),
+  const HigScene(
+    'pad-trip-create',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+  ),
+  HigScene(
+    'pad-trip-create-discard-menu',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+    act: (tester, f) async {
+      await _addOkinawa(tester);
+      await tester.tap(find.byTooltip('取消'));
+      await higSettle(tester);
+    },
+    proof: () => find.text('捨棄變更'),
+  ),
+  HigScene(
+    'pad-trip-edit',
+    'flutter#753',
+    location: '/trips/okinawa',
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-actions-menu');
+      await _tapKey(tester, 'trip-action-edit-info');
+    },
+    proof: () => find.byKey(const ValueKey('edit-done')),
+  ),
+  HigScene(
+    'pad-pane-edit',
+    '#768',
+    location: '/trips/okinawa',
+    stub: _entryDetailOk,
+    act: (tester, f) async {
+      await _tapKeyPrefix(tester, 'entry-more-');
+      await _tapKeyPrefix(tester, 'entry-edit-');
+    },
+    proof: () => _inRightPane(find.text('管理地點')),
+  ),
+  HigScene(
+    'pad-pane-move',
+    '#768',
+    location: '/trips/okinawa',
+    act: (tester, f) async {
+      await _tapKeyPrefix(tester, 'entry-more-');
+      await _tapKeyPrefix(tester, 'entry-move-');
+    },
+    proof: () => _inRightPane(find.text('移到其他 Day')),
+  ),
+  HigScene(
+    'pad-pane-share',
+    '#768',
+    location: '/trips/okinawa',
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-actions-menu');
+      await _tapKey(tester, 'trip-action-share');
+    },
+    proof: () => _inRightPane(find.text('分享連結')),
+  ),
+  HigScene(
+    'pad-pane-audit',
+    '#768',
+    location: '/trips/okinawa',
+    stub: (f) => when(
+      () => f.fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
+    ).thenAnswer((_) async => const <TripAuditRow>[]),
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-actions-menu');
+      await _tapKey(tester, 'trip-action-audit');
+    },
+    proof: () => _inRightPane(find.text('異動紀錄')),
+  ),
+  const HigScene('pad-map', '#768', location: '/trips/okinawa/map'),
+  const HigScene('pad-expense', '#768', location: '/expense'),
+  HigScene(
+    'pad-ax-sidebar-3x',
+    '#768',
+    location: '/trips/okinawa',
+    textScale: 3,
+    act: _showSidebar,
+    proof: () => find.byKey(const ValueKey('sidebar-tab-行程')),
+  ),
+];
+
+Finder _inRightPane(Finder matching) => find.descendant(
+  of: find.byKey(const ValueKey('app-right-pane')),
+  matching: matching,
+);
+
+Future<void> _showSidebar(WidgetTester tester, HigFakes f) async {
+  if (find.byKey(const ValueKey('app-sidebar')).evaluate().isNotEmpty) return;
+  await _tapKey(tester, 'app-sidebar-open');
 }
 
 /// 以 [mode] 把 [scene] 跑到定位並呼叫 [capture]。
@@ -1100,7 +1207,7 @@ List<HigScene> higScenes() => [
       await _tapKeyPrefix(tester, 'my-bot-row-access-token:');
       await _tapKey(tester, 'my-bot-revoke');
     },
-    proof: () => find.byType(CupertinoAlertDialog),
+    proof: () => find.byType(TpAlertDialog),
   ),
 
   // ── 行程列表／建立／編輯 ──
@@ -1878,7 +1985,7 @@ List<HigScene> higScenes() => [
       await _tapKey(tester, 'trip-card-more-okinawa');
       await _tapKey(tester, 'trip-menu-delete-okinawa');
     },
-    proof: () => find.byType(CupertinoActionSheet),
+    proof: () => find.byType(TpActionSheet),
   ),
   // ── 彈出層補強（#531 驗證缺口：日期與時間選擇器、sheet、確認框、通知）──
   HigScene(
@@ -1943,7 +2050,7 @@ List<HigScene> higScenes() => [
       await _tapKeyPrefix(tester, 'favorite-remove-');
     },
     proof: () => find.descendant(
-      of: find.byType(CupertinoAlertDialog),
+      of: find.byType(TpAlertDialog),
       matching: find.textContaining('移除「'),
     ),
   ),

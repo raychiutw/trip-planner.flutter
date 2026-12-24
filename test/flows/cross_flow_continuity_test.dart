@@ -8,7 +8,9 @@ import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart' show CupertinoDialogAction;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
@@ -19,12 +21,15 @@ import 'package:tripline/api/cache/cache_store.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tripline/app/router.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
+import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
 
 import '../support/app_flow_fixture.dart';
 
 const _compact = Size(390, 844);
 const _regular = Size(1024, 768);
+const _padPortrait = Size(834, 1194);
+const _padLandscape = Size(1194, 834);
 
 void _setView(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -84,6 +89,37 @@ void _expectSidebarSelected(WidgetTester tester, String tripId) {
   );
 }
 
+Future<void> _openEntryEdit(WidgetTester tester, int entryId) async {
+  final more = find.byKey(ValueKey('entry-more-$entryId'));
+  await tester.ensureVisible(more);
+  await tester.pumpAndSettle();
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey('entry-edit-$entryId')));
+  await tester.pumpAndSettle();
+}
+
+final _pane = find.byKey(const ValueKey('app-right-pane'));
+final _discardPrompt = find.text('捨棄未儲存的變更？');
+final _draftField = find.byKey(const ValueKey('entry-edit-desc'));
+
+Future<void> _typeDraft(WidgetTester tester, String text) async {
+  await tester.enterText(_draftField, text);
+  await tester.pump();
+}
+
+Future<void> _keepEditing(WidgetTester tester) async {
+  expect(_discardPrompt, findsOneWidget);
+  await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _discard(WidgetTester tester) async {
+  expect(_discardPrompt, findsOneWidget);
+  await tester.tap(find.widgetWithText(CupertinoDialogAction, '捨棄'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('流程5-a iPad resize：Trip／Day 選擇與導覽堆疊不重置', (tester) async {
     _setView(tester, _compact);
@@ -98,9 +134,9 @@ void main() {
     tester.view.physicalSize = _regular;
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const ValueKey('trip-regular-split-view')),
+      find.byKey(const ValueKey('app-sidebar')),
       findsOneWidget,
-      reason: 'regular 寬度要走分欄',
+      reason: '1024 以上固定顯示側欄',
     );
     expect(router.state.uri.toString(), location);
     expect(find.text('首里城'), findsOneWidget);
@@ -109,7 +145,7 @@ void main() {
 
     tester.view.physicalSize = _compact;
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('trip-regular-split-view')), findsNothing);
+    expect(find.byKey(const ValueKey('app-sidebar')), findsNothing);
     expect(router.state.uri.toString(), location);
     expect(find.text('首里城'), findsOneWidget);
     _expectDaySelected(2, of: 2);
@@ -156,6 +192,320 @@ void main() {
         reason: '$size 草稿要保留',
       );
     }
+  });
+
+  for (final size in [_padLandscape, _padPortrait]) {
+    testWidgets('iPad 編輯停留點開在右欄，時間軸仍看得到也操作得到 $size', (tester) async {
+      _setView(tester, size);
+      final semantics = tester.ensureSemantics();
+      final fixture = _signedInFixture();
+      await _pumpApp(tester, fixture);
+      await _openOkinawaDay2(tester);
+      await _openEntryEdit(tester, 21);
+      _expectDaySelected(2, of: 2);
+
+      final pane = tester.getRect(_pane);
+      final day = tester.getRect(find.byKey(const ValueKey('entry-21')));
+      expect(pane.right, size.width);
+      expect(day.right, lessThanOrEqualTo(pane.left));
+      expect(day.width, greaterThan(300));
+
+      await tester.tap(find.byKey(const ValueKey('day-pill-1')));
+      await tester.pumpAndSettle();
+      expect(_pane, findsOneWidget);
+      expect(_draftField, findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+      await tester.pumpAndSettle();
+      expect(_pane, findsNothing, reason: '沒有改動就直接關閉');
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('右欄有草稿時，縮放、旋轉與換主分頁都保留內容', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    final longDays = [
+      releaseSmokeDays.first,
+      TripDay(
+        id: 2,
+        dayNum: 2,
+        title: '首里散策',
+        version: 0,
+        timeline: [
+          releaseSmokeDays[1].timeline.single,
+          for (var i = 1; i < 25; i++)
+            TimelineEntry(
+              id: 200 + i,
+              sortOrder: i,
+              version: 0,
+              title: '景點 $i',
+              master: EntryPoiInfo(poiId: 2000 + i, name: '景點 $i'),
+            ),
+        ],
+      ),
+    ];
+    when(
+      () => fixture.trips.watchDays('okinawa'),
+    ).thenAnswer((_) => Stream.value(longDays));
+    when(
+      () => fixture.trips.fetchDaySummaries('okinawa'),
+    ).thenAnswer((_) async => longDays);
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    await _typeDraft(tester, '右欄草稿');
+
+    double scrollOffset() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('trip-timeline-scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    final offset = scrollOffset();
+    expect(offset, greaterThan(0));
+    for (final size in [_padPortrait, _compact, _padPortrait, _padLandscape]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(TextField, '右欄草稿'),
+        findsOneWidget,
+        reason: '$size',
+      );
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+    expect(scrollOffset(), closeTo(offset, 0.1));
+
+    await tester.tap(find.byKey(const ValueKey('sidebar-tab-Bot')));
+    await tester.pumpAndSettle();
+    expect(_discardPrompt, findsNothing);
+    expect(_draftField, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('sidebar-tab-行程')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '右欄草稿'), findsOneWidget);
+  });
+
+  testWidgets('縮成手機寬度時右欄蓋滿畫面，關閉後回到時間軸', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    tester.view.physicalSize = _compact;
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_pane).width, _compact.width);
+
+    await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+    await tester.pumpAndSettle();
+    expect(_pane, findsNothing);
+    expect(find.text('首里城'), findsOneWidget);
+  });
+
+  testWidgets('右欄有草稿時，換停留點、換行程、回清單與 Esc 都先確認', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    await _typeDraft(tester, '不能不見');
+    final router = _routerOf(tester);
+    final location = router.state.uri.toString();
+
+    Future<void> tapKey(String key) async {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    final leaving = <String, Future<void> Function()>{
+      '換停留點': () => _openEntryEdit(tester, 11),
+      '換行程': () => tapKey('trip-sidebar-item-tokyo'),
+      '再按目前分頁': () => tapKey('sidebar-tab-行程'),
+      '關閉': () => tapKey('tp-app-bar-cancel'),
+      'Esc': () async {
+        await tester.tap(_draftField);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      },
+      '系統返回': () async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      },
+    };
+    for (final MapEntry(key: name, value: leave) in leaving.entries) {
+      await leave();
+      expect(_discardPrompt, findsOneWidget, reason: name);
+      await _keepEditing(tester);
+      expect(
+        find.widgetWithText(TextField, '不能不見'),
+        findsOneWidget,
+        reason: name,
+      );
+      expect(router.state.uri.toString(), location, reason: name);
+    }
+
+    await tapKey('trip-sidebar-item-tokyo');
+    await _discard(tester);
+    expect(_pane, findsNothing);
+    expect(router.state.uri.path, '/trips/tokyo');
+  });
+
+  testWidgets('右欄有草稿時在地圖換了行程，回來先確認，留下就停在原行程', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    await _typeDraft(tester, '跨分頁草稿');
+
+    await tester.tap(find.byKey(const ValueKey('sidebar-tab-地圖')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-title-button')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-picker-item-tokyo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sidebar-tab-行程')));
+    await tester.pumpAndSettle();
+    await _keepEditing(tester);
+    expect(find.widgetWithText(TextField, '跨分頁草稿'), findsOneWidget);
+    expect(_routerOf(tester).state.uri.path, '/trips/okinawa');
+    expect(_discardPrompt, findsNothing);
+  });
+
+  testWidgets('管理地點與換景點在右欄內推入，返回後草稿還在', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    when(
+      () => fixture.trips.watchEntry(tripId: 'okinawa', entryId: 21),
+    ).thenAnswer((_) => Stream.value(releaseSmokeDays[1].timeline.single));
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    await _typeDraft(tester, '底層草稿');
+
+    final manage = find.byKey(const ValueKey('entry-edit-manage-pois'));
+    await tester.ensureVisible(manage);
+    await tester.pumpAndSettle();
+    await tester.tap(manage);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: _pane, matching: find.text('地點管理')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('entry-21')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('add-alternate')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: _pane, matching: find.text('選擇地點')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+    await tester.pumpAndSettle();
+    await _keepEditing(tester);
+
+    for (final title in ['選擇地點', '地點管理']) {
+      expect(find.text(title), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+      await tester.pumpAndSettle();
+    }
+    expect(find.widgetWithText(TextField, '底層草稿'), findsOneWidget);
+  });
+
+  testWidgets('移動、複製、分享連結與異動紀錄在 iPad 都開在右欄', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    when(
+      () => fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
+    ).thenAnswer((_) async => const []);
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+
+    Future<void> choose(String menu, String item) async {
+      await tester.ensureVisible(find.byKey(ValueKey(menu)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(menu)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(item)));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (menu, item, title) in [
+      ('entry-more-21', 'entry-move-21', '移到其他 Day'),
+      ('entry-more-21', 'entry-copy-21', '複製停留點'),
+      ('trip-actions-menu', 'trip-action-share', '分享連結'),
+      ('trip-actions-menu', 'trip-action-audit', '異動紀錄'),
+    ]) {
+      await choose(menu, item);
+      expect(
+        find.descendant(of: _pane, matching: find.text(title)),
+        findsOneWidget,
+        reason: title,
+      );
+      expect(find.byKey(const ValueKey('entry-21')), findsOneWidget);
+    }
+  });
+
+  testWidgets('右欄的分享連結填到一半，換成異動紀錄前先確認', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    when(
+      () => fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
+    ).thenAnswer((_) async => const []);
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+
+    Future<void> choose(String item) async {
+      await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(item)));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('trip-action-share');
+    await tester.ensureVisible(find.byKey(const ValueKey('share-anonymous')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('share-anonymous')));
+    await tester.pumpAndSettle();
+    await choose('trip-action-audit');
+    await _keepEditing(tester);
+    expect(find.text('分享連結'), findsOneWidget);
+
+    await choose('trip-action-audit');
+    await _discard(tester);
+    expect(find.text('分享連結'), findsNothing);
+    expect(find.text('異動紀錄'), findsOneWidget);
+  });
+
+  testWidgets('最寬的版面沒開右欄時顯示那天的地圖，窄一級時主區滿版', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+    final map = find.byKey(const ValueKey('app-right-pane-idle'));
+    expect(map, findsOneWidget);
+    expect(
+      find.descendant(
+        of: map,
+        matching: find.byKey(const ValueKey('trip-map-day-selector')),
+      ),
+      findsNothing,
+    );
+    _expectDaySelected(2, of: 2);
+
+    tester.view.physicalSize = _padPortrait;
+    await tester.pumpAndSettle();
+    expect(map, findsNothing);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('app-main-pane'))).width,
+      _padPortrait.width,
+    );
   });
 
   testWidgets('流程5-c iPad resize：停在 Bot 頁不跳回其他分頁', (tester) async {

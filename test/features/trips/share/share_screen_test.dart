@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
@@ -696,8 +697,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey(action)));
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsOneWidget, reason: action);
-      expect(find.byType(CupertinoAlertDialog), findsNothing, reason: action);
+      expect(find.byType(TpActionSheet), findsOneWidget, reason: action);
+      expect(find.byType(TpAlertDialog), findsNothing, reason: action);
       await tester.tap(
         find.widgetWithText(CupertinoActionSheetAction, '取消').last,
       );
@@ -1034,7 +1035,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('share-rotate-1')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     expect(find.textContaining('舊連結'), findsOneWidget);
     await tester.tap(
       find.widgetWithText(CupertinoActionSheetAction, '取消').last,

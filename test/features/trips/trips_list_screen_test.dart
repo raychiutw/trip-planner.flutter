@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
@@ -851,7 +852,7 @@ void main() {
 
       expectMenuLabels();
       expect(find.text('取消'), findsNothing, reason: '不再是底部動作表');
-      expect(find.byType(CupertinoActionSheet), findsNothing);
+      expect(find.byType(TpActionSheet), findsNothing);
       expect(find.bySemanticsLabel('共編設定'), findsOneWidget);
 
       final share = tester.getRect(
@@ -1430,7 +1431,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
       expect(
         tester
             .widget<CupertinoDialogAction>(
@@ -1441,7 +1442,7 @@ void main() {
       );
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('刪除'),
         ),
       );
@@ -1479,7 +1480,7 @@ void main() {
       // 點「刪除行程」→ action sheet 確認
       await tester.tap(find.text('刪除行程'));
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
 
       // 確認刪除 → 呼叫 repository.deleteTrip + 清單 refresh
       await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '刪除'));
@@ -1510,7 +1511,7 @@ void main() {
       await tester.tap(find.text('刪除行程'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
       expect(
         tester
             .widget<CupertinoActionSheetAction>(
@@ -1639,7 +1640,7 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       verifyNever(() => mockTripRepository.deleteTrip(any()));
     });
   });

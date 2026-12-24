@@ -3,7 +3,7 @@
 /// 產生截圖：
 /// `flutter test test/flows/hig_scene_look_test.dart --dart-define=HIG_SHOTS=<資料夾>`
 /// 可再加 `--dart-define=HIG_SCENES=trips-list,trip-timeline`（省略＝本檔的代表場景，
-/// `all`＝全部）與 `--dart-define=HIG_PAD=true`。截圖模式只輸出圖檔與違規，不下斷言。
+/// `all`＝全部）與 `--dart-define=HIG_PAD=true`。`pad-` 開頭的場景固定出 iPad 直向與橫向。截圖模式只輸出圖檔與違規，不下斷言。
 library;
 
 import 'dart:io';
@@ -56,6 +56,10 @@ const _scenes = [
   'public-share',
   'offline-banner-pending',
   'sync-conflict-sheet',
+  'favorites-remove-confirm',
+  'trip-delete-confirm',
+  'trip-edit-finish-blocked-confirm',
+  'account-delete-dialog',
 ];
 
 const _axScenes = [
@@ -113,7 +117,12 @@ ColorScheme _schemeOf(_Mode mode) =>
 Future<void> _loadShotFonts(WidgetTester tester) => tester.runAsync(() async {
   Future<ByteData> file(String path) async =>
       ByteData.sublistView(File(path).readAsBytesSync());
-  for (final family in ['Roboto', 'CupertinoSystemText', 'FlutterTest']) {
+  for (final family in [
+    'Roboto',
+    'CupertinoSystemText',
+    'CupertinoSystemDisplay',
+    'FlutterTest',
+  ]) {
     final loader = FontLoader(family);
     for (final weight in ['Regular', 'Bold']) {
       loader.addFont(
@@ -145,16 +154,24 @@ Future<void> _shoot(WidgetTester tester, String name) async {
 }
 
 void main() {
-  final byName = {for (final scene in higScenes()) scene.name: scene};
+  final padNames = [for (final scene in higPadScenes()) scene.name];
+  final byName = {
+    for (final scene in [...higScenes(), ...higPadScenes()]) scene.name: scene,
+  };
   final selected = _sceneNames == 'all'
       ? byName.keys.toList()
       : _sceneNames.isNotEmpty
       ? _sceneNames.split(',')
       : null;
 
-  void check(String sceneName, _Mode mode) {
-    testWidgets('$sceneName（${mode.name}）符合共用外觀', (tester) async {
-      tester.view.physicalSize = _pad
+  void checkAt(String sceneName, _Mode mode, Size? padSize) {
+    final device = padSize == null
+        ? (_pad ? 'pad' : 'phone')
+        : '${padSize.width.round()}x${padSize.height.round()}';
+    testWidgets('$sceneName（${mode.name}，$device）符合共用外觀', (tester) async {
+      tester.view.physicalSize = padSize != null
+          ? padSize * 2
+          : _pad
           ? const Size(2048, 1536)
           : const Size(786, 1704);
       tester.view.devicePixelRatio = 2;
@@ -175,10 +192,7 @@ void main() {
           );
           reds = redTexts(tester, scheme);
           if (_shotsDir.isNotEmpty) {
-            await _shoot(
-              tester,
-              '$sceneName-${_pad ? 'pad' : 'phone'}-${mode.name}',
-            );
+            await _shoot(tester, '$sceneName-$device-${mode.name}');
           }
         },
         highContrast: mode.highContrast,
@@ -186,7 +200,9 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
       if (_shotsDir.isNotEmpty) {
-        debugPrint('LOOK\t$sceneName\t${mode.name}\t$violations\t$reds');
+        debugPrint(
+          'LOOK\t$sceneName\t$device\t${mode.name}\t$violations\t$reds',
+        );
         return;
       }
       expect(violations, isEmpty);
@@ -198,7 +214,14 @@ void main() {
     }, timeout: const Timeout(Duration(seconds: 90)));
   }
 
-  for (final name in selected ?? _scenes) {
+  void check(String sceneName, _Mode mode) {
+    final sizes = padNames.contains(sceneName) ? higPadSizes : [null];
+    for (final size in sizes) {
+      checkAt(sceneName, mode, size);
+    }
+  }
+
+  for (final name in selected ?? [..._scenes, ...padNames]) {
     check(name, _light);
     check(name, _dark);
   }

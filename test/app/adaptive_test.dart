@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_action_item.dart';
@@ -255,9 +256,7 @@ void main() {
     expect(await result, isNull);
   });
 
-  testWidgets('iOS → CupertinoAlertDialog + 破壞性 action;確認回傳 true', (
-    tester,
-  ) async {
+  testWidgets('iOS → TpAlertDialog + 破壞性 action;確認回傳 true', (tester) async {
     late Future<bool> future;
     await tester.pumpWidget(
       host(TargetPlatform.iOS, (context) {
@@ -273,7 +272,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     final actions = tester
         .widgetList<CupertinoDialogAction>(find.byType(CupertinoDialogAction))
@@ -303,7 +302,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     final actions = tester
         .widgetList<CupertinoDialogAction>(find.byType(CupertinoDialogAction))
         .toList();
@@ -311,7 +310,7 @@ void main() {
     expect(actions.last.isDestructiveAction, isTrue);
   });
 
-  testWidgets('Android → CupertinoAlertDialog;取消回傳 false', (tester) async {
+  testWidgets('Android → TpAlertDialog;取消回傳 false', (tester) async {
     late Future<bool> future;
     await tester.pumpWidget(
       host(TargetPlatform.android, (context) {
@@ -321,7 +320,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
 
     await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
@@ -401,8 +400,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpActionSheet), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsNothing);
       expect(find.text('刪除停留點'), findsOneWidget);
       expect(find.textContaining('相關交通時間將重新計算'), findsOneWidget);
 
@@ -536,7 +535,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // 先確認放大真的傳到了 sheet —— 否則下面的「不捲動」是恆真的假綠燈。
-        final sheet = find.byType(CupertinoActionSheet);
+        final sheet = find.byType(TpActionSheet);
         expect(tester.getSize(sheet).height, greaterThan(300));
 
         final scrollables = find.descendant(
@@ -591,8 +590,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
-      expect(find.byType(CupertinoActionSheet), findsNothing);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsNothing);
 
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
       await tester.pumpAndSettle();
@@ -646,8 +645,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsNothing);
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsNothing);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
 
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
       await tester.pumpAndSettle();
@@ -666,12 +665,12 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpActionSheet), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsNothing);
     });
   });
 
-  testWidgets('iOS → CupertinoActionSheet;選破壞性動作回傳其值', (tester) async {
+  testWidgets('iOS → TpActionSheet;選破壞性動作回傳其值', (tester) async {
     late Future<String?> future;
     await tester.pumpWidget(
       host(TargetPlatform.iOS, (context) {
@@ -692,13 +691,13 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '刪除'));
     await tester.pumpAndSettle();
     expect(await future, 'delete');
   });
 
-  testWidgets('Android → CupertinoActionSheet;取消回傳 null', (tester) async {
+  testWidgets('Android → TpActionSheet;取消回傳 null', (tester) async {
     late Future<String?> future;
     await tester.pumpWidget(
       host(TargetPlatform.android, (context) {
@@ -713,7 +712,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '取消'));
     await tester.pumpAndSettle();
@@ -743,7 +742,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     final disabledAction = find.widgetWithText(
       CupertinoActionSheetAction,
       '刪除',
@@ -860,7 +859,7 @@ void main() {
     await tester.tap(find.text('暫不可用'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     expect(completed, isFalse);
   });
 
@@ -967,7 +966,7 @@ void main() {
     await tester.tap(find.text('close twice'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
   });
 
   Widget searchHost(TargetPlatform platform, TextEditingController controller) {

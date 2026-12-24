@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/providers.dart';
 import '../theme/tokens.dart';
 import '../ui/tp_button.dart';
+import '../ui/tp_dialog.dart';
 import 'adaptive.dart';
 import 'app_lock.dart';
 import 'clock.dart';
@@ -175,7 +176,7 @@ class _AppLockHostState extends ConsumerState<AppLockHost> {
   }
 }
 
-/// 沒有 Navigator 可用時的 iOS 提示框：scrim 加 [CupertinoAlertDialog]。
+/// 沒有 Navigator 可用時的 iOS 提示框：scrim 加 [TpAlertDialog]。
 class _HostDialog extends StatelessWidget {
   const _HostDialog({
     required this.dialogKey,
@@ -204,7 +205,7 @@ class _HostDialog extends StatelessWidget {
     child: ColoredBox(
       color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.4),
       child: Center(
-        child: CupertinoAlertDialog(
+        child: TpAlertDialog(
           key: dialogKey,
           title: Text(title),
           content: Text(message),

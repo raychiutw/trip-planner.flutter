@@ -29,6 +29,8 @@ void main() {
   testWidgets('已登入時顯示 5-tab Liquid Glass root bar 與 Account 入口', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final mockTripRepository = _MockTripRepository();
     when(mockTripRepository.watchMyTrips).thenAnswer((_) => Stream.value([]));
 
@@ -97,6 +99,8 @@ void main() {
   });
 
   testWidgets('外觀模式切換會立即套用到 App 根節點與已登入內容', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final mockTripRepository = _MockTripRepository();
     when(mockTripRepository.watchMyTrips).thenAnswer((_) => Stream.value([]));
     final container = ProviderContainer(
