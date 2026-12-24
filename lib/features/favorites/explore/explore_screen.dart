@@ -125,6 +125,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       ).withSidebarButton(),
       body: AppAdaptiveContent(
         maxWidth: AppContentWidth.conversation,
+        alignStart: true,
         contentKey: const ValueKey('explore-content'),
         child: Column(
           children: [
