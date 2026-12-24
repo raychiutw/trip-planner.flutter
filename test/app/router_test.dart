@@ -2354,6 +2354,8 @@ void main() {
     expect(find.byType(EntryAddRouteScreen), findsOneWidget);
     expect(find.text('搜尋'), findsOneWidget);
 
+    container.read(appRouterProvider).go('/trips/trip-1');
+    await tester.pumpAndSettle();
     container
         .read(appRouterProvider)
         .go('/trip/trip-1/add-stop?day=1&region=%E6%B2%96%E7%B9%A9');
@@ -2363,6 +2365,7 @@ void main() {
       find.byType(EntryAddRouteScreen),
     );
     expect(regionalAddStop.initialRegion, '沖繩');
+    expect(find.text('沖繩'), findsOneWidget);
 
     container
         .read(appRouterProvider)

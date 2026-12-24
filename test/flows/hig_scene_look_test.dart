@@ -56,6 +56,12 @@ const _scenes = [
   'trip-edit-publish-confirm',
   'trip-edit-save-failed',
   'entry-add',
+  'entry-add-with-custom',
+  'entry-add-custom-incomplete',
+  'entry-add-partly-failed',
+  'entry-add-custom',
+  'entry-add-address-candidates',
+  'entry-add-address-missing',
   'entry-edit',
   'favorites',
   'explore',
@@ -115,6 +121,7 @@ const _axScenes = [
   'ax-expense-2x',
   'ax-expense-add-2x',
   'ax-settlement-2x',
+  'ax-entry-add-custom-2x',
 ];
 
 typedef _Mode = ({
@@ -152,7 +159,9 @@ const _accessible = [
 ];
 
 /// 紅字只能是錯誤、刪除類動作與緊急聯絡。
-final _redAllowed = RegExp('刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|無法|無效|過期|緊急|衝突|不正確|未分配');
+final _redAllowed = RegExp(
+  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配',
+);
 
 ColorScheme _schemeOf(_Mode mode) =>
     (mode.theme == ThemeMode.dark

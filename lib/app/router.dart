@@ -191,17 +191,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             PublicShareScreen(token: state.pathParameters['token']!),
       ),
-      // 停留點新增/編輯/複製/移動:shell 外整頁 modal(沒有分頁列),網址不變。
+      // 停留點新增是視窗;編輯/複製/移動是 shell 外整頁 modal(沒有分頁列),網址不變。
       GoRoute(
         path: '/trips/:tripId/entries/new',
-        pageBuilder: (context, state) => _modalPage(
-          EntryAddRouteScreen(
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          key: state.pageKey,
+          fallbackLocation:
+              '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}',
+          child: EntryAddRouteScreen(
             tripId: state.pathParameters['tripId']!,
             initialDayNum: int.tryParse(state.uri.queryParameters['day'] ?? ''),
             initialMode: _entryAddModeFromQuery(
               state.uri.queryParameters['mode'],
             ),
             initialRegion: state.uri.queryParameters['region'],
+            mapBuilder: mapBuilder,
           ),
         ),
       ),

@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_navigation_flutter/google_navigation_flutter.dart'
     as nav;
 
@@ -108,6 +109,12 @@ class _TripMapMobileCanvasState extends State<_TripMapMobileCanvas> {
       initialMapToolbarEnabled: false,
       initialZoomControlsEnabled: false,
       initialPadding: widget.config.initialPadding,
+      gestureRecognizers: {
+        if (widget.config.claimsGestures)
+          const Factory<OneSequenceGestureRecognizer>(
+            EagerGestureRecognizer.new,
+          ),
+      },
       onMapClicked: (point) => widget.config.onTap?.call(_fromNative(point)),
       onPoiClicked: (poi) => widget.config.onGooglePoiSelected?.call(
         GoogleMapPoiSelection(
