@@ -868,19 +868,21 @@ Future<T?> showAppSelectionSheet<T>(
           TpSheetHeader(
             title: title,
             leading: dismissalLocked == null
-                ? TpToolbarTextButton(
+                ? TpToolbarGlassButton(
                     key: const ValueKey('app-selection-cancel'),
-                    label: '取消',
+                    tooltip: '取消',
                     onPressed: () => unawaited(close()),
+                    child: const Icon(CupertinoIcons.xmark, size: 19),
                   )
                 : AnimatedBuilder(
                     animation: dismissalLocked,
-                    builder: (_, _) => TpToolbarTextButton(
+                    builder: (_, _) => TpToolbarGlassButton(
                       key: const ValueKey('app-selection-cancel'),
-                      label: '取消',
+                      tooltip: '取消',
                       onPressed: dismissalLocked.value
                           ? null
                           : () => unawaited(close()),
+                      child: const Icon(CupertinoIcons.xmark, size: 19),
                     ),
                   ),
           ),
@@ -1054,7 +1056,10 @@ class _RegularAppSheetState<T> extends State<_RegularAppSheet<T>> {
         clipBehavior: Clip.antiAlias,
         settings: tpSheetGlassSettings(context),
         quality: tpGlassQuality(context),
-        child: widget.builder(context, _close),
+        child: ColoredBox(
+          color: Theme.of(context).colorScheme.surface,
+          child: widget.builder(context, _close),
+        ),
       ),
     );
     return _withEscapeDismiss(
@@ -1360,19 +1365,22 @@ class _AppContentSheet<T> extends StatelessWidget {
                       children: [
                         TpSheetHeader(
                           title: title,
-                          trailing: KeyedSubtree(
-                            key: const ValueKey('app-large-sheet-close'),
-                            child: TpToolbarGlassButton(
-                              key: const ValueKey('app-sheet-close'),
-                              tooltip: MaterialLocalizations.of(
-                                pageContext,
-                              ).closeButtonTooltip,
-                              onPressed: dismissible
-                                  ? () => unawaited(onClose())
-                                  : null,
-                              child: const Icon(CupertinoIcons.xmark, size: 19),
-                            ),
-                          ),
+                          trailing: !dismissible
+                              ? null
+                              : KeyedSubtree(
+                                  key: const ValueKey('app-large-sheet-close'),
+                                  child: TpToolbarGlassButton(
+                                    key: const ValueKey('app-sheet-close'),
+                                    tooltip: MaterialLocalizations.of(
+                                      pageContext,
+                                    ).closeButtonTooltip,
+                                    onPressed: () => unawaited(onClose()),
+                                    child: const Icon(
+                                      CupertinoIcons.xmark,
+                                      size: 19,
+                                    ),
+                                  ),
+                                ),
                         ),
                         Expanded(child: contentBuilder(pageContext)),
                       ],

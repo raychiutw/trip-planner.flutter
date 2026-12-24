@@ -2420,6 +2420,8 @@ void main() {
     expect(find.byType(NotificationsScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('app-large-sheet-back')), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
     expect(
@@ -2463,11 +2465,14 @@ void main() {
       expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
       expect(find.byType(target.$2), findsOneWidget);
 
-      if (find
-          .byKey(const ValueKey('app-large-sheet-close'))
-          .evaluate()
-          .isEmpty) {
-        await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+      final close = find.byKey(const ValueKey('app-large-sheet-close'));
+      while (close.evaluate().isEmpty) {
+        final cancel = find.byTooltip('取消');
+        await tester.tap(
+          cancel.evaluate().isNotEmpty
+              ? cancel
+              : find.byKey(const ValueKey('app-large-sheet-back')),
+        );
         await tester.pumpAndSettle();
       }
       await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
@@ -2555,10 +2560,9 @@ void main() {
     verify(auth.currentUser).called(1);
     expect(find.text('無法載入個人資料'), findsNothing);
     expect(find.text('B'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    await tester.tap(find.text('捨棄'));
+    await tester.tap(find.text('捨棄變更'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileEditScreen), findsNothing);
     expect(find.byType(AccountScreen), findsOneWidget);
@@ -2623,7 +2627,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DeveloperAppNewScreen), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -3150,17 +3154,14 @@ void main() {
       expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
       expect(find.byType(AppearanceScreen), findsOneWidget);
 
-      if (alias == '/account/appearance') {
-        await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
-        await tester.pumpAndSettle();
-        expect(find.byType(AccountScreen), findsOneWidget);
-        expect(find.byType(AppearanceScreen), findsNothing);
-      }
+      await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(find.byType(AppearanceScreen), findsNothing);
 
-      final closeButtonKey = alias == '/account/appearance'
-          ? const ValueKey('app-sheet-close')
-          : const ValueKey('app-large-sheet-close');
-      final closeButton = find.byKey(closeButtonKey).hitTestable();
+      final closeButton = find
+          .byKey(const ValueKey('app-sheet-close'))
+          .hitTestable();
       expect(closeButton, findsOneWidget);
       await tester.tap(closeButton);
       await tester.pumpAndSettle();
@@ -3262,6 +3263,8 @@ void main() {
     expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
     expect(find.byType(AccountSessionsScreen), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
 

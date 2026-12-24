@@ -20,7 +20,7 @@ import 'package:tripline/models/oauth.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
-import 'package:tripline/ui/tp_button.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 import '../../helpers/fake_biometric.dart';
 
@@ -230,7 +230,7 @@ void main() {
     expect(find.byType(AccountSessionsScreen), findsOneWidget);
     expect(closeCalls, 0);
 
-    expect(find.text('第三方工具不受影響'), findsOneWidget);
+    expect(find.text('登出裝置不會影響已接上的 Bot。'), findsOneWidget);
     await tester.tap(find.byKey(const Key('account-sessions-my-bots')));
     await tester.pumpAndSettle();
     expect(closeCalls, 1);
@@ -287,7 +287,7 @@ void main() {
     );
     expect(find.text('登出裝置失敗，請稍後再試'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '重試'), findsOneWidget);
-    expect(tester.widget<TpButton>(revokeFinder).onPressed, isNotNull);
+    expect(tester.widget<TpFormRow>(revokeFinder).enabled, isTrue);
   });
 
   testWidgets('逐一登出失敗仍可重試，不會動到其他裝置', (tester) async {
@@ -797,7 +797,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final button = find.byKey(const Key('account-session-revoke-sid-phone'));
-      expect(tester.widget<TpButton>(button).onPressed, isNull);
+      expect(tester.widget<TpFormRow>(button).enabled, isFalse);
       expect(find.text('目前離線，連線後才能登出裝置。'), findsOneWidget);
       expect(bio.authenticateCalls, 0);
     });
@@ -815,7 +815,15 @@ void main() {
       find.byKey(const Key('account-sessions-oauth-note')),
       findsOneWidget,
     );
-    expect(find.textContaining('第三方工具不受影響'), findsOneWidget);
+    expect(find.text('登出裝置不會影響已接上的 Bot。'), findsOneWidget);
+    expect(find.text('目前裝置'), findsOneWidget);
+    expect(find.text('其他裝置'), findsOneWidget);
+    expect(
+      tester
+          .getTopLeft(find.byKey(const Key('account-session-row-sid-phone')))
+          .dy,
+      greaterThan(tester.getTopLeft(find.text('其他裝置')).dy),
+    );
     expect(
       find.byKey(const Key('account-sessions-theme-footer')),
       findsNothing,

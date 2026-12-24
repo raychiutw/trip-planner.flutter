@@ -23,8 +23,8 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
   },
   'lib/features/account/developer_apps_screen.dart': {
     'DeveloperAppsScreen': _HeaderContract.accountException,
-    'DeveloperAppNewScreen': _HeaderContract.modalForm,
-    'DeveloperAppEditScreen': _HeaderContract.modalForm,
+    'DeveloperAppNewScreen': _HeaderContract.taskForm,
+    'DeveloperAppEditScreen': _HeaderContract.taskForm,
   },
   'lib/features/account/settings/notifications_screen.dart': {
     'NotificationsScreen': _HeaderContract.accountException,
@@ -33,10 +33,10 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'AppearanceScreen': _HeaderContract.authenticatedDetail,
   },
   'lib/features/account/settings/change_password_screen.dart': {
-    'ChangePasswordScreen': _HeaderContract.modalForm,
+    'ChangePasswordScreen': _HeaderContract.taskForm,
   },
   'lib/features/account/settings/profile_edit_screen.dart': {
-    'ProfileEditScreen': _HeaderContract.modalForm,
+    'ProfileEditScreen': _HeaderContract.taskForm,
   },
   'lib/features/auth/account_flow_screens.dart': {
     'SignupScreen': _HeaderContract.authException,
@@ -257,8 +257,11 @@ void main() {
           !source.contains('AppFormPage.autoSave(')) {
         violations.add('${entry.key}: 即時儲存頁缺少 AppFormPage.autoSave');
       }
-      if ((contracts.contains(_HeaderContract.taskForm) ||
-              contracts.contains(_HeaderContract.taskAutoSave)) &&
+      if (contracts.every(
+            (contract) =>
+                contract == _HeaderContract.taskForm ||
+                contract == _HeaderContract.taskAutoSave,
+          ) &&
           source.contains('TpAppBar(')) {
         violations.add('${entry.key}: 新標題列不得與 TpAppBar 並存');
       }

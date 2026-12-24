@@ -399,11 +399,20 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
     final pageActions = <Widget>[
       ...actions,
       if (primaryActionLabel != null)
-        tpToolbarPrimaryButton(
-          key: primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
-          label: primaryActionLabel!,
-          onPressed: primaryActionEnabled ? onPrimaryAction : null,
-        ),
+        if (role == TpAppBarRole.modalForm)
+          TpToolbarConfirmButton(
+            key:
+                primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
+            label: primaryActionLabel!,
+            onPressed: primaryActionEnabled ? onPrimaryAction : null,
+          )
+        else
+          tpToolbarPrimaryButton(
+            key:
+                primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
+            label: primaryActionLabel!,
+            onPressed: primaryActionEnabled ? onPrimaryAction : null,
+          ),
     ];
     assert(
       !isContentHeader ||
@@ -422,21 +431,9 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
     final barActions = <Widget>[
       ...headerActions,
       if (largeSheetScope != null &&
-          role != TpAppBarRole.modalForm &&
-          role != TpAppBarRole.modalInstant)
-        KeyedSubtree(
-          key: const ValueKey('app-sheet-close'),
-          child: TpToolbarGlassButton(
-            key: const ValueKey('app-large-sheet-close'),
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: () => unawaited(largeSheetScope.requestClose(context)),
-            child: Icon(
-              CupertinoIcons.xmark,
-              size: 19,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-        ),
+          role == TpAppBarRole.modalContent &&
+          pageActions.isEmpty)
+        _sheetClose(context, largeSheetScope),
     ];
     // 公開 bar 會量測 leading 與 actions 的自然寬度，並替置中標題避讓。
     // App 只保留角色、sheet 導航和動作順序，不再反推兩側 slot 寬度。
@@ -446,7 +443,10 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: largeSheetScope != null
           ? Colors.transparent
           : Theme.of(context).scaffoldBackgroundColor,
-      centerTitle: largeSheetScope != null,
+      centerTitle:
+          largeSheetScope != null ||
+          (role != TpAppBarRole.standalone &&
+              MediaQuery.widthOf(context) < 720),
       leading: leadingAction == null
           ? null
           : KeyedSubtree(
@@ -495,21 +495,41 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         );
       case TpAppBarRole.modalContent:
-        if (largeSheetScope != null) return null;
+        if (largeSheetScope != null) {
+          return actions.isEmpty && primaryActionLabel == null
+              ? null
+              : _sheetClose(context, largeSheetScope);
+        }
         return TpToolbarGlassButton(
           key: const ValueKey('tp-app-bar-close'),
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          onPressed: () => Navigator.of(context).maybePop(),
+          onPressed: onBack ?? () => Navigator.of(context).maybePop(),
           child: const Icon(CupertinoIcons.xmark, size: 19),
         );
       case TpAppBarRole.modalForm:
-        return TpToolbarTextButton(
+        return TpToolbarGlassButton(
           key: const ValueKey('tp-app-bar-cancel'),
-          label: '取消',
+          tooltip: '取消',
           onPressed: onCancel,
+          child: const Icon(CupertinoIcons.xmark, size: 19),
         );
     }
   }
+
+  Widget _sheetClose(BuildContext context, TpLargeSheetNavigationScope scope) =>
+      KeyedSubtree(
+        key: const ValueKey('app-sheet-close'),
+        child: TpToolbarGlassButton(
+          key: const ValueKey('app-large-sheet-close'),
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          onPressed: () => unawaited(scope.requestClose(context)),
+          child: Icon(
+            CupertinoIcons.xmark,
+            size: 19,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      );
 }
 
 class TpToolbarIconButton extends StatelessWidget {

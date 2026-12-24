@@ -314,14 +314,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('tp-app-bar-title')),
+        of: find.byKey(const ValueKey('app-form-header')),
         matching: find.text('個人資料'),
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('app-large-sheet-back')), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('account-sheet-content')), findsOneWidget);
   });
@@ -416,16 +416,13 @@ void main() {
 
     expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
     final profileTitle = find.descendant(
-      of: find.byKey(const ValueKey('tp-app-bar-title')),
+      of: find.byKey(const ValueKey('app-form-header')),
       matching: find.text('個人資料'),
     );
     expect(profileTitle, findsOneWidget);
-    expect(find.byKey(const ValueKey('app-large-sheet-back')), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.byKey(const ValueKey('app-large-sheet-close')), findsNothing);
-    final cancelAction = find.descendant(
-      of: find.byKey(const ValueKey('app-large-sheet-back')),
-      matching: find.byKey(const ValueKey('tp-app-bar-cancel')),
-    );
+    final cancelAction = find.byTooltip('取消');
     expect(cancelAction, findsOneWidget);
     expect(tester.getSize(cancelAction).height, greaterThanOrEqualTo(44));
     final titleRect = tester.getRect(profileTitle);
@@ -436,7 +433,7 @@ void main() {
       findsNothing,
     );
 
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('account-sheet-content')), findsOneWidget);
     expect(find.byKey(const ValueKey('app-large-sheet-close')), findsOneWidget);
@@ -480,11 +477,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('account-sheet-profile')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('app-large-sheet-back')), findsOneWidget);
-    expect(find.byKey(const ValueKey('tp-app-bar-cancel')), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.byKey(const ValueKey('app-sheet-close')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('帳號'), findsOneWidget);
   });

@@ -135,6 +135,7 @@ class TpFormRow extends StatelessWidget {
   final VoidCallback? onTap;
   final TpFormRowRole role;
 
+  /// 暫時不能用的動作：變淡，讀屏讀成停用。
   final bool enabled;
   final bool emphasized;
 
@@ -425,6 +426,11 @@ class TpFormTextField extends StatelessWidget {
     this.textInputAction,
     this.onChanged,
     this.onSubmitted,
+    this.obscureText = false,
+    this.autofocus = false,
+    this.autocorrect = true,
+    this.autofillHints,
+    this.trailing,
   });
 
   final Key? fieldKey;
@@ -442,12 +448,21 @@ class TpFormTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final bool obscureText;
+  final bool autofocus;
+
+  /// 信箱、網址與密碼設為 false：不自動修正，也不給輸入建議。
+  final bool autocorrect;
+  final Iterable<String>? autofillHints;
+
+  /// 輸入框右側的按鈕（顯示密碼）。
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hint = this.hint ?? label;
-    return ValueListenableBuilder(
+    final field = ValueListenableBuilder(
       valueListenable: controller,
       builder: (context, value, child) => MergeSemantics(
         child: Semantics(
@@ -467,6 +482,11 @@ class TpFormTextField extends StatelessWidget {
         textInputAction: textInputAction,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
+        obscureText: obscureText,
+        autofocus: autofocus,
+        autocorrect: autocorrect && !obscureText,
+        enableSuggestions: autocorrect && !obscureText,
+        autofillHints: autofillHints,
         scrollPadding: EdgeInsets.fromLTRB(20, 20, 20, maxLines == 1 ? 20 : 96),
         style: theme.textTheme.bodyLarge,
         decoration: InputDecoration(
@@ -487,6 +507,14 @@ class TpFormTextField extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (trailing == null) return field;
+    return Row(
+      children: [
+        Expanded(child: field),
+        trailing!,
+        const SizedBox(width: TpSpacing.s1),
+      ],
     );
   }
 }
