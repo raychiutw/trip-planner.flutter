@@ -44,6 +44,14 @@ String userFacingApiError(
   };
 }
 
+/// 密碼試太多次被限流：後端有給 Retry-After 就說明要等多久（滿 60 秒換成分鐘，進位）。
+String rateLimitMessage(Object error) {
+  final seconds = error is ApiError ? error.retryAfterSeconds : null;
+  if (seconds == null || seconds <= 0) return '嘗試次數過多，請稍後再試';
+  final wait = seconds < 60 ? '$seconds 秒' : '${(seconds / 60).ceil()} 分鐘';
+  return '嘗試次數過多，請在 $wait後再試';
+}
+
 /// 地圖查詢額度用完（`MAPS_QUOTA_EXHAUSTED`）或暫停（`MAPS_LOCKED`）時給使用者的訊息；
 /// 其他錯誤回 null。
 ///

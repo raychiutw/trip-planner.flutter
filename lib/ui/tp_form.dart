@@ -23,6 +23,7 @@ class TpFormSection extends StatelessWidget {
     this.footer,
     this.error,
     this.noteKey,
+    this.fullWidthSeparators = false,
     required this.children,
   });
 
@@ -34,6 +35,9 @@ class TpFormSection extends StatelessWidget {
 
   /// 下方說明或錯誤的 key。
   final Key? noteKey;
+
+  /// 分隔線不縮排（表格）。
+  final bool fullWidthSeparators;
   final List<Widget> children;
 
   @override
@@ -76,7 +80,11 @@ class TpFormSection extends StatelessWidget {
                 ),
               ),
             ),
-          TpGroupedSurface(children: children),
+          TpGroupedSurface(
+            separatorIndent: fullWidthSeparators ? 0 : TpSpacing.s4,
+            separatorEndIndent: fullWidthSeparators ? 0 : TpSpacing.s4,
+            children: children,
+          ),
           if (error case final error?)
             Semantics(
               liveRegion: true,

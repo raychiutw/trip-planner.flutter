@@ -320,38 +320,51 @@ String expenseDetailLocation(String tripId, String expenseId) =>
 
 enum _RowAction { edit, copy, delete }
 
-/// 帳本一列：分類、名稱、付款人與分攤、金額與你的份；可寫時左滑刪除、長按或「⋯」出選單。
-class ExpenseLedgerRow extends ConsumerStatefulWidget {
-  const ExpenseLedgerRow({
+/// 帳本列上的同步狀態；沒有要說明的就是 null。
+String? expenseSyncStatus({required bool pending, required bool conflicted}) =>
+    conflicted
+    ? '同步衝突'
+    : pending
+    ? '尚未同步'
+    : null;
+
+/// 建立一列的選單按鈕；[triggerBuilder] 省略時是「⋯」。
+typedef ExpenseRowMenuBuilder =
+    Widget Function({
+      Widget Function(BuildContext, VoidCallback?)? triggerBuilder,
+    });
+
+/// 可寫時替一列加上左滑刪除與長按選單；不能寫時 [builder] 拿到 null。
+class ExpenseRowActions extends ConsumerStatefulWidget {
+  const ExpenseRowActions({
     super.key,
     required this.ledger,
     required this.expense,
-    required this.onOpen,
     required this.onEdit,
     required this.onCopy,
+    required this.builder,
   });
 
   final ExpenseLedger ledger;
   final LedgerExpense expense;
-  final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onCopy;
+  final Widget Function(BuildContext context, ExpenseRowMenuBuilder? menu)
+  builder;
 
   @override
-  ConsumerState<ExpenseLedgerRow> createState() => _ExpenseLedgerRowState();
+  ConsumerState<ExpenseRowActions> createState() => _ExpenseRowActionsState();
 }
 
-class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
+class _ExpenseRowActionsState extends ConsumerState<ExpenseRowActions> {
   final _menuController = TpMoreMenuController();
-
-  LedgerExpense get expense => widget.expense;
 
   Future<void> _delete(TpDestructiveConfirmSource source) async {
     await confirmDeleteExpense(
       context,
       ref,
       tripId: widget.ledger.tripId,
-      expense: expense,
+      expense: widget.expense,
       source: source,
     );
   }
@@ -369,13 +382,76 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
 
   @override
   Widget build(BuildContext context) {
+    if (!canWriteLedger(widget.ledger)) return widget.builder(context, null);
+    return GestureDetector(
+      onLongPress: _menuController.open,
+      child: SwipeToDelete(
+        dismissKey: ValueKey('expense-dismiss-${widget.expense.id}'),
+        onDelete: () => _delete(TpDestructiveConfirmSource.direct),
+        child: widget.builder(
+          context,
+          ({triggerBuilder}) => TpMoreMenuButton<_RowAction>(
+            key: ValueKey('expense-row-more-${widget.expense.id}'),
+            controller: _menuController,
+            tooltip: '支出選項',
+            plain: true,
+            triggerBuilder: triggerBuilder,
+            onSelected: _onMenu,
+            items: const [
+              TpActionItem(
+                value: _RowAction.edit,
+                label: '編輯',
+                icon: CupertinoIcons.pencil,
+              ),
+              TpActionItem(
+                value: _RowAction.copy,
+                label: '複製一筆',
+                icon: CupertinoIcons.doc_on_doc,
+              ),
+              TpActionItem(
+                value: _RowAction.delete,
+                label: '刪除',
+                icon: CupertinoIcons.delete,
+                role: TpActionRole.destructive,
+                dividerBefore: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 帳本一列：分類、名稱、付款人與分攤、金額與你的份；可寫時左滑刪除、長按或「⋯」出選單。
+class ExpenseLedgerRow extends ConsumerWidget {
+  const ExpenseLedgerRow({
+    super.key,
+    required this.ledger,
+    required this.expense,
+    required this.onOpen,
+    required this.onEdit,
+    required this.onCopy,
+    this.conflicted = false,
+  });
+
+  final ExpenseLedger ledger;
+  final LedgerExpense expense;
+  final VoidCallback onOpen;
+  final VoidCallback onEdit;
+  final VoidCallback onCopy;
+
+  /// 標示這筆有待處理的同步衝突。
+  final bool conflicted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final currencies = ref.watch(expenseCurrenciesProvider);
-    final canWrite = canWriteLedger(widget.ledger);
-    final part = myPart(expense, widget.ledger.myMemberId);
+    final part = myPart(expense, ledger.myMemberId);
     final pending =
         ref
-            .watch(ledgerPendingIdsProvider(widget.ledger.tripId))
+            .watch(ledgerPendingIdsProvider(ledger.tripId))
             .value
             ?.contains(expense.id) ??
         false;
@@ -399,11 +475,13 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
     final description = [
       Text(expenseTitle(expense), style: theme.textTheme.bodyLarge),
       Text(
-        '${memberName(widget.ledger, expense.payerId)}付 · '
+        '${memberName(ledger, expense.payerId)}付 · '
         '${splitSummary(expense)}',
         style: secondary,
       ),
-      if (pending) Text('尚未同步', style: secondary),
+      if (expenseSyncStatus(pending: pending, conflicted: conflicted)
+          case final status?)
+        Text(status, style: secondary),
     ];
     final amounts = [
       TpAmountText(
@@ -419,85 +497,57 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
           style: secondary,
         ),
     ];
-    final more = canWrite
-        ? TpMoreMenuButton<_RowAction>(
-            key: ValueKey('expense-row-more-${expense.id}'),
-            controller: _menuController,
-            tooltip: '支出選項',
-            plain: true,
-            onSelected: _onMenu,
-            items: const [
-              TpActionItem(
-                value: _RowAction.edit,
-                label: '編輯',
-                icon: CupertinoIcons.pencil,
-              ),
-              TpActionItem(
-                value: _RowAction.copy,
-                label: '複製一筆',
-                icon: CupertinoIcons.doc_on_doc,
-              ),
-              TpActionItem(
-                value: _RowAction.delete,
-                label: '刪除',
-                icon: CupertinoIcons.delete,
-                role: TpActionRole.destructive,
-                dividerBefore: true,
-              ),
-            ],
-          )
-        : null;
-    final row = InkWell(
-      onTap: widget.onOpen,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          TpSpacing.s4,
-          TpSpacing.s3,
-          TpSpacing.s2,
-          TpSpacing.s3,
-        ),
-        child: isLargeTextScale(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [icon, const Spacer(), ?more]),
-                  Padding(
-                    padding: const EdgeInsets.only(right: TpSpacing.s2),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [...description, ...amounts],
-                    ),
+    return ExpenseRowActions(
+      ledger: ledger,
+      expense: expense,
+      onEdit: onEdit,
+      onCopy: onCopy,
+      builder: (context, menu) {
+        final more = menu?.call();
+        return InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s4,
+              TpSpacing.s3,
+              TpSpacing.s2,
+              TpSpacing.s3,
+            ),
+            child: isLargeTextScale(context)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [icon, const Spacer(), ?more]),
+                      Padding(
+                        padding: const EdgeInsets.only(right: TpSpacing.s2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [...description, ...amounts],
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      icon,
+                      const SizedBox(width: TpSpacing.s3),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: description,
+                        ),
+                      ),
+                      const SizedBox(width: TpSpacing.s2),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: amounts,
+                      ),
+                      ?more,
+                    ],
                   ),
-                ],
-              )
-            : Row(
-                children: [
-                  icon,
-                  const SizedBox(width: TpSpacing.s3),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: description,
-                    ),
-                  ),
-                  const SizedBox(width: TpSpacing.s2),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: amounts,
-                  ),
-                  ?more,
-                ],
-              ),
-      ),
-    );
-    if (!canWrite) return row;
-    return GestureDetector(
-      onLongPress: _menuController.open,
-      child: SwipeToDelete(
-        dismissKey: ValueKey('expense-dismiss-${expense.id}'),
-        onDelete: () => _delete(TpDestructiveConfirmSource.direct),
-        child: row,
-      ),
+          ),
+        );
+      },
     );
   }
 }

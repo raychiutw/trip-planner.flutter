@@ -86,18 +86,27 @@ class AccountRepository {
   }
 
   /// DELETE /account/sessions，登出其他裝置並回傳撤銷數量。
-  Future<int> revokeOtherAccountSessions() async {
-    final responseBody = await _client.delete('/account/sessions');
+  ///
+  /// [password] 是沒有用裝置驗證時的帳號密碼，錯誤碼見 `SESSION_REVOKE_*`；帶了就不自動重送。
+  Future<int> revokeOtherAccountSessions({String? password}) async {
+    final responseBody = await _deleteSessions('/account/sessions', password);
     if (responseBody is Map<String, dynamic>) {
       return (responseBody['revoked'] as num?)?.toInt() ?? 0;
     }
     return 0;
   }
 
-  /// DELETE /account/sessions/:sid，登出指定裝置。
-  Future<void> revokeAccountSession(String sid) {
-    return _client.delete('/account/sessions/${Uri.encodeComponent(sid)}');
-  }
+  /// DELETE /account/sessions/:sid，登出指定裝置；[password] 同 [revokeOtherAccountSessions]。
+  Future<void> revokeAccountSession(String sid, {String? password}) =>
+      _deleteSessions(
+        '/account/sessions/${Uri.encodeComponent(sid)}',
+        password,
+      );
+
+  Future<dynamic> _deleteSessions(String path, String? password) =>
+      password == null
+      ? _client.delete(path)
+      : _client.delete(path, body: {'password': password}, resend: false);
 
   /// GET /account/connected-apps，列出目前帳號授權過的 OAuth app。
   Future<List<ConnectedApp>> fetchConnectedApps() async {

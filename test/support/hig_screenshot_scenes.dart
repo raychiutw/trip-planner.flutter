@@ -68,6 +68,7 @@ import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
 import 'package:tripline/ui/tp_button.dart';
 
+import '../helpers/fake_biometric.dart';
 import 'app_flow_fixture.dart';
 import 'menu_probe.dart';
 
@@ -546,6 +547,28 @@ Future<void> _resetErrorBanner(WidgetTester tester) async {
   await tester.pump();
 }
 
+void _rejectRevokePassword(HigFakes f, String code) {
+  f.biometric = FakeBiometricAuthenticator(outcomes: [BiometricOutcome.failed]);
+  when(
+    () => f.account.revokeOtherAccountSessions(
+      password: any(named: 'password', that: isNotNull),
+    ),
+  ).thenAnswer(
+    (_) async => throw ApiError(status: 403, code: code, message: code),
+  );
+}
+
+Future<void> _submitRevokePassword(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'account-sessions-revoke-others');
+  await _tapText(tester, '登出全部');
+  await tester.enterText(
+    find.byKey(const ValueKey('session-revoke-password')),
+    'fake-password',
+  );
+  await higSettle(tester);
+  await _tapKey(tester, 'session-revoke-submit');
+}
+
 /// iPad 直向與橫向，[higPadScenes] 兩種都要跑。
 const higPadSizes = [Size(834, 1194), Size(1194, 834)];
 
@@ -850,6 +873,37 @@ List<HigScene> higPadScenes() => [
     stub: _stubLedgerWithExpenses,
     proof: () =>
         _inRightPane(find.byKey(const ValueKey('expense-detail-content'))),
+  ),
+  HigScene(
+    'pad-expense-table',
+    'flutter#773',
+    location: '/expense?tripId=okinawa',
+    stub: _stubTableLedger,
+    act: (tester, f) => _seedLedgerConflicts(tester),
+    proof: () => find.byKey(const ValueKey('expense-table-header')),
+  ),
+  HigScene(
+    'pad-expense-table-selected',
+    'flutter#773',
+    location: '/expense/okinawa/expenses/e-taxi',
+    stub: _stubTableLedger,
+    act: (tester, f) => _seedLedgerConflicts(tester),
+    proof: () => find.byKey(const ValueKey('expense-row-e-taxi')),
+  ),
+  HigScene(
+    'pad-ax-expense-table-3x',
+    'flutter#773',
+    location: '/expense?tripId=okinawa',
+    textScale: 3,
+    stub: _stubTableLedger,
+    act: (tester, f) async {
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(const ValueKey('expense-row-e-ramen'))),
+        alignment: 0.5,
+      );
+      await higSettle(tester);
+    },
+    proof: () => find.byKey(const ValueKey('expense-row-e-ramen')),
   ),
   HigScene(
     'pad-expense-add',
@@ -2376,14 +2430,41 @@ List<HigScene> higScenes() => [
     'account-sessions-revoke-others-failed',
     'flutter#769',
     location: '/trips?account=sessions',
-    stub: (f) => when(
-      () => f.account.revokeOtherAccountSessions(),
-    ).thenAnswer((_) async => throw _failure),
+    stub: (f) {
+      f.biometric = FakeBiometricAuthenticator();
+      when(
+        () => f.account.revokeOtherAccountSessions(),
+      ).thenAnswer((_) async => throw _failure);
+    },
     act: (tester, f) async {
       await _tapKey(tester, 'account-sessions-revoke-others');
       await _tapText(tester, '登出全部');
     },
     proof: () => find.text('登出其他裝置失敗，其他裝置可能仍保持登入。'),
+  ),
+  HigScene(
+    'account-sessions-password',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => _rejectRevokePassword(f, 'SESSION_REVOKE_PASSWORD_INVALID'),
+    act: _submitRevokePassword,
+    proof: () => find.text('密碼不正確，請重新輸入'),
+  ),
+  HigScene(
+    'account-sessions-no-password',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => _rejectRevokePassword(f, 'SESSION_REVOKE_NO_PASSWORD'),
+    act: _submitRevokePassword,
+    proof: () => find.text('還沒有設定密碼'),
+  ),
+  HigScene(
+    'account-session-offline',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => f.network = Stream<bool>.value(false),
+    act: (tester, f) => _tapKey(tester, 'account-session-row-s2'),
+    proof: () => find.text('目前離線，連線後才能登出裝置。'),
   ),
   HigScene(
     'account-sessions-offline',
@@ -4135,6 +4216,62 @@ const _ramenJson = {
   'category': 'food',
   'version': 1,
 };
+
+void _stubTableLedger(HigFakes f) =>
+    when(() => f.expense.watchLedger('okinawa')).thenAnswer(
+      (_) => Stream.value(
+        fixtureLedger(
+          'okinawa',
+          expenses: const [
+            {
+              'id': 'e-hotel',
+              'currency': 'TWD',
+              'amount': 6000,
+              'payerId': 'm-ray',
+              'splitMethod': 'equal',
+              'splits': [
+                {'memberId': 'm-ray'},
+                {'memberId': 'm-mei'},
+              ],
+              'title': '民宿訂金',
+              'date': '2027-03-11',
+              'category': 'lodging',
+              'version': 1,
+            },
+            _ramenJson,
+            {
+              'id': 'e-taxi',
+              'currency': 'JPY',
+              'amount': 1800,
+              'payerId': 'm-ray',
+              'splitMethod': 'shares',
+              'splits': [
+                {'memberId': 'm-ray', 'value': 1},
+                {'memberId': 'm-mei', 'value': 2},
+              ],
+              'title': '機場到旅館的計程車',
+              'date': '2027-03-12',
+              'category': 'transport',
+              'version': 1,
+            },
+            {
+              'id': 'e-aquarium',
+              'currency': 'JPY',
+              'amount': 4360,
+              'payerId': 'm-mei',
+              'splitMethod': 'equal',
+              'splits': [
+                {'memberId': 'm-mei'},
+              ],
+              'title': '美麗海水族館',
+              'date': '2027-03-13',
+              'category': 'ticket',
+              'version': 1,
+            },
+          ],
+        ),
+      ),
+    );
 
 void _stubSettlementLedger(
   HigFakes f, {

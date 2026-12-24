@@ -11,6 +11,7 @@ import '../../api/providers.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/expense_settings.dart';
 import '../../models/split_core.dart';
+import '../offline/offline_sync.dart' show syncConflictRecordsProvider;
 import '../trips/trip_currencies.dart';
 
 /// 目前帳本（本機帳本＋尚未送出的操作，連線時再換成伺服器版本）。
@@ -33,6 +34,18 @@ final ledgerPendingIdsProvider = StreamProvider.family<Set<String>, String>((
   await for (final _ in store.changes) {
     yield await read();
   }
+});
+
+/// 這趟帳本裡有待處理同步衝突的支出、還款與成員 id。
+final ledgerConflictIdsProvider = Provider.family<Set<String>, String>((
+  ref,
+  tripId,
+) {
+  final key = ledgerCacheKey(tripId);
+  return {
+    for (final c in ref.watch(syncConflictRecordsProvider).value ?? const [])
+      if (c.cacheKey == key && c.args['id'] is String) c.args['id'] as String,
+  };
 });
 
 /// 幣別清單；載入中或讀不到時用空清單，畫面先顯示幣別代碼，

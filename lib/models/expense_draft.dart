@@ -454,13 +454,16 @@ class MyPart {
   int get hashCode => Object.hash(lent, amount);
 }
 
+/// 這筆支出分攤到 [myMemberId] 的金額；沒有分到是 0。
+int myShare(LedgerExpense expense, String? myMemberId) =>
+    apportion(
+      expense.core,
+    ).where((s) => s.memberId == myMemberId).firstOrNull?.amount ??
+    0;
+
 MyPart? myPart(LedgerExpense expense, String? myMemberId) {
   if (myMemberId == null) return null;
-  final share =
-      apportion(
-        expense.core,
-      ).where((s) => s.memberId == myMemberId).firstOrNull?.amount ??
-      0;
+  final share = myShare(expense, myMemberId);
   if (expense.payerId == myMemberId) return MyPart.lent(expense.amount - share);
   return share > 0 ? MyPart.share(share) : null;
 }

@@ -51,6 +51,9 @@ class AppRightPaneController extends ChangeNotifier {
   var _disposed = false;
 
   bool get isOpen => _builder != null;
+
+  /// 目前開著的內容；沒開時是 null。
+  Object? get openId => _id;
   bool get _canOpen => _host != null && _layout != AppPaneLayout.compact;
 
   void _show(Object id, WidgetBuilder builder) {

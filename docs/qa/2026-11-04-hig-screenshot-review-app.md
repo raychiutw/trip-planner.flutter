@@ -16,7 +16,7 @@
 | 結論 | 場景數 |
 |---|---|
 | 符合 | 45 |
-| 未見明顯問題 | 146 |
+| 未見明顯問題 | 149 |
 | 疑慮 | 1 |
 | 張力（與檢查表建議衝突，但屬已知專案決策） | 11 |
 | 已處理（#547，`entry-add`／`entry-copy`／`entry-edit`／`entry-move` 改整頁 modal 後重拍） | 4 |
@@ -25,7 +25,7 @@
 | 無法判讀 | 4 |
 | 場景無效（截圖沒有證明想證明的畫面） | 0（原 3 個已修並重拍） |
 | 未看 | 0 |
-| **合計** | **225** |
+| **合計** | **228** |
 
 合計等於下方逐場景表的列數，也等於 `light/`、`dark/` 各自的非 `-hc` 截圖數與 `higScenes()` 的場景數；`test/docs/hig_report_totals_test.dart` 守住這個等式。
 
@@ -79,6 +79,9 @@ B2（放大 200%）逐張看過：能判讀的 `ax-*` 場景沒有截斷（`ax-t
 | `account-sessions` | 淺深已看（flutter#769 主機渲染） | 符合 | C1 | 有其他裝置時，清單下方多一張卡片，紅字「登出其他所有裝置」；其餘不變 |
 | `account-sessions-revoke-others-confirm` | 淺深已看（flutter#769 主機渲染） | 未見明顯問題 | — | 確認框說明目前裝置不受影響、其他裝置會回到登入畫面；取消在左、紅字「登出全部」在右 |
 | `account-sessions-revoke-others-failed` | 淺深已看（flutter#769 主機渲染） | 未見明顯問題 | — | 清單保留，按鈕上方的紅底橫幅說明其他裝置可能仍保持登入，右側「重試」 |
+| `account-sessions-password` | 淺深已看（flutter#769 主機渲染） | 未見明顯問題 | — | Face ID 沒通過後改輸入帳號密碼；密碼錯留在原地，紅字說明，欄位清空、「登出全部」變淡 |
+| `account-sessions-no-password` | 淺深已看（flutter#769 主機渲染） | 未見明顯問題 | — | 帳號沒有密碼時說明原因，右側「設定密碼」 |
+| `account-session-offline` | 淺深已看（flutter#769 主機渲染） | 未見明顯問題 | — | 裝置詳情離線時「登出此裝置」變灰，下方說明原因 |
 | `account-sessions-offline` | 淺深已看（flutter#769 主機渲染） | 未見明顯問題 | — | 按鈕原位變灰，下方說明連線後才能登出其他裝置 |
 | `account-change-password` | 淺深已看（重拍；#740 模擬器重拍） | 符合 | F、G | 首拍時說明字被截成一行加省略號；已加 `helperMaxLines` 並改全形逗號、重拍，現在完整換行。僅看圖，未量字級與對比 |
 | `account-settings-appearance` | 淺深已看（#740 模擬器重拍） | 未見明顯問題 | — | 目視未發現與檢查表衝突之處；僅看圖，未量字級與對比 |

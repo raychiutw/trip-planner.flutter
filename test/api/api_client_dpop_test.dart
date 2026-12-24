@@ -160,6 +160,25 @@ void main() {
       expect(skew - (_claims(proofOf(0))['iat'] as int), greaterThan(500));
     });
 
+    test('不可重送的刪除：只記下時差、不重送，下一次請求就用校正後的時間', () async {
+      answer = (o, n) =>
+          n == 1 ? invalidProof(o, date: httpDate(serverNow)) : ok(o);
+      final c = client(_Source('tok', key: key));
+
+      await expectLater(
+        c.delete('/a', body: const {'password': 'fake'}, resend: false),
+        throwsA(isA<ApiError>()),
+      );
+      expect(sent.length, 1);
+
+      await c.get('/b');
+      expect(
+        (_claims(proofOf(1))['iat'] as int) -
+            serverNow.millisecondsSinceEpoch ~/ 1000,
+        inInclusiveRange(-5, 5),
+      );
+    });
+
     test('校正後仍被拒：只重試一次，丟 ApiError', () async {
       answer = (o, _) => invalidProof(o, date: httpDate(serverNow));
       final c = client(_Source('tok', key: key));
