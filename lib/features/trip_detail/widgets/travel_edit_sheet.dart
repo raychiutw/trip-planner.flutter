@@ -1,21 +1,28 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../api/api_client.dart' show isOfflineError;
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../app/adaptive.dart';
+import '../../../app/app_form_page.dart';
+import '../../../app/error_message.dart';
 import '../../../models/entry.dart';
 import '../../../models/segment.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/tp_chip.dart';
-import '../../../ui/tp_inline_banner.dart';
+import '../../../ui/dynamic_type.dart';
+import '../../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
+import '../../../ui/tp_form.dart';
 import '../entry_mutations.dart';
 import '../trip_providers.dart';
 import 'keep_my_version_confirm.dart';
-import '../../../ui/tp_button.dart';
+import 'travel_pill.dart';
 
-/// 開啟交通編輯 bottom sheet。
 Future<void> showTravelEditSheet(
   BuildContext context, {
   required String tripId,
@@ -23,36 +30,31 @@ Future<void> showTravelEditSheet(
   int? fromEntryId,
   int? toEntryId,
   Travel? travel,
-}) async {
+  String? fromName,
+  String? toName,
+  String? statusLabel,
+}) {
   // 建構子也守同一條不變式;這裡先擋,才會在呼叫點同步失敗,而不是 sheet
   // 已經開到一半才在 builder 裡炸。
   assert(
     segment != null || (fromEntryId != null && toEntryId != null),
     'Missing segment creation requires fromEntryId and toEntryId.',
   );
-  final controller = AppSheetFormController();
-  try {
-    await showAppFormSheet(
-      context,
-      title: '交通方式',
-      submitLabel: '儲存',
-      submitKey: const ValueKey('travel-submit'),
-      controller: controller,
-      builder: (_) => TravelEditSheet(
-        tripId: tripId,
-        segment: segment,
-        fromEntryId: fromEntryId,
-        toEntryId: toEntryId,
-        travel: travel,
-        formController: controller,
-      ),
-    );
-  } finally {
-    controller.dispose();
-  }
+  return showAppTaskSheet<void>(
+    context,
+    builder: (_) => TravelEditSheet(
+      tripId: tripId,
+      segment: segment,
+      fromEntryId: fromEntryId,
+      toEntryId: toEntryId,
+      travel: travel,
+      fromName: fromName,
+      toName: toName,
+      statusLabel: statusLabel,
+    ),
+  );
 }
 
-/// 交通方式編輯：固定方式可自動估算並覆寫分鐘；「其他」需填 1–1440 分鐘。
 /// 有 segment 時走 OCC PATCH；缺 segment row 時以 from/to entry pair 建立。
 class TravelEditSheet extends ConsumerStatefulWidget {
   const TravelEditSheet({
@@ -62,7 +64,9 @@ class TravelEditSheet extends ConsumerStatefulWidget {
     this.fromEntryId,
     this.toEntryId,
     this.travel,
-    this.formController,
+    this.fromName,
+    this.toName,
+    this.statusLabel,
   }) : assert(
          segment != null || (fromEntryId != null && toEntryId != null),
          'Missing segment creation requires fromEntryId and toEntryId.',
@@ -75,22 +79,33 @@ class TravelEditSheet extends ConsumerStatefulWidget {
 
   /// 缺 segment row 時的初始值來源(時間軸上停留點自帶的移動段資料)。
   final Travel? travel;
-  final AppSheetFormController? formController;
+
+  final String? fromName;
+  final String? toName;
+
+  final String? statusLabel;
 
   @override
   ConsumerState<TravelEditSheet> createState() => _TravelEditSheetState();
 }
 
+typedef _Choice = ({
+  String? methodKey,
+  bool noTravel,
+  bool manual,
+  String min,
+  String otherName,
+});
+
 class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
-  late String _methodKey;
-  late final String _initialMethodKey;
-  late final String? _initialSource;
-  late final int? _initialMin;
+  late String? _methodKey;
+  late bool _noTravel;
+  late bool _manual;
   late final TextEditingController _min;
   late final TextEditingController _other;
-  late bool _noTravel;
+  late final _Choice _initial;
   bool _submitting = false;
-  bool _dirty = false;
+  bool _saved = false;
   TripSegment? _refreshedSegment;
   int? _staleVersion;
   String? _errorMessage;
@@ -101,34 +116,30 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
   @override
   void initState() {
     super.initState();
+    final segment = widget.segment;
     final travel = widget.travel;
-    final mode = widget.segment?.mode ?? travel?.type;
-    final submode = widget.segment?.submode ?? travel?.submode;
-    final source = widget.segment?.source ?? travel?.source;
-    _methodKey = travelMethodKey(mode, submode);
-    _initialMethodKey = _methodKey;
-    _initialSource = source;
-    _noTravel = widget.segment?.noTravel ?? travel?.sameplace ?? false;
-    final option = _optionFor(_methodKey);
-    final currentMin = widget.segment?.min ?? travel?.min;
-    _initialMin = currentMin;
+    final submode = segment?.submode ?? travel?.submode;
+    final min = segment?.min ?? travel?.min;
+    _methodKey = segment == null && travel == null
+        ? null
+        : travelMethodKey(segment?.mode ?? travel?.type, submode);
+    _noTravel = segment?.noTravel ?? travel?.sameplace ?? false;
+    final manual = (segment?.source ?? travel?.source) == 'manual';
+    _manual = manual && min != null && _automatic;
+    final needsMin = _methodKey == 'other';
     _min = TextEditingController(
-      text: !option.automatic || source == 'manual'
-          ? currentMin?.toString() ?? ''
-          : '',
+      text: _manual || needsMin ? min?.toString() ?? '' : '',
     );
     _other = TextEditingController(
-      text: _methodKey == 'other'
-          ? (submode?.trim().isNotEmpty == true ? submode!.trim() : '大眾運輸')
+      text: !needsMin
+          ? ''
+          : submode?.trim().isNotEmpty == true
+          ? submode!.trim()
           : '大眾運輸',
     );
-    _min.addListener(_markChanged);
-    _other.addListener(_markChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.formController?.attach(_submitForSheet);
-      _syncFormState();
-    });
+    _initial = _current;
+    _min.addListener(_onTextChanged);
+    _other.addListener(_onTextChanged);
   }
 
   @override
@@ -139,69 +150,58 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
     super.dispose();
   }
 
-  TravelMethodOption get _selected => _optionFor(_methodKey);
+  void _onTextChanged() => setState(() {});
 
-  int? get _minuteValue => int.tryParse(_min.text.trim());
+  _Choice get _current => (
+    methodKey: _methodKey,
+    noTravel: _noTravel,
+    manual: _manual,
+    min: _min.text.trim(),
+    otherName: _other.text.trim(),
+  );
 
-  bool get _minuteIsValid {
-    final value = _minuteValue;
-    return value != null && value >= 1 && value <= 1440;
+  bool get _automatic =>
+      _methodKey != null && _optionFor(_methodKey!).automatic;
+
+  bool get _needsMin => !_noTravel && _methodKey == 'other';
+
+  int? get _validMin {
+    final value = int.tryParse(_min.text.trim());
+    return value != null && value >= 1 && value <= 1440 ? value : null;
   }
 
-  bool get _canSubmit {
-    if (_submitting || _waitingForFresh) return false;
+  bool get _complete {
     if (_noTravel) return true;
-    if (_methodKey == 'other') {
-      final name = _other.text.trim();
-      if (name.isEmpty || name.length > 20) return false;
-    }
-    if (_min.text.trim().isEmpty) return _selected.automatic;
-    return _minuteIsValid;
+    if (_methodKey == null) return false;
+    if (_needsMin && _other.text.trim().isEmpty) return false;
+    return !_needsMin && !_manual || _validMin != null;
   }
 
-  void _markChanged() {
-    _dirty = true;
-    setState(() {});
-    _syncFormState();
+  bool get _canSubmit => !_submitting && !_waitingForFresh && _complete;
+
+  void _selectMethod(String key) {
+    final back = key == _initial.methodKey;
+    final same = key == _methodKey;
+    setState(() {
+      _noTravel = false;
+      if (same) return;
+      _methodKey = key;
+      _manual = back && _initial.manual;
+      _min.text = back ? _initial.min : '';
+      _other.text = back ? _initial.otherName : '';
+    });
   }
 
-  void _syncFormState() {
-    widget.formController?.update(
-      dirty: _dirty,
-      canSubmit: _canSubmit,
-      submitting: _submitting,
-    );
-  }
-
-  void _selectMethod(TravelMethodOption option) {
-    final changed = _methodKey != option.key;
-    _noTravel = false;
-    _methodKey = option.key;
-    _markChanged();
-    if (!changed) return;
-    if (option.automatic &&
-        option.key == _initialMethodKey &&
-        _initialSource == 'manual') {
-      _min.text = _initialMin?.toString() ?? '';
-    } else {
-      _min.clear();
-    }
-  }
-
-  Future<bool> _submitForSheet() => _save();
-
-  Future<void> _submitLegacy() async {
-    final saved = await _save();
-    if (!saved || !mounted) return;
-    Navigator.of(context).pop();
-  }
+  void _setManual(bool on) => setState(() {
+    _manual = on;
+    if (!on) _min.clear();
+  });
 
   void _refreshAfterConflict() {
     setState(() {
       _waitingForFresh = true;
       _errorMessage = '交通已被更新。你的修改已保留，正在載入最新設定。';
     });
-    _syncFormState();
     _segmentSubscription?.close();
     _segmentSubscription = ref.listenManual(
       tripSegmentsProvider(widget.tripId),
@@ -226,7 +226,6 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
             _needsConflictConfirmation = true;
             _errorMessage = '已載入最新交通設定。你的修改已保留；再次儲存前請確認是否覆蓋對方版本。';
           });
-          _syncFormState();
           return;
         }
         setState(() {
@@ -237,26 +236,21 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
     ref.invalidate(tripSegmentsProvider(widget.tripId));
   }
 
-  Future<bool> _save() async {
-    if (!_canSubmit) return false;
+  Future<void> _save() async {
+    if (!_canSubmit) return;
     if (_needsConflictConfirmation) {
-      setState(() => _submitting = true);
-      _syncFormState();
       final overwrite = await confirmKeepMyVersion(context, what: '交通設定');
-      if (!mounted) return false;
-      setState(() => _submitting = false);
-      _syncFormState();
-      if (!overwrite) return false;
+      if (!mounted || !overwrite || _submitting) return;
     }
+    FocusManager.instance.primaryFocus?.unfocus();
     final segment = _refreshedSegment ?? widget.segment;
-    final min = _min.text.trim().isEmpty ? null : _minuteValue;
-    final option = _selected;
-    final submode = _methodKey == 'other' ? _other.text.trim() : option.submode;
+    final min = _manual || _needsMin ? _validMin : null;
+    final option = _methodKey == null ? null : _optionFor(_methodKey!);
+    final submode = _needsMin ? _other.text.trim() : option?.submode;
     setState(() {
       _submitting = true;
       _errorMessage = null;
     });
-    _syncFormState();
     final repo = ref.read(tripRepositoryProvider);
     final mutations = ref.read(entryMutationsProvider(widget.tripId).notifier);
     try {
@@ -264,7 +258,7 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
         await repo.updateSegment(
           tripId: widget.tripId,
           segmentId: segment.id,
-          mode: _noTravel ? null : option.mode,
+          mode: _noTravel ? null : option!.mode,
           submode: _noTravel ? null : submode,
           clearSubmode: !_noTravel && submode == null,
           min: _noTravel ? null : min,
@@ -281,153 +275,230 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
           tripId: widget.tripId,
           fromEntryId: fromEntryId,
           toEntryId: toEntryId,
-          mode: _noTravel ? null : option.mode,
+          mode: _noTravel ? null : option!.mode,
           submode: _noTravel ? null : submode,
           min: _noTravel ? null : min,
           noTravel: _noTravel,
         );
       }
       await mutations.record(EntryMutation.segmentChanged);
-      if (!mounted) return false;
-      HapticFeedback.lightImpact();
-      _dirty = false;
-      _submitting = false;
-      _syncFormState();
+      if (!mounted) return;
+      unawaited(HapticFeedback.lightImpact());
+      setState(() {
+        _saved = true;
+        _submitting = false;
+      });
       showAppNotice(context, '已更新交通');
-      return true;
-    } on ApiError catch (error) {
-      if (!mounted) return false;
-      if (error.status == 409 && segment != null) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) await closeAppRouteOrSheet(context);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      if (error is ApiError && error.status == 409 && segment != null) {
         _staleVersion = segment.version;
-        setState(() => _submitting = false);
         _refreshAfterConflict();
-        return false;
+        return;
       }
-      setState(() {
-        _submitting = false;
-        _errorMessage = '更新失敗，請稍後再試';
-      });
-      _syncFormState();
-      return false;
-    } on Exception {
-      if (!mounted) return false;
-      setState(() {
-        _submitting = false;
-        _errorMessage = '更新失敗，請稍後再試';
-      });
-      _syncFormState();
-      return false;
+      setState(
+        () => _errorMessage = '交通方式沒有存到，輸入的內容還在。${_failureReason(error)}',
+      );
     }
+  }
+
+  String _failureReason(Exception error) =>
+      error is DioException && isOfflineError(error)
+      ? '目前無法連線，請檢查網路後再試。'
+      : userFacingApiError(
+          error is ApiError && error.status >= 500 ? Object() : error,
+          fallback: '目前無法儲存，請稍後再試。',
+        );
+
+  String get _status {
+    if (_noTravel) return '不計算路程';
+    if (_methodKey == null) return '選好方式後會自動計算';
+    if (_needsMin || _manual) {
+      if (!_complete) {
+        return _needsMin ? '填好名稱與分鐘後就能儲存' : '填好分鐘後就能儲存';
+      }
+      return [?_distanceText, '手動填寫'].join(' · ');
+    }
+    if (_methodKey != _initial.methodKey || _initial.manual) {
+      return '儲存後會自動計算';
+    }
+    if (widget.statusLabel case final label?) return label;
+    if (widget.segment?.isStale == true) return '計算中…';
+    if (_storedMin == null && _distanceText == null) return '還沒有路程資料';
+    return [?_distanceText, '自動計算'].join(' · ');
+  }
+
+  int? get _storedMin => widget.segment?.min ?? widget.travel?.min;
+
+  String? get _distanceText {
+    if (_methodKey != _initial.methodKey) return null;
+    final meters = widget.segment?.distanceM ?? widget.travel?.distanceM;
+    if (meters == null || meters <= 0) return null;
+    if (meters < 1000) return '$meters m';
+    final km = (meters / 1000).toStringAsFixed(1);
+    return '${km.endsWith('.0') ? km.substring(0, km.length - 2) : km} km';
+  }
+
+  String get _minutesText {
+    if (_noTravel || _methodKey == null) return '—';
+    if (_needsMin || _manual) {
+      return _validMin == null ? '—' : '$_validMin 分';
+    }
+    final stored =
+        _methodKey == _initial.methodKey &&
+        !_initial.manual &&
+        widget.statusLabel == null &&
+        widget.segment?.isStale != true;
+    return stored && _storedMin != null ? '$_storedMin 分' : '—';
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SafeArea(
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(TpSpacing.s4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.formController == null) ...[
-                Text('交通方式', style: theme.textTheme.titleLarge),
-                const SizedBox(height: TpSpacing.s4),
-              ],
-              if (_errorMessage != null) ...[
-                TpInlineBanner(
-                  key: const ValueKey('travel-edit-error'),
-                  message: _errorMessage!,
-                  action: _waitingForFresh
-                      ? TextButton(
-                          onPressed: _refreshAfterConflict,
-                          child: const Text('重試'),
-                        )
-                      : null,
+    final iconColor = Theme.of(context).colorScheme.onSurface;
+    return AppFormPage(
+      title: '交通方式',
+      action: AppFormAction(
+        key: const ValueKey('travel-submit'),
+        label: '儲存',
+        busyLabel: '儲存中',
+        onPressed: _canSubmit ? _save : null,
+      ),
+      hasChanges: !_saved && _current != _initial,
+      busy: _submitting,
+      error: _errorMessage,
+      onRetry: _waitingForFresh
+          ? _refreshAfterConflict
+          : _canSubmit && !_needsConflictConfirmation
+          ? _save
+          : null,
+      children: [
+        TpFormSection(
+          key: const ValueKey('travel-summary'),
+          children: [_summary(context)],
+        ),
+        TpFormSection(
+          title: '方式',
+          children: [
+            for (final option in travelMethodOptions)
+              TpFormChoiceRow(
+                key: ValueKey(
+                  option.key == 'other'
+                      ? 'travel-mode-transit'
+                      : 'travel-mode-${option.key}',
                 ),
-                const SizedBox(height: TpSpacing.s3),
-              ],
-              Wrap(
-                spacing: TpSpacing.s2,
-                runSpacing: TpSpacing.s2,
-                children: [
-                  for (final option in travelMethodOptions)
-                    TpChip(
-                      key: ValueKey(
-                        option.key == 'other'
-                            ? 'travel-mode-transit'
-                            : 'travel-mode-${option.key}',
-                      ),
-                      label: option.label,
-                      selected: !_noTravel && _methodKey == option.key,
-                      onPressed: () => _selectMethod(option),
-                    ),
-                  TpChip(
-                    key: const ValueKey('travel-mode-no-travel'),
-                    label: '不需計算路程',
-                    selected: _noTravel,
-                    onPressed: () {
-                      _noTravel = true;
-                      _markChanged();
-                    },
-                  ),
-                ],
+                label: option.label,
+                leading: TravelPill.iconFor(option.key, color: iconColor),
+                selected: !_noTravel && _methodKey == option.key,
+                onSelected: () => _selectMethod(option.key),
               ),
-              const SizedBox(height: TpSpacing.s3),
-              if (!_noTravel && _methodKey == 'other') ...[
-                TextField(
-                  key: const ValueKey('travel-other-name'),
-                  controller: _other,
-                  maxLength: 20,
-                  decoration: const InputDecoration(labelText: '交通方式名稱'),
-                ),
-                const SizedBox(height: TpSpacing.s2),
-              ],
-              if (!_noTravel) ...[
-                TextField(
-                  key: const ValueKey('travel-min'),
-                  controller: _min,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: '分鐘數',
-                    helperText: _selected.automatic
-                        ? '自動計算；選填 1–1440 分鐘可手動覆寫'
-                        : '必填 1–1440 分鐘',
-                    errorText: _min.text.trim().isNotEmpty && !_minuteIsValid
-                        ? '請輸入 1–1440'
-                        : null,
-                  ),
-                ),
-                if (_selected.automatic && _min.text.trim().isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      key: const ValueKey('travel-restore-auto'),
-                      onPressed: _min.clear,
-                      child: const Text('恢復自動計算'),
-                    ),
-                  ),
-              ] else
-                Text(
-                  '此段會保留相鄰地點，但不顯示交通時間與距離。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              if (widget.formController == null) ...[
-                const SizedBox(height: TpSpacing.s5),
-                TpButton(
-                  key: const ValueKey('travel-submit'),
-                  label: _submitting ? '更新中…' : '儲存',
-                  onPressed: _canSubmit ? _submitLegacy : null,
-                  size: TpButtonSize.wide,
-                ),
-              ],
+          ],
+        ),
+        if (_needsMin)
+          TpFormSection(
+            children: [
+              TpFormInputRow(
+                fieldKey: const ValueKey('travel-other-name'),
+                controller: _other,
+                label: '方式名稱',
+                hint: '例如 渡輪',
+                maxLength: 20,
+                textInputAction: TextInputAction.next,
+              ),
             ],
           ),
+        if (!_noTravel && _methodKey != null) _minutes(),
+        TpFormSection(
+          children: [
+            TpFormChoiceRow(
+              key: const ValueKey('travel-mode-no-travel'),
+              label: '不需計算路程',
+              subtitle: '這一段不顯示交通時間',
+              leading: Icon(
+                CupertinoIcons.location_solid,
+                size: 24,
+                color: iconColor,
+              ),
+              selected: _noTravel,
+              onSelected: () => setState(() => _noTravel = true),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _summary(BuildContext context) {
+    final theme = Theme.of(context);
+    final large = isLargeTextScale(context);
+    final from = widget.fromName?.trim() ?? '';
+    final to = widget.toName?.trim() ?? '';
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: MergeSemantics(
+        child: TpFormRowLayout(
+          label: from.isEmpty || to.isEmpty ? '這一段路程' : '$from → $to',
+          subtitle: _status,
+          emphasized: true,
+          value: large ? _minutesText : null,
+          trailing: large
+              ? null
+              : Text(
+                  _minutesText,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
         ),
       ),
+    );
+  }
+
+  Widget _minutes() {
+    final invalid = _min.text.trim().isNotEmpty && _validMin == null;
+    return TpFormSection(
+      title: '時間',
+      error: invalid ? '請填 1 到 1440 的整數。' : null,
+      footer: invalid
+          ? null
+          : _needsMin
+          ? '這個方式要自己填分鐘。'
+          : _manual
+          ? '填了之後不會再自動更新。'
+          : null,
+      children: [
+        if (!_needsMin)
+          SwitchListTile.adaptive(
+            key: const ValueKey('travel-manual'),
+            title: const Text('手動填分鐘'),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: TpSpacing.s4,
+            ),
+            materialTapTargetSize: MaterialTapTargetSize.padded,
+            value: _manual,
+            onChanged: _setManual,
+          ),
+        if (_needsMin || _manual)
+          TpFormInputRow(
+            fieldKey: const ValueKey('travel-min'),
+            controller: _min,
+            label: '分鐘',
+            hint: '例如 30',
+            keyboardType: TextInputType.number,
+            maxLength: 4,
+          ),
+        if (_manual && _initial.manual && _methodKey == _initial.methodKey)
+          TpFormRow(
+            key: const ValueKey('travel-restore-auto'),
+            label: '恢復自動計算',
+            role: TpFormRowRole.action,
+            onTap: () => _setManual(false),
+          ),
+      ],
     );
   }
 }

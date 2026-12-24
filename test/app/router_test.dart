@@ -2194,6 +2194,24 @@ void main() {
 
     expect(find.byType(TripNotesScreen), findsOneWidget);
     expect(find.text('行程筆記'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('notes-tile-lodgings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trip-notes-empty')), findsOneWidget);
+    expect(find.text('住宿'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('行程筆記'), findsOneWidget);
+
+    for (final (path, title) in [
+      ('/trips/trip-1/notes/pretrip', '行前須知'),
+      ('/trip/trip-1/notes/emergency', '緊急聯絡'),
+      ('/trips/trip-1/notes/unknown', '行程筆記'),
+    ]) {
+      container.read(appRouterProvider).go(path);
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget, reason: path);
+    }
   });
 
   testWidgets('已登入可進入 /trips/:tripId/health 與 web alias', (tester) async {

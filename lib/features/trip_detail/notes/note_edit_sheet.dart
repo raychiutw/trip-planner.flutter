@@ -1,103 +1,85 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../api/api_client.dart' show isOfflineError;
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../api/trip_repository.dart';
 import '../../../app/adaptive.dart';
+import '../../../app/app_form_page.dart';
+import '../../../app/error_message.dart';
 import '../../../models/note_section.dart';
+import '../../../models/notes.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/tp_chip.dart';
-import '../../../ui/tp_inline_banner.dart';
+import '../../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
+import '../../../ui/tp_compact_date_field.dart';
+import '../../../ui/tp_compact_time_field.dart';
+import '../../../ui/tp_form.dart';
+import '../../../ui/tp_picker_field.dart';
 import '../trip_providers.dart';
 import '../widgets/keep_my_version_confirm.dart';
 import 'note_field_spec.dart';
-import '../../../ui/tp_button.dart';
-import '../../../theme/button_styles.dart';
 
-/// 以 modal bottom sheet 開啟筆記新增/編輯表單。
-/// create：rowId 為 null;edit：帶 initialFields(來自 row.toEditFields)+ rowId + version。
 Future<void> showNoteEditSheet(
   BuildContext context, {
   required String tripId,
   required NoteSection section,
-  Map<String, dynamic>? initialFields,
-  int? rowId,
-  int? version,
-}) async {
-  final controller = AppSheetFormController();
-  final isEdit = rowId != null;
-  final title = noteSectionTitles[section] ?? '筆記';
-  try {
-    await showAppFormSheet(
-      context,
-      title: isEdit ? '編輯$title' : '新增$title',
-      submitLabel: isEdit ? '儲存' : '新增',
-      submitKey: const ValueKey('note-edit-submit'),
-      controller: controller,
-      builder: (_) => NoteEditSheet(
-        tripId: tripId,
-        section: section,
-        initialFields: initialFields,
-        rowId: rowId,
-        version: version,
-        formController: controller,
-      ),
-    );
-  } finally {
-    controller.dispose();
-  }
-}
+  NoteRow? row,
+  DateTime? month,
+}) => showAppTaskSheet<void>(
+  context,
+  builder: (_) =>
+      NoteEditSheet(tripId: tripId, section: section, row: row, month: month),
+);
 
-/// spec-driven 筆記表單：依 noteSectionSpecs[section] 渲染欄位,5 區共用一個 widget。
 class NoteEditSheet extends ConsumerStatefulWidget {
   const NoteEditSheet({
     super.key,
     required this.tripId,
     required this.section,
-    this.initialFields,
-    this.rowId,
-    this.version,
-    this.formController,
+    this.row,
+    this.month,
   });
 
   final String tripId;
   final NoteSection section;
-  final Map<String, dynamic>? initialFields;
-  final int? rowId;
-  final int? version;
-  final AppSheetFormController? formController;
-
-  bool get isEdit => rowId != null;
+  final NoteRow? row;
+  final DateTime? month;
 
   @override
   ConsumerState<NoteEditSheet> createState() => _NoteEditSheetState();
 }
 
 class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
-  late final List<NoteFieldSpec> _specs;
+  late final List<NoteFieldSpec> _specs = noteSectionSpecs(widget.section);
   final Map<String, TextEditingController> _ctrls = {};
   final Map<String, String> _enums = {};
   final Map<String, String> _dts = {};
-  bool _submitting = false;
-  bool _dirty = false;
+  final _pickers = TpTimeFieldGroup();
+  bool _busy = false;
+  bool _done = false;
   late final Map<String, dynamic> _baseFields;
-  ({int version, Map<String, dynamic> fields})? _freshRow;
+  NoteRow? _freshRow;
   int? _failedVersion;
   bool _needsRefresh = false;
   bool _deletedRow = false;
   bool _saveAsNew = false;
   String? _errorMessage;
 
+  String get _title => noteSectionTitles[widget.section]!;
+
+  bool get _isEdit => widget.row != null && !_saveAsNew;
+
   @override
   void initState() {
     super.initState();
-    _specs = noteSectionSpecs[widget.section]!;
     for (final spec in _specs) {
       final initial =
-          widget.initialFields?[spec.key]?.toString() ?? spec.defaultValue;
+          widget.row?.fields[spec.key]?.toString() ?? spec.defaultValue;
       switch (spec.type) {
         case NoteFieldType.enumChoice:
           _enums[spec.key] = initial.isEmpty ? spec.defaultValue : initial;
@@ -106,197 +88,151 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
         case NoteFieldType.text:
         case NoteFieldType.multiline:
         case NoteFieldType.integer:
-          final controller = TextEditingController(text: initial);
-          controller.addListener(_markChanged);
-          _ctrls[spec.key] = controller;
+          final text = spec.type == NoteFieldType.integer && initial == '0'
+              ? ''
+              : initial;
+          _ctrls[spec.key] = TextEditingController(text: text)
+            ..addListener(_onTextChanged);
       }
     }
     _baseFields = _collect();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.formController?.attach(_submitForSheet);
-      _syncFormState();
-    });
-  }
-
-  void _markChanged() {
-    _dirty = true;
-    setState(() {});
-    _syncFormState();
-  }
-
-  void _syncFormState() {
-    widget.formController?.update(
-      dirty: _dirty,
-      canSubmit: _canSubmit,
-      submitting: _submitting,
-    );
-  }
-
-  /// 各區主要識別欄位（required）需非空才可送出,避免建立全空 row。
-  bool get _canSubmit {
-    if (_submitting || _needsRefresh) return false;
-    for (final spec in _specs) {
-      if (spec.required && (_ctrls[spec.key]?.text.trim().isEmpty ?? true)) {
-        return false;
-      }
-    }
-    return true;
   }
 
   @override
   void dispose() {
-    for (final c in _ctrls.values) {
-      c.dispose();
+    for (final controller in _ctrls.values) {
+      controller.dispose();
     }
+    _pickers.dispose();
     super.dispose();
   }
 
-  static String _pad2(int n) => n.toString().padLeft(2, '0');
+  void _onTextChanged() => setState(() {});
 
-  Future<void> _pickDateTime(String key) async {
-    final current = DateTime.tryParse(_dts[key] ?? '');
-    final date = await showAppDatePicker(
-      context,
-      initialDate: current ?? DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-    );
-    if (date == null || !mounted) return;
-    final time = await showAppTimePicker(
-      context,
-      initialTime: current == null
-          ? const TimeOfDay(hour: 9, minute: 0)
-          : TimeOfDay(hour: current.hour, minute: current.minute),
-    );
-    if (time == null) return;
-    _dts[key] =
-        '${date.year}-${_pad2(date.month)}-${_pad2(date.day)}T${_pad2(time.hour)}:${_pad2(time.minute)}';
-    _markChanged();
-  }
+  Map<String, dynamic> _collect() => {
+    for (final spec in _specs)
+      spec.key: switch (spec.type) {
+        NoteFieldType.integer =>
+          int.tryParse(_ctrls[spec.key]!.text.trim()) ?? 0,
+        NoteFieldType.text ||
+        NoteFieldType.multiline => _ctrls[spec.key]!.text.trim(),
+        NoteFieldType.enumChoice => _enums[spec.key]!,
+        NoteFieldType.datetime => _dts[spec.key]!,
+      },
+  };
 
-  Map<String, dynamic> _collect() {
-    final out = <String, dynamic>{};
-    for (final spec in _specs) {
-      switch (spec.type) {
-        case NoteFieldType.integer:
-          out[spec.key] = int.tryParse(_ctrls[spec.key]!.text.trim()) ?? 0;
-        case NoteFieldType.text:
-        case NoteFieldType.multiline:
-          out[spec.key] = _ctrls[spec.key]!.text.trim();
-        case NoteFieldType.enumChoice:
-          out[spec.key] = _enums[spec.key]!;
-        case NoteFieldType.datetime:
-          out[spec.key] = _dts[spec.key]!;
-      }
-    }
-    return out;
-  }
+  Map<String, dynamic> get _changedFields => {
+    for (final MapEntry(:key, :value) in _collect().entries)
+      if (value != _baseFields[key]) key: value,
+  };
 
-  Future<bool> _submitForSheet() => _save();
+  bool get _canSubmit =>
+      !_busy &&
+      !_needsRefresh &&
+      noteFieldsComplete(widget.section, _collect());
 
-  Future<void> _submitLegacy() async {
-    final saved = await _save();
-    if (!saved || !mounted) return;
-    Navigator.of(context).pop();
-  }
-
-  Future<bool> _save() async {
-    if (!_canSubmit) return false;
-    final isEdit = widget.isEdit && !_saveAsNew;
-    final fields = _collect();
-    final freshRow = _freshRow;
-    final changedFields = freshRow == null
-        ? fields
-        : Map<String, dynamic>.fromEntries(
-            fields.entries.where(
-              (entry) => entry.value != _baseFields[entry.key],
-            ),
-          );
-    if (freshRow != null &&
-        changedFields.keys.any(
-          (key) =>
-              freshRow.fields[key] != _baseFields[key] &&
-              freshRow.fields[key] != fields[key],
-        )) {
-      final conflictLabels = [
-        for (final spec in _specs)
-          if (changedFields.containsKey(spec.key) &&
-              freshRow.fields[spec.key] != _baseFields[spec.key] &&
-              freshRow.fields[spec.key] != fields[spec.key])
-            spec.label,
-      ].join('、');
-      final overwrite = await confirmKeepMyVersion(
-        context,
-        what: conflictLabels,
-      );
-      if (!mounted || !overwrite) return false;
-    }
+  Future<void> _close([String? notice]) async {
     setState(() {
-      _submitting = true;
+      _busy = false;
+      _done = true;
+    });
+    if (notice != null) {
+      unawaited(HapticFeedback.lightImpact());
+      showAppNotice(context, notice);
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await closeAppRouteOrSheet(context);
+  }
+
+  Future<void> _save() async {
+    if (!_canSubmit) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final isEdit = _isEdit;
+    final changed = _changedFields;
+    if (isEdit && changed.isEmpty) return _close();
+    if (isEdit && !await _confirmOverwrite(changed)) return;
+    if (!mounted || _busy) return;
+    setState(() {
+      _busy = true;
       _errorMessage = null;
     });
-    _syncFormState();
     final repo = ref.read(tripRepositoryProvider);
+    final freshRow = _freshRow;
+    final row = widget.row;
     try {
       if (isEdit) {
         await repo.updateNote(
           widget.section,
           tripId: widget.tripId,
-          rowId: widget.rowId!,
-          fields: changedFields,
-          expectedVersion: freshRow?.version ?? widget.version,
+          rowId: row!.id,
+          fields: changed,
+          expectedVersion: freshRow?.version ?? row.version,
         );
       } else {
         await repo.createNote(
           widget.section,
           tripId: widget.tripId,
-          fields: fields,
+          fields: {...?row?.fields, ..._collect()},
         );
       }
-      ref.invalidate(tripNotesProvider(widget.tripId));
-      if (!mounted) return false;
-      HapticFeedback.lightImpact();
-      _dirty = false;
-      _submitting = false;
-      _syncFormState();
-      showAppNotice(context, isEdit ? '已儲存' : '已新增');
-      return true;
-    } on ApiError catch (error) {
-      if (!mounted) return false;
-      if (error.status == 409 && isEdit) {
-        _failedVersion = freshRow?.version ?? widget.version;
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (error is ApiError && error.status == 409 && isEdit) {
+        _failedVersion = freshRow?.version ?? row!.version;
         await _refreshAfterConflict(repo);
-        return false;
+        return;
       }
-      setState(() {
-        _submitting = false;
-        _errorMessage = '儲存失敗，請稍後再試';
-      });
-      _syncFormState();
-      return false;
-    } on Exception {
-      if (!mounted) return false;
-      setState(() {
-        _submitting = false;
-        _errorMessage = '儲存失敗，請稍後再試';
-      });
-      _syncFormState();
-      return false;
+      _showFailure('沒有存到', error);
+      return;
     }
+    ref.invalidate(tripNotesProvider(widget.tripId));
+    if (!mounted) return;
+    await _close(
+      !isEdit
+          ? '已新增'
+          : (freshRow ?? row!).managedByAi
+          ? '已改為人工維護，Bot 不會覆蓋此項目'
+          : '已儲存',
+    );
   }
+
+  Future<bool> _confirmOverwrite(Map<String, dynamic> changed) async {
+    final fresh = _freshRow?.fields;
+    if (fresh == null) return true;
+    final conflicts = [
+      for (final spec in _specs)
+        if (changed.containsKey(spec.key) &&
+            fresh[spec.key] != _baseFields[spec.key] &&
+            fresh[spec.key] != changed[spec.key])
+          spec.fullName,
+    ];
+    return conflicts.isEmpty ||
+        await confirmKeepMyVersion(context, what: conflicts.join('、'));
+  }
+
+  void _showFailure(String what, Exception error) => setState(() {
+    final reason = switch (error) {
+      DioException() when isOfflineError(error) => '目前無法連線，請檢查網路後再試。',
+      ApiError(status: < 500) => userFacingApiError(
+        error,
+        fallback: '請稍後再試。',
+        byCode: const {'NOTES_AI_NOT_REASSIGNABLE': '這一則不是 Bot 寫入的。'},
+      ),
+      _ => '請稍後再試。',
+    };
+    _errorMessage = '$what，輸入的內容還在。$reason';
+  });
 
   Future<void> _refreshAfterConflict(TripRepository repo) async {
     setState(() {
-      _submitting = false;
       _needsRefresh = true;
       _errorMessage = '筆記已被更新。你的修改已保留，正在載入最新版本。';
     });
-    _syncFormState();
     try {
       final latest = (await repo.fetchFreshNotes(
         widget.tripId,
-      )).editableRow(widget.section, widget.rowId!);
+      )).editableRow(widget.section, widget.row!.id);
       if (!mounted) return;
       if (latest == null) {
         setState(() {
@@ -315,7 +251,6 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
         _needsRefresh = false;
         _errorMessage = '已載入最新版本。你的修改已保留，請再次儲存。';
       });
-      _syncFormState();
       ref.invalidate(tripNotesProvider(widget.tripId));
     } on Exception {
       if (!mounted) return;
@@ -323,166 +258,225 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final title = noteSectionTitles[widget.section] ?? '筆記';
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.formController == null) ...[
-                Text(
-                  widget.isEdit ? '編輯$title' : '新增$title',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: TpSpacing.s4),
-              ],
-              if (_errorMessage != null) ...[
-                TpInlineBanner(
-                  key: const ValueKey('note-edit-error'),
-                  message: _errorMessage!,
-                  action: _noteBannerAction(),
-                ),
-                const SizedBox(height: TpSpacing.s3),
-              ],
-              for (final spec in _specs) ...[
-                _field(spec),
-                const SizedBox(height: TpSpacing.s3),
-              ],
-              if (widget.formController == null) ...[
-                const SizedBox(height: TpSpacing.s2),
-                TpButton(
-                  key: const ValueKey('note-edit-submit'),
-                  label: _submitting ? '處理中…' : (widget.isEdit ? '儲存' : '新增'),
-                  onPressed: _canSubmit ? _submitLegacy : null,
-                  size: TpButtonSize.wide,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+  void _startSaveAsNew() => setState(() {
+    _saveAsNew = true;
+    _needsRefresh = false;
+    _deletedRow = false;
+    _errorMessage = '你的修改可另存為新筆記。按「加入」後會建立新的一筆。';
+  });
+
+  Future<void> _delete() async {
+    final row = widget.row!;
+    final confirmed = await showAppDestructiveConfirm(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '刪除$_title？',
+      message: '「${noteRowName(widget.section, row)}」會永久刪除，無法復原。',
+      confirmLabel: '刪除$_title',
+    );
+    if (!confirmed || !mounted) return;
+    await _run(
+      '沒有刪除',
+      '已刪除',
+      () => ref
+          .read(tripRepositoryProvider)
+          .deleteNote(widget.section, tripId: widget.tripId, rowId: row.id),
     );
   }
 
-  Widget? _noteBannerAction() {
-    if (_deletedRow) {
-      return TextButton(
-        onPressed: () {
-          setState(() {
-            _saveAsNew = true;
-            _needsRefresh = false;
-            _deletedRow = false;
-            _errorMessage = '你的修改可另存為新筆記。按「儲存」後會建立新的一筆。';
-          });
-          _syncFormState();
-        },
-        child: const Text('另存為新筆記'),
-      );
+  Future<void> _reassign() => _run(
+    '沒有交還',
+    '已交還 Bot 維護，Bot 之後可以更新此項目',
+    () => ref
+        .read(tripRepositoryProvider)
+        .setNoteMaintainer(
+          widget.section,
+          tripId: widget.tripId,
+          rowId: widget.row!.id,
+          managedBy: NoteMaintainer.ai,
+          expectedVersion: _freshRow?.version ?? widget.row!.version,
+        ),
+  );
+
+  Future<void> _run(
+    String failure,
+    String notice,
+    Future<void> Function() action,
+  ) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
+    try {
+      await action();
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (error is ApiError &&
+          (error.status == 409 || error.code == 'NOTES_AI_JOB_STALE')) {
+        ref.invalidate(tripNotesProvider(widget.tripId));
+        setState(() => _errorMessage = '$failure。這一則剛被更新過，請關閉後重新打開再試。');
+        return;
+      }
+      _showFailure(failure, error);
+      return;
     }
-    if (_needsRefresh) {
-      return TextButton(
-        onPressed: () =>
-            _refreshAfterConflict(ref.read(tripRepositoryProvider)),
-        child: const Text('重試'),
-      );
-    }
-    return null;
+    ref.invalidate(tripNotesProvider(widget.tripId));
+    if (mounted) await _close(notice);
   }
 
-  Widget _field(NoteFieldSpec spec) {
+  @override
+  Widget build(BuildContext context) {
+    final row = widget.row;
+    final dirty = _saveAsNew || _changedFields.isNotEmpty;
+    return AppFormPage(
+      title: '${_isEdit ? '編輯' : '新增'}$_title',
+      action: AppFormAction(
+        key: const ValueKey('note-edit-submit'),
+        label: _isEdit ? '儲存' : '加入',
+        busyLabel: '處理中',
+        onPressed: _canSubmit ? _save : null,
+      ),
+      hasChanges: !_done && dirty,
+      busy: _busy,
+      error: _errorMessage,
+      retryLabel: _deletedRow ? '另存為新筆記' : '重試',
+      onRetry: _deletedRow
+          ? _startSaveAsNew
+          : _needsRefresh
+          ? () => _refreshAfterConflict(ref.read(tripRepositoryProvider))
+          : null,
+      children: [
+        for (final group in noteSectionGroups[widget.section]!)
+          TpFormSection(
+            title: group.title,
+            children: [for (final spec in group.fields) ..._field(spec)],
+          ),
+        if (_isEdit && row!.canReassignToAi)
+          TpFormSection(
+            footer: dirty ? '先儲存或捨棄變更，才能交還。' : '這一則原本由 Bot 寫入，你改過後就由你維護。',
+            children: [
+              TpFormRow(
+                key: const ValueKey('note-reassign'),
+                label: '交還 Bot 維護',
+                role: TpFormRowRole.action,
+                enabled: !dirty && !_busy,
+                onTap: _reassign,
+              ),
+            ],
+          ),
+        if (_isEdit && !_needsRefresh)
+          TpFormSection(
+            children: [
+              TpFormRow(
+                key: const ValueKey('note-delete'),
+                label: '刪除$_title',
+                role: TpFormRowRole.destructive,
+                enabled: !_busy,
+                onTap: _delete,
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _field(NoteFieldSpec spec) {
+    final hint = spec.hint ?? (spec.required ? '必填' : '選填');
+    final fieldKey = ValueKey('note-field-${spec.key}');
     switch (spec.type) {
       case NoteFieldType.text:
-        return TextField(
-          key: ValueKey('note-field-${spec.key}'),
-          controller: _ctrls[spec.key],
-          keyboardType: spec.keyboardType,
-          autofillHints: spec.autofillHints,
-          textCapitalization: spec.capitalization,
-          autocorrect: spec.autocorrect,
-          enableSuggestions: spec.autocorrect,
-          textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            labelText: spec.required ? '${spec.label} *' : spec.label,
-          ),
-        );
-      case NoteFieldType.multiline:
-        return TextField(
-          key: ValueKey('note-field-${spec.key}'),
-          controller: _ctrls[spec.key],
-          decoration: InputDecoration(labelText: spec.label),
-          maxLines: 3,
-        );
       case NoteFieldType.integer:
-        return TextField(
-          key: ValueKey('note-field-${spec.key}'),
-          controller: _ctrls[spec.key],
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(labelText: spec.label),
-        );
+        final number = spec.type == NoteFieldType.integer;
+        return [
+          TpFormInputRow(
+            fieldKey: fieldKey,
+            controller: _ctrls[spec.key]!,
+            label: spec.label,
+            semanticLabel: spec.fullName,
+            hint: hint,
+            maxLength: number ? 4 : null,
+            keyboardType: number ? TextInputType.number : spec.keyboardType,
+            inputFormatters: number
+                ? [FilteringTextInputFormatter.digitsOnly]
+                : null,
+            autofillHints: spec.autofillHints,
+            textCapitalization: spec.capitalization,
+            autocorrect: spec.autocorrect,
+            textInputAction: TextInputAction.next,
+          ),
+        ];
+      case NoteFieldType.multiline:
+        return [
+          TpFormTextField(
+            fieldKey: fieldKey,
+            controller: _ctrls[spec.key]!,
+            label: spec.label,
+            hint: hint,
+            minLines: 3,
+            maxLines: 8,
+          ),
+        ];
       case NoteFieldType.enumChoice:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(spec.label, style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: TpSpacing.s1),
-            Wrap(
-              spacing: TpSpacing.s2,
-              children: [
-                for (final (value, label) in spec.options)
-                  TpChip(
-                    key: ValueKey('note-enum-${spec.key}-$value'),
-                    label: label,
-                    selected: _enums[spec.key] == value,
-                    onPressed: () {
-                      _enums[spec.key] = value;
-                      _markChanged();
-                    },
-                  ),
-              ],
-            ),
-          ],
-        );
+        return [
+          TpPickerField<String>(
+            key: fieldKey,
+            grouped: true,
+            label: spec.label,
+            value: _enums[spec.key],
+            options: {for (final (value, label) in spec.options) value: label},
+            onChanged: (value) => setState(() => _enums[spec.key] = value),
+          ),
+        ];
       case NoteFieldType.datetime:
-        final value = _dts[spec.key] ?? '';
-        final parsed = DateTime.tryParse(value);
-        final displayValue = parsed == null
-            ? (value.isEmpty ? '未設定' : value)
-            : formatAppDateTime(context, parsed);
-        return Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                key: ValueKey('note-datetime-${spec.key}'),
-                style: tpButtonStyle(
-                  Theme.of(context),
-                  size: TpButtonSize.value,
-                  role: TpButtonRole.secondary,
-                ),
-                onPressed: () => _pickDateTime(spec.key),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('${spec.label}　$displayValue'),
-                ),
-              ),
-            ),
-            if (value.isNotEmpty)
-              IconButton(
-                key: ValueKey('note-datetime-clear-${spec.key}'),
-                tooltip: '清除',
-                icon: const Icon(CupertinoIcons.xmark, size: 18),
-                onPressed: () {
-                  _dts[spec.key] = '';
-                  _markChanged();
-                },
-              ),
-          ],
-        );
+        return _dateTimeRows(spec);
     }
+  }
+
+  List<Widget> _dateTimeRows(NoteFieldSpec spec) {
+    final value = splitNoteDateTime(_dts[spec.key]!);
+    void set({String? date, String? time}) => setState(
+      () => _dts[spec.key] = joinNoteDateTime((
+        date: date ?? value.date,
+        time: time ?? value.time,
+      )),
+    );
+    String two(int n) => n.toString().padLeft(2, '0');
+    return [
+      TpCompactDateField(
+        label: '日期',
+        semanticLabel: '${spec.label}日期',
+        buttonKey: ValueKey('note-date-${spec.key}'),
+        clearKey: ValueKey('note-date-clear-${spec.key}'),
+        group: _pickers,
+        value: DateTime.tryParse(value.date),
+        initialMonth: widget.month,
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2100),
+        emptyLabel: '選填',
+        onChanged: (date) =>
+            set(date: '${date.year}-${two(date.month)}-${two(date.day)}'),
+        onCleared: () => set(date: ''),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: TpSpacing.s4,
+          vertical: TpSpacing.s1,
+        ),
+        child: TpCompactTimeField(
+          label: '時間',
+          semanticLabel: '${spec.label}時間',
+          buttonKey: ValueKey('note-time-${spec.key}'),
+          clearKey: ValueKey('note-time-clear-${spec.key}'),
+          group: _pickers,
+          value: noteTimeOfDay(value.time),
+          emptyLabel: '選填',
+          onChanged: (time) =>
+              set(time: '${two(time.hour)}:${two(time.minute)}'),
+          onCleared: () => set(time: ''),
+        ),
+      ),
+    ];
   }
 }

@@ -41,9 +41,6 @@ void main() {
     'lib/app/root_tabs.dart': RegExp(
       r'Icons\.(smart_toy|smart_toy_outlined)\b',
     ),
-    'lib/features/trip_detail/trip_notes_screen.dart': RegExp(
-      r'Icons\.smart_toy_outlined\b',
-    ),
   };
 
   test('已收斂的畫面不再使用 Material Icons（登記例外除外）', () {

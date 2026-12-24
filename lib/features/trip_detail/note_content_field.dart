@@ -42,7 +42,7 @@ class NoteContentFieldView extends StatelessWidget {
           Semantics(
             container: true,
             link: true,
-            onTap: () => _open(context, link.uri),
+            onTap: () => openNoteLink(context, link.uri),
             excludeSemantics: true,
             label: valueIsLink ? field.semanticsLabel : link.label,
             child: TextButton(
@@ -60,24 +60,28 @@ class NoteContentFieldView extends StatelessWidget {
                     ),
                     alignment: Alignment.centerLeft,
                   ),
-              onPressed: () => _open(context, link.uri),
+              onPressed: () => openNoteLink(context, link.uri),
               child: ExcludeSemantics(child: Text(link.label)),
             ),
           ),
       ],
     );
   }
+}
 
-  Future<void> _open(BuildContext context, Uri uri) async {
-    if (!context.mounted) return;
-    try {
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        throw Exception('無法開啟連結');
-      }
-    } on Exception {
-      if (context.mounted) {
-        showAppError(context, '無法開啟連結', onRetry: () => _open(context, uri));
-      }
+Future<void> openNoteLink(BuildContext context, Uri uri) async {
+  if (!context.mounted) return;
+  try {
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      throw Exception('無法開啟連結');
+    }
+  } on Exception {
+    if (context.mounted) {
+      showAppError(
+        context,
+        '無法開啟連結',
+        onRetry: () => openNoteLink(context, uri),
+      );
     }
   }
 }
