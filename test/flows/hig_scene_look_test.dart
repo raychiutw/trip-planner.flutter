@@ -29,6 +29,7 @@ const _scenes = [
   'trips-list-load-failed',
   'trip-timeline',
   'trip-map',
+  'trip-map-type-menu',
   'trip-map-route-failed',
   'trip-notes',
   'trip-create',

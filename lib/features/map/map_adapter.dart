@@ -24,7 +24,7 @@ class TripMapPoint {
   int get hashCode => Object.hash(latitude, longitude);
 }
 
-enum TripMapTileStyle { roadmap, terrain, satellite }
+enum TripMapTileStyle { roadmap, satellite, hybrid }
 
 @immutable
 class TripMapTilePreset {
@@ -36,8 +36,8 @@ class TripMapTilePreset {
 
 const List<TripMapTilePreset> kTripMapTilePresets = [
   TripMapTilePreset(style: TripMapTileStyle.roadmap, label: '路線圖'),
-  TripMapTilePreset(style: TripMapTileStyle.terrain, label: '地形'),
   TripMapTilePreset(style: TripMapTileStyle.satellite, label: '衛星'),
+  TripMapTilePreset(style: TripMapTileStyle.hybrid, label: '混合'),
 ];
 
 typedef TripMapTapCallback = void Function(TripMapPoint point);

@@ -320,6 +320,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **HIG 必須**：保留地圖原生 pan、pinch zoom、rotate、double-tap 與 POI 手勢；上層控制不得攔截地圖空白區。
 - **Tripline 決策**：定位使用獨立 floating control。（Maps 與 Privacy 頁查無此句；原標「HIG 必須」，已改標。）
 - **HIG 建議**：首次點擊定位控制才請求位置權限。[Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy)（2023-06-21）："Ideally, wait to request permission until people actually use an app feature that requires access."，強度是 ideally／should；另 Core Location 的 location button 首次點擊才顯示標準 alert。
+- **Tripline 決策（#762）**：定位鈕上方是地圖樣式鈕，選單依序為「路線圖／衛星／混合」並勾選目前樣式，讀屏讀出目前樣式；切換只換底圖，標記、路線、所在位置、選取與鏡頭都不變。兩顆鈕直排；大字級或矮螢幕放不下時改橫排，不壓到底部卡片與版權標示。
 - **HIG 必須**：地圖控制元件、標記與文字在 App 的 Light／Dark appearance 下維持對比。
 - **Tripline 決策**：App appearance 只切換地圖上的控制元件與 overlay；地圖 provider 圖磚維持既有日間樣式。
 - **Tripline 決策**：地圖玻璃沿用套件公開 `platformViewBackdrop` 共存路徑；這不表示 shader 能折射原生圖磚。全範圍去留與裝置驗收缺口見[1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。
@@ -340,7 +341,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：卡片列水平滑動，不循環、不製造假資料，並露出下一張卡作為滑動提示。
 - **Tripline 決策**：行程 POI accessory 沒有垂直拖曳、detent 或 grabber。
 - **Tripline 決策**：行程 POI accessory 只有外層**單一玻璃表面**（圓角與 root tab bar 同心）；卡片本身完全透明，不填色（目前卡也不填底色）、不畫外框與陰影，避免玻璃內再巢狀一塊亮底（§16）。版型是精簡單行：玻璃高 68pt、編號徽章 32pt、標題下一行是「時間 · 類型」；卡片之間以 1pt、前景色 30% 的分隔線區隔（第一張前不畫；0.5pt 在玻璃上看不見），間距緊湊。accessory 浮在底部帶狀遮蔽之上（距 tab bar 16pt），否則帶狀遮蔽會在玻璃下緣壓出一條黑帶。目前卡只用前景表達：徽章變實心（數字取黑或白中對比較高者）、標題加粗；其餘卡徽章維持 16% 填色加 1.5pt 環，數字用前景色。Google POI 卡有兩列，仍用 88pt。設計稿見 [poi-accessory-single-glass](docs/design/poi-accessory-single-glass.html)（[預覽圖](docs/design/poi-accessory-single-glass.png)，方案 C＋分隔線）。
-- **Tripline 決策（#767）**：地圖圖磚固定淺色；圖磚上的導覽控制項（日期選擇器、root tab、POI 卡片文字）跟著 App 深淺，與其他頁面同一組底色與前景；無障礙降級（提高對比、降低透明度）改用不透明的卡片色。
+- **Tripline 決策（#767）**：路線圖圖磚固定淺色，衛星與混合維持實景；圖磚上的導覽控制項（日期選擇器、root tab、POI 卡片文字）跟著 App 深淺，與其他頁面同一組底色與前景；無障礙降級（提高對比、降低透明度）改用不透明的卡片色。
 - **Tripline 決策（#767，取代 #716 的深底白字）**：景點膠囊與 Day 列同一份玻璃，主標、序號與「尚無位置」用 `onSurface`、副標用 `onSurfaceVariant`；Google 地點膠囊的名稱與動作同為 `onSurface`。文字對**實際合成後**的底色在白、黑圖磚與淺、深色模式都要 ≥4.5:1，由 `test/ui/tp_map_controls_legibility_test.dart` 以真畫面的像素守門。
 - **Tripline 決策**：目前選取的卡不另畫選取底，以粗體標題與實心徽章表達；未選取的卡不畫底色、外框或分隔線，只靠間距區隔（同時最多看到目前卡與露出的下一張，分隔線不會有出現的位置）。
 - **Tripline 決策**：不顯示頁碼點，也不顯示 `N / M` 計數；位置資訊由「露出下一張卡」、編號徽章與 semantics（第 N 個，共 M 個）承擔。編號徽章為當日 pin 色 16% 填色加 1.5pt 圓環（地圖逐日色是既有 rainbow 例外）。
