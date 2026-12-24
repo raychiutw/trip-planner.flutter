@@ -477,6 +477,7 @@ class HigScene {
     this.name,
     this.tickets, {
     this.location,
+    this.over = false,
     this.loggedIn = true,
     this.stub,
     this.act,
@@ -488,6 +489,9 @@ class HigScene {
   final String name;
   final String tickets;
   final String? location;
+
+  /// 疊在行程列表上開啟（底部視窗、置中視窗），而不是取代它。
+  final bool over;
   final bool loggedIn;
   final FutureOr<void> Function(HigFakes f)? stub;
   final Future<void> Function(WidgetTester tester, HigFakes f)? act;
@@ -546,6 +550,34 @@ List<HigScene> higPadScenes() => [
     proof: () => find.byKey(const ValueKey('trip-sidebar-item-okinawa')),
   ),
   const HigScene('pad-timeline', '#768', location: '/trips/okinawa'),
+  const HigScene(
+    'pad-trip-create',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+  ),
+  HigScene(
+    'pad-trip-create-discard-menu',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+    act: (tester, f) async {
+      await _addOkinawa(tester);
+      await tester.tap(find.byTooltip('取消'));
+      await higSettle(tester);
+    },
+    proof: () => find.text('捨棄變更'),
+  ),
+  HigScene(
+    'pad-trip-edit',
+    'flutter#753',
+    location: '/trips/okinawa',
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-actions-menu');
+      await _tapKey(tester, 'trip-action-edit-info');
+    },
+    proof: () => find.byKey(const ValueKey('edit-done')),
+  ),
   HigScene(
     'pad-pane-edit',
     '#768',
@@ -682,7 +714,12 @@ Future<void> runHigScene(
   final loc = scene.location;
   if (loc != null) {
     final ctx = tester.element(find.byType(TriplineApp));
-    ProviderScope.containerOf(ctx).read(appRouterProvider).go(loc);
+    final router = ProviderScope.containerOf(ctx).read(appRouterProvider);
+    if (scene.over) {
+      unawaited(router.push(loc));
+    } else {
+      router.go(loc);
+    }
     await higSettle(tester, settle: scene.settle);
   }
   if (scene.act != null) {
@@ -753,6 +790,14 @@ Future<void> _swipeDeleteFirst(WidgetTester tester, String prefix) async {
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
+}
+
+/// 新增行程選好一個目的地並回到第一頁。
+Future<void> _addOkinawa(WidgetTester tester) async {
+  await _tapKey(tester, 'create-destinations');
+  await _tapKey(tester, 'dest-hot-沖繩');
+  await tester.tap(find.byIcon(CupertinoIcons.back).last);
+  await higSettle(tester);
 }
 
 Future<void> _tapText(WidgetTester tester, String text) async {
@@ -1228,11 +1273,76 @@ List<HigScene> higScenes() => [
       f.trips.watchMyTrips,
     ).thenAnswer((_) => Stream.value(const <TripSummary>[])),
   ),
-  const HigScene('trip-create', '#424 #426', location: '/new-trip'),
+  const HigScene(
+    'trip-create',
+    '#424 #426 flutter#753',
+    location: '/new-trip',
+    over: true,
+  ),
+  HigScene(
+    'trip-create-destinations',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+    act: (tester, f) async {
+      await _tapKey(tester, 'create-destinations');
+      await _tapKey(tester, 'dest-hot-沖繩');
+    },
+    proof: () => find.byKey(const ValueKey('dest-0-沖繩')),
+  ),
+  HigScene(
+    'trip-create-currencies',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+    act: (tester, f) async {
+      await _addOkinawa(tester);
+      await _tapKey(tester, 'create-currencies');
+    },
+    proof: () => find.byKey(const ValueKey('trip-currency-section')),
+  ),
+  HigScene(
+    'trip-create-discard-menu',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+    act: (tester, f) async {
+      await _addOkinawa(tester);
+      await tester.tap(find.byTooltip('取消'));
+      await higSettle(tester);
+    },
+    proof: () => find.text('捨棄變更'),
+  ),
+  HigScene(
+    'trip-create-submitting',
+    'flutter#753',
+    location: '/new-trip',
+    over: true,
+    settle: false,
+    stub: (f) => when(
+      () => f.trips.createTrip(
+        name: any(named: 'name'),
+        startDate: any(named: 'startDate'),
+        endDate: any(named: 'endDate'),
+        description: any(named: 'description'),
+        countries: any(named: 'countries'),
+        destinationCountries: any(named: 'destinationCountries'),
+        destinations: any(named: 'destinations'),
+      ),
+    ).thenAnswer((_) => Completer<Never>().future),
+    act: (tester, f) async {
+      await _addOkinawa(tester);
+      await _tapText(tester, '大概時間');
+      await tester.tap(find.byKey(const ValueKey('create-submit')));
+      await tester.pump();
+    },
+    proof: () => find.bySemanticsLabel('建立中'),
+  ),
   HigScene(
     'trip-edit',
     '#417 #424 #546',
     location: '/edit-trip/okinawa',
+    over: true,
     stub: (f) => when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
       (_) async => const Trip(
         id: 'okinawa',
@@ -1250,6 +1360,7 @@ List<HigScene> higScenes() => [
     'trip-edit-delete-day-confirm',
     '#560',
     location: '/edit-trip/okinawa',
+    over: true,
     stub: (f) => when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
       (_) async => const Trip(
         id: 'okinawa',
@@ -1276,6 +1387,7 @@ List<HigScene> higScenes() => [
     'trip-edit-save-failed',
     '#549',
     location: '/edit-trip/okinawa',
+    over: true,
     stub: (f) {
       when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
         (_) async => const Trip(
@@ -1314,6 +1426,7 @@ List<HigScene> higScenes() => [
     'trip-edit-finish-blocked-confirm',
     '#549',
     location: '/edit-trip/okinawa',
+    over: true,
     stub: (f) {
       when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
         (_) async => const Trip(
@@ -1354,6 +1467,7 @@ List<HigScene> higScenes() => [
     'trip-edit-load-failed',
     '#417',
     location: '/edit-trip/okinawa',
+    over: true,
     stub: (f) => when(
       () => f.trips.fetchTrip('okinawa'),
     ).thenAnswer((_) async => throw _failure),
@@ -1924,6 +2038,7 @@ List<HigScene> higScenes() => [
     'create-trip-date-picker',
     '#531',
     location: '/new-trip',
+    over: true,
     act: (tester, f) async => _tapKey(tester, 'create-date-start'),
     proof: () => find.byType(CalendarDatePicker),
   ),
@@ -2559,6 +2674,7 @@ List<HigScene> higScenes() => [
     'ax-trip-create-2x',
     '#422',
     location: '/new-trip',
+    over: true,
     textScale: 2.0,
   ),
   const HigScene(

@@ -33,7 +33,11 @@ const _scenes = [
   'trip-map-route-failed',
   'trip-notes',
   'trip-create',
+  'trip-create-destinations',
+  'trip-create-currencies',
+  'trip-create-discard-menu',
   'trip-edit',
+  'trip-edit-save-failed',
   'entry-add',
   'entry-edit',
   'favorites',
@@ -102,7 +106,7 @@ const _accessible = [
 ];
 
 /// 紅字只能是錯誤、刪除類動作與緊急聯絡。
-final _redAllowed = RegExp('刪除|移除|撤銷|登出|停用|放棄|失敗|無法|無效|過期|緊急|衝突|不正確');
+final _redAllowed = RegExp('刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|無法|無效|過期|緊急|衝突|不正確');
 
 ColorScheme _schemeOf(_Mode mode) =>
     (mode.theme == ThemeMode.dark
@@ -222,7 +226,12 @@ void main() {
     check(name, _dark);
   }
   if (selected != null) return;
-  for (final name in ['trips-list', 'trip-timeline', 'trip-map']) {
+  for (final name in [
+    'trips-list',
+    'trip-timeline',
+    'trip-map',
+    'trip-create',
+  ]) {
     for (final mode in _accessible) {
       check(name, mode);
     }
