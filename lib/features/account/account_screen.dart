@@ -529,6 +529,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             enableSuggestions: false,
             autofillHints: const [AutofillHints.password],
             placeholder: '目前密碼（重新驗證）',
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
             placeholderStyle: TextStyle(color: scheme.onSurfaceVariant),
             style: TextStyle(color: scheme.onSurface),
             decoration: BoxDecoration(
