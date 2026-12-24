@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/account_repository.dart';
@@ -231,7 +232,7 @@ void main() {
     await tester.tap(find.byKey(const Key('account-session-revoke-sid-phone')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.textContaining('無法復原'), findsOneWidget);
     verifyNever(() => mockAccountRepository.revokeAccountSession(any()));
 
@@ -349,7 +350,7 @@ void main() {
     await pumpScreen(tester);
     await tester.tap(find.byKey(const Key('account-sessions-logout')));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.text('登出帳號'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出'));

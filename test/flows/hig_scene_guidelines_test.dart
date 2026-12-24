@@ -11,11 +11,11 @@
 /// 移除也會紅，逼著清單只減不增。
 library;
 
-import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tripline/ui/tp_dialog.dart';
 import '../support/hig_screenshot_scenes.dart';
 
 /// HIG Accessibility 頁：iOS 控制項預設 44×44 pt（檢查表 A1）。
@@ -37,7 +37,6 @@ const _knownTapTargetViolations = <String, Set<String>>{
   'favorites': {'搜尋收藏 361x36'},
   'favorites-load-failed': {'搜尋收藏 361x36'},
   'account-developer-app-new': {'(無標籤) 40x40'},
-  'account-delete-dialog': {'目前密碼（重新驗證） 230x31'},
   'share-manage': {'(無標籤) 40x40'},
   'share-custom-expiry-missing': {'(無標籤) 40x40'},
   'share-created-card': {'(無標籤) 40x40'},
@@ -175,7 +174,7 @@ void main() {
             3.0,
             tester.view.physicalSize.height,
           );
-          dialogCount = find.byType(CupertinoAlertDialog).evaluate().length;
+          dialogCount = find.byType(TpAlertDialog).evaluate().length;
         });
         debugPrint('HIGTAP\t$name\t${violations.toList()..sort()}');
         // 收集模式：只印不斷言（失敗的測試收尾會多拖約 90 秒，整批掃描太慢）。

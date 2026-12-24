@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
@@ -1091,7 +1092,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('開啟表單'), findsOneWidget);
     expect(find.byType(AddToTripScreen), findsNothing);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpAlertDialog), findsNothing);
   });
 
   testWidgets('重選相同行程與日期不修改乾淨表單或攔截返回', (tester) async {
@@ -1127,7 +1128,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('開啟表單'), findsOneWidget);
     expect(find.byType(AddToTripScreen), findsNothing);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpAlertDialog), findsNothing);
   });
 
   testWidgets('選單開啟後原表單卸載仍可安全完成選擇', (tester) async {
@@ -1444,7 +1445,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-to-trip-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.textContaining('午餐'), findsOneWidget); // conflict entry 標題
     // A21：時段併入句首，不用全形括號（括號單獨起行、末行孤字）。
     expect(find.text('10:00-11:00 已有「午餐」，請改選其他時間。'), findsOneWidget);

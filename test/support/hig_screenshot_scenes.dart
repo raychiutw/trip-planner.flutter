@@ -8,8 +8,6 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart'
     show
         CupertinoIcons,
-        CupertinoActionSheet,
-        CupertinoAlertDialog,
         CupertinoDatePicker,
         CupertinoDatePickerMode,
         CupertinoDialogAction;
@@ -20,6 +18,7 @@ import 'package:dio/dio.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/auth_repository.dart' show AccountDeletionPreview;
@@ -1163,7 +1162,7 @@ List<HigScene> higScenes() => [
       await _tapKeyPrefix(tester, 'my-bot-row-access-token:');
       await _tapKey(tester, 'my-bot-revoke');
     },
-    proof: () => find.byType(CupertinoAlertDialog),
+    proof: () => find.byType(TpAlertDialog),
   ),
 
   // ── 行程列表／建立／編輯 ──
@@ -1872,7 +1871,7 @@ List<HigScene> higScenes() => [
       await _tapKey(tester, 'trip-card-more-okinawa');
       await _tapKey(tester, 'trip-menu-delete-okinawa');
     },
-    proof: () => find.byType(CupertinoActionSheet),
+    proof: () => find.byType(TpActionSheet),
   ),
   // ── 彈出層補強（#531 驗證缺口：日期與時間選擇器、sheet、確認框、通知）──
   HigScene(
@@ -1936,7 +1935,7 @@ List<HigScene> higScenes() => [
       await _tapKeyPrefix(tester, 'favorite-remove-');
     },
     proof: () => find.descendant(
-      of: find.byType(CupertinoAlertDialog),
+      of: find.byType(TpAlertDialog),
       matching: find.textContaining('移除「'),
     ),
   ),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
@@ -342,7 +343,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 由 chip 展開的錨定選單，不再是底部動作表；分類是值選項，不配圖示。
-    expect(find.byType(CupertinoActionSheet), findsNothing);
+    expect(find.byType(TpActionSheet), findsNothing);
     expect(find.text('取消'), findsNothing);
     final subwayItem = find.byKey(const ValueKey('explore-category-menu-地鐵站'));
     expect(

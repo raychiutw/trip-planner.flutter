@@ -52,6 +52,10 @@ const _scenes = [
   'public-share',
   'offline-banner-pending',
   'sync-conflict-sheet',
+  'favorites-remove-confirm',
+  'trip-delete-confirm',
+  'trip-edit-finish-blocked-confirm',
+  'account-delete-dialog',
 ];
 
 const _axScenes = [
@@ -109,7 +113,12 @@ ColorScheme _schemeOf(_Mode mode) =>
 Future<void> _loadShotFonts(WidgetTester tester) => tester.runAsync(() async {
   Future<ByteData> file(String path) async =>
       ByteData.sublistView(File(path).readAsBytesSync());
-  for (final family in ['Roboto', 'CupertinoSystemText', 'FlutterTest']) {
+  for (final family in [
+    'Roboto',
+    'CupertinoSystemText',
+    'CupertinoSystemDisplay',
+    'FlutterTest',
+  ]) {
     final loader = FontLoader(family);
     for (final weight in ['Regular', 'Bold']) {
       loader.addFont(

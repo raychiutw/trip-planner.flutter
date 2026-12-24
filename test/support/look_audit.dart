@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoDialogAction;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,9 @@ List<String> lookViolations(
     if (color == null) return;
     if (color == _white) found.add('純白：$what');
     if (color == _black) found.add('純黑：$what');
+    if (color.a > 0.5 && color.r == color.g && color.g == color.b) {
+      found.add('中性灰底：$what');
+    }
   }
 
   void checkDecoration(Decoration decoration, String what) {
@@ -130,19 +134,11 @@ bool _isFade(Gradient gradient) {
   return gradient.colors.every((c) => c.withValues(alpha: 1) == first);
 }
 
-/// QR code 需要固定的高對比；地圖圖磚固定淺色；日別色編號取黑白中對比較高者；
-/// 系統對話框由 Cupertino 繪製。
+/// QR code 需要固定的高對比；地圖圖磚固定淺色；日別色編號取黑白中對比較高者。
 bool _exempt(Widget widget) {
   final name = widget.runtimeType.toString();
   final key = widget.key;
   return name == '_ShareQrCode' ||
-      const {
-        'CupertinoAlertDialog',
-        'CupertinoActionSheet',
-        'CupertinoDatePicker',
-        'CupertinoTimerPicker',
-        'CupertinoContextMenu',
-      }.contains(name) ||
       key == const ValueKey('fake-trip-map-canvas') ||
       (key is ValueKey<String> && key.value.startsWith('poi-number-'));
 }
@@ -228,6 +224,8 @@ void _checkText(
   if (color == _black) found.add('純黑文字：$label');
   if (_offPalette(color)) found.add('色票外的顏色：$label');
   if (label.startsWith('圖示@')) return;
+  final action = element.findAncestorWidgetOfExactType<CupertinoDialogAction>();
+  if (action != null && action.onPressed == null) return;
   final background = _backgroundOf(element);
   if (background == null) return;
   final ratio = wcagContrast(color, const Color(0x00000000), under: background);

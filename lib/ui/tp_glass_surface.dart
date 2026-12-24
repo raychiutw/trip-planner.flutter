@@ -447,12 +447,16 @@ class _TpToolbarGroupScope extends InheritedWidget {
 /// 分隔線是選單語彙，選單內部的分組分隔線是另一回事，仍然正確。
 /// 不相關的動作各自成一顆容器，一列最多約三組。
 class TpToolbarActionGroup extends StatelessWidget {
-  const TpToolbarActionGroup({super.key, required this.children})
-    : assert(children.length >= 2, '單一動作不需要群組容器');
+  const TpToolbarActionGroup({
+    super.key,
+    this.direction = Axis.horizontal,
+    required this.children,
+  }) : assert(children.length >= 2, '單一動作不需要群組容器');
 
+  final Axis direction;
   final List<Widget> children;
 
-  /// 群組內按鈕之間的間距，比群組與群組之間更窄。
+  /// 橫式群組內按鈕之間的間距，比群組與群組之間更窄；直式各格相連。
   static const innerGap = TpSpacing.s1;
 
   @override
@@ -464,6 +468,7 @@ class TpToolbarActionGroup extends StatelessWidget {
         child: _TpToolbarGroupScope(
           child: GlassButtonGroup(
             key: const ValueKey('tp-toolbar-action-group'),
+            direction: direction,
             showDividers: false,
             useOwnLayer: true,
             borderRadius: 22,
@@ -472,7 +477,8 @@ class TpToolbarActionGroup extends StatelessWidget {
             platformViewBackdrop: appearance.onMedia,
             children: [
               for (var index = 0; index < children.length; index++) ...[
-                if (index > 0) const SizedBox(width: innerGap),
+                if (index > 0 && direction == Axis.horizontal)
+                  const SizedBox(width: innerGap),
                 children[index],
               ],
             ],

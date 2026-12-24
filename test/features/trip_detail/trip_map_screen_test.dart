@@ -2133,22 +2133,45 @@ void main() {
     );
   });
 
-  testWidgets('定位鈕是圓形玻璃按鈕且點擊範圍不小於 44pt', (tester) async {
+  testWidgets('地圖樣式與定位合成同一顆直式膠囊，每格 44×44', (tester) async {
     await tester.pumpWidget(_buildScreen([_dayOne]));
     await tester.pumpAndSettle();
 
+    final capsule = find.byKey(const ValueKey('tp-toolbar-action-group'));
+    expect(capsule, findsOneWidget);
+    final type = find.byKey(const ValueKey('trip-map-type-button'));
     final locate = find.byKey(const ValueKey('trip-map-locate-button'));
-    final size = tester.getSize(locate);
-    expect(size.width, greaterThanOrEqualTo(TpSpacing.tapMin));
-    expect(size.height, greaterThanOrEqualTo(TpSpacing.tapMin));
-    expect(size.width, size.height);
-
-    final button = tester.widget<GlassButton>(
-      find.descendant(of: locate, matching: find.byType(GlassButton)),
+    for (final button in [type, locate]) {
+      expect(find.descendant(of: capsule, matching: button), findsOneWidget);
+      expect(tester.getSize(button), const Size.square(TpSpacing.tapMin));
+    }
+    final outer = tester.getRect(capsule);
+    expect(outer.size, const Size(TpSpacing.tapMin, TpSpacing.tapMin * 2));
+    expect(tester.getRect(type).topLeft, outer.topLeft);
+    expect(tester.getRect(locate).bottomRight, outer.bottomRight);
+    expect(
+      tester.widget<GlassButtonGroup>(capsule).borderRadius,
+      TpSpacing.tapMin / 2,
     );
-    final shape = button.shape as LiquidRoundedSuperellipse;
-    // 圓角 = 邊長一半 → 圓形，與 header 圓鈕同族。
-    expect(shape.borderRadius, size.width / 2);
+  });
+
+  testWidgets('直排放不下時，同一顆膠囊改橫排', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_buildScreen([_dayOne]));
+    await tester.pumpAndSettle();
+
+    final capsule = find.byKey(const ValueKey('tp-toolbar-action-group'));
+    final type = tester.getRect(
+      find.byKey(const ValueKey('trip-map-type-button')),
+    );
+    final locate = tester.getRect(
+      find.byKey(const ValueKey('trip-map-locate-button')),
+    );
+    expect(tester.getSize(capsule).height, TpSpacing.tapMin);
+    expect(type.top, locate.top);
+    expect(type.right, lessThanOrEqualTo(locate.left));
   });
 
   testWidgets('320×568 與 135% 文字使用 accessibility rail 且 selector 不撞定位鈕', (

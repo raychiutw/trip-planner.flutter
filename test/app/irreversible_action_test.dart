@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/app/irreversible_action.dart';
 
@@ -41,8 +42,8 @@ void main() {
     await tester.tap(find.text('開始'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpActionSheet), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsNothing);
     expect(ran, isFalse);
 
     await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '移除'));
