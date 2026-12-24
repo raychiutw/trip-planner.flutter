@@ -2797,7 +2797,6 @@ List<HigScene> higScenes() => [
       await _tapKey(tester, 'entry-action-day-2');
       await _tapKey(tester, 'entry-action-slot-custom');
       await _tapKey(tester, 'entry-action-start');
-      await _tapKey(tester, 'entry-action-end');
     },
     proof: () => find.byType(CupertinoDatePicker),
   ),
