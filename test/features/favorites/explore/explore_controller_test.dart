@@ -17,6 +17,9 @@ class _MockFavoritesRepository extends Mock implements FavoritesRepository {}
 PoiSearchResult _poi(String placeId, String name, String category) =>
     PoiSearchResult(placeId: placeId, name: name, category: category);
 
+PoiSearchPage _page(List<PoiSearchResult> results, [String? next]) =>
+    (results: results, nextPageToken: next);
+
 ProviderContainer _container(
   _MockPoiRepository poi,
   _MockFavoritesRepository fav,
@@ -41,13 +44,14 @@ void main() {
     final fav = _MockFavoritesRepository();
     when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
     when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: any(named: 'q'),
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
-    ).thenAnswer((_) async => [_poi('p1', '首里城', 'tourist_attraction')]);
+    ).thenAnswer((_) async => _page([_poi('p1', '首里城', 'tourist_attraction')]));
 
     final container = _container(poi, fav);
     final controller = container.read(exploreControllerProvider.notifier);
@@ -75,10 +79,11 @@ void main() {
       requests = [];
       replies = {};
       when(
-        () => poi.searchPois(
+        () => poi.searchPoiPage(
           q: any(named: 'q'),
           limit: any(named: 'limit'),
           region: any(named: 'region'),
+          pageToken: any(named: 'pageToken'),
           cancelToken: any(named: 'cancelToken'),
         ),
       ).thenAnswer((invocation) async {
@@ -88,10 +93,10 @@ void main() {
         );
         requests.add(key);
         final reply = replies[key];
-        if (reply is Future<List<PoiSearchResult>>) return reply;
-        if (reply is List<PoiSearchResult>) return reply;
+        if (reply is Future<PoiSearchPage>) return reply;
+        if (reply is PoiSearchPage) return reply;
         if (reply != null) throw reply;
-        return [_poi('${key.$1}@${key.$2}', '${key.$1}景點', 'park')];
+        return _page([_poi('${key.$1}@${key.$2}', '${key.$1}景點', 'park')]);
       });
       container = _container(poi, fav);
       controller = container.read(exploreControllerProvider.notifier);
@@ -122,7 +127,7 @@ void main() {
 
     test('換地區時不留前一個地區的推薦；來回切換沿用還沒回來的查詢', () async {
       await controller.open();
-      final slow = Completer<List<PoiSearchResult>>();
+      final slow = Completer<PoiSearchPage>();
       replies[('沖繩', '沖繩')] = slow.future;
 
       final first = controller.setRegion('沖繩');
@@ -132,7 +137,7 @@ void main() {
       expect(names(), ['東京景點']);
       expect(state().searching, isFalse);
       final again = controller.setRegion('沖繩');
-      slow.complete([_poi('n', '波上宮', 'shinto_shrine')]);
+      slow.complete(_page([_poi('n', '波上宮', 'shinto_shrine')]));
       await Future.wait([first, again]);
 
       expect(names(), ['波上宮']);
@@ -155,11 +160,11 @@ void main() {
 
     test('清除文字後，還沒回來的搜尋不會蓋掉推薦', () async {
       await controller.open();
-      final slow = Completer<List<PoiSearchResult>>();
+      final slow = Completer<PoiSearchPage>();
       replies[('水族館', '全部地區')] = slow.future;
       final search = controller.search('水族館');
       await controller.clearSearch();
-      slow.complete([_poi('a', '美麗海', 'aquarium')]);
+      slow.complete(_page([_poi('a', '美麗海', 'aquarium')]));
       await search;
 
       expect(names(), ['東京景點']);
@@ -244,23 +249,171 @@ void main() {
     });
   });
 
+  group('載入更多（#772）', () {
+    late ProviderContainer container;
+    late ExploreController controller;
+    late List<(String, String?, String?)> requests;
+    late Map<(String, String?), Object> replies;
+
+    ExploreState state() => container.read(exploreControllerProvider);
+    List<String> ids() => [for (final poi in state().results) poi.placeId];
+    PoiSearchPage page(List<String> ids, [String? next]) =>
+        _page([for (final id in ids) _poi(id, id, 'park')], next);
+
+    setUp(() {
+      final poi = _MockPoiRepository();
+      final fav = _MockFavoritesRepository();
+      requests = [];
+      replies = {
+        ('東京', null): page(['a', 'b'], 't2'),
+        ('東京', 't2'): page(['b', 'c', 'c'], 't3'),
+        ('東京', 't3'): page(['d'], 't4'),
+        ('拉麵', null): page(['r'], 'r2'),
+        ('拉麵', 'r2'): page(['s']),
+        ('沖繩', null): page(['o'], 'o2'),
+      };
+      when(
+        () => poi.searchPoiPage(
+          q: any(named: 'q'),
+          region: any(named: 'region'),
+          pageToken: any(named: 'pageToken'),
+        ),
+      ).thenAnswer((invocation) async {
+        final q = invocation.namedArguments[#q] as String;
+        final token = invocation.namedArguments[#pageToken] as String?;
+        requests.add((q, invocation.namedArguments[#region] as String?, token));
+        final reply = replies[(q, token)]!;
+        if (reply is Future<PoiSearchPage>) return reply;
+        if (reply is PoiSearchPage) return reply;
+        throw reply;
+      });
+      container = _container(poi, fav);
+      controller = container.read(exploreControllerProvider.notifier);
+    });
+
+    test('接在後面、去掉重複，最多三頁', () async {
+      await controller.open();
+      expect(state().hasMore, isTrue);
+      await controller.loadMore();
+      expect(ids(), ['a', 'b', 'c']);
+      expect(state().hasMore, isTrue);
+      await controller.loadMore();
+      expect(ids(), ['a', 'b', 'c', 'd']);
+      expect(state().hasMore, isFalse, reason: '第三頁還有 token 也不再載入');
+
+      await controller.loadMore();
+      expect(requests.map((r) => r.$3), [null, 't2', 't3']);
+    });
+
+    test('沒有下一頁就不能載入', () async {
+      await controller.search('拉麵');
+      await controller.loadMore();
+      expect(ids(), ['r', 's']);
+      expect(state().hasMore, isFalse);
+      await controller.loadMore();
+      expect(requests, hasLength(2));
+    });
+
+    test('載入中再按一次不重複查詢', () async {
+      await controller.open();
+      final slow = Completer<PoiSearchPage>();
+      replies[('東京', 't2')] = slow.future;
+      final first = controller.loadMore();
+      final second = controller.loadMore();
+      expect(state().loadingMore, isTrue);
+      slow.complete(page(['c']));
+      await Future.wait([first, second]);
+      expect(state().loadingMore, isFalse);
+      expect(ids(), ['a', 'b', 'c']);
+      expect(requests, hasLength(2));
+    });
+
+    test('換關鍵字後，還沒回來的下一頁不混進來；清除文字時已經接好、不重查', () async {
+      await controller.open();
+      final slow = Completer<PoiSearchPage>();
+      replies[('東京', 't2')] = slow.future;
+      final more = controller.loadMore();
+      await controller.search('拉麵');
+      expect(state().loadingMore, isFalse);
+      slow.complete(page(['c'], 't3'));
+      await more;
+      expect(ids(), ['r']);
+
+      await controller.clearSearch();
+      expect(ids(), ['a', 'b', 'c']);
+      expect(requests, hasLength(3));
+    });
+
+    test('換地區後，還沒回來的下一頁不混進來', () async {
+      await controller.open();
+      final slow = Completer<PoiSearchPage>();
+      replies[('東京', 't2')] = slow.future;
+      final more = controller.loadMore();
+      await controller.setRegion('沖繩');
+      slow.complete(page(['c'], 't3'));
+      await more;
+      expect(ids(), ['o']);
+    });
+
+    test('搜尋後換地區，下一頁仍用原本搜尋的地區', () async {
+      await controller.search('拉麵');
+      await controller.setRegion('沖繩');
+      await controller.loadMore();
+      expect(requests.last, ('拉麵', '全部地區', 'r2'));
+    });
+
+    test('選了分類再載入，分類保留，只多出符合的結果', () async {
+      replies[('東京', null)] = _page([
+        _poi('a', 'a', 'ramen_restaurant'),
+        _poi('b', 'b', 'park'),
+      ], 't2');
+      replies[('東京', 't2')] = _page([
+        _poi('c', 'c', 'ramen_restaurant'),
+        _poi('d', 'd', 'park'),
+      ]);
+      await controller.open();
+      controller.setCategory('拉麵店');
+      await controller.loadMore();
+      expect(state().category, '拉麵店');
+      expect(state().filteredResults.map((poi) => poi.placeId), ['a', 'c']);
+    });
+
+    test('失敗保留已有結果，重試查同一頁', () async {
+      await controller.open();
+      final next = replies[('東京', 't2')]!;
+      replies[('東京', 't2')] = Exception('x');
+      await controller.loadMore();
+      expect(ids(), ['a', 'b']);
+      expect(state().loadMoreError, '請稍後再試');
+      expect(state().errorMessage, isNull);
+      expect(state().hasMore, isTrue);
+
+      replies[('東京', 't2')] = next;
+      await controller.loadMore();
+      expect(ids(), ['a', 'b', 'c']);
+      expect(state().loadMoreError, isNull);
+      expect(requests.map((r) => r.$3), [null, 't2', 't2']);
+    });
+  });
+
   test('fineCategories 聚合細類計數，filteredResults 精確篩選', () async {
     final poi = _MockPoiRepository();
     final fav = _MockFavoritesRepository();
     when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
     when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: any(named: 'q'),
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     ).thenAnswer(
-      (_) async => [
+      (_) async => _page([
         _poi('p1', '拉麵店', 'ramen_restaurant'),
         _poi('p3', '第二間拉麵', 'ramen_restaurant'),
         _poi('p2', '城堡', 'tourist_attraction'),
-      ],
+      ]),
     );
     final container = _container(poi, fav);
     final controller = container.read(exploreControllerProvider.notifier);
@@ -285,13 +438,14 @@ void main() {
     final fav = _MockFavoritesRepository();
     when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
     when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: any(named: 'q'),
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
-    ).thenAnswer((_) async => [_poi('p1', '拉麵店', 'ramen_restaurant')]);
+    ).thenAnswer((_) async => _page([_poi('p1', '拉麵店', 'ramen_restaurant')]));
     final container = _container(poi, fav);
     final controller = container.read(exploreControllerProvider.notifier);
     await controller.search('東京');
@@ -392,23 +546,25 @@ void main() {
     final poi = _MockPoiRepository();
     final fav = _MockFavoritesRepository();
     when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
-    final slow = Completer<List<PoiSearchResult>>();
+    final slow = Completer<PoiSearchPage>();
     when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: 'AAAA',
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     ).thenAnswer((_) => slow.future);
     when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: 'BBBB',
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
-    ).thenAnswer((_) async => [_poi('pb', 'B結果', 'x')]);
+    ).thenAnswer((_) async => _page([_poi('pb', 'B結果', 'x')]));
 
     final container = _container(poi, fav);
     final controller = container.read(exploreControllerProvider.notifier);
@@ -420,7 +576,7 @@ void main() {
       'B結果',
     );
 
-    slow.complete([_poi('pa', 'A結果', 'x')]); // A 回來但 seq 過期 → 丟棄
+    slow.complete(_page([_poi('pa', 'A結果', 'x')])); // A 回來但 seq 過期 → 丟棄
     await firstSearch;
     expect(
       container.read(exploreControllerProvider).results.single.name,

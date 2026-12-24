@@ -279,6 +279,39 @@ class HigFakes {
       ],
     );
     when(
+      () => poi.searchPoiPage(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer(
+      (_) async => (
+        results: [
+          PoiSearchResult.fromJson({
+            'place_id': 'p1',
+            'name': '淺草寺',
+            'address': '東京都台東區淺草 2-3-1',
+            'category': 'attraction',
+            'rating': 4.5,
+            'lat': 35.71,
+            'lng': 139.79,
+          }),
+          PoiSearchResult.fromJson({
+            'place_id': 'p2',
+            'name': '一蘭拉麵 新宿中央東口店',
+            'address': '東京都新宿區新宿 3-34-11',
+            'category': 'restaurant',
+            'rating': 4.2,
+            'lat': 35.69,
+            'lng': 139.70,
+          }),
+        ],
+        nextPageToken: null,
+      ),
+    );
+    when(
       fixture.favorites.fetchFavorites,
     ).thenAnswer((_) async => releaseSmokeFavorites);
     when(() => fixture.collab.fetchInvitation(any())).thenAnswer(
@@ -1721,13 +1754,66 @@ void _stubExplore(
   Future<List<PoiSearchResult>> Function() reply, {
   String? q,
 }) => when(
-  () => f.poi.searchPois(
+  () => f.poi.searchPoiPage(
     q: q ?? any(named: 'q'),
     limit: any(named: 'limit'),
     region: any(named: 'region'),
+    pageToken: any(named: 'pageToken'),
     cancelToken: any(named: 'cancelToken'),
   ),
-).thenAnswer((_) => reply());
+).thenAnswer((_) async => (results: await reply(), nextPageToken: null));
+
+/// 還有下一頁，但下一頁載入失敗。
+void _stubExplorePages(HigFakes f, {required int firstPage}) =>
+    when(
+      () => f.poi.searchPoiPage(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((invocation) async {
+      if (invocation.namedArguments[#pageToken] != null) throw _failure;
+      return (
+        results: [
+          for (final (index, name) in const [
+            '淺草寺',
+            '上野恩賜公園',
+            '東京鐵塔',
+            '明治神宮',
+            '國立新美術館',
+            '築地場外市場',
+            '六本木之丘展望台',
+            '井之頭公園',
+            '根津神社',
+            '東京車站',
+          ].take(firstPage).indexed)
+            PoiSearchResult(
+              placeId: 'p$index',
+              name: name,
+              category: 'tourist_attraction',
+              rating: 4.3,
+            ),
+        ],
+        nextPageToken: 't2',
+      );
+    });
+
+Future<void> _scrollExploreToEnd(WidgetTester tester) async {
+  final position = tester
+      .state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('explore-results-list')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      )
+      .position;
+  position.jumpTo(position.maxScrollExtent);
+  await higSettle(tester);
+}
 
 Future<void> _searchExplore(WidgetTester tester, String text) async {
   await tester.enterText(
@@ -2387,6 +2473,24 @@ List<HigScene> higScenes() => [
     location: '/favorites/explore',
     act: (tester, f) => _searchExplore(tester, '拉麵'),
     proof: () => find.text('搜尋結果'),
+  ),
+  HigScene(
+    'explore-load-more',
+    'flutter#772',
+    location: '/favorites/explore',
+    stub: (f) => _stubExplorePages(f, firstPage: 4),
+    proof: () => find.text('載入更多'),
+  ),
+  HigScene(
+    'explore-load-more-failed',
+    'flutter#772',
+    location: '/favorites/explore',
+    stub: (f) => _stubExplorePages(f, firstPage: 10),
+    act: (tester, f) async {
+      await _scrollExploreToEnd(tester);
+      await _scrollExploreToEnd(tester);
+    },
+    proof: () => find.text('重試載入更多'),
   ),
   HigScene(
     'explore-search-no-results',

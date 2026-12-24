@@ -81,6 +81,8 @@ const _scenes = [
   'favorites',
   'explore',
   'explore-search-results',
+  'explore-load-more',
+  'explore-load-more-failed',
   'explore-search-no-results',
   'explore-search-failed-keeps-results',
   'explore-empty-results',

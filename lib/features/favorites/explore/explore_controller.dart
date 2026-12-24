@@ -35,6 +35,10 @@ class ExploreState {
     this.queryError,
     this.showsSearchResults = false,
     this.loaded = false,
+    this.resultsScope,
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.loadMoreError,
   });
 
   /// 已送出的搜尋文字；空字串代表正在看推薦景點。
@@ -58,6 +62,12 @@ class ExploreState {
 
   /// 第一次推薦已經有結果或失敗；之前都算載入中。
   final bool loaded;
+
+  /// [results] 屬於哪一次查詢；換成別的查詢時清單回到最上面。
+  final Object? resultsScope;
+  final bool hasMore;
+  final bool loadingMore;
+  final String? loadMoreError;
 
   /// 依搜尋結果動態聚合 Google primaryType 細分類。
   List<ExploreCategory> get fineCategories {
@@ -114,6 +124,10 @@ class ExploreState {
     Object? queryError = _sentinel,
     bool? showsSearchResults,
     bool? loaded,
+    Object? resultsScope,
+    bool? hasMore,
+    bool? loadingMore,
+    Object? loadMoreError = _sentinel,
   }) {
     return ExploreState(
       query: query ?? this.query,
@@ -134,6 +148,12 @@ class ExploreState {
           : queryError as String?,
       showsSearchResults: showsSearchResults ?? this.showsSearchResults,
       loaded: loaded ?? this.loaded,
+      resultsScope: resultsScope ?? this.resultsScope,
+      hasMore: hasMore ?? this.hasMore,
+      loadingMore: loadingMore ?? this.loadingMore,
+      loadMoreError: loadMoreError == _sentinel
+          ? this.loadMoreError
+          : loadMoreError as String?,
     );
   }
 
@@ -149,15 +169,32 @@ const kAllRegions = '全部地區';
 const _searchFailed = '請稍後再試';
 const _offline = '目前無法連線，請檢查網路後再試';
 
+/// 每一頁都是一次計費查詢，上限與 Web 相同。
+const _maxPages = 3;
+
 typedef _Scope = ({String query, String region});
+typedef _Found = ({
+  List<PoiSearchResult> results,
+  String? nextPageToken,
+  int pages,
+});
+
+bool _hasMore(_Found found) =>
+    found.nextPageToken != null && found.pages < _maxPages;
+
+String _reasonOf(Exception error) =>
+    error is DioException && isOfflineError(error)
+    ? _offline
+    : userFacingApiError(error, fallback: _searchFailed);
 
 class ExploreController extends Notifier<ExploreState> {
   int _requestSeq = 0;
   bool _opened = false;
 
   /// 地點查詢按次計費：同一個地區與關鍵字在這次使用中只查一次。
-  final _found = <_Scope, List<PoiSearchResult>>{};
-  final _pending = <_Scope, Future<List<PoiSearchResult>>>{};
+  final _found = <_Scope, _Found>{};
+  final _pending = <_Scope, Future<PoiSearchPage>>{};
+  final _loadingMore = <_Scope>{};
 
   @override
   ExploreState build() => const ExploreState();
@@ -232,9 +269,13 @@ class ExploreController extends Notifier<ExploreState> {
   Future<void> _show(_Scope scope) async {
     final seq = ++_requestSeq;
     final isSearch = state.query.isNotEmpty;
-    void apply(List<PoiSearchResult> results) => state = state.copyWith(
+    void apply(_Found found) => state = state.copyWith(
       category: 'all',
-      results: results,
+      results: found.results,
+      resultsScope: scope,
+      hasMore: _hasMore(found),
+      loadingMore: _loadingMore.contains(scope),
+      loadMoreError: null,
       showsSearchResults: isSearch,
       loaded: true,
       searching: false,
@@ -246,21 +287,64 @@ class ExploreController extends Notifier<ExploreState> {
     }
     state = state.copyWith(searching: true, errorMessage: null);
     try {
-      final results = _found[scope] = await (_pending[scope] ??= _poi
-          .searchPois(q: scope.query, region: scope.region));
-      if (seq == _requestSeq) apply(results);
+      final page = await (_pending[scope] ??= _poi.searchPoiPage(
+        q: scope.query,
+        region: scope.region,
+      ));
+      final found = _found[scope] ??= (
+        results: page.results,
+        nextPageToken: page.nextPageToken,
+        pages: 1,
+      );
+      if (seq == _requestSeq) apply(found);
     } on Exception catch (error) {
       if (seq != _requestSeq) return;
       state = state.copyWith(
         searching: false,
         loaded: true,
-        errorMessage: error is DioException && isOfflineError(error)
-            ? _offline
-            : userFacingApiError(error, fallback: _searchFailed),
+        errorMessage: _reasonOf(error),
       );
     } finally {
       _pending.remove(scope);
     }
+  }
+
+  /// 載入目前結果的下一頁，接在後面；沿用這批結果的關鍵字與地區。
+  Future<void> loadMore() async {
+    final scope = state.resultsScope;
+    if (scope is! _Scope || state.searching || !state.hasMore) return;
+    final before = _found[scope]!;
+    if (!_loadingMore.add(scope)) return;
+    state = state.copyWith(loadingMore: true, loadMoreError: null);
+    String? failure;
+    try {
+      final page = await _poi.searchPoiPage(
+        q: scope.query,
+        region: scope.region,
+        pageToken: before.nextPageToken,
+      );
+      final seen = {for (final poi in before.results) poi.placeId};
+      _found[scope] = (
+        results: [
+          ...before.results,
+          for (final poi in page.results)
+            if (seen.add(poi.placeId)) poi,
+        ],
+        nextPageToken: page.nextPageToken,
+        pages: before.pages + 1,
+      );
+    } on Exception catch (error) {
+      failure = _reasonOf(error);
+    }
+    _loadingMore.remove(scope);
+    if (state.resultsScope != scope || state.results.isEmpty) return;
+    final found = _found[scope]!;
+    state = state.copyWith(
+      results: found.results,
+      hasMore: _hasMore(found),
+      loadingMore: false,
+      loadMoreError: failure,
+    );
   }
 
   /// heart toggle:未收藏→find-or-create+addFavorite;已收藏→removeFavorite。

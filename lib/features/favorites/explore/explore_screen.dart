@@ -13,6 +13,7 @@ import '../../../app/app_loading_skeleton.dart';
 import '../../../models/add_to_trip.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_progress_bar.dart';
+import '../../../ui/tp_button.dart';
 import '../../../ui/tp_chip.dart';
 import '../../../ui/tp_field_hint.dart';
 import '../../../ui/tp_form.dart';
@@ -34,6 +35,9 @@ const List<String> _popularRegions = [
   '台北',
 ];
 const String _kCustomRegion = '__custom__';
+
+/// 離清單底部不到這個距離就載入下一頁，與 Web 相同。
+const _loadMoreDistance = 200.0;
 const _suggestions = ['沖繩美麗海水族館', '首里城', '國際通', '古宇利大橋', '美國村'];
 
 /// 探索畫面：推薦景點與搜尋 POI + region/分類 filter + heart 收藏 toggle。
@@ -330,7 +334,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     }
 
     final filtered = state.filteredResults;
-    return SingleChildScrollView(
+    final list = SingleChildScrollView(
       key: const ValueKey('explore-results-list'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(
@@ -369,9 +373,68 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 ),
             ],
           ),
+          ..._more(context, state),
         ],
       ),
     );
+    return KeyedSubtree(
+      key: ValueKey(state.resultsScope),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (scroll) {
+          if (scroll.metrics.extentAfter < _loadMoreDistance &&
+              state.loadMoreError == null) {
+            unawaited(_controller.loadMore());
+          }
+          return false;
+        },
+        child: list,
+      ),
+    );
+  }
+
+  List<Widget> _more(BuildContext context, ExploreState state) {
+    final theme = Theme.of(context);
+    final note = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    if (!state.hasMore) {
+      return [
+        Text(
+          '已顯示全部 ${state.results.length} 筆結果',
+          key: const ValueKey('explore-results-end'),
+          textAlign: TextAlign.center,
+          style: note,
+        ),
+      ];
+    }
+    final error = state.loadMoreError;
+    return [
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: TpSpacing.s3),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              '載入更多失敗。$error',
+              textAlign: TextAlign.center,
+              style: note?.copyWith(color: theme.colorScheme.error),
+            ),
+          ),
+        ),
+      TpButton(
+        key: const ValueKey('explore-load-more'),
+        label: error != null
+            ? '重試載入更多'
+            : state.loadingMore
+            ? '載入更多…'
+            : '載入更多',
+        size: TpButtonSize.wide,
+        role: TpButtonRole.secondary,
+        icon: error == null ? CupertinoIcons.chevron_down : null,
+        busy: state.loadingMore,
+        onPressed: _controller.loadMore,
+      ),
+    ];
   }
 
   Widget _message(ExploreState state) {
