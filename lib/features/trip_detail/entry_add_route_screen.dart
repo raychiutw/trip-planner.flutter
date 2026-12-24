@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/providers.dart';
+import '../../api/trip_repository.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_form_page.dart';
 import '../../app/app_loading_skeleton.dart';
@@ -22,6 +23,7 @@ import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart' show TpMoreMenuButton, closeAppRouteOrSheet;
+import '../../ui/tp_button.dart';
 import '../../ui/tp_chip.dart';
 import '../../ui/tp_form.dart';
 import '../../ui/tp_inline_picker_field.dart';
@@ -205,8 +207,11 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
     }
   });
 
-  /// 搜尋與收藏選到的一起加入。
-  int get _selectedCount => _selectedPois.length + _selectedFavoriteIds.length;
+  /// 搜尋、收藏選到的和填好的自訂停留點一起加入。
+  int get _selectedCount =>
+      _selectedPois.length +
+      _selectedFavoriteIds.length +
+      (_custom.canSubmit ? 1 : 0);
 
   bool get _hasChanges => !_saved && (_selectedCount > 0 || _custom.isDirty);
 
@@ -219,9 +224,7 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
       _submitDone = 0;
       _submitTotal = 0;
     });
-    final saved = _mode == EntryAddMode.custom
-        ? await _submitCustom(dayNum)
-        : await _submitSelected(dayNum);
+    final saved = await _addAll(dayNum);
     if (!mounted) return;
     setState(() {
       _submitting = false;
@@ -234,40 +237,17 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
     if (mounted) unawaited(closeAppRouteOrSheet(context));
   }
 
-  Future<bool> _submitCustom(int dayNum) async {
-    final position = _custom.position!;
-    final note = _custom.note.text.trim();
+  Future<bool> _addAll(int dayNum) async {
     final mutations = ref.read(entryMutationsProvider(widget.tripId).notifier);
-    try {
-      await ref
-          .read(tripRepositoryProvider)
-          .addEntryToDay(
-            tripId: widget.tripId,
-            dayNum: dayNum,
-            title: _custom.name.text.trim(),
-            note: note.isEmpty ? null : note,
-            poiType: _custom.poiType,
-            lat: position.latitude,
-            lng: position.longitude,
-            startTime: _formatTime(_custom.start),
-            endTime: _formatTime(_custom.end),
-            source: 'custom',
-          );
-      await mutations.record(EntryMutation.added, dayNum: dayNum);
-      return true;
-    } on Exception {
-      _submitError = '加入失敗，請稍後再試。你填的內容都還在。';
-      return false;
-    }
-  }
-
-  Future<bool> _submitSelected(int dayNum) async {
     final repo = ref.read(tripRepositoryProvider);
     final pois = _selectedPois.values.toList(growable: false);
     final favorites = _favorites
         .where((favorite) => _selectedFavoriteIds.contains(favorite.id))
         .toList(growable: false);
-    setState(() => _submitTotal = pois.length + favorites.length);
+    final hasPlaces = pois.isNotEmpty || favorites.isNotEmpty;
+    final hasCustom = _custom.canSubmit;
+    setState(() => _submitTotal = _selectedCount);
+    var added = 0;
     var current = '';
     try {
       for (final poi in pois) {
@@ -282,11 +262,12 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
           lng: poi.lng,
           source: 'google',
         );
+        added++;
         if (!mounted) return false;
         setState(() {
           _selectedPois.remove(poi.placeId);
           _searchPoiTypeOverrides.remove(poi.placeId);
-          _submitDone++;
+          _submitDone = added;
         });
       }
       for (final favorite in favorites) {
@@ -301,25 +282,54 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
           lng: favorite.poiLng,
           source: 'favorite',
         );
+        added++;
         if (!mounted) return false;
         setState(() {
           _selectedFavoriteIds.remove(favorite.id);
-          _submitDone++;
+          _submitDone = added;
         });
       }
-      ref.invalidate(tripDaysProvider(widget.tripId));
+      if (hasCustom) {
+        current = _custom.name.text.trim();
+        await _addCustom(repo, dayNum);
+        added++;
+        if (!mounted) return false;
+        _custom.clear();
+        setState(() => _submitDone = added);
+      }
       return true;
     } on Exception {
-      // 部分已寫入：時間軸必須重抓，否則看不到已成功的項目。
-      if (_submitDone > 0) ref.invalidate(tripDaysProvider(widget.tripId));
-      final left = _submitTotal - _submitDone;
-      _submitError = _submitDone == 0
-          ? '加入失敗，請稍後再試。你選的地點都還在。'
+      final left = _submitTotal - added;
+      final kept = [if (hasPlaces) '選的地點', if (hasCustom) '填的內容'].join('和');
+      _submitError = added == 0
+          ? '加入失敗，請稍後再試。你$kept都還在。'
           : left == 1
-          ? '已加入 $_submitDone 個，「$current」沒有加入。'
-          : '已加入 $_submitDone 個，還有 $left 個沒有加入。';
+          ? '已加入 $added 個，「$current」沒有加入。'
+          : '已加入 $added 個，還有 $left 個沒有加入。';
       return false;
+    } finally {
+      // 只加入一部分也要重算並重抓，否則時間軸看不到已加入的停留點。
+      if (added > 0) {
+        await mutations.record(EntryMutation.added, dayNum: dayNum);
+      }
     }
+  }
+
+  Future<void> _addCustom(TripRepository repo, int dayNum) {
+    final position = _custom.position!;
+    final note = _custom.note.text.trim();
+    return repo.addEntryToDay(
+      tripId: widget.tripId,
+      dayNum: dayNum,
+      title: _custom.name.text.trim(),
+      note: note.isEmpty ? null : note,
+      poiType: _custom.poiType,
+      lat: position.latitude,
+      lng: position.longitude,
+      startTime: _formatTime(_custom.start),
+      endTime: _formatTime(_custom.end),
+      source: 'custom',
+    );
   }
 
   String _poiTypeOf(PoiSearchResult poi) =>
@@ -359,17 +369,13 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
         ? daysAsync.requireValue
         : const <TripDay>[];
     final dayNum = days.isEmpty ? null : _dayNumFor(days);
-    final ready = _mode == EntryAddMode.custom
-        ? _custom.canSubmit
-        : _selectedCount > 0;
+    final ready = _selectedCount > 0 && _custom.incompleteReason == null;
     final submit = dayNum == null || !ready || _submitting
         ? null
         : () => unawaited(_submit(dayNum));
 
     return AppFormPage(
-      title: _mode == EntryAddMode.custom || _selectedCount == 0
-          ? '新增停留點'
-          : '新增 $_selectedCount 個停留點',
+      title: _selectedCount == 0 ? '新增停留點' : '新增 $_selectedCount 個停留點',
       action: AppFormAction(
         key: const ValueKey('entry-add-submit'),
         label: '加入',
@@ -429,8 +435,8 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
     ),
     const SizedBox(height: TpSpacing.s4),
     ...switch (_mode) {
-      EntryAddMode.search => _searchForm(),
-      EntryAddMode.favorites => _favoritesForm(),
+      EntryAddMode.search => [?_customNotice(), ..._searchForm()],
+      EntryAddMode.favorites => [?_customNotice(), ..._favoritesForm()],
       EntryAddMode.custom => [
         CustomStopForm(
           controller: _custom,
@@ -438,9 +444,31 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
           enabled: !_submitting,
           mapBuilder: widget.mapBuilder,
         ),
+        ?_customNotice(),
       ],
     },
   ];
+
+  /// 自訂停留點還缺什麼，或在其他分頁說明它也會一起加入。
+  Widget? _customNotice() {
+    if (!_custom.isDirty) return null;
+    final editing = _mode == EntryAddMode.custom;
+    final reason = _custom.incompleteReason;
+    return _CustomNotice(
+      message: reason != null
+          ? '自訂停留點還沒填完：$reason。補完或清除後才能加入。'
+          : editing
+          ? null
+          : '自訂停留點「${_custom.name.text.trim()}」也會一起加入。',
+      editLabel: editing
+          ? null
+          : reason == null
+          ? '編輯'
+          : '繼續填寫',
+      onEdit: _submitting ? null : () => _setMode(EntryAddMode.custom),
+      onClear: _submitting ? null : _custom.clear,
+    );
+  }
 
   /// 這天最後一個停留點 → 行程目的地 → 東京車站，與 Web 相同。
   TripMapPoint _initialCenter(List<TripDay> days, int dayNum) {
@@ -739,6 +767,65 @@ class _PlaceRow extends StatelessWidget {
 }
 
 /// 批次加入進度：第 n／m 筆，供 VoiceOver 朗讀。
+class _CustomNotice extends StatelessWidget {
+  const _CustomNotice({
+    required this.message,
+    required this.editLabel,
+    required this.onEdit,
+    required this.onClear,
+  });
+
+  final String? message;
+  final String? editLabel;
+  final VoidCallback? onEdit;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('entry-add-custom-notice'),
+    padding: const EdgeInsets.fromLTRB(
+      TpSpacing.s4,
+      0,
+      TpSpacing.s4,
+      TpSpacing.s4,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (message case final message?) ...[
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(message, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          const SizedBox(height: TpSpacing.s2),
+        ],
+        Wrap(
+          spacing: TpSpacing.s2,
+          runSpacing: TpSpacing.s1,
+          children: [
+            if (editLabel case final label?)
+              TpButton(
+                key: const ValueKey('entry-add-custom-edit'),
+                label: label,
+                onPressed: onEdit,
+                size: TpButtonSize.inline,
+                role: TpButtonRole.secondary,
+              ),
+            TpButton(
+              key: const ValueKey('entry-add-custom-clear'),
+              label: '清除自訂內容',
+              onPressed: onClear,
+              size: TpButtonSize.inline,
+              role: TpButtonRole.secondary,
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
 class _BatchProgress extends StatelessWidget {
   const _BatchProgress({required this.done, required this.total});
 

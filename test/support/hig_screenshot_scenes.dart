@@ -693,6 +693,21 @@ List<HigScene> higPadScenes() => [
     proof: () => find.text('新增 2 個停留點'),
   ),
   HigScene(
+    'pad-entry-add-custom-incomplete',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1',
+    over: true,
+    act: (tester, f) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('custom-stop-name')),
+        '集合點',
+      );
+      await _openAddSearch(tester);
+      await _pickSearchedPlaces(tester, f);
+    },
+    proof: () => find.text('自訂停留點還沒填完：缺位置。補完或清除後才能加入。'),
+  ),
+  HigScene(
     'pad-entry-add-custom',
     'flutter#758',
     location: '/trips/okinawa/entries/new?day=1',
@@ -922,6 +937,15 @@ Future<void> _pickSearchedPlaces(WidgetTester tester, HigFakes f) async {
   await higSettle(tester);
   await _tapKey(tester, 'entry-add-poi-p1');
   await _tapKey(tester, 'entry-add-poi-p2');
+}
+
+Future<void> _openAddSearch(WidgetTester tester) async {
+  await tester.drag(
+    find.byKey(const ValueKey('custom-stop-note')),
+    const Offset(0, 900),
+  );
+  await higSettle(tester);
+  await _tapText(tester, '搜尋');
 }
 
 Future<void> _lookUpAddress(WidgetTester tester, String address) async {
@@ -2371,6 +2395,34 @@ List<HigScene> higScenes() => [
     over: true,
     act: _pickSearchedPlaces,
     proof: () => find.text('新增 2 個停留點'),
+  ),
+  HigScene(
+    'entry-add-with-custom',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1',
+    over: true,
+    stub: _addressFound,
+    act: (tester, f) async {
+      await _pickAddress(tester, f);
+      await _openAddSearch(tester);
+      await _pickSearchedPlaces(tester, f);
+    },
+    proof: () => find.text('新增 3 個停留點'),
+  ),
+  HigScene(
+    'entry-add-custom-incomplete',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1',
+    over: true,
+    act: (tester, f) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('custom-stop-name')),
+        '集合點',
+      );
+      await _openAddSearch(tester);
+      await _pickSearchedPlaces(tester, f);
+    },
+    proof: () => find.text('自訂停留點還沒填完：缺位置。補完或清除後才能加入。'),
   ),
   HigScene(
     'entry-add-partly-failed',

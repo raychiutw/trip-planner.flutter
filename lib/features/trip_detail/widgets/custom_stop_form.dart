@@ -94,6 +94,19 @@ class CustomStopController extends ChangeNotifier {
   bool get canSubmit =>
       name.text.trim().isNotEmpty && _position != null && timeValid;
 
+  /// 填了一部分但還不能加入時，說明還差什麼。
+  String? get incompleteReason {
+    if (!isDirty || canSubmit) return null;
+    final missing = [
+      if (name.text.trim().isEmpty) '地點名稱',
+      if (_position == null) '位置',
+    ];
+    return [
+      if (missing.isNotEmpty) '缺${missing.join('、')}',
+      if (!timeValid) '結束時間需晚於開始時間',
+    ].join('；');
+  }
+
   bool get isDirty =>
       name.text.trim().isNotEmpty ||
       address.text.trim().isNotEmpty ||
@@ -102,6 +115,18 @@ class CustomStopController extends ChangeNotifier {
       _start != null ||
       _end != null ||
       _position != null;
+
+  void clear() {
+    _place = null;
+    _position = null;
+    _start = null;
+    _end = null;
+    _poiType = _defaultPoiType;
+    name.clear();
+    address.clear();
+    note.clear();
+    addressChanged();
+  }
 
   /// 地址改了：收起舊候選並讓還沒回來的查詢作廢。
   void addressChanged() {

@@ -34,7 +34,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `print` | TripPrintScreen | 已有場景 | `trip-print` `ax-trip-print-2x` |
 | `health` | TripHealthScreen | 已有場景 | `trip-health-not-run` `trip-health-findings` `trip-health-load-failed` |
 | `audit` | TripAuditScreen | 已有場景 | `trip-audit` `trip-audit-empty` `trip-audit-load-failed` |
-| `/trips/:tripId/entries/new`（手機底部視窗、iPad 置中視窗） | EntryAddRouteScreen | 已有場景 | `entry-add` `entry-add-partly-failed` `entry-add-custom` `entry-add-address-candidates` `entry-add-address-missing` `ax-entry-add-custom-2x` |
+| `/trips/:tripId/entries/new`（手機底部視窗、iPad 置中視窗） | EntryAddRouteScreen | 已有場景 | `entry-add` `entry-add-with-custom` `entry-add-custom-incomplete` `entry-add-partly-failed` `entry-add-custom` `entry-add-address-candidates` `entry-add-address-missing` `ax-entry-add-custom-2x` |
 | `/trips/:tripId/entries/:eid/edit`（shell 外整頁 modal） | EntryEditRouteScreen | 已有場景 | `entry-edit` |
 | `/trips/:tripId/entries/:eid/copy`（shell 外整頁 modal） | EntryActionRouteScreen | 已有場景 | `entry-copy` |
 | `/trips/:tripId/entries/:eid/move`（shell 外整頁 modal） | EntryActionRouteScreen | 已有場景 | `entry-move` |

@@ -56,6 +56,8 @@ const _scenes = [
   'trip-edit-publish-confirm',
   'trip-edit-save-failed',
   'entry-add',
+  'entry-add-with-custom',
+  'entry-add-custom-incomplete',
   'entry-add-partly-failed',
   'entry-add-custom',
   'entry-add-address-candidates',
