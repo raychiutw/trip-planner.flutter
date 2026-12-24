@@ -480,6 +480,20 @@ const _entryMenu = [
   '刪除停留點',
 ];
 
+Future<void> _pickDay2AndSubmit(
+  WidgetTester tester, {
+  bool settle = true,
+}) async {
+  await tester.tap(find.byKey(const ValueKey('entry-action-day-2')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('entry-action-submit')));
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
+}
+
 Color _entryDotColor(WidgetTester tester, int entryId) {
   final dotContainer = tester.widget<Container>(
     find.byKey(ValueKey('entry-dot-$entryId')),
@@ -720,10 +734,29 @@ void main() {
     expect(_selectorDayNum(tester), 2);
   });
 
-  testWidgets('切換 Trip 會重設 Day 1，並拒絕舊行程的移動與複製 sheet', (tester) async {
+  testWidgets('切換 Trip 會重設 Day 1，開著的移動與複製仍只作用於原行程', (tester) async {
     const otherTripId = 'tokyo-2026';
     final activeTripId = ValueNotifier(_tripId);
     final repo = _MockTripRepository();
+    when(
+      () => repo.reorderEntries(
+        tripId: any(named: 'tripId'),
+        updates: any(named: 'updates'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(
+        tripId: any(named: 'tripId'),
+        day: any(named: 'day'),
+      ),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
+    when(
+      () => repo.copyEntry(
+        tripId: any(named: 'tripId'),
+        entryId: any(named: 'entryId'),
+        targetDayId: any(named: 'targetDayId'),
+      ),
+    ).thenAnswer((_) async => 99);
     addTearDown(activeTripId.dispose);
     await tester.pumpWidget(
       ProviderScope(
@@ -818,11 +851,16 @@ void main() {
     await tester.pumpAndSettle();
     activeTripId.value = otherTripId;
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('entry-move-to-day-2')));
-    await tester.pumpAndSettle();
+    await _pickDay2AndSubmit(tester);
+    verify(
+      () => repo.reorderEntries(
+        tripId: _tripId,
+        updates: any(named: 'updates'),
+      ),
+    ).called(1);
     verifyNever(
       () => repo.reorderEntries(
-        tripId: any(named: 'tripId'),
+        tripId: otherTripId,
         updates: any(named: 'updates'),
       ),
     );
@@ -840,15 +878,10 @@ void main() {
     await tester.pumpAndSettle();
     activeTripId.value = otherTripId;
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('entry-copy-to-day-2')));
-    await tester.pumpAndSettle();
-    verifyNever(
-      () => repo.copyEntry(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        targetDayId: any(named: 'targetDayId'),
-      ),
-    );
+    await _pickDay2AndSubmit(tester);
+    verify(
+      () => repo.copyEntry(tripId: _tripId, entryId: 11, targetDayId: 2),
+    ).called(1);
   });
 
   testWidgets('排序請求中切換 Trip，交通重算仍只作用於原行程', (tester) async {
@@ -2655,7 +2688,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('編輯停留點'), findsOneWidget);
     expect(find.byKey(const ValueKey('entry-edit-submit')), findsOneWidget);
-    expect(find.text('取消'), findsWidgets);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.text('entry-edit-11'), findsNothing);
   });
 
@@ -2928,7 +2961,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('移到其他天 使用短任務 sheet，並只送出一次 batch', (tester) async {
+  testWidgets('移到其他天 開移動視窗，選好按移動才送出一次 batch', (tester) async {
     final repo = _MockTripRepository();
     when(
       () => repo.reorderEntries(
@@ -2949,12 +2982,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-move-11')));
     await tester.pumpAndSettle();
 
-    expect(find.text('移到其他天'), findsOneWidget);
-    expect(find.byKey(const ValueKey('entry-move-to-day-2')), findsOneWidget);
-    expect(find.text('entry-move-11'), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('entry-move-to-day-2')));
-    await tester.pumpAndSettle();
+    expect(find.text('移動停留點'), findsOneWidget);
+    await _pickDay2AndSubmit(tester);
+    expect(find.text('移動停留點'), findsNothing);
 
     verify(
       () => repo.reorderEntries(
@@ -2963,9 +2993,9 @@ void main() {
           (id: 12, sortOrder: 0, dayId: 1),
           (id: 13, sortOrder: 1, dayId: 1),
           (id: 14, sortOrder: 2, dayId: 1),
-          (id: 21, sortOrder: 0, dayId: 2),
-          (id: 22, sortOrder: 1, dayId: 2),
-          (id: 11, sortOrder: 2, dayId: 2),
+          (id: 11, sortOrder: 0, dayId: 2),
+          (id: 21, sortOrder: 1, dayId: 2),
+          (id: 22, sortOrder: 2, dayId: 2),
         ],
       ),
     ).called(1);
@@ -2978,8 +3008,20 @@ void main() {
     );
   });
 
-  testWidgets('複製到其他天 使用短任務 sheet，pending 與失敗保留目標', (tester) async {
+  testWidgets('複製到其他天 開複製視窗，送出中不能關閉，失敗保留選擇', (tester) async {
     final repo = _MockTripRepository();
+    when(
+      () => repo.reorderEntries(
+        tripId: any(named: 'tripId'),
+        updates: any(named: 'updates'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => repo.recomputeTravel(
+        tripId: any(named: 'tripId'),
+        day: any(named: 'day'),
+      ),
+    ).thenAnswer((_) async => const RecomputeTravelStats());
     final firstAttempt = Completer<int>();
     var attempts = 0;
     when(
@@ -2998,36 +3040,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-copy-11')));
     await tester.pumpAndSettle();
-    expect(find.text('複製到其他天'), findsOneWidget);
+    expect(find.text('複製停留點'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('entry-copy-to-day-2')));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('entry-copy-progress')), findsOneWidget);
-    expect(
-      tester
-          .widget<TextButton>(
-            find.descendant(
-              of: find.byKey(const ValueKey('app-selection-cancel')),
-              matching: find.byType(TextButton),
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
+    await _pickDay2AndSubmit(tester, settle: false);
+    expect(find.bySemanticsLabel('正在複製停留點'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('複製停留點'), findsOneWidget);
 
     firstAttempt.completeError(Exception('offline'));
     await tester.pumpAndSettle();
-    expect(find.text('複製到其他天'), findsOneWidget);
-    expect(find.byKey(const ValueKey('entry-copy-error')), findsOneWidget);
-    expect(find.byKey(const ValueKey('entry-copy-to-day-2')), findsOneWidget);
+    expect(find.text('複製失敗，請稍後再試'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('entry-copy-to-day-2')));
+    await tester.tap(find.byKey(const ValueKey('entry-action-submit')));
     await tester.pumpAndSettle();
     expect(attempts, 2);
-    expect(find.text('複製到其他天'), findsNothing);
+    expect(find.text('複製停留點'), findsNothing);
   });
 
-  testWidgets('移動 sheet 開啟後資料重排，依 entry ID 重找位置再送 batch', (tester) async {
+  testWidgets('移動視窗開啟後資料重排，依 entry ID 重找位置再送 batch', (tester) async {
     final days = StreamController<List<TripDay>>();
     addTearDown(days.close);
     final repo = _MockTripRepository();
@@ -3072,8 +3103,7 @@ void main() {
     ]);
     await tester.pump();
 
-    await tester.tap(find.byKey(const ValueKey('entry-move-to-day-2')));
-    await tester.pumpAndSettle();
+    await _pickDay2AndSubmit(tester);
 
     verify(
       () => repo.reorderEntries(
@@ -3082,15 +3112,15 @@ void main() {
           (id: 12, sortOrder: 0, dayId: 1),
           (id: 13, sortOrder: 1, dayId: 1),
           (id: 14, sortOrder: 2, dayId: 1),
-          (id: 21, sortOrder: 0, dayId: 2),
-          (id: 22, sortOrder: 1, dayId: 2),
-          (id: 11, sortOrder: 2, dayId: 2),
+          (id: 11, sortOrder: 0, dayId: 2),
+          (id: 21, sortOrder: 1, dayId: 2),
+          (id: 22, sortOrder: 2, dayId: 2),
         ],
       ),
     ).called(1);
   });
 
-  testWidgets('移動 sheet 開啟後 entry 已被跨 Day 移動，拒絕 stale intent', (tester) async {
+  testWidgets('移動視窗開啟後 entry 已被跨 Day 移動，那天改標目前這天且不能送出', (tester) async {
     final days = StreamController<List<TripDay>>();
     addTearDown(days.close);
     final repo = _MockTripRepository();
@@ -3102,6 +3132,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-move-11')));
     await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('entry-action-day-2')));
+    await tester.pump();
 
     final source = _fakeDays.first;
     final target = _fakeDays.last;
@@ -3126,10 +3159,15 @@ void main() {
       ),
     ]);
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('entry-move-to-day-2')));
-    await tester.pumpAndSettle();
+    await _pickDay2AndSubmit(tester);
 
-    expect(find.text('行程內容已更新，請重新操作'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('entry-action-day-2')),
+        matching: find.text('目前這天'),
+      ),
+      findsOneWidget,
+    );
     verifyNever(
       () => repo.reorderEntries(
         tripId: any(named: 'tripId'),

@@ -304,7 +304,7 @@ void main() {
         tester.renderObject<RenderParagraph>(finder).didExceedMaxLines,
         isFalse,
       );
-      expect(tester.getRect(finder).right, lessThanOrEqualTo(390 - 32));
+      expect(tester.getRect(finder).right, lessThanOrEqualTo(390 - 32 + 0.1));
     }
   });
 

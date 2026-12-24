@@ -48,10 +48,6 @@ import 'right_pane.dart';
 import 'root_tabs.dart';
 import 'trip_pane_link.dart';
 
-final tripMapCanvasBuilderProvider = Provider<TripMapCanvasBuilder?>((ref) {
-  return null;
-});
-
 /// app 路由（redirect 讀 authStateProvider；auth 變化經 refreshListenable 重算）。
 final appRouterProvider = Provider<GoRouter>((ref) {
   final mapBuilder = ref.watch(tripMapCanvasBuilderProvider);
@@ -192,7 +188,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             PublicShareScreen(token: state.pathParameters['token']!),
       ),
-      // 停留點新增是視窗;編輯/複製/移動是 shell 外整頁 modal(沒有分頁列),網址不變。
+      // 停留點的新增/編輯/複製/移動與管理地點都是視窗,網址不變。
       GoRoute(
         path: '/trips/:tripId/entries/new',
         pageBuilder: (context, state) => AppTaskSheetPage<void>(
@@ -213,39 +209,41 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/trips/:tripId/entries/:eid/edit',
         redirect: toRightPane(TripPaneTask.edit),
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) =>
-                EntryEditRouteScreen(tripId: tripId, entryId: entryId),
-          ),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) =>
+              EntryEditRouteScreen(tripId: tripId, entryId: entryId),
+        ),
+      ),
+      GoRoute(
+        path: '/trips/:tripId/entries/:eid/pois',
+        redirect: toRightPane(TripPaneTask.pois),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryPoiScreen(tripId: tripId, entryId: entryId),
         ),
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/copy',
         redirect: toRightPane(TripPaneTask.copy),
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) => EntryActionRouteScreen(
-              tripId: tripId,
-              entryId: entryId,
-              action: EntryRouteAction.copy,
-            ),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryActionRouteScreen(
+            tripId: tripId,
+            entryId: entryId,
+            action: EntryRouteAction.copy,
           ),
         ),
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/move',
         redirect: toRightPane(TripPaneTask.move),
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) => EntryActionRouteScreen(
-              tripId: tripId,
-              entryId: entryId,
-              action: EntryRouteAction.move,
-            ),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryActionRouteScreen(
+            tripId: tripId,
+            entryId: entryId,
+            action: EntryRouteAction.move,
           ),
         ),
       ),
@@ -340,14 +338,6 @@ GoRoute _rootTabRoute(
             builder: (context, state) =>
                 TripAuditScreen(tripId: state.pathParameters['tripId']!),
           ),
-          GoRoute(
-            path: 'entries/:eid/pois',
-            builder: (context, state) => _entryRoute(
-              state,
-              (tripId, entryId) =>
-                  EntryPoiScreen(tripId: tripId, entryId: entryId),
-            ),
-          ),
         ],
       ),
     ],
@@ -435,6 +425,20 @@ EntryAddMode _entryAddModeFromQuery(
 /// shell 外整頁 modal 的轉場(自下滑入),與新增/編輯行程一致。
 Page<void> _modalPage(Widget child) =>
     MaterialPage<void>(fullscreenDialog: true, child: child);
+
+Page<void> _entrySheetPage(
+  GoRouterState state,
+  Widget Function(String tripId, int entryId) build,
+) {
+  final child = _entryRoute(state, build);
+  if (child is InvalidLinkScreen) return _modalPage(child);
+  return AppTaskSheetPage<void>(
+    key: state.pageKey,
+    fallbackLocation:
+        '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}',
+    child: child,
+  );
+}
 
 /// 所有停留點操作共用的外部 ID 解析；無效值不進入資料畫面。
 Widget _entryRoute(

@@ -81,6 +81,21 @@ const _scenes = [
   'entry-add-address-candidates',
   'entry-add-address-missing',
   'entry-edit',
+  'entry-edit-time',
+  'entry-edit-invalid-time',
+  'entry-edit-discard-menu',
+  'entry-edit-delete-confirm',
+  'entry-edit-sheet-remote-conflict',
+  'entry-move',
+  'entry-move-custom',
+  'entry-move-failed',
+  'entry-copy',
+  'entry-pois',
+  'entry-pois-menu',
+  'poi-info-edit-sheet',
+  'entry-swap',
+  'entry-swap-failed',
+  'entry-swap-custom',
   'favorites',
   'explore',
   'expense',
@@ -150,6 +165,9 @@ const _axScenes = [
   'ax-expense-add-2x',
   'ax-settlement-2x',
   'ax-entry-add-custom-2x',
+  'ax-entry-edit-2x',
+  'ax-entry-pois-2x',
+  'ax-entry-move-2x',
 ];
 
 typedef _Mode = ({
@@ -188,7 +206,7 @@ const _accessible = [
 
 /// 紅字只能是錯誤、刪除類動作與緊急聯絡。
 final _redAllowed = RegExp(
-  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配|請填 1 到 1440',
+  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配|請填 1 到 1440|結束時間要晚於開始時間|協作者也修改了',
 );
 
 ColorScheme _schemeOf(_Mode mode) =>

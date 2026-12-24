@@ -20,7 +20,6 @@ import '../../models/poi_type.dart';
 import '../../models/segment.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
-import '../../ui/tp_progress_bar.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_horizontal_selector.dart';
@@ -42,6 +41,7 @@ import 'trip_days_lookup.dart';
 import 'entry_action_route_screen.dart';
 import 'entry_edit_route_screen.dart';
 import 'entry_mutations.dart';
+import 'entry_place_picker_screen.dart';
 import 'entry_poi_screen.dart';
 import 'trip_providers.dart';
 import 'trip_notes_screen.dart';
@@ -195,6 +195,7 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
           tripId: tripId,
           entryId: entryId!,
         ),
+        TripPaneTask.pois => EntryPoiScreen(tripId: tripId, entryId: entryId!),
         TripPaneTask.move => EntryActionRouteScreen(
           tripId: tripId,
           entryId: entryId!,
@@ -809,79 +810,23 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     }
   }
 
-  Future<void> _moveEntryToDay(_EntryDragData data) async {
+  Future<void> _changeEntryDay(
+    TimelineEntry entry,
+    EntryRouteAction action,
+  ) async {
     final tripId = widget.tripId;
-    final days = widget.days;
-    final targetDayId = await showAppSelectionSheet<int>(
+    Widget screen(BuildContext _) => EntryActionRouteScreen(
+      tripId: tripId,
+      entryId: entry.id,
+      action: action,
+    );
+    final opened = await AppRightPane.open(
       context,
-      title: '移到其他天',
-      builder: (sheetContext, select) => ListView(
-        children: [
-          for (final day in days)
-            if (day.id != data.sourceDayId)
-              ListTile(
-                key: ValueKey('entry-move-to-day-${day.id}'),
-                title: Text(dayLabel(day.dayNum, title: day.displayTitle)),
-                onTap: () => select(day.id),
-              ),
-        ],
-      ),
+      id: ('entry-${action.name}', tripId, entry.id),
+      builder: screen,
     );
-    if (!mounted || targetDayId == null || widget.tripId != tripId) return;
-    await _reorderEntry(
-      data,
-      targetDayId,
-      _visibleEntriesByDayId[targetDayId]?.length ?? 0,
-    );
-  }
-
-  Future<void> _copyEntryToDay(TimelineEntry entry, int sourceDayId) async {
-    final tripId = widget.tripId;
-    final days = widget.days;
-    final dismissalLocked = ValueNotifier(false);
-    try {
-      await showAppSelectionSheet<int>(
-        context,
-        title: '複製到其他天',
-        dismissalLocked: dismissalLocked,
-        builder: (sheetContext, select) => _EntryCopyDaySheet(
-          days: days.where((day) => day.id != sourceDayId).toList(),
-          onSelected: (targetDayId) async {
-            dismissalLocked.value = true;
-            try {
-              final stillExists = _visibleEntriesByDayId.values.any(
-                (entries) => entries.any((item) => item.id == entry.id),
-              );
-              final targetExists = _visibleEntriesByDayId.containsKey(
-                targetDayId,
-              );
-              if (!stillExists || !targetExists || widget.tripId != tripId) {
-                return false;
-              }
-              await ref
-                  .read(tripRepositoryProvider)
-                  .copyEntry(
-                    tripId: tripId,
-                    entryId: entry.id,
-                    targetDayId: targetDayId,
-                  );
-              if (!mounted) return true;
-              await ref
-                  .read(entryMutationsProvider(tripId).notifier)
-                  .record(EntryMutation.copied);
-              dismissalLocked.value = false;
-              if (sheetContext.mounted) select(targetDayId);
-              return true;
-            } on Object {
-              return false;
-            } finally {
-              dismissalLocked.value = false;
-            }
-          },
-        ),
-      );
-    } finally {
-      dismissalLocked.dispose();
+    if (!opened && mounted) {
+      await showAppTaskSheet<void>(context, builder: screen);
     }
   }
 
@@ -1155,8 +1100,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
                       onToggleExpanded: _toggleExpanded,
                       onStartEditing: widget.onStartEditing,
                       onReorder: _reorderEntry,
-                      onMoveToDay: _moveEntryToDay,
-                      onCopyToDay: _copyEntryToDay,
+                      onChangeDay: _changeEntryDay,
                       onDragUpdate: _autoScroll,
                       onDragStopped: _stopAutoScroll,
                       onSetMaster: _setMaster,
@@ -1315,8 +1259,7 @@ class _DaySection extends ConsumerWidget {
     required this.onToggleExpanded,
     required this.onStartEditing,
     required this.onReorder,
-    required this.onMoveToDay,
-    required this.onCopyToDay,
+    required this.onChangeDay,
     required this.onDragUpdate,
     required this.onDragStopped,
     required this.onSetMaster,
@@ -1347,8 +1290,8 @@ class _DaySection extends ConsumerWidget {
     bool checkSourceIndex,
   })
   onReorder;
-  final Future<void> Function(_EntryDragData data) onMoveToDay;
-  final Future<void> Function(TimelineEntry entry, int sourceDayId) onCopyToDay;
+  final Future<void> Function(TimelineEntry entry, EntryRouteAction action)
+  onChangeDay;
   final ValueChanged<DragUpdateDetails> onDragUpdate;
   final VoidCallback onDragStopped;
   final Future<void> Function(
@@ -1515,7 +1458,7 @@ class _DaySection extends ConsumerWidget {
               entry: entry,
               canEdit: canEdit,
               settingMaster: settingMasterEntryIds.contains(entry.id),
-              onChangePoi: () => unawaited(_openEntryPois(context, entry)),
+              onChangePoi: () => unawaited(_changePlace(context, entry)),
               onSetMaster: (alternate) =>
                   onSetMaster(entry, alternate, day.dayNum),
               onMapError: () => showAppError(context, '無法開啟地圖，請稍後再試'),
@@ -1560,15 +1503,7 @@ class _DaySection extends ConsumerWidget {
                       ),
                     ),
               onMoveToDay: dayCount > 1
-                  ? () => unawaited(
-                      onMoveToDay(
-                        _EntryDragData(
-                          sourceDayId: day.id,
-                          sourceIndex: index,
-                          entry: entry,
-                        ),
-                      ),
-                    )
+                  ? () => unawaited(onChangeDay(entry, EntryRouteAction.move))
                   : null,
               onDragUpdate: onDragUpdate,
               onDragStopped: onDragStopped,
@@ -1759,18 +1694,19 @@ class _DaySection extends ConsumerWidget {
     );
   }
 
-  Future<void> _openEntryPois(BuildContext context, TimelineEntry entry) async {
+  Future<void> _changePlace(BuildContext context, TimelineEntry entry) async {
+    Widget picker(BuildContext _) => EntryPlacePickerScreen(
+      tripId: tripId,
+      entryId: entry.id,
+      purpose: EntryPlacePurpose.changeMaster,
+    );
     final opened = await AppRightPane.open(
       context,
-      id: ('entry-pois', tripId, entry.id),
-      builder: (_) => EntryPoiScreen(tripId: tripId, entryId: entry.id),
+      id: ('entry-place', tripId, entry.id),
+      builder: picker,
     );
     if (opened || !context.mounted) return;
-    unawaited(
-      context.push(
-        '/trips/${Uri.encodeComponent(tripId)}/entries/${entry.id}/pois',
-      ),
-    );
+    await showAppTaskSheet<void>(context, builder: picker);
   }
 
   Future<void> _editEntry(BuildContext context, TimelineEntry entry) async {
@@ -1789,24 +1725,6 @@ class _DaySection extends ConsumerWidget {
       tripId: tripId,
       args: EntryEditExisting(entry),
     );
-  }
-
-  Future<void> _changeEntryDay(
-    BuildContext context,
-    TimelineEntry entry,
-    EntryRouteAction action,
-    Future<void> Function() openSheet,
-  ) async {
-    final opened = await AppRightPane.open(
-      context,
-      id: ('entry-${action.name}', tripId, entry.id),
-      builder: (_) => EntryActionRouteScreen(
-        tripId: tripId,
-        entryId: entry.id,
-        action: action,
-      ),
-    );
-    if (!opened && context.mounted) await openSheet();
   }
 
   Future<void> _openNoteEditor(BuildContext context, int entryId) async {
@@ -1852,27 +1770,13 @@ class _DaySection extends ConsumerWidget {
       case _EntryMoreAction.reorder:
         onStartEditing();
       case _EntryMoreAction.changePoi:
-        unawaited(_openEntryPois(context, entry));
+        unawaited(_changePlace(context, entry));
       case _EntryMoreAction.edit:
         unawaited(_editEntry(context, entry));
       case _EntryMoreAction.move:
-        unawaited(
-          _changeEntryDay(
-            context,
-            entry,
-            EntryRouteAction.move,
-            () => onMoveToDay(dragData),
-          ),
-        );
+        unawaited(onChangeDay(entry, EntryRouteAction.move));
       case _EntryMoreAction.copy:
-        unawaited(
-          _changeEntryDay(
-            context,
-            entry,
-            EntryRouteAction.copy,
-            () => onCopyToDay(entry, day.id),
-          ),
-        );
+        unawaited(onChangeDay(entry, EntryRouteAction.copy));
       case _EntryMoreAction.delete:
         unawaited(
           _confirmDelete(
@@ -1919,73 +1823,6 @@ bool _sameEntryOrder(_EntriesSnapshot a, _EntriesSnapshot b) {
     }
   }
   return true;
-}
-
-class _EntryCopyDaySheet extends StatefulWidget {
-  const _EntryCopyDaySheet({required this.days, required this.onSelected});
-
-  final List<TripDay> days;
-  final Future<bool> Function(int targetDayId) onSelected;
-
-  @override
-  State<_EntryCopyDaySheet> createState() => _EntryCopyDaySheetState();
-}
-
-class _EntryCopyDaySheetState extends State<_EntryCopyDaySheet> {
-  var _submitting = false;
-  String? _error;
-
-  Future<void> _select(int dayId) async {
-    if (_submitting) return;
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    final succeeded = await widget.onSelected(dayId);
-    if (!mounted) return;
-    setState(() {
-      _submitting = false;
-      if (!succeeded) {
-        _error = '複製失敗，選好的日期已保留，請重試';
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        if (_submitting)
-          Semantics(
-            liveRegion: true,
-            label: '正在複製停留點',
-            child: const TpProgressBar(
-              key: ValueKey('entry-copy-progress'),
-              semanticLabel: null,
-            ),
-          ),
-        if (_error != null)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.all(TpSpacing.s3),
-              child: Text(
-                _error!,
-                key: const ValueKey('entry-copy-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          ),
-        for (final day in widget.days)
-          ListTile(
-            key: ValueKey('entry-copy-to-day-${day.id}'),
-            enabled: !_submitting,
-            title: Text(dayLabel(day.dayNum, title: day.displayTitle)),
-            onTap: _submitting ? null : () => _select(day.id),
-          ),
-      ],
-    );
-  }
 }
 
 class _EntryDragData {

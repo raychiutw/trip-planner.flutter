@@ -116,6 +116,8 @@ Future<void> _openEntryEdit(WidgetTester tester, int entryId) async {
 
 final _pane = find.byKey(const ValueKey('app-right-pane'));
 final _discardPrompt = find.text('捨棄未儲存的變更？');
+final _paneCancel = find.descendant(of: _pane, matching: find.byTooltip('取消'));
+final _discardMenu = find.text('捨棄變更');
 final _draftField = find.byKey(const ValueKey('entry-edit-desc'));
 
 Future<void> _typeDraft(WidgetTester tester, String text) async {
@@ -230,7 +232,7 @@ void main() {
       expect(_pane, findsOneWidget);
       expect(_draftField, findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+      await tester.tap(_paneCancel);
       await tester.pumpAndSettle();
       expect(_pane, findsNothing, reason: '沒有改動就直接關閉');
       semantics.dispose();
@@ -315,7 +317,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(_pane).width, _compact.width);
 
-    await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+    await tester.tap(_paneCancel);
     await tester.pumpAndSettle();
     expect(_pane, findsNothing);
     expect(find.text('首里城'), findsOneWidget);
@@ -340,7 +342,24 @@ void main() {
       '換停留點': () => _openEntryEdit(tester, 11),
       '換行程': () => tapKey('trip-sidebar-item-tokyo'),
       '再按目前分頁': () => tapKey('sidebar-tab-行程'),
-      '關閉': () => tapKey('tp-app-bar-cancel'),
+    };
+    for (final MapEntry(key: name, value: leave) in leaving.entries) {
+      await leave();
+      expect(_discardPrompt, findsOneWidget, reason: name);
+      await _keepEditing(tester);
+      expect(
+        find.widgetWithText(TextField, '不能不見'),
+        findsOneWidget,
+        reason: name,
+      );
+      expect(router.state.uri.toString(), location, reason: name);
+    }
+
+    final closing = <String, Future<void> Function()>{
+      '關閉': () async {
+        await tester.tap(_paneCancel);
+        await tester.pumpAndSettle();
+      },
       'Esc': () async {
         await tester.tap(_draftField);
         await tester.pump();
@@ -352,10 +371,12 @@ void main() {
         await tester.pumpAndSettle();
       },
     };
-    for (final MapEntry(key: name, value: leave) in leaving.entries) {
-      await leave();
-      expect(_discardPrompt, findsOneWidget, reason: name);
-      await _keepEditing(tester);
+    for (final MapEntry(key: name, value: close) in closing.entries) {
+      await close();
+      expect(_discardMenu, findsOneWidget, reason: name);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_discardMenu, findsNothing, reason: name);
       expect(
         find.widgetWithText(TextField, '不能不見'),
         findsOneWidget,
@@ -409,7 +430,7 @@ void main() {
     await tester.tap(manage);
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: _pane, matching: find.text('地點管理')),
+      find.descendant(of: _pane, matching: find.text('管理地點')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('entry-21')), findsOneWidget);
@@ -417,22 +438,44 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-alternate')));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: _pane, matching: find.text('選擇地點')),
+      find.descendant(of: _pane, matching: find.text('加入備選')),
       findsOneWidget,
     );
 
-    expect(find.byKey(const ValueKey('tp-app-bar-back')), findsOneWidget);
     expect(find.byKey(const ValueKey('app-large-sheet-close')), findsNothing);
     await _openEntryEdit(tester, 11);
     await _keepEditing(tester);
 
-    for (final title in ['選擇地點', '地點管理']) {
+    for (final (title, tooltip) in [('加入備選', '取消'), ('管理地點', '返回')]) {
       expect(find.text(title), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+      await tester.tap(find.byTooltip(tooltip));
       await tester.pumpAndSettle();
     }
     expect(find.widgetWithText(TextField, '底層草稿'), findsOneWidget);
   });
+
+  for (final size in [_compact, _padLandscape]) {
+    testWidgets('選單的「換景點」直接開換景點，關閉就回時間軸 $size', (tester) async {
+      _setView(tester, size);
+      final fixture = _signedInFixture();
+      when(
+        () => fixture.trips.watchEntry(tripId: 'okinawa', entryId: 21),
+      ).thenAnswer((_) => Stream.value(releaseSmokeDays[1].timeline.single));
+      await _pumpApp(tester, fixture);
+      await _openOkinawaDay2(tester);
+      await tester.tap(find.byKey(const ValueKey('entry-more-21')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('entry-change-poi-21')));
+      await tester.pumpAndSettle();
+      expect(find.text('目前'), findsOneWidget);
+      expect(_pane, size == _compact ? findsNothing : findsOneWidget);
+
+      await tester.tap(find.byTooltip('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('目前'), findsNothing);
+      expect(find.byKey(const ValueKey('entry-21')), findsOneWidget);
+    });
+  }
 
   testWidgets('移動、複製、分享連結與異動紀錄在 iPad 都開在右欄', (tester) async {
     _setView(tester, _padLandscape);
@@ -453,7 +496,7 @@ void main() {
     }
 
     for (final (menu, item, title) in [
-      ('entry-more-21', 'entry-move-21', '移到其他天'),
+      ('entry-more-21', 'entry-move-21', '移動停留點'),
       ('entry-more-21', 'entry-copy-21', '複製停留點'),
       ('trip-actions-menu', 'trip-action-share', '分享連結'),
       ('trip-actions-menu', 'trip-action-audit', '異動紀錄'),
@@ -488,7 +531,8 @@ void main() {
 
       for (final (link, title) in [
         ('/trips/okinawa/entries/21/edit', '編輯停留點'),
-        ('/trips/okinawa/entries/21/move', '移到其他天'),
+        ('/trips/okinawa/entries/21/pois', '管理地點'),
+        ('/trips/okinawa/entries/21/move', '移動停留點'),
         ('/trips/okinawa/entries/21/copy', '複製停留點'),
         ('/share-trip/okinawa', '分享連結'),
         ('/trip/okinawa/stop/21/edit', '編輯停留點'),
@@ -506,7 +550,7 @@ void main() {
         expect(find.byKey(const ValueKey('entry-21')), findsOneWidget);
       }
 
-      await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+      await tester.tap(_paneCancel);
       await tester.pumpAndSettle();
       expect(_pane, findsNothing);
       router.go('/trips/okinawa/entries/21/edit');
@@ -523,7 +567,7 @@ void main() {
     router.go('/trips/okinawa/entries/21/move');
     await tester.pumpAndSettle();
     expect(_pane, findsNothing);
-    expect(find.text('移到其他天'), findsOneWidget);
+    expect(find.text('移動停留點'), findsOneWidget);
     expect(router.state.uri.path, '/trips/okinawa/entries/21/move');
 
     router.go('/trips');
@@ -548,7 +592,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(tester.binding.hasScheduledFrame, isFalse);
-    expect(find.text('移到其他天'), findsOneWidget);
+    expect(find.text('移動停留點'), findsOneWidget);
     expect(_pane, findsNothing);
 
     router.pop();

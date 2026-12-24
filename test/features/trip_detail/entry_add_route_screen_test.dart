@@ -31,6 +31,8 @@ import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/theme/app_theme.dart';
 
+import '../../support/picker_map.dart';
+
 class _MockTripRepository extends Mock implements TripRepository {}
 
 class _MockPoiRepository extends Mock implements PoiRepository {}
@@ -78,52 +80,9 @@ const _mixedFavorites = [
 ];
 
 /// 記下畫面給地圖的設定與每次移動；[drag] 模擬手指拖動後停下。
-class _PickerMap implements TripMapPlatformController {
-  TripMapCanvasConfig? config;
-  final moves = <TripMapPoint>[];
-
-  Widget build(TripMapCanvasConfig config) {
-    this.config = config;
-    config.controller.attach(this);
-    return const ColoredBox(
-      key: ValueKey('picker-map'),
-      color: Color(0xFFDDE8EC),
-    );
-  }
-
-  void idleAt(double lat, double lng, {double zoom = 16}) =>
-      config!.onCameraIdle!(
-        TripMapCameraPosition(target: TripMapPoint(lat, lng), zoom: zoom),
-      );
-
-  Future<void> drag(WidgetTester tester, double lat, double lng) async {
-    final map = find.byKey(const ValueKey('picker-map'));
-    await tester.ensureVisible(map);
-    await tester.pump();
-    await tester.tap(map);
-    idleAt(lat, lng);
-    await tester.pumpAndSettle();
-  }
-
-  @override
-  Future<void> move(
-    TripMapPoint point,
-    double zoom, {
-    required bool animate,
-  }) async => moves.add(point);
-
-  @override
-  Future<void> fitPoints(
-    List<TripMapPoint> points, {
-    required double padding,
-    required bool animate,
-    double? maxZoom,
-  }) async {}
-}
-
 Widget _buildScreen(
   _MockTripRepository repo, {
-  _PickerMap? map,
+  PickerMap? map,
   _MockPoiRepository? poiRepo,
   _MockFavoritesRepository? favoritesRepo,
   int initialDayNum = 2,
@@ -151,7 +110,7 @@ Widget _buildScreen(
             initialDayNum: initialDayNum,
             initialMode: initialMode,
             initialRegion: initialRegion,
-            mapBuilder: (map ?? _PickerMap()).build,
+            mapBuilder: (map ?? PickerMap()).build,
           ),
         ),
       ),
@@ -569,7 +528,7 @@ void main() {
 
   for (final (firstTab, nextTab) in [('自訂', '收藏'), ('收藏', '自訂')]) {
     testWidgets('從$firstTab分頁加入仍在處理時切換$nextTab，每個只送出一次', (tester) async {
-      final map = _PickerMap();
+      final map = PickerMap();
       final repo = _MockTripRepository();
       final favoritesRepo = _MockFavoritesRepository();
       final pending = Completer<void>();
@@ -653,7 +612,7 @@ void main() {
   });
 
   testWidgets('送出自訂停留點會使用 query day 並回行程頁', (tester) async {
-    final map = _PickerMap();
+    final map = PickerMap();
     final repo = _MockTripRepository();
     when(
       () => repo.addEntryToDay(
@@ -714,7 +673,7 @@ void main() {
   });
 
   testWidgets('可切換要新增到哪一天', (tester) async {
-    final map = _PickerMap();
+    final map = PickerMap();
     final repo = _MockTripRepository();
     when(
       () => repo.addEntryToDay(
@@ -1748,7 +1707,7 @@ void main() {
     testWidgets('查地址、選候選，不碰地圖也能加入', (tester) async {
       final repo = _MockTripRepository();
       final poiRepo = _MockPoiRepository();
-      final map = _PickerMap();
+      final map = PickerMap();
       _stubAdd(repo);
       _stubAddress(poiRepo);
       when(
@@ -1804,7 +1763,7 @@ void main() {
 
     testWidgets('地圖一開始的中心不算選定，拖動後才能加入並顯示目前位置', (tester) async {
       final repo = _MockTripRepository();
-      final map = _PickerMap();
+      final map = PickerMap();
       _stubAdd(repo);
       await tester.pumpWidget(
         _buildScreen(
@@ -1848,7 +1807,7 @@ void main() {
 
     testWidgets('方向按鈕不拖地圖也能選位置，並說明移動多遠', (tester) async {
       final semantics = tester.ensureSemantics();
-      final map = _PickerMap();
+      final map = PickerMap();
       await tester.pumpWidget(_buildScreen(_MockTripRepository(), map: map));
       await tester.pumpAndSettle();
       map.idleAt(35.6812, 139.7671);
@@ -1871,7 +1830,7 @@ void main() {
     testWidgets('找不到地址時說明原因，仍可用地圖定位', (tester) async {
       final repo = _MockTripRepository();
       final poiRepo = _MockPoiRepository();
-      final map = _PickerMap();
+      final map = PickerMap();
       _stubAdd(repo);
       _stubAddress(poiRepo, predictions: const []);
       await tester.pumpWidget(_buildScreen(repo, poiRepo: poiRepo, map: map));
@@ -1922,7 +1881,7 @@ void main() {
             ? const PlaceDetails(placeId: 'a')
             : const PlaceDetails(placeId: 'b', lat: 26.217, lng: 127.719);
       });
-      final map = _PickerMap();
+      final map = PickerMap();
       await tester.pumpWidget(
         _buildScreen(_MockTripRepository(), poiRepo: poiRepo, map: map),
       );
@@ -1981,7 +1940,7 @@ void main() {
 
     testWidgets('加入失敗保留內容，可重試；分類、時間與備註一起送出', (tester) async {
       final repo = _MockTripRepository();
-      final map = _PickerMap();
+      final map = PickerMap();
       final sent = <Map<Symbol, dynamic>>[];
       when(
         () => repo.addEntryToDay(
@@ -2130,7 +2089,7 @@ void main() {
     late _MockTripRepository repo;
     late _MockPoiRepository poiRepo;
     late _MockFavoritesRepository favoritesRepo;
-    late _PickerMap map;
+    late PickerMap map;
     late List<String> titles;
     late Set<String> failing;
 
@@ -2138,7 +2097,7 @@ void main() {
       repo = _MockTripRepository();
       poiRepo = _MockPoiRepository();
       favoritesRepo = _MockFavoritesRepository();
-      map = _PickerMap();
+      map = PickerMap();
       titles = [];
       failing = {};
       _stubResolvePlace(poiRepo);

@@ -35,6 +35,7 @@ import 'package:tripline/app/app_feedback.dart' show showAppError;
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/app/app_version.dart';
 import 'package:tripline/app/router.dart';
+import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/features/account/settings/theme_mode_controller.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
@@ -766,24 +767,64 @@ List<HigScene> higPadScenes() => [
   ),
   HigScene(
     'pad-pane-edit',
-    '#768',
+    '#768 flutter#756',
     location: '/trips/okinawa',
-    stub: _entryDetailOk,
-    act: (tester, f) async {
-      await _tapKeyPrefix(tester, 'entry-more-');
-      await _tapKeyPrefix(tester, 'entry-edit-');
-    },
+    stub: _entryWithPois,
+    act: _openEntryEditor,
     proof: () => _inRightPane(find.text('管理地點')),
   ),
   HigScene(
-    'pad-pane-move',
-    '#768',
+    'pad-pane-places',
+    'flutter#756',
     location: '/trips/okinawa',
+    stub: _entryWithPois,
+    act: (tester, f) async {
+      await _openEntryEditor(tester, f);
+      await _tapKey(tester, 'entry-edit-manage-pois');
+    },
+    proof: () => _inRightPane(find.text('時間軸與地圖會顯示這個地點')),
+  ),
+  HigScene(
+    'pad-pane-poi-info',
+    'flutter#756',
+    location: '/trips/okinawa',
+    stub: _entryWithPois,
+    act: (tester, f) async {
+      await _openEntryEditor(tester, f);
+      await _tapKey(tester, 'entry-edit-manage-pois');
+      await _tapKey(tester, 'poi-edit-master');
+    },
+    proof: () => _inRightPane(find.text('訂位資訊')),
+  ),
+  HigScene(
+    'pad-pane-swap',
+    'flutter#756',
+    location: '/trips/okinawa',
+    stub: _entryWithPois,
+    act: _swapSearched,
+    proof: () => _inRightPane(find.text('10:00–11:00 · 時間不變')),
+  ),
+  HigScene(
+    'pad-pane-swap-custom',
+    'flutter#756',
+    location: '/trips/okinawa',
+    stub: (f) {
+      _entryWithPois(f);
+      _addressFound(f);
+    },
+    act: _swapCustom,
+    proof: () => _inRightPane(find.textContaining('已選定：首里城公園')),
+  ),
+  HigScene(
+    'pad-pane-move',
+    '#768 flutter#757',
+    location: '/trips/okinawa',
+    stub: _daysToMove,
     act: (tester, f) async {
       await _tapKey(tester, 'entry-more-11');
       await _tapKey(tester, 'entry-move-11');
     },
-    proof: () => _inRightPane(find.text('移到其他天')),
+    proof: () => _inRightPane(find.text('首里城要移動到')),
   ),
   HigScene(
     'pad-pane-share',
@@ -1374,6 +1415,58 @@ void _stopWithDetails(HigFakes f) {
   ).thenAnswer((_) => Stream.value([day, ...releaseSmokeDays.skip(1)]));
 }
 
+void _daysToMove(HigFakes f) {
+  TimelineEntry stop(int id, String title, String start, String end) =>
+      TimelineEntry(
+        id: id,
+        sortOrder: id % 10,
+        version: 1,
+        title: title,
+        startTime: start,
+        endTime: end,
+        travel: const Travel(type: 'car', min: 15, distanceM: 8400),
+      );
+  when(() => f.trips.watchDays('okinawa')).thenAnswer(
+    (_) => Stream.value([
+      TripDay(
+        id: 1,
+        dayNum: 1,
+        date: '2026-07-01',
+        version: 0,
+        timeline: [
+          stop(11, '首里城', '11:30', '13:00'),
+          stop(12, '國際通', '14:00', '16:00'),
+          stop(13, '第一牧志公設市場', '17:00', '18:30'),
+        ],
+      ),
+      TripDay(
+        id: 2,
+        dayNum: 2,
+        date: '2026-07-02',
+        version: 0,
+        timeline: [
+          stop(21, '美麗海水族館', '10:00', '12:30'),
+          stop(22, '古宇利島', '14:00', '16:00'),
+        ],
+      ),
+      TripDay(
+        id: 3,
+        dayNum: 3,
+        date: '2026-07-03',
+        version: 0,
+        timeline: [stop(31, '瀨長島', '10:00', '12:00')],
+      ),
+      const TripDay(
+        id: 4,
+        dayNum: 4,
+        date: '2026-07-04',
+        version: 0,
+        timeline: [],
+      ),
+    ]),
+  );
+}
+
 void _asViewer(HigFakes f) => when(f.trips.watchMyTrips).thenAnswer(
   (_) => Stream.value([
     for (final trip in releaseSmokeTrips)
@@ -1623,7 +1716,7 @@ void _entryDetailOk(HigFakes f) =>
       ),
     );
 
-/// 停留點的地點管理頁：有正選與一個備選（編輯資訊、左滑移除備選才有東西可點）。
+/// 停留點的管理地點頁：有正選與備選（編輯資訊、左滑移除備選才有東西可點）。
 void _entryWithPois(HigFakes f) =>
     when(
       () => f.fixture.trips.watchEntry(
@@ -1639,11 +1732,62 @@ void _entryWithPois(HigFakes f) =>
           startTime: '10:00',
           endTime: '11:00',
           title: '那霸機場',
-          master: EntryPoiInfo(poiId: 1001, name: '那霸機場', type: 'sight'),
-          alternates: [EntryPoiInfo(poiId: 1002, name: '首里城', type: 'sight')],
+          description: '先領行李，再到一樓搭車',
+          master: EntryPoiInfo(
+            poiId: 1001,
+            name: '那霸機場',
+            type: 'transport',
+            rating: 4.2,
+            lat: 26.2064,
+            lng: 127.6465,
+          ),
+          alternates: [
+            EntryPoiInfo(
+              poiId: 1002,
+              name: '首里城',
+              type: 'attraction',
+              rating: 4.5,
+            ),
+            EntryPoiInfo(
+              poiId: 1003,
+              name: '暖暮拉麵 牧志店',
+              type: 'restaurant',
+              rating: 4.3,
+              reservation: '已訂 11:30，4 位',
+              reservationUrl: 'https://book.example/abc',
+              note: '排隊約 30 分鐘',
+            ),
+          ],
         ),
       ),
     );
+
+Future<void> _openEntryEditor(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'entry-more-11');
+  await _tapKey(tester, 'entry-edit-11');
+}
+
+Future<void> _openSwap(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'entry-more-11');
+  await _tapKey(tester, 'entry-change-poi-11');
+}
+
+Future<void> _swapSearched(WidgetTester tester, HigFakes f) async {
+  await _openSwap(tester, f);
+  await tester.enterText(
+    find.byKey(const ValueKey('entry-add-search-field')),
+    '東京',
+  );
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await higSettle(tester);
+  await _tapKey(tester, 'entry-add-poi-p1');
+}
+
+Future<void> _swapCustom(WidgetTester tester, HigFakes f) async {
+  await _openSwap(tester, f);
+  await _tapText(tester, '自訂');
+  await _pickAddress(tester, f);
+}
 
 void _poiHealthOk(HigFakes f) =>
     when(() => f.fixture.trips.fetchPoiHealth(any())).thenAnswer(
@@ -2694,29 +2838,171 @@ List<HigScene> higScenes() => [
   ),
   HigScene(
     'entry-edit',
-    '#536',
+    '#536 flutter#756',
     location: '/trips/okinawa/entries/11/edit',
-    stub: _entryDetailOk,
-    proof: () => find.text('管理地點'),
+    over: true,
+    stub: _entryWithPois,
+    proof: () => find.text('停留時間會自動算出。'),
+  ),
+  HigScene(
+    'entry-edit-time',
+    'flutter#756',
+    location: '/trips/okinawa/entries/11/edit',
+    over: true,
+    stub: _entryWithPois,
+    act: (tester, f) => _tapKey(tester, 'entry-edit-start'),
+    proof: () => find.byType(CupertinoDatePicker),
+  ),
+  HigScene(
+    'entry-edit-invalid-time',
+    'flutter#756',
+    location: '/trips/okinawa/entries/11/edit',
+    over: true,
+    stub: _entryWithPois,
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-edit-start');
+      tester
+          .widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+          .onDateTimeChanged(DateTime(2026, 7, 1, 12));
+      await higSettle(tester);
+      await _tapKey(tester, 'entry-edit-start');
+    },
+    proof: () => find.text('結束時間要晚於開始時間。'),
+  ),
+  HigScene(
+    'entry-edit-discard-menu',
+    'flutter#756',
+    location: '/trips/okinawa/entries/11/edit',
+    over: true,
+    stub: _entryWithPois,
+    act: (tester, f) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-edit-desc')),
+        '改過的說明',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('取消'));
+    },
+    proof: () => find.text('捨棄變更'),
+  ),
+  HigScene(
+    'entry-edit-delete-confirm',
+    'flutter#756',
+    location: '/trips/okinawa/entries/11/edit',
+    over: true,
+    stub: _entryWithPois,
+    act: (tester, f) => _tapKey(tester, 'entry-edit-delete'),
+    proof: () => find.text('刪除停留點？'),
   ),
   HigScene(
     'entry-copy',
-    '#536',
+    '#536 flutter#757',
     location: '/trips/okinawa/entries/11/copy',
-    proof: () => find.byKey(const ValueKey('entry-action-submit')),
+    over: true,
+    stub: _daysToMove,
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-action-day-1');
+      await _tapKey(tester, 'entry-action-slot-dinner');
+    },
+    proof: () => find.text('首里城要複製到'),
   ),
   HigScene(
     'entry-move',
-    '#536',
+    '#536 flutter#757',
     location: '/trips/okinawa/entries/11/move',
-    proof: () => find.byKey(const ValueKey('entry-action-submit')),
+    over: true,
+    stub: _daysToMove,
+    proof: () => find.text('首里城要移動到'),
+  ),
+  HigScene(
+    'entry-move-custom',
+    'flutter#757',
+    location: '/trips/okinawa/entries/11/move',
+    over: true,
+    stub: _daysToMove,
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-action-day-2');
+      await _tapKey(tester, 'entry-action-slot-custom');
+      await _tapKey(tester, 'entry-action-start');
+    },
+    proof: () => find.byType(CupertinoDatePicker),
+  ),
+  HigScene(
+    'entry-move-failed',
+    'flutter#757',
+    location: '/trips/okinawa/entries/11/move',
+    over: true,
+    stub: (f) {
+      _daysToMove(f);
+      when(
+        () => f.trips.reorderEntries(
+          tripId: any(named: 'tripId'),
+          updates: any(named: 'updates'),
+        ),
+      ).thenThrow(_failure);
+    },
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-action-day-2');
+      await _tapKey(tester, 'entry-action-submit');
+    },
+    proof: () => find.text('移動失敗，請稍後再試'),
   ),
   HigScene(
     'entry-pois',
-    '#536',
+    '#536 flutter#756',
     location: '/trips/okinawa/entries/11/pois',
-    stub: _entryDetailOk,
-    proof: () => find.text('正選地點'),
+    over: true,
+    stub: _entryWithPois,
+    proof: () => find.text('時間軸與地圖會顯示這個地點'),
+  ),
+  HigScene(
+    'entry-pois-menu',
+    'flutter#756',
+    location: '/trips/okinawa/entries/11/pois',
+    over: true,
+    stub: _entryWithPois,
+    act: (tester, f) => _tapKey(tester, 'alt-more-1002'),
+    proof: () => find.text('移除備選'),
+  ),
+  HigScene(
+    'entry-swap',
+    'flutter#756',
+    location: '/trips/okinawa',
+    stub: _entryWithPois,
+    act: _swapSearched,
+    proof: () => find.text('10:00–11:00 · 時間不變'),
+  ),
+  HigScene(
+    'entry-swap-failed',
+    'flutter#756',
+    location: '/trips/okinawa',
+    stub: (f) {
+      _entryWithPois(f);
+      when(
+        () => f.trips.changeEntryPoi(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          poi: any(named: 'poi'),
+          entryPoisVersion: any(named: 'entryPoisVersion'),
+        ),
+      ).thenThrow(_failure);
+    },
+    act: (tester, f) async {
+      await _swapSearched(tester, f);
+      await _tapKey(tester, 'place-picker-submit');
+    },
+    proof: () => find.text('換景點失敗，請稍後再試。你的選擇還在。'),
+  ),
+  HigScene(
+    'entry-swap-custom',
+    'flutter#756',
+    location: '/trips/okinawa',
+    stub: (f) {
+      _entryWithPois(f);
+      _addressFound(f);
+    },
+    act: _swapCustom,
+    proof: () => find.textContaining('已選定：首里城公園'),
   ),
 
   // ── #535：全域地圖、加入行程、確認對話框 ──
@@ -3329,6 +3615,7 @@ List<HigScene> higScenes() => [
     'entry-alternate-remove-confirm',
     '#531',
     location: '/trips/okinawa/entries/11/pois',
+    over: true,
     stub: _entryWithPois,
     act: (tester, f) async => _swipeDeleteFirst(tester, 'alt-swipe-'),
     proof: () => find.text('移除備選景點？'),
@@ -3337,9 +3624,10 @@ List<HigScene> higScenes() => [
     'poi-info-edit-sheet',
     '#531',
     location: '/trips/okinawa/entries/11/pois',
+    over: true,
     stub: _entryWithPois,
     act: (tester, f) async => _tapKey(tester, 'poi-edit-master'),
-    proof: () => find.text('編輯地點資訊'),
+    proof: () => find.text('訂位資訊'),
   ),
   HigScene(
     'entry-edit-sheet',
@@ -3903,6 +4191,33 @@ List<HigScene> higScenes() => [
     act: _pickAddress,
     textScale: 2.0,
     proof: () => find.textContaining('已選定：首里城公園'),
+  ),
+  HigScene(
+    'ax-entry-edit-2x',
+    'flutter#756',
+    location: '/trips/okinawa/entries/11/edit',
+    over: true,
+    stub: _entryWithPois,
+    textScale: 2.0,
+    proof: () => find.text('編輯停留點'),
+  ),
+  HigScene(
+    'ax-entry-move-2x',
+    'flutter#757',
+    location: '/trips/okinawa/entries/11/move',
+    over: true,
+    stub: _daysToMove,
+    textScale: 2.0,
+    proof: () => find.text('首里城要移動到'),
+  ),
+  HigScene(
+    'ax-entry-pois-2x',
+    'flutter#756',
+    location: '/trips/okinawa/entries/11/pois',
+    over: true,
+    stub: _entryWithPois,
+    textScale: 2.0,
+    proof: () => find.text('管理地點'),
   ),
   const HigScene(
     'ax-account-appearance-2x',

@@ -150,6 +150,14 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 新增 `account-sessions-password`、`account-sessions-no-password`、`account-session-offline`，淺深共 6 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。
 
+## 編輯停留點、管理地點與換景點（flutter#756）
+
+新增 `entry-edit-time`、`entry-edit-invalid-time`、`entry-edit-discard-menu`、`entry-edit-delete-confirm`、`ax-entry-edit-2x`、`entry-pois-menu`、`entry-swap`、`entry-swap-failed`、`entry-swap-custom`、`ax-entry-pois-2x`，並重拍 `entry-edit`、`entry-pois`、`entry-alternate-remove-confirm`、`poi-info-edit-sheet`、`entry-edit-sheet`、`entry-edit-sheet-remote-conflict`、`entry-edit-overwrite-confirm`，淺深共 34 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。地圖是測試用的替代畫面。
+
+## 移動與複製停留點（flutter#757）
+
+新增 `entry-move-custom`、`entry-move-failed`、`ax-entry-move-2x`，並重拍 `entry-move`、`entry-copy`，淺深共 10 張，做法同 flutter#756，逐張看過。
+
 ## 交通方式（flutter#759）
 
 新增 `travel-edit-manual`、`travel-edit-other`、`travel-edit-discard-menu`、`travel-edit-failed`、`ax-travel-edit-2x`，並重拍 `travel-edit-sheet`、`travel-edit-overwrite-confirm`，淺深共 14 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。

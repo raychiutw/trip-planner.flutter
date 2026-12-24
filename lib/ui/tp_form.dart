@@ -122,6 +122,7 @@ class TpFormRow extends StatelessWidget {
     this.onTap,
     this.role = TpFormRowRole.value,
     this.enabled = true,
+    this.emphasized = false,
   });
 
   final String label;
@@ -136,6 +137,7 @@ class TpFormRow extends StatelessWidget {
 
   /// 動作列暫時不能用時變灰，位置不動。
   final bool enabled;
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +154,7 @@ class TpFormRow extends StatelessWidget {
         TpFormRowRole.action => scheme.primary,
         TpFormRowRole.destructive => scheme.error,
       },
-      emphasized: role != TpFormRowRole.value,
+      emphasized: emphasized || role != TpFormRowRole.value,
       trailing:
           trailing ??
           (onTap != null && role == TpFormRowRole.value
@@ -230,51 +232,58 @@ class TpFormCheckRow extends StatelessWidget {
   }
 }
 
-/// 單選列：目前選的在右邊打勾，整列可點。
 class TpFormChoiceRow extends StatelessWidget {
   const TpFormChoiceRow({
     super.key,
+    this.lead,
+    this.leading,
     required this.label,
     this.subtitle,
-    this.leading,
+    this.value,
     required this.selected,
-    required this.onTap,
+    required this.onSelected,
   });
 
+  final String? lead;
+  final Widget? leading;
   final String label;
   final String? subtitle;
-  final Widget? leading;
+  final String? value;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onSelected;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    button: true,
-    selected: selected,
-    inMutuallyExclusiveGroup: true,
-    label: [label, ?subtitle].join('，'),
-    onTap: onTap,
-    excludeSemantics: true,
-    child: InkWell(
-      onTap: onTap,
-      child: TpFormRowLayout(
-        label: label,
-        subtitle: subtitle,
-        leading: leading,
-        trailing: SizedBox.square(
-          dimension: 20,
-          child: selected
-              ? Icon(
-                  CupertinoIcons.checkmark,
-                  size: 20,
-                  color: Theme.of(context).colorScheme.primary,
-                )
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      selected: selected,
+      enabled: onSelected != null,
+      label: [
+        [?lead, label].join(' '),
+        ?subtitle,
+        ?value,
+      ].join('，'),
+      onTap: onSelected,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onSelected,
+        child: TpFormRowLayout(
+          lead: lead,
+          leading: leading,
+          label: label,
+          subtitle: subtitle,
+          value: value,
+          enabled: onSelected != null,
+          trailing: selected
+              ? Icon(CupertinoIcons.check_mark, size: 18, color: scheme.primary)
               : null,
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 const _inputLabelWidth = 88.0;
@@ -489,6 +498,7 @@ class TpFormTextField extends StatelessWidget {
 class TpFormRowLayout extends StatelessWidget {
   const TpFormRowLayout({
     super.key,
+    this.lead,
     required this.label,
     this.subtitle,
     this.value,
@@ -499,6 +509,7 @@ class TpFormRowLayout extends StatelessWidget {
     this.labelColor,
   });
 
+  final String? lead;
   final String label;
   final String? subtitle;
   final String? value;
@@ -519,8 +530,17 @@ class TpFormRowLayout extends StatelessWidget {
     final names = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
+        Text.rich(
+          TextSpan(
+            children: [
+              if (lead case final lead?)
+                TextSpan(
+                  text: '$lead ',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              TextSpan(text: label),
+            ],
+          ),
           style: theme.textTheme.bodyLarge?.copyWith(
             color:
                 labelColor ??

@@ -65,6 +65,7 @@ const _scenesWithDialog = {
   'pad-trip-edit-publish-confirm-834',
   'pad-trip-edit-publish-confirm-1194',
   'entry-edit-overwrite-confirm',
+  'entry-edit-delete-confirm',
   'note-edit-overwrite-confirm',
   'travel-edit-overwrite-confirm',
   'bot-connect-rebuild-revoke-confirm',

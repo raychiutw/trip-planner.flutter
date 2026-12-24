@@ -219,6 +219,7 @@ class CustomStopForm extends StatelessWidget {
     required this.controller,
     required this.initialCenter,
     this.enabled = true,
+    this.placeOnly = false,
     this.mapBuilder,
   });
 
@@ -227,6 +228,7 @@ class CustomStopForm extends StatelessWidget {
   /// 還沒選位置時地圖停在哪裡。
   final TripMapPoint initialCenter;
   final bool enabled;
+  final bool placeOnly;
   final TripMapCanvasBuilder? mapBuilder;
 
   @override
@@ -329,40 +331,42 @@ class CustomStopForm extends StatelessWidget {
           onChanged: (point) => controller.position = point,
         ),
         const SizedBox(height: TpSpacing.s5),
-        TpFormSection(
-          title: '時間（選填）',
-          children: [
-            _time(
-              label: '開始',
-              name: 'start',
-              value: controller.start,
-              onChanged: (value) => controller.start = value,
-            ),
-            _time(
-              label: '結束',
-              name: 'end',
-              value: controller.end,
-              fallback: controller.start,
-              errorText: controller.timeValid ? null : '結束時間需晚於開始時間',
-              onChanged: (value) => controller.end = value,
-            ),
-          ],
-        ),
-        TpFormSection(
-          children: [
-            TpFormTextField(
-              fieldKey: const ValueKey('custom-stop-note'),
-              controller: controller.note,
-              label: '備註',
-              hint: '備註（選填）',
-              enabled: enabled,
-              minLines: 3,
-              maxLines: 8,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-            ),
-          ],
-        ),
+        if (!placeOnly) ...[
+          TpFormSection(
+            title: '時間（選填）',
+            children: [
+              _time(
+                label: '開始',
+                name: 'start',
+                value: controller.start,
+                onChanged: (value) => controller.start = value,
+              ),
+              _time(
+                label: '結束',
+                name: 'end',
+                value: controller.end,
+                fallback: controller.start,
+                errorText: controller.timeValid ? null : '結束時間需晚於開始時間',
+                onChanged: (value) => controller.end = value,
+              ),
+            ],
+          ),
+          TpFormSection(
+            children: [
+              TpFormTextField(
+                fieldKey: const ValueKey('custom-stop-note'),
+                controller: controller.note,
+                label: '備註',
+                hint: '備註（選填）',
+                enabled: enabled,
+                minLines: 3,
+                maxLines: 8,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+              ),
+            ],
+          ),
+        ],
       ],
     ),
   );

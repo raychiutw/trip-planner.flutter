@@ -8,11 +8,13 @@ import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/features/trip_detail/entry_edit_route_screen.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
 
@@ -68,8 +70,11 @@ GoRouter _buildRouter() {
     routes: [
       GoRoute(
         path: '/edit',
-        builder: (context, state) =>
-            const EntryEditRouteScreen(tripId: 'trip-1', entryId: 11),
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          key: state.pageKey,
+          fallbackLocation: '/trips/trip-1',
+          child: const EntryEditRouteScreen(tripId: 'trip-1', entryId: 11),
+        ),
       ),
       GoRoute(
         path: '/trips/:tripId',
@@ -279,15 +284,16 @@ void main() {
     expect(find.text('第一個停留點的未儲存草稿'), findsNothing);
   });
 
-  testWidgets('編輯停留點 route 使用取消／儲存 header 且不重複底部按鈕', (tester) async {
+  testWidgets('編輯停留點 route 使用 ✕／✓ 且不重複底部按鈕', (tester) async {
     final repository = _MockTripRepository();
     _stubSuccessfulEntryUpdate(repository);
 
     await tester.pumpWidget(_buildApp(repository));
     await tester.pumpAndSettle();
 
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('儲存'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
+    expect(find.byTooltip('儲存'), findsOneWidget);
+    expect(find.text('儲存'), findsNothing);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
     expect(find.byKey(const ValueKey('entry-edit-title')), findsNothing);
 
@@ -494,6 +500,9 @@ void main() {
   });
 
   testWidgets('409 後保留輸入並用重新載入的 version 重試', (tester) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final repository = _MockTripRepository();
     final entries = StreamController<TimelineEntry>.broadcast();
     addTearDown(entries.close);
@@ -589,11 +598,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('此停留點已被刪除，無法再儲存；你的修改仍保留。'), findsOneWidget);
-    final saveButton = tester.widget<TextButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey('entry-edit-submit')),
-        matching: find.byType(TextButton),
-      ),
+    final saveButton = tester.widget<TpToolbarConfirmButton>(
+      find.byKey(const ValueKey('entry-edit-submit')),
     );
     expect(saveButton.onPressed, isNull);
   });
