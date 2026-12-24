@@ -1999,7 +1999,7 @@ void main() {
       ),
     );
     expect(track.backgroundColor, isNotNull);
-    expect(track.backgroundColor!.a, closeTo(0.8, 1e-6));
+    expect(track.backgroundColor!.a, closeTo(0.9, 0.01));
   });
 
   testWidgets(

@@ -18,6 +18,7 @@ import '../../ui/tp_progress_bar.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/tp_settings_group.dart';
+import '../../ui/tp_button.dart';
 
 /// 開發者 OAuth apps 清單（GET /dev/apps）。
 final developerAppsProvider = FutureProvider<List<DeveloperApp>>((ref) {
@@ -478,18 +479,15 @@ class _DeveloperAppFormScreenState
                     ),
                     if (_app != null) ...[
                       const SizedBox(height: TpSpacing.s5),
-                      FilledButton.icon(
+                      TpButton(
                         key: const Key('developer-app-delete'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(TpSpacing.tapMin),
-                          backgroundColor: theme.colorScheme.error,
-                          foregroundColor: theme.colorScheme.onError,
-                        ),
+                        label: '停用應用程式',
                         onPressed: _isSubmitting
                             ? null
                             : () => unawaited(_confirmDelete()),
-                        icon: const Icon(CupertinoIcons.delete),
-                        label: const Text('停用應用程式'),
+                        icon: CupertinoIcons.delete,
+                        size: TpButtonSize.wide,
+                        role: TpButtonRole.destructive,
                       ),
                     ],
                     const SizedBox(height: TpSpacing.s5),
@@ -678,10 +676,11 @@ class _DeveloperAppFormScreenState
           const SizedBox(height: TpSpacing.s3),
           Text(app.statusLabel),
           const SizedBox(height: TpSpacing.s5),
-          FilledButton(
+          TpButton(
             key: const Key('developer-app-secret-acknowledge'),
+            label: '我已複製，繼續',
             onPressed: () => unawaited(closeAppRouteOrSheet(sheetContext)),
-            child: const Text('我已複製，繼續'),
+            size: TpButtonSize.wide,
           ),
         ],
       ),

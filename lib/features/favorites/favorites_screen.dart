@@ -23,6 +23,7 @@ import '../../ui/swipe_to_delete.dart';
 import '../../ui/tp_settings_group.dart';
 import 'favorites_providers.dart';
 import 'poi_favorite_card.dart';
+import '../../ui/tp_button.dart';
 
 const _typeFilterOptions = [
   _TypeFilterOption(key: 'all', label: '全部'),
@@ -989,16 +990,14 @@ class _BulkToolbar extends StatelessWidget {
               onPressed: deleting ? null : onClear,
               child: const Text('取消'),
             ),
-            FilledButton.tonalIcon(
+            TpButton(
               key: const ValueKey('favorites-delete-selected'),
+              label: deleting ? '移除中' : '移除',
               onPressed: deleting ? null : onDelete,
-              icon: deleting
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    )
-                  : const Icon(CupertinoIcons.delete),
-              label: Text(deleting ? '移除中' : '移除'),
+              icon: CupertinoIcons.delete,
+              size: TpButtonSize.inline,
+              role: TpButtonRole.destructive,
+              busy: deleting,
             ),
           ],
         ),
@@ -1151,11 +1150,11 @@ class _EmptyHero extends StatelessWidget {
             ),
           ),
           const SizedBox(height: TpSpacing.s4),
-          FilledButton.tonalIcon(
+          TpButton(
             key: const ValueKey('favorites-empty-explore'),
+            label: '去探索',
             onPressed: () => context.go('/favorites/explore'),
-            icon: const Icon(CupertinoIcons.search),
-            label: const Text('去探索'),
+            icon: CupertinoIcons.search,
           ),
         ],
       ),

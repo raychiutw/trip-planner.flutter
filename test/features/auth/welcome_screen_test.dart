@@ -171,7 +171,7 @@ void main() {
           Theme.of(context).colorScheme.primary,
           brightness == Brightness.light
               ? TpSystemColorsLight.tintDeep
-              : TpSystemColorsDark.tint,
+              : TpSystemColorsDark.tintDeep,
         );
         expect(find.byKey(const ValueKey('welcome-login-top')), findsOneWidget);
         expect(
@@ -261,7 +261,7 @@ void main() {
     expect(TpMotion.resolve(context, TpMotion.normal), Duration.zero);
     expect(
       Theme.of(context).colorScheme.outlineVariant,
-      const Color(0xFF3C3C43),
+      TpSystemColorsLight.secondaryLabel,
     );
 
     await tester.scrollUntilVisible(

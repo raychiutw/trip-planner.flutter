@@ -5,13 +5,12 @@ import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_chip.dart';
-import 'package:tripline/ui/tp_filled_button.dart';
+import 'package:tripline/ui/tp_button.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_selection_circle.dart';
 
-/// 淺色前景文字／圖示統一用深棕 tintDeep，tint 只留給底色與邊線；
+/// 前景文字／圖示統一用 tintDeep，tint 只留給底色與邊線；
 /// 確認框破壞性動作用 App 色票 destructive，不是 Cupertino 的 systemRed。
-/// 深色不得改變。
 
 Future<void> _pump(WidgetTester tester, ThemeData theme, Widget child) =>
     tester.pumpWidget(
@@ -27,6 +26,15 @@ Color? _textColor(WidgetTester tester, String text) {
   );
   return rich.text.style?.color;
 }
+
+Color? _buttonFill(WidgetTester tester) => tester
+    .widget<Material>(
+      find.descendant(
+        of: find.byType(TpButton),
+        matching: find.byType(Material),
+      ),
+    )
+    .color;
 
 Future<Color?> _confirmColor(WidgetTester tester, ThemeData theme) async {
   await tester.pumpWidget(
@@ -66,13 +74,13 @@ Future<Color?> _confirmColor(WidgetTester tester, ThemeData theme) async {
 
 void main() {
   group('確認框破壞性動作', () {
-    testWidgets('淺色：實際渲染 destructive #D70015，不是 systemRed', (tester) async {
+    testWidgets('淺色：實際渲染 destructive #B3261E，不是 systemRed', (tester) async {
       final c = await _confirmColor(tester, AppTheme.light());
       expect(c, TpSystemColorsLight.destructive);
       expect(c, isNot(const Color(0xFFFF3B30)));
     });
 
-    testWidgets('深色不變：#FF6961', (tester) async {
+    testWidgets('深色：#FF8A7A', (tester) async {
       expect(
         await _confirmColor(tester, AppTheme.dark()),
         TpSystemColorsDark.destructive,
@@ -120,12 +128,14 @@ void main() {
       );
     });
 
-    testWidgets('一般前景：TextButton／NavigationBar 選中／AppBar 前景＝tintDeep', (
-      tester,
-    ) async {
+    testWidgets('一般前景：NavigationBar 選中／AppBar 前景＝tintDeep', (tester) async {
       final t = AppTheme.light();
       const deep = TpSystemColorsLight.tintDeep;
-      expect(t.textButtonTheme.style?.foregroundColor?.resolve({}), deep);
+      expect(
+        t.textButtonTheme.style?.foregroundColor?.resolve({}),
+        TpSystemColorsLight.label,
+        reason: '灰底膠囊的字是主文字色',
+      );
       expect(t.appBarTheme.foregroundColor, deep);
       expect(
         t.navigationBarTheme.labelTextStyle?.resolve({
@@ -145,15 +155,12 @@ void main() {
         AppTheme.light(),
         Column(
           children: [
-            TpFilledButton(label: '儲存', onPressed: () {}),
+            TpButton(label: '儲存', onPressed: () {}),
             TpChip(label: '東京', selected: true, onPressed: () {}),
           ],
         ),
       );
-      final button = tester.widget<CupertinoButton>(
-        find.byType(CupertinoButton),
-      );
-      expect(button.color, TpSystemColorsLight.tint);
+      expect(_buttonFill(tester), TpSystemColorsLight.tint);
       final chip = tester.widget<DecoratedBox>(
         find.byKey(const ValueKey('tp-chip-surface')),
       );
@@ -168,9 +175,9 @@ void main() {
     });
   });
 
-  group('深色不變', () {
-    testWidgets('前景與底色皆維持 Dark.tint', (tester) async {
-      expect(AppTheme.dark().colorScheme.primary, TpSystemColorsDark.tint);
+  group('深色', () {
+    testWidgets('前景是 tintDeep，按鈕底是 tint', (tester) async {
+      expect(AppTheme.dark().colorScheme.primary, TpSystemColorsDark.tintDeep);
       await _pump(
         tester,
         AppTheme.dark(),
@@ -183,15 +190,12 @@ void main() {
               options: const {'a': '最近'},
               onChanged: (_) {},
             ),
-            TpFilledButton(label: '儲存', onPressed: () {}),
+            TpButton(label: '儲存', onPressed: () {}),
           ],
         ),
       );
-      expect(_textColor(tester, '最近'), TpSystemColorsDark.tint);
-      expect(
-        tester.widget<CupertinoButton>(find.byType(CupertinoButton)).color,
-        TpSystemColorsDark.tint,
-      );
+      expect(_textColor(tester, '最近'), TpSystemColorsDark.tintDeep);
+      expect(_buttonFill(tester), TpSystemColorsDark.tint);
     });
   });
 }

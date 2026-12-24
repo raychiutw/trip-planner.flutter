@@ -600,8 +600,8 @@ void main() {
     });
 
     for (final (name, theme, brightness, literal) in [
-      ('Light', AppTheme.light(), Brightness.light, 0xFFD70015),
-      ('Dark', AppTheme.dark(), Brightness.dark, 0xFFFF6961),
+      ('Light', AppTheme.light(), Brightness.light, 0xFFB3261E),
+      ('Dark', AppTheme.dark(), Brightness.dark, 0xFFFF8A7A),
     ]) {
       testWidgets('alert 的破壞性動作畫出 $name Tripline 破壞性紅（#551）', (tester) async {
         await tester.pumpWidget(
@@ -1138,7 +1138,12 @@ void main() {
         useStatusBar(tester);
         await open(tester, onTap);
 
-        final cancel = tester.getRect(find.text('取消'));
+        final cancel = tester.getRect(
+          find.ancestor(
+            of: find.text('取消'),
+            matching: find.byType(TpToolbarTextButton),
+          ),
+        );
         final done = tester.getRect(find.byType(TpToolbarDoneButton));
         expect(cancel.left, greaterThanOrEqualTo(16));
         expect(402 - done.right, moreOrLessEquals(cancel.left));

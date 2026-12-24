@@ -138,7 +138,7 @@ void main() {
 
   for (final (title, titleRect) in [
     ('新增支出', const Rect.fromLTRB(155, 15.5, 235, 40.5)),
-    ('這是一個放不下標題列的很長標題', const Rect.fromLTRB(88, 15.5, 302, 40.5)),
+    ('這是一個放不下標題列的很長標題', const Rect.fromLTRB(90, 15.5, 300, 40.5)),
   ]) {
     testWidgets('一般字級的標題列位置與尺寸不變：$title', (tester) async {
       await _openFormSheet(
@@ -149,9 +149,9 @@ void main() {
       );
       final origin = tester.getTopLeft(find.byType(TpSheetHeader));
       for (final (finder, expected) in [
-        (_cancel, const Rect.fromLTRB(16, 4, 66, 52)),
+        (_cancel, const Rect.fromLTRB(16, 6, 82, 50)),
         (_title, titleRect),
-        (_submit, const Rect.fromLTRB(324, 4, 374, 52)),
+        (_submit, const Rect.fromLTRB(308, 6, 374, 50)),
       ]) {
         expect(
           tester.getRect(finder).shift(-origin),

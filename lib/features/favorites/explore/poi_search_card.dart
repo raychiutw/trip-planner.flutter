@@ -29,25 +29,22 @@ class PoiSearchCard extends StatelessWidget {
     final poiType = mapGooglePrimaryTypeToPoiType(poi.category);
     final categoryLabel =
         poiCategoryLabel(poi.category) ?? kPoiTypeLabels[poiType] ?? 'POI';
+    final tone = theme.colorScheme.tone(TpTone.forPoiType(poiType));
     final mutedColor = theme.colorScheme.onSurfaceVariant;
 
     return Container(
       key: ValueKey('poi-card-${poi.placeId}'),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(TpRadius.md),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Stack(
             children: [
-              Container(
-                height: 64,
-                color: theme.colorScheme.surfaceContainerHigh,
-              ),
+              Container(height: 64, color: tone.container),
               Positioned(
                 top: 0,
                 right: 0,
@@ -92,7 +89,7 @@ class PoiSearchCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
+                      color: tone.foreground,
                     ),
                   ),
                   const SizedBox(height: 2),

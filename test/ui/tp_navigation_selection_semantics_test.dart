@@ -9,7 +9,7 @@ import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 
 void main() {
-  testWidgets('上下 root tab 保留媒體暗化與前景，無障礙各自隔離亮暗背景', (tester) async {
+  testWidgets('上下 root tab 在圖磚上維持自己的深淺與前景，無障礙各自隔離亮暗背景', (tester) async {
     for (final inline in [false, true]) {
       for (final theme in [AppTheme.light(), AppTheme.dark()]) {
         for (final mode in ['一般', '提高對比', '降低透明度']) {
@@ -52,16 +52,16 @@ void main() {
             );
             expect(
               paragraph.text.style?.color,
-              mode == '一般' ? Colors.white : theme.colorScheme.onSurface,
-              reason: '未選取標籤的最終前景須與媒體或不透明底成套切換',
+              theme.colorScheme.onSurface,
+              reason: '未選取標籤的最終前景跟著 App 深淺',
             );
             samples.add(await _tabBackground(tester, boundary, '行程'));
           }
           if (mode == '一般') {
             expect(
               samples.first.r - samples.last.r,
-              closeTo(.65, .02),
-              reason: 'root tab 保留既有 35% 媒體暗化',
+              inInclusiveRange(.02, .2),
+              reason: 'root tab 維持自己的深淺，只微微透出圖磚',
             );
           } else {
             expect(samples.first, samples.last, reason: mode);

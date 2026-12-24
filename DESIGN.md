@@ -49,7 +49,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 必須**：切換 tab 時保留各 branch 的 Navigation Stack、Day、篩選與捲動位置。
 - **Tripline 決策**：再次點擊目前 tab 時，詳情頁回到該 branch 根畫面；已在根畫面時捲回頂端。不得清除搜尋條件或重新載入資料。
 - **HIG 建議**：成功切換時使用輕量 selection haptic。
-- **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選中膠囊是淡柔褐（`primaryContainer` 疊 `surface` 的不透明色；地圖媒體背景上為深色 `tintBackground` 疊 `secondary`），字符與標籤是 tint，選中標籤對底 ≥4.5（2026-12-22 owner 決定，對齊原型與 Web；ADR-0004 第 1 節修訂）。
+- **Tripline 決策**：root tab 的選取指示、幾何與動畫由 Liquid Glass 1.29.0 公開元件提供；不再限制 70% 膠囊、負 expansion 或自畫 activeIcon。選中膠囊是不透明的淡柔褐 `primaryContainer`，地圖上也一樣（#767），字符與標籤是 tint，選中標籤對底 ≥4.5（2026-12-22 owner 決定，對齊原型與 Web；ADR-0004 第 1 節修訂）。
 - **HIG 必須**：放大文字仍完整可讀且每個 tab 至少 44×44pt；必要時以公開 barHeight 增加高度，並同步 regular 頂部佔位與 compact 底部內容／accessory 留白。
 - **Tripline 決策**：標籤字級封頂 1.35 倍（T3）；字級被封頂時，長按 tab 出現放大提示（Large Content Viewer），放開時切到該 tab。
 - **Tripline 決策**：套件尚未接通的鍵盤與讀屏啟用由薄轉接保留，每次動作只切換一次；轉接區不攔截指標，不取代套件點選或拖曳。
@@ -77,8 +77,8 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策（2026-12-22 #716）**：主分頁右上統一是「新增＋選單」一顆玻璃膠囊（`TpToolbarActionGroup`），左「＋」、右「…」或篩選，帳號鈕獨立一顆在最右：行程一覽是「＋、…」，分帳是「＋、…」，收藏是「＋、篩選」。「＋」是玻璃上的圖示，不用實心柔褐；選單裡不再重複「新增」。窄螢幕與最大字級也不折疊。沒有新增權限（分帳唯讀）時只留「…」一顆，不套群組。
 - **HIG 必須**：返回、關閉或取消位於 leading；頁面動作與帳號位於 trailing。
 - **Tripline 決策**：每個 App 內容頁右上角固定顯示 `person.crop.circle`，不顯示照片、姓名縮寫或自訂頭像。
-- **Tripline 決策**：媒體背景上的帳號與定位按鈕採共用 45% 黑色填色與白色符號，讓背景更通透，圖示對實際合成背景仍達 3:1。日期選擇器維持 70% `surfaceContainerLow`、未選日期採不透明 `onSurface`；選中 Day 是不透明的深色淡柔褐底（深色 `tintBackground` 疊 `secondary`）與 tint 前景（2026-12-22 owner 決定，選中文字對底 ≥4.5）。行程下拉與底部景點膠囊的底色與日期選擇器同一份（#716）。提高對比／降低透明度各自改用不透明系統底與對應前景，其他媒體控制項沿用既有配方（ADR-0004）。
-- **Tripline 決策（2026-12-22 #729）**：要自訂顏色的進度圈一律用 `TpActivityIndicator`（iOS 的 adaptive 進度圈只吃 `backgroundColor`，不理 `valueColor`）。工具列按鈕忙碌時用 `busy` 顯示前景色進度圈並停用，不走套件停用態的 50% 淡化；要宣告進度時給 `busyLabel`（live region），不把 `Semantics` 包在按鈕子元件裡，套件會排除子元件語意（#734）；媒體背景上的忙碌定位鈕改用 70% 中性底，因為 iOS 刻度本身半透明，在 45% 底上達不到 3:1。進度圈對實際合成底色 ≥3:1，由 `test/ui/tp_activity_indicator_test.dart` 守門。
+- **Tripline 決策（#767，取代媒體暗化）**：地圖上的帳號、定位、日期選擇器、行程下拉與底部景點膠囊都用同一份導覽玻璃（`ColorScheme.glass`，淺色 90%、深色 93% 的卡片色系），前景用 `onSurface`／`onSurfaceVariant`，跟著 App 深淺，不再一律深底白字。選中 Day 是不透明的 `primaryContainer` 與 `primary` 前景。文字與圖示對白、黑圖磚的實際合成背景都 ≥4.5:1。提高對比／降低透明度各自改用不透明的卡片色（ADR-0004）。
+- **Tripline 決策（2026-12-22 #729）**：要自訂顏色的進度圈一律用 `TpActivityIndicator`（iOS 的 adaptive 進度圈只吃 `backgroundColor`，不理 `valueColor`）。工具列按鈕忙碌時用 `busy` 顯示前景色進度圈並停用，不走套件停用態的 50% 淡化；要宣告進度時給 `busyLabel`（live region），不把 `Semantics` 包在按鈕子元件裡，套件會排除子元件語意（#734）。進度圈對實際合成底色 ≥3:1，由 `test/ui/tp_activity_indicator_test.dart` 守門。
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作，與 system `…` menu 收在同一顆膠囊；其他動作進入 `…` menu。
@@ -87,7 +87,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 必須**：disabled action 保留位置並降低強調，不造成 toolbar 跳動。
 - **Tripline 決策**：固定 bar 由 `GlassAppBar` 量測 leading／actions 與標題避讓；相關動作採 `GlassButtonGroup(showDividers: false)`，群組內按鈕用透明樣式，不再自算 slot、文字寬度或左右補償。
 - **Tripline 決策（2026-12-22 #1885，#716 修訂）**：浮動 header 的返回自成一顆玻璃圓鈕；頁面標題是 bar 上的純文字、不包玻璃膠囊（與捲上來的內容之間由頂部帶狀遮蔽隔開），分帳與地圖的行程下拉則是靠左的玻璃膠囊（§4.2）。相關動作收成一顆膠囊、帳號獨立一顆排最右；各動作採自然寬度，bar button 的手勢、鍵盤與動畫交給公開 `GlassButton`（分組演變見 [ADR-0004](docs/adr/0004-neutral-selection-surface-with-tinted-foreground.md) 第 4 節）。
-- **Tripline 決策**：上下帶狀遮蔽採 `ProgressiveBlur` 與 `GlassScrollEdgeEffect` 的公開預設，取代六層 filter 與手調淡出遮罩。遮蔽位於內容與控制項之間並穿透觸控；媒體背景保留語意暗化，提高對比／降低透明度各自使用不透明區及套件羽化，不以 blur 歸零冒充降級。
+- **Tripline 決策**：上下帶狀遮蔽採 `ProgressiveBlur` 與 `GlassScrollEdgeEffect` 的公開預設，取代六層 filter 與手調淡出遮罩。遮蔽位於內容與控制項之間並穿透觸控；地圖上的遮蔽帶用頁面色半透明，提高對比／降低透明度各自使用不透明區及套件羽化，不以 blur 歸零冒充降級。
 - **HIG 必須**：destructive action 使用 system destructive role，放在 menu 尾端或確認流程。
 - **Tripline 決策**：選單採 `GlassMenu` 公開面板、螢幕邊界調整與動畫；App 只轉接共同入口、立即且去重的業務回呼、Esc／系統 Back／焦點、展開狀態、停用原因與選取語意。觸發鈕是唯一具名節點，開啟時宣告 expanded、關閉即復原；系統 Back 先關選單不離頁。root host 以公開錨點連結隔離套件 route listener 的 build 階段錯誤；離頁或影響呈現的顯示設定改變時移除，鍵盤收起不移除。長標籤可換行，項目高度隨文字與粗體設定成長，不以固定大面板高度規避可及性問題（#308）。
 - **Tripline 決策**：一般動作選單可在清單上方放一排快捷動作（字符在上、短文字在下，最多三格並排，對應 HIG medium 選單）；下方清單以分隔線分組，破壞性項目獨立成組置於尾端。每格短文字要單行放得下才並排；任一格放不下（放大文字或極窄寬度）整排改為同順序直列，文字與動作一個不少。快捷格的焦點／按壓底色取 `onSurface` 透明度，不寫死白色；短文字的完整名稱由可及性 label 補齊（「共編」讀作「共編設定」）。行程卡的三格固定為分享／共編／AI 健檢，其他選單不為湊滿三格加入無權限的動作（#315）。
@@ -114,7 +114,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **HIG 建議**：行程清單較長時，selection sheet 提供搜尋；這是選擇器內搜尋，不是地圖或 Day 搜尋。
 - **HIG 必須**：Header 可截斷過長名稱；selection sheet 顯示完整名稱。
 - **HIG 必須**：VoiceOver 讀出「目前行程，{名稱}，按兩下切換行程」與 button／menu 語意。
-- **Tripline 決策**：只有一個行程時隱藏 chevron 並停用切換；標題仍是目前行程資訊，文字維持所在 bar 的完整前景（媒體背景上為白色），不隨停用降淡。沒有行程時顯示「尚無行程」與建立入口。
+- **Tripline 決策**：只有一個行程時隱藏 chevron 並停用切換；標題仍是目前行程資訊，文字維持所在 bar 的完整前景，不隨停用降淡。沒有行程時顯示「尚無行程」與建立入口。
 - **Tripline 決策**：切換後維持目前 section。原 Day 在新行程存在時保留，否則選 Day 1；舊 POI 選取與 sheet 必須關閉。
 - **Tripline 決策**：聊天草稿屬於行程；切換行程後保存舊草稿，切回時恢復，避免把內容送到錯誤行程。
 
@@ -230,7 +230,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 
 - **Tripline 決策**：Account 不是 root tab。每個內容頁的 `person.crop.circle` 開啟帶 Navigation Stack 的 Account sheet。
 - **HIG 建議**：iPhone 使用可展開至全高的 system sheet；iPad 使用 form sheet 或 popover，空間不足時自適應為全高。
-- **Tripline 決策**：compact Account sheet 由下往上進場、向下退場，不做從帳號 icon 放大的 morph；展開後接近全高，頂緣停在狀態列 safe area 之下、與浮動 header 同一道 8pt 溝槽，內容底色是實色語意 `surface` 的 **elevated 層級**（`AppTheme.elevated`：深色由 base 黑上移為 `#1C1C1E`、grouped 卡片同步上移一階；淺色 base 與 elevated 同色）。占比由實際 safe area 推導，不寫死單一機型的像素或比例（#317 對照 Apple Music 帳號影片；#319 真機發現 base 黑在黑頁面上沒有可辨識邊界，參考影片是 elevated 深灰面板，依 iOS Dark Mode 的 base／elevated 語意更正）。
+- **Tripline 決策**：compact Account sheet 由下往上進場、向下退場，不做從帳號 icon 放大的 morph；展開後接近全高，頂緣停在狀態列 safe area 之下、與浮動 header 同一道 8pt 溝槽，內容底色是實色語意 `surface`，與頁面同一組色票；卡片用 `surfaceContainerLow` 高一階，深色也一樣（#767，不再另設 elevated 色階）。占比由實際 safe area 推導，不寫死單一機型的像素或比例（#317 對照 Apple Music 帳號影片）。
 - **HIG 必須**：Account 使用 grouped list、inset separator、system controls 與標準 navigation。
 - **HIG 必須**：一般、低頻設定集中在 Account；只影響目前任務的選項留在相關畫面。
 - **HIG 建議**：避免在 App 內重複實作系統已有的全域設定。出處是 [Settings](https://developer.apple.com/design/human-interface-guidelines/settings)（頁面日期 2024-06-10）："Respect people's systemwide settings and avoid including redundant versions of them in your custom settings area."，強度為 avoid，不是 must；原文列舉的全域選項是 accessibility accommodations、scrolling behavior、authentication methods。Dynamic Type 與鍵盤不在原文列舉內，屬 Tripline 沿用的延伸範圍（§16.3 另有 Dynamic Type 要求）。
@@ -323,10 +323,10 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策（#762）**：定位鈕上方是地圖樣式鈕，選單依序為「路線圖／衛星／混合」並勾選目前樣式，讀屏讀出目前樣式；切換只換底圖，標記、路線、所在位置、選取與鏡頭都不變。兩顆鈕直排；大字級或矮螢幕放不下時改橫排，不壓到底部卡片與版權標示。
 - **HIG 必須**：地圖控制元件、標記與文字在 App 的 Light／Dark appearance 下維持對比。
 - **Tripline 決策**：App appearance 只切換地圖上的控制元件與 overlay；地圖 provider 圖磚維持既有日間樣式。
-- **Tripline 決策**：地圖玻璃沿用套件公開 `platformViewBackdrop` 共存路徑及媒體暗化／前景語意；這不表示 shader 能折射原生圖磚。全範圍去留與裝置驗收缺口見[1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。
+- **Tripline 決策**：地圖玻璃沿用套件公開 `platformViewBackdrop` 共存路徑；這不表示 shader 能折射原生圖磚。全範圍去留與裝置驗收缺口見[1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。
 - **Tripline 決策**：切換 `全部／Day` 同步更新標記、路線與行程 POI accessory。
-- **Tripline 決策（2026-12-22 #723）**：直接疊在地圖上的短提示（「此範圍尚無地點座標」、路線錯誤與重試）沿用景點膠囊的 70% 中性底與白色前景（§9.2），不直接把文字畫在圖磚上。標記白底上的編號用日別色的同色系深階（與 Web `DAY_TEXT_ON_WHITE` 逐色一致），外圈與路線維持原日別色；聚焦標記的編號取黑或白中對比較高者。文字對比一律 ≥4.5:1。
-- **Tripline 決策（2026-12-22 #727）**：路線載入中以 44pt 玻璃圓底加白色進度圈表達，放在 Day 列下方靠左，與路線錯誤提示同一個位置，不與其他控制項重疊；進度圈對實際合成後的底色 ≥3:1，讀屏讀出「路線載入中」。
+- **Tripline 決策（2026-12-22 #723）**：直接疊在地圖上的短提示（「此範圍尚無地點座標」、路線錯誤與重試）沿用景點膠囊的玻璃底與主文字色（§9.2），不直接把文字畫在圖磚上。標記白底上的編號用日別色的同色系深階（與 Web `DAY_TEXT_ON_WHITE` 逐色一致），外圈與路線維持原日別色；聚焦標記的編號取黑或白中對比較高者。文字對比一律 ≥4.5:1。
+- **Tripline 決策（2026-12-22 #727）**：路線載入中以 44pt 玻璃圓底加主文字色進度圈表達，放在 Day 列下方靠左，與路線錯誤提示同一個位置，不與其他控制項重疊；進度圈對實際合成後的底色 ≥3:1，讀屏讀出「路線載入中」。
 - **HIG 必須**：marker、route 不只靠顏色區分；需搭配編號、線型、選取狀態與 semantics。
 
 ### 9.2 行程 POI accessory
@@ -341,8 +341,8 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：卡片列水平滑動，不循環、不製造假資料，並露出下一張卡作為滑動提示。
 - **Tripline 決策**：行程 POI accessory 沒有垂直拖曳、detent 或 grabber。
 - **Tripline 決策**：行程 POI accessory 只有外層**單一玻璃表面**（圓角與 root tab bar 同心）；卡片本身完全透明，不填色（目前卡也不填底色）、不畫外框與陰影，避免玻璃內再巢狀一塊亮底（§16）。版型是精簡單行：玻璃高 68pt、編號徽章 32pt、標題下一行是「時間 · 類型」；卡片之間以 1pt、前景色 30% 的分隔線區隔（第一張前不畫；0.5pt 在玻璃上看不見），間距緊湊。accessory 浮在底部帶狀遮蔽之上（距 tab bar 16pt），否則帶狀遮蔽會在玻璃下緣壓出一條黑帶。目前卡只用前景表達：徽章變實心（數字取黑或白中對比較高者）、標題加粗；其餘卡徽章維持 16% 填色加 1.5pt 環，數字用前景色。Google POI 卡有兩列，仍用 88pt。設計稿見 [poi-accessory-single-glass](docs/design/poi-accessory-single-glass.html)（[預覽圖](docs/design/poi-accessory-single-glass.png)，方案 C＋分隔線）。
-- **Tripline 決策**：地圖是暗化後的媒體背景，媒體上的導覽控制項（日期選擇器、root tab 選取底與選取前景、POI 卡片文字）淺色模式也一律用深色系統色與白色前景，與深色模式外觀一致；無障礙降級（提高對比、降低透明度）仍走不透明的 system surface。
-- **Tripline 決策（2026-12-22 #716，取代 #1889 的柔褐標題）**：媒體上的景點膠囊底色與 Day 列相同（70% 深色 `secondary`），主標、序號用白色、副標用白色 85%，「尚無位置」用白色半粗體；Google 地點膠囊的名稱與動作同為白色。文字對**實際合成後**的底色在白、黑圖磚與淺、深色模式都要 ≥4.5:1，由 `test/ui/tp_map_controls_legibility_test.dart` 以真畫面的像素守門。柔褐在這個底色上只有約 3:1，不用於膠囊文字。
+- **Tripline 決策（#767）**：路線圖圖磚固定淺色，衛星與混合維持實景；圖磚上的導覽控制項（日期選擇器、root tab、POI 卡片文字）跟著 App 深淺，與其他頁面同一組底色與前景；無障礙降級（提高對比、降低透明度）改用不透明的卡片色。
+- **Tripline 決策（#767，取代 #716 的深底白字）**：景點膠囊與 Day 列同一份玻璃，主標、序號與「尚無位置」用 `onSurface`、副標用 `onSurfaceVariant`；Google 地點膠囊的名稱與動作同為 `onSurface`。文字對**實際合成後**的底色在白、黑圖磚與淺、深色模式都要 ≥4.5:1，由 `test/ui/tp_map_controls_legibility_test.dart` 以真畫面的像素守門。
 - **Tripline 決策**：目前選取的卡不另畫選取底，以粗體標題與實心徽章表達；未選取的卡不畫底色、外框或分隔線，只靠間距區隔（同時最多看到目前卡與露出的下一張，分隔線不會有出現的位置）。
 - **Tripline 決策**：不顯示頁碼點，也不顯示 `N / M` 計數；位置資訊由「露出下一張卡」、編號徽章與 semantics（第 N 個，共 M 個）承擔。編號徽章為當日 pin 色 16% 填色加 1.5pt 圓環（地圖逐日色是既有 rainbow 例外）。
 - **Tripline 決策**：選取外部 POI 時，以外部 POI compact card 暫時取代行程 POI 列；關閉後恢復原本 Day、卡片位置與 marker 狀態。
@@ -373,7 +373,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 
 ## 11. 表單與 sheet
 
-- **Tripline 決策**：compact Account、編輯與選擇 sheet 採 Liquid Glass 1.29.0 公開 `GlassModalSheetScaffold` 的材質、圓角、margin 與捲動交接；fixed 僅提供 `{large}`，resizable 提供 `{medium, large}`。elevated 只在兩個共用 host 套一次：compact `GlassModalSheetScaffold` host（content／screen／selection／form sheet 共用，含展開底色與提高對比／降低透明度的不透明底）與 regular 置中 form sheet 的 `GlassContainer` 子樹（§5）；畫面程式仍只取 `colorScheme`。不再固定 93%／62% 高度或手動 28／0 圓角。large 停留高度不用套件寫死的 90pt 頂部 inset，改以公開 `fullSize` 由狀態列 safe area 加 8pt 溝槽推導（`appSheetLargeHeight`），旋轉後依新尺寸重取；medium 仍是套件預設。
+- **Tripline 決策**：compact Account、編輯與選擇 sheet 採 Liquid Glass 1.29.0 公開 `GlassModalSheetScaffold` 的材質、圓角、margin 與捲動交接；fixed 僅提供 `{large}`，resizable 提供 `{medium, large}`。面板底色由 `tpSheetGlassSettings` 統一為不透明的頁面色（§5）；畫面程式仍只取 `colorScheme`。不再固定 93%／62% 高度或手動 28／0 圓角。large 停留高度不用套件寫死的 90pt 頂部 inset，改以公開 `fullSize` 由狀態列 safe area 加 8pt 溝槽推導（`appSheetLargeHeight`），旋轉後依新尺寸重取；medium 仍是套件預設。
 - **Tripline 決策**：regular Account 保留置中、最多 560×720 的 form sheet 與同一個 Navigator，表面改用公開 `GlassContainer` 預設材質與圓角。這是 App 的版面契約，不套用手機的底部 detent，也不反推套件內部留白。
 - **HIG 必須**：材質與拖曳交給套件，關閉權限留在 App。外點、拖曳與系統返回都不得繞過送出中鎖定或子頁的未儲存保護；拒絕後 sheet 復位。降低動態效果時取消 route 進出位移、放手後的吸附彈性、裝飾縮放與伸縮；旋轉後依新尺寸定位，保留草稿與關閉保護。提高對比與降低透明度各自保留不透明降級。
 - **HIG 建議**：短而單一任務的新增／編輯使用 system sheet；較長、多步驟或需要完整上下文的流程使用 push navigation。
@@ -465,10 +465,10 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 ### 16.2 Liquid Glass
 
 - **HIG 必須**：Liquid Glass 是功能層，不是內容層。
-- **Tripline 決策**：依 #303／#304 固定 liquid_glass_widgets（目前 1.29.0，採 `GlassThemeData.ios27()`），共用表面可以調整套件公開的材質與品質參數，但必須遵守 Apple HIG 規範；保留品牌 tint 前景、媒體暗化與獨立無障礙降級，不重建舊 shader 校準外觀。
+- **Tripline 決策**：依 #303／#304 固定 liquid_glass_widgets（目前 1.29.0，採 `GlassThemeData.ios27()`），共用表面可以調整套件公開的材質與品質參數，但必須遵守 Apple HIG 規範；保留品牌 tint 前景與獨立無障礙降級，不重建舊 shader 校準外觀。
 - **Tripline 決策**：#319 以 iPhone 14 Pro／iOS 16.6 真機對照 Apple Music 參考圖後，四項明文偏離套件預設（以下量測數據皆在 liquid_glass_widgets 1.4.1 classic 材質下取得；升級 1.29.0／ios27 後尚未重測，待 TestFlight 真機重新驗證）：
   1. 導覽玻璃 `fresnelStrength` 上限 0.5（`tpNavigationFresnelStrength`；套件預設較低時沿用預設，ios27 預設為 0）。修正前真機在深色四邊量到均一亮環 +73（bar button／標題膠囊）～ +112（root tab bar），Apple 參考只有頂緣 +50～+65、側邊 0。0.26.7 真機重量測：bar button／標題膠囊降到 +57～+65（約 −18%），root tab bar 幾乎沒變（+95～+110）；淺色白底維持 +0～+4。
-  2. 選單面板使用 `tpMenuGlassSettings` 與 blur 24，避免後方標題字形干擾。2026-09-15 依使用者提供的 root tab bar 參考圖，深色底色改與導覽玻璃共用（目前白色 12%），移除原先額外加亮至 18% 的白膜；淺色維持白色 72%。保留既有排列、分組、圓角與共用邊緣光；提高對比／降低透明度各自使用 `surfaceContainerHigh` 不透明底。#319 舊配方的量測保留於 ADR-0004，不作為新底色的驗收證據。選單目前不開在媒體背景上。
+  2. 選單面板使用 `tpMenuGlassSettings` 與 blur 24，避免後方標題字形干擾。底色與導覽玻璃同色系、不透明度 96%（`ColorScheme.menuGlass`，#767），不另加白膜。保留既有排列、分組、圓角與共用邊緣光；提高對比／降低透明度各自使用 `surfaceContainerLow` 不透明底。#319 舊配方的量測保留於 ADR-0004，不作為新底色的驗收證據。
   3. 導覽玻璃 `lightIntensity` 取套件 theme 預設的 0.35 倍（`tpNavigationLightIntensityScale`：深 0.7 → 0.245、淺 0.85 → 0.2975）。root tab bar 走 `GlassTabBar.bottom` 的 premium 路徑，其邊緣高光 ∝ `lightIntensity`，且套件把光源反方向的 lobe 寫死為 0.8，所以是全周環而不是只有頂緣；Fresnel 只佔 0.12 權重，減半才拿掉 0.06。以公開公式與 0.26.7 量測反推，0.35 倍預期讓 root tab bar 頂／左由 +110 降到約 +61、右／下由 +92 降到約 +50；側邊 0 是套件公開能力做不到的。淺色白底預期不變。
   4. 深色導覽玻璃 `edgeAbsorption` 0.3（`tpNavigationDarkEdgeAbsorption`；淺色維持套件預設 0）。浮動 header 的標題膠囊、「⋯」與帳號圓鈕的 `GlassContainer`／`GlassButton` 品質 fallback 是 `standard`，App 沒有提供 premium scope，因此不論 thermal 狀態都走 lightweight shader（同一畫面 standard 窗與 premium 窗都量到 +57～+65，tab bar 則是 +61 對 +110）；該 shader 的環由寫死的 `kRimAlphaBase 0.65`／`kMinRimVisibility 0.35` 主導，第 3 項對它只由 +59 → +57。`edgeAbsorption` 是該路徑末端唯一公開的 rim 壓低參數（`rim × (1 − 0.3 × dirScale)`，對側壓得比主光側多），預期 header 頂／左 +57 → 約 +42、右／下 → 約 +30，並讓 root tab bar 再降到約 +58／+44。0.3 是套件文件「明顯 rim 暗化」的值，也是 Tripline 對照 HIG 參考選的產品取值，不是 Apple 的固定數值；0.12（「輕微」）推估只降 −6～−11，不足以稱為收斂。只在深色套用：premium 的 absorption 先乘在折射體色再 mix 高光，淺色白底若套 0.3 推估相對白底 −40／−78，會刻出暗框。
   第 3、4 項原為公開公式與修正前量測推導的預期效果；0.26.8（`816ef76`，run 34591742975）同裝置重量測結果如下：header 圓鈕 +47／+33／+43／+32、標題膠囊 +45／+43／+30、root tab bar +71／+68／+52（高於推估的 +58／+44，最亮側已落到參考頂緣量級），全周白光減弱並轉為方向性、無黑框；側邊細環是套件公開能力極限，已接受，不再加光照修正；淺色白底 +1～+4 不變。細節見 [1.4.1 遷移紀錄](docs/liquid-glass-1.4.1-migration.md)。不強制 header 走 premium（同裝置已有 thermalDegradation 紀錄）、不改 shader、不動 `refractiveIndex`、不加各 feature 參數；媒體 frosted 路徑不讀 `edgeAbsorption`，無障礙降級仍歸零。

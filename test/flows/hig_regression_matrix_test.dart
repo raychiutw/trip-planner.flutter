@@ -12,6 +12,7 @@ import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/app/root_tabs.dart';
 import 'package:tripline/features/shell/apple_root_tab_bar.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_action_item.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
@@ -74,71 +75,49 @@ Color _selectedPillColor(WidgetTester tester) => tester
 
 void main() {
   for (final state in _states) {
-    testWidgets('regular form sheet 保留置中限寬並採公開材質 ${state.name}', (
+    testWidgets('regular form sheet 保留置中限寬並與頁面同色 ${state.name}', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1024, 768);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final boundaryKey = GlobalKey();
-      final opaque = state.increasedContrast || state.reduceTransparency;
-      Widget scene({bool reference = false, Color background = Colors.black}) =>
-          AppAccessibilityScope(
-            reduceTransparency: state.reduceTransparency,
-            child: MaterialApp(
-              theme: state.brightness == Brightness.light
-                  ? AppTheme.light()
-                  : AppTheme.dark(),
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  highContrast: state.increasedContrast,
-                  disableAnimations: state.reduceMotion,
-                  textScaler: TextScaler.linear(state.textScale),
-                ),
-                child: GlassAdaptiveScope(
-                  maxQuality: GlassQuality.minimal,
-                  child: RepaintBoundary(key: boundaryKey, child: child!),
-                ),
-              ),
-              home: ColoredBox(
-                color: background,
-                child: Center(
-                  child: Builder(
-                    builder: (context) => FilledButton(
-                      onPressed: () {
-                        if (reference) {
-                          showDialog<void>(
-                            context: context,
-                            builder: (_) => const Dialog(
-                              insetPadding: EdgeInsets.all(16),
-                              backgroundColor: Colors.transparent,
-                              elevation: 0,
-                              child: SizedBox(
-                                width: 560,
-                                height: 720,
-                                child: GlassContainer(
-                                  useOwnLayer: true,
-                                  clipBehavior: Clip.antiAlias,
-                                  child: SizedBox.expand(),
-                                ),
-                              ),
-                            ),
-                          );
-                        } else {
-                          showAppContentSheet<void>(
-                            context,
-                            title: '帳號',
-                            builder: (_) => const SizedBox.expand(),
-                          );
-                        }
-                      },
-                      child: const Text('開啟'),
-                    ),
-                  ),
+      Widget scene({required Color background}) => AppAccessibilityScope(
+        reduceTransparency: state.reduceTransparency,
+        child: MaterialApp(
+          theme: state.brightness == Brightness.light
+              ? AppTheme.light()
+              : AppTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              highContrast: state.increasedContrast,
+              disableAnimations: state.reduceMotion,
+              textScaler: TextScaler.linear(state.textScale),
+            ),
+            child: GlassAdaptiveScope(
+              maxQuality: GlassQuality.minimal,
+              child: RepaintBoundary(key: boundaryKey, child: child!),
+            ),
+          ),
+          home: ColoredBox(
+            color: background,
+            child: Center(
+              child: Builder(
+                builder: (context) => FilledButton(
+                  onPressed: () {
+                    showAppContentSheet<void>(
+                      context,
+                      title: '帳號',
+                      builder: (_) => const SizedBox.expand(),
+                    );
+                  },
+                  child: const Text('開啟'),
                 ),
               ),
             ),
-          );
+          ),
+        ),
+      );
       Future<List<int>> sample() async {
         await tester.tap(find.text('開啟'));
         await tester.pumpAndSettle();
@@ -160,18 +139,17 @@ void main() {
         return pixel;
       }
 
-      await tester.pumpWidget(scene(reference: !opaque));
-      final expected = await sample();
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(
-        scene(background: opaque ? Colors.white : Colors.black),
-      );
-      final actual = await sample();
-      expect(
-        actual,
-        expected,
-        reason: opaque ? 'regular 也有獨立不透明降級' : 'regular 不保留舊 Dialog 填色',
-      );
+      final surface =
+          (state.brightness == Brightness.light
+                  ? AppTheme.light()
+                  : AppTheme.dark())
+              .colorScheme
+              .surface;
+      for (final background in [Colors.white, Colors.black]) {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(scene(background: background));
+        expect(await sample(), _rgba(surface), reason: 'sheet 與頁面同色，不透出底下畫面');
+      }
       final rect = tester.getRect(
         find.byKey(const ValueKey('app-regular-content-sheet')),
       );
@@ -247,12 +225,6 @@ void main() {
       final scaffold = tester.widget<GlassModalSheetScaffold>(
         find.byType(GlassModalSheetScaffold),
       );
-      // sheet 子樹的 theme 已由 host 換成 elevated；深色比 App 層 base 高一階（#319）。
-      expect(
-        scaffold.expandedColor,
-        Theme.of(tester.element(sheet)).colorScheme.surface,
-        reason: '內容底色偏實，跟隨語意 surface',
-      );
       final appScheme =
           (state.brightness == Brightness.dark
                   ? AppTheme.dark()
@@ -260,16 +232,14 @@ void main() {
               .colorScheme;
       expect(
         scaffold.expandedColor,
-        state.brightness == Brightness.dark
-            ? appScheme.surfaceContainerLow
-            : appScheme.surface,
-        reason: '深色 sheet 是 elevated 深灰，不是 base 黑；淺色不變',
+        appScheme.surface,
+        reason: 'sheet 與頁面同一個底色',
       );
       if (opaque) {
         expect(scaffold.settings!.glassColor.a, 1, reason: '不透明降級');
         expect(scaffold.settings!.blur, 0);
       } else {
-        expect(scaffold.settings, isNull, reason: '一般態沿用套件公開預設材質');
+        expect(scaffold.settings!.glassColor, appScheme.surface);
       }
       expect(scaffold.interactionScale, state.reduceMotion ? 1 : isNot(1));
       expect(scaffold.stretch, state.reduceMotion ? 0 : isNot(0));
@@ -283,7 +253,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('sheet 拖至 medium 採預設材質且獨立不透明降級 ${state.name}', (tester) async {
+    testWidgets('sheet 拖至 medium 與頁面同色且獨立不透明降級 ${state.name}', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -399,11 +369,14 @@ void main() {
         scene(background: opaque ? Colors.white : Colors.black),
       );
       final actual = await openAndSample();
-      expect(
-        actual.$2,
-        reference.$2,
-        reason: opaque ? '不透明降級不得穿透黑白背景' : 'medium 使用公開套件預設材質',
-      );
+      final surface =
+          (state.brightness == Brightness.light
+                  ? AppTheme.light()
+                  : AppTheme.dark())
+              .colorScheme
+              .surface;
+      expect(actual.$2.take(4), _rgba(surface), reason: 'medium 與頁面同色，不得穿透背景');
+      expect(actual.$2.skip(4), reference.$2.skip(4), reason: '左下圓角沿用套件外形');
       expect(actual.$1, rectMoreOrLessEquals(reference.$1));
       expect(
         tester.getSize(find.text('取消').hitTestable()).height,
@@ -926,7 +899,7 @@ void main() {
         isEmpty,
       );
 
-      // 品牌色改走前景：選取態的標籤是 tint，未選取維持中性次要前景。
+      // 品牌色改走前景：選取態的標籤是 tint，未選取是主文字色。
       expect(
         tester.widget<Text>(find.text('Day 2')).style?.color,
         scheme.primary,
@@ -934,8 +907,8 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.text('Day 1')).style?.color,
-        scheme.onSurfaceVariant,
-        reason: '未選取態維持中性次要前景',
+        scheme.onSurface,
+        reason: '未選取態用主文字色',
       );
 
       // 欄寬改量測後，放大字級仍不得讓選項低於最小點擊尺寸。
@@ -1122,6 +1095,7 @@ void main() {
           matching: find.byType(GlassButton),
         ),
       );
+      final headerContext = tester.element(find.byIcon(CupertinoIcons.share));
       if (expectsOpaqueGlass) {
         expect(
           mediaGlass.settings!.glassColor.a,
@@ -1131,19 +1105,24 @@ void main() {
       } else {
         expect(
           mediaGlass.settings!.glassColor,
-          Colors.black.withValues(alpha: tpMediaScrimOpacity),
-          reason: '媒體背景要用清透玻璃加暗化層',
+          Theme.of(headerContext).colorScheme.glass,
+          reason: '地圖上的控制項也跟著 App 深淺',
         );
         expect(
           IconTheme.of(tester.element(find.byIcon(CupertinoIcons.share))).color,
-          Colors.white,
-          reason: '暗化之後字符要用亮色，深淺兩種模式都可讀',
+          Theme.of(headerContext).colorScheme.onSurface,
+          reason: '玻璃底色已跟著深淺，字符用主文字色',
         );
       }
       expect(tester.takeException(), isNull);
     });
   }
 }
+
+List<int> _rgba(Color color) => [
+  for (final channel in [color.r, color.g, color.b, color.a])
+    (channel * 255).round(),
+];
 
 class _MatrixApp extends StatelessWidget {
   const _MatrixApp({required this.state});

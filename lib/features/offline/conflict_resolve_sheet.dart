@@ -11,7 +11,7 @@ import '../../api/cache/cache_store.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../theme/tokens.dart';
-import '../../ui/tp_filled_button.dart';
+import '../../ui/tp_button.dart';
 import '../../ui/tp_settings_group.dart';
 import '../expense/expense_conflict_view.dart';
 import '../expense/expense_form_sheet.dart';
@@ -267,13 +267,13 @@ class _ConflictCard extends StatelessWidget {
     Widget choiceButton(_ConflictChoice value, String label) => MergeSemantics(
       child: Semantics(
         selected: choice == value,
-        child: TpFilledButton(
+        child: TpButton(
           key: ValueKey(
             value == _ConflictChoice.ours
                 ? 'conflict-keep-ours-${conflict.id}'
                 : 'conflict-keep-theirs-${conflict.id}',
           ),
-          tonal: choice != value,
+          role: choice == value ? TpButtonRole.primary : TpButtonRole.secondary,
           onPressed: () => onSelected(value),
           label: label,
         ),
@@ -381,9 +381,9 @@ class _ConflictCard extends StatelessWidget {
                       ? [
                           choiceButton(_ConflictChoice.theirs, '捨棄'),
                           if (view != null && view.fixable)
-                            TpFilledButton(
+                            TpButton(
                               key: ValueKey('conflict-fix-${conflict.id}'),
-                              tonal: true,
+                              role: TpButtonRole.secondary,
                               onPressed: () => onFix(view),
                               label: '修正…',
                             ),

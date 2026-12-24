@@ -18,6 +18,7 @@ import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
 import 'account_display.dart';
+import '../../ui/tp_button.dart';
 
 /// 登入裝置清單 provider（GET /account/sessions）。
 final accountSessionsProvider = FutureProvider<AccountSessionsPage>((ref) {
@@ -421,21 +422,14 @@ class _SessionDetailsState extends State<_SessionDetails> {
               ),
             ],
             const SizedBox(height: TpSpacing.s5),
-            FilledButton.icon(
+            TpButton(
               key: Key('account-session-revoke-${session.sid}'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(TpSpacing.tapMin),
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
+              label: '登出此裝置',
               onPressed: _isBusy ? null : _confirmRevoke,
-              icon: _isBusy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    )
-                  : const Icon(CupertinoIcons.square_arrow_right),
-              label: const Text('登出此裝置'),
+              icon: CupertinoIcons.square_arrow_right,
+              size: TpButtonSize.wide,
+              role: TpButtonRole.destructive,
+              busy: _isBusy,
             ),
           ],
         ],

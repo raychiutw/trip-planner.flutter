@@ -17,7 +17,6 @@ import 'package:tripline/features/trips/current_trip_provider.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
-import 'package:tripline/ui/tp_glass_surface.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 
 import '../../helpers/root_tab_probe_router.dart';
@@ -751,10 +750,10 @@ void main() {
       );
       expect(
         chatGlyphs.map((glyph) => glyph.text.style?.color),
-        contains(Colors.white),
+        contains(AppTheme.light().colorScheme.onSurface),
       );
-      expect(map.settings?.glassColor.a, closeTo(tpMediaScrimOpacity, 0.01));
-      // 媒體暗化與原生 PlatformView 相容路徑保留，其餘採相同新版材質。
+      expect(map.settings?.glassColor, standard.settings?.glassColor);
+      // 保留原生 PlatformView 相容路徑，底色與其餘材質都和一般頁面相同。
       expect(map.settings?.blur, standard.settings?.blur);
       expect(
         map.settings?.chromaticAberration,
@@ -768,10 +767,7 @@ void main() {
       );
       expect(
         _selectedPillColor(tester, '地圖'),
-        Color.alphaBlend(
-          TpSystemColorsDark.tintBackground,
-          TpSystemColorsDark.secondary,
-        ),
+        TpSystemColorsLight.tintBackground,
       );
     });
 

@@ -201,6 +201,8 @@ void main() {
     expect(_lockScreen, findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    await tester.ensureVisible(find.text('登出'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('登出'));
     await tester.pumpAndSettle();
     expect(

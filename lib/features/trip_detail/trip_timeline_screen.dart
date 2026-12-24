@@ -49,6 +49,7 @@ import 'widgets/travel_edit_sheet.dart';
 import 'widgets/travel_pill.dart';
 import 'widgets/trip_hero.dart';
 import '../../models/display_format.dart';
+import '../../ui/tp_button.dart';
 
 enum _TripMoreAction {
   editMode,
@@ -1939,16 +1940,14 @@ class _AlternateCard extends StatelessWidget {
             NoteLinkText('備註：${alternate.note!.trim()}'),
           ],
           const SizedBox(height: TpSpacing.s2),
-          FilledButton.tonalIcon(
+          TpButton(
             key: ValueKey('alternate-set-master-${alternate.poiId}'),
+            label: '設為正選',
             onPressed: settingMaster ? null : () => unawaited(onSetMaster()),
-            icon: settingMaster
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  )
-                : const Icon(CupertinoIcons.arrow_turn_down_left),
-            label: const Text('設為正選'),
+            icon: CupertinoIcons.arrow_turn_down_left,
+            size: TpButtonSize.inline,
+            role: TpButtonRole.secondary,
+            busy: settingMaster,
           ),
         ],
       ),

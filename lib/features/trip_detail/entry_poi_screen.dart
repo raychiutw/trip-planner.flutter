@@ -29,6 +29,7 @@ import '../favorites/favorites_providers.dart';
 import 'entry_mutations.dart';
 import 'trip_providers.dart';
 import 'widgets/note_link_text.dart';
+import '../../ui/tp_button.dart';
 
 /// 開啟 POI 訂位連結的注入點，讓測試可替換外部瀏覽器呼叫。
 typedef ReservationUrlLauncher = Future<void> Function(Uri url);
@@ -1292,10 +1293,11 @@ class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
                 const SizedBox(height: TpSpacing.s3),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
+                  child: TpButton(
                     key: const ValueKey('poi-picker-custom-submit'),
+                    label: _submitting ? '處理中…' : '使用自訂地點',
                     onPressed: _submitting ? null : _submitCustom,
-                    child: Text(_submitting ? '處理中…' : '使用自訂地點'),
+                    size: TpButtonSize.wide,
                   ),
                 ),
               ],

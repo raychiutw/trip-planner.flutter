@@ -12,13 +12,14 @@ import 'package:tripline/ui/tp_glass_surface.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 
 void main() {
-  testWidgets('浮動 header 的一般標題與返回在媒體上使用完整白色前景', (tester) async {
+  testWidgets('浮動 header 的一般標題與返回在媒體上使用 App 的主文字色', (tester) async {
     await tester.pumpWidget(_header());
-    expect(_textColor(tester, find.text('行程')), Colors.white);
-    expect(_iconColor(tester, CupertinoIcons.back), Colors.white);
+    final foreground = AppTheme.light().colorScheme.onSurface;
+    expect(_textColor(tester, find.text('行程')), foreground);
+    expect(_iconColor(tester, CupertinoIcons.back), foreground);
   });
 
-  testWidgets('媒體上的返回鍵與動作群組保留暗化且無障礙各自完全遮住背景', (tester) async {
+  testWidgets('媒體上的返回鍵與動作群組維持 App 深淺且無障礙各自完全遮住背景', (tester) async {
     for (final theme in [AppTheme.light(), AppTheme.dark()]) {
       for (final mode in ['一般', '提高對比', '降低透明度']) {
         final samples = <List<Color>>[];
@@ -36,9 +37,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final foreground = mode == '一般'
-              ? Colors.white
-              : theme.colorScheme.onSurface;
+          final foreground = theme.colorScheme.onSurface;
           expect(_textColor(tester, find.text('行程')), foreground);
           expect(_iconColor(tester, CupertinoIcons.share), foreground);
           expect(_iconColor(tester, CupertinoIcons.printer), foreground);
@@ -48,8 +47,8 @@ void main() {
           if (mode == '一般') {
             expect(
               samples.first[index].r - samples.last[index].r,
-              closeTo(.65, .02),
-              reason: '${theme.brightness.name} 的返回鍵及群組保留既有 35% 媒體暗化',
+              inInclusiveRange(.02, .2),
+              reason: '${theme.brightness.name} 的返回鍵及群組維持自己的深淺，只微微透出圖磚',
             );
           } else {
             expect(samples.first[index], samples.last[index], reason: mode);
@@ -109,9 +108,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final foreground = fixed
-              ? AppTheme.light().colorScheme.onSurface
-              : Colors.white;
+          final foreground = AppTheme.light().colorScheme.onSurface;
           expect(_textColor(tester, find.text('行程')), foreground);
           expect(_iconColor(tester, CupertinoIcons.share), foreground);
           expect(

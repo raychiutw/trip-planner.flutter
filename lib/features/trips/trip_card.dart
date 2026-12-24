@@ -130,86 +130,77 @@ class TripCard extends StatelessWidget {
         ? scheme.onSurfaceVariant
         : scheme.onPrimaryContainer;
     return DecoratedBox(
-      decoration: BoxDecoration(color: scheme.surface),
-      child: DecoratedBox(
-        key: ValueKey('trip-card-band-${trip.tripId}'),
-        decoration: ended
-            ? BoxDecoration(color: scheme.surfaceContainerHigh)
-            : BoxDecoration(
-                gradient: tpBrandGradient(
-                  scheme,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-        child: Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            if (!ended)
-              const Positioned(
-                right: -16,
-                top: -40,
-                child: ExcludeSemantics(
-                  child: TpBrandRings(size: 110, opacity: 0.9),
-                ),
-              ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 58),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: TpSpacing.s4,
-                  vertical: TpSpacing.s3,
-                ),
-                child: Row(
-                  children: [
-                    ExcludeSemantics(
-                      child: Icon(
-                        CupertinoIcons.location_solid,
-                        size: 16,
-                        color: foreground,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: eyebrowText == null
-                          ? const SizedBox.shrink()
-                          : Text(
-                              eyebrowText,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: foreground,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                    ),
-                    if (ended)
-                      DecoratedBox(
-                        key: ValueKey('trip-card-status-${trip.tripId}'),
-                        decoration: BoxDecoration(
-                          color: scheme.surface,
-                          borderRadius: BorderRadius.circular(TpRadius.pill),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: TpSpacing.s2,
-                            vertical: 2,
-                          ),
-                          child: Text(
-                            '已結束',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+      key: ValueKey('trip-card-band-${trip.tripId}'),
+      decoration: BoxDecoration(
+        color: ended ? scheme.surfaceContainerHigh : scheme.heroSurface,
+      ),
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          if (!ended)
+            const Positioned(
+              right: -16,
+              top: -40,
+              child: ExcludeSemantics(
+                child: TpBrandRings(size: 110, opacity: 0.9),
               ),
             ),
-          ],
-        ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 58),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: TpSpacing.s4,
+                vertical: TpSpacing.s3,
+              ),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      CupertinoIcons.location_solid,
+                      size: 16,
+                      color: foreground,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: eyebrowText == null
+                        ? const SizedBox.shrink()
+                        : Text(
+                            eyebrowText,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: foreground,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                  ),
+                  if (ended)
+                    DecoratedBox(
+                      key: ValueKey('trip-card-status-${trip.tripId}'),
+                      decoration: BoxDecoration(
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(TpRadius.pill),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: TpSpacing.s2,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          '已結束',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

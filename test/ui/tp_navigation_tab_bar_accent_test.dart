@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 
 double _contrast(Color a, Color b) {
@@ -90,22 +89,13 @@ void main() {
           await _pump(tester, c, inline: inline);
           final scheme = c.theme.colorScheme;
           final bar = tester.widget<GlassTabBar>(find.byType(GlassTabBar));
-          final darkOnMedia = c.onMedia && !c.opaque;
           final indicator = bar.indicatorColor!;
           final selected = bar.selectedLabelColor!;
 
-          final expectedIndicator = darkOnMedia
-              ? Color.alphaBlend(
-                  TpSystemColorsDark.tintBackground,
-                  TpSystemColorsDark.secondary,
-                )
-              : Color.alphaBlend(scheme.primaryContainer, scheme.surface);
+          final expectedIndicator = scheme.primaryContainer;
           expect(indicator, expectedIndicator);
           expect(indicator.a, 1, reason: '選取底不透明，深色玻璃上選中標籤才有 4.5:1');
-          expect(
-            selected,
-            darkOnMedia ? TpSystemColorsDark.tint : scheme.primary,
-          );
+          expect(selected, scheme.primary);
           expect(bar.selectedIconColor, selected);
 
           final glass = bar.settings!.glassColor;

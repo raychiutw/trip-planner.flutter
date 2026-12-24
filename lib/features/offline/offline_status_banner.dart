@@ -10,6 +10,7 @@ import '../../theme/tokens.dart';
 import '../../ui/tp_activity_indicator.dart';
 import 'conflict_resolve_sheet.dart';
 import 'offline_sync.dart';
+import '../../ui/tp_button.dart';
 
 class OfflineStatusBanner extends ConsumerWidget {
   const OfflineStatusBanner({super.key});
@@ -113,13 +114,10 @@ class _Bar extends StatelessWidget {
               if (busy)
                 TpActivityIndicator(color: foreground, dimension: 16)
               else if (actionLabel != null)
-                TextButton(
+                TpButton(
+                  label: actionLabel!,
                   onPressed: onAction,
-                  style: TextButton.styleFrom(
-                    foregroundColor: foreground,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: Text(actionLabel!),
+                  size: TpButtonSize.inline,
                 ),
             ],
           ),

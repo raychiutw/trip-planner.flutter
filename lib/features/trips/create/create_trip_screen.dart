@@ -22,6 +22,7 @@ import '../widgets/destination_picker.dart';
 import '../widgets/trip_country_section.dart';
 import '../widgets/trip_currency_section.dart';
 import 'create_trip_controller.dart';
+import '../../../ui/tp_button.dart';
 
 class CreateTripScreen extends ConsumerStatefulWidget {
   const CreateTripScreen({super.key});
@@ -267,22 +268,26 @@ class _DateModeSection extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
+                child: TpButton(
                   key: const ValueKey('create-date-start'),
+                  label: _dateLabel(context, state.fixedStart, '開始日期'),
                   onPressed: !ctrl.editingEnabled
                       ? null
                       : () => _pickFixed(context, isStart: true),
-                  child: Text(_dateLabel(context, state.fixedStart, '開始日期')),
+                  size: TpButtonSize.value,
+                  role: TpButtonRole.secondary,
                 ),
               ),
               const SizedBox(width: TpSpacing.s2),
               Expanded(
-                child: OutlinedButton(
+                child: TpButton(
                   key: const ValueKey('create-date-end'),
+                  label: _dateLabel(context, state.fixedEnd, '結束日期'),
                   onPressed: !ctrl.editingEnabled
                       ? null
                       : () => _pickFixed(context, isStart: false),
-                  child: Text(_dateLabel(context, state.fixedEnd, '結束日期')),
+                  size: TpButtonSize.value,
+                  role: TpButtonRole.secondary,
                 ),
               ),
             ],

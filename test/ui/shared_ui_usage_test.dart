@@ -106,7 +106,6 @@ void main() {
       final source = File(path).readAsStringSync();
       expect(source, isNot(contains('tpNavigationGlassSettings(')));
       expect(source, isNot(contains('tpBarForeground(')));
-      expect(source, isNot(contains('tpMediaControlBackground(')));
       expect(source, isNot(contains('tpGlassQuality(')));
       expect(source, isNot(contains('LiquidGlassSettings(')));
     }

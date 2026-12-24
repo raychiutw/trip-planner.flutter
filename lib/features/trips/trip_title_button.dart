@@ -5,6 +5,7 @@ import '../../app/adaptive.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_tap_target.dart';
+import '../../theme/button_styles.dart';
 
 /// 下拉箭頭相對標題的不透明度 —— 次要提示，比標題淡一階。
 const double _chevronOpacity = 0.6;
@@ -53,12 +54,16 @@ class TripTitleButton extends StatelessWidget {
       excludeSemantics: true,
       child: TextButton(
         onPressed: canSelect ? () => _openPicker(context) : null,
-        style: TextButton.styleFrom(
-          foregroundColor: foreground,
-          minimumSize: const Size(44, 44),
-          padding: EdgeInsets.zero,
-          alignment: Alignment.centerLeft,
-        ),
+        style:
+            tpButtonStyle(
+              Theme.of(context),
+              size: TpButtonSize.capsule,
+              role: TpButtonRole.plain,
+            ).copyWith(
+              padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+              alignment: Alignment.centerLeft,
+              foregroundColor: WidgetStatePropertyAll(foreground),
+            ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

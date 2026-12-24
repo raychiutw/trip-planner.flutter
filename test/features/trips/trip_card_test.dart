@@ -83,10 +83,9 @@ void main() {
         find.byKey(const ValueKey('trip-card-band-okinawa')),
       );
       final scheme = AppTheme.light().colorScheme;
-      expect((band.decoration as BoxDecoration).gradient?.colors, [
-        scheme.primaryContainer,
-        scheme.tintSubtle,
-      ]);
+      final decoration = band.decoration as BoxDecoration;
+      expect(decoration.gradient, isNull);
+      expect(decoration.color, scheme.heroSurface);
 
       await tester.tap(find.text('沖繩家族之旅'));
       await tester.longPress(find.text('沖繩家族之旅'));
@@ -199,10 +198,9 @@ void main() {
           find.byKey(const ValueKey('trip-card-band-okinawa')),
         );
         final scheme = Theme.of(context).colorScheme;
-        expect((band.decoration as BoxDecoration).gradient?.colors, [
-          scheme.primaryContainer,
-          scheme.tintSubtle,
-        ]);
+        final decoration = band.decoration as BoxDecoration;
+        expect(decoration.gradient, isNull);
+        expect(decoration.color, scheme.heroSurface);
       });
     }
 

@@ -42,6 +42,9 @@ class PoiFavoriteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final large = isLargeTextScale(context);
+    final tone = theme.colorScheme.tone(
+      TpTone.forPoiType(favorite.poiType ?? 'other'),
+    );
     final leading = [
       if (selectionMode && onSelectedChanged != null) ...[
         TpSelectionCircle(
@@ -57,13 +60,13 @@ class PoiFavoriteCard extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: theme.colorScheme.primaryContainer,
+          color: tone.container,
           borderRadius: BorderRadius.circular(TpRadius.md),
         ),
         child: Icon(
           CupertinoIcons.location_solid,
           size: 20,
-          color: theme.colorScheme.onPrimaryContainer,
+          color: tone.foreground,
         ),
       ),
     ];

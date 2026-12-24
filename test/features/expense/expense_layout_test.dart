@@ -280,7 +280,7 @@ void main() {
       at(find.text('輸入金額'), const Rect.fromLTRB(105, 98.5, 241, 141.5));
       at(_amount, const Rect.fromLTRB(241, 90, 285, 150));
       at(_currency, const Rect.fromLTRB(130, 156, 260, 200));
-      at(_done, const Rect.fromLTRB(320, 500, 390, 544));
+      at(_done, const Rect.fromLTRB(332, 500, 390, 544));
 
       final editable = find.descendant(
         of: _amount,
@@ -603,7 +603,7 @@ void main() {
       at(find.text('我付了'), const Rect.fromLTRB(48, 238, 81, 251));
       at(find.text('我的份'), const Rect.fromLTRB(211, 238, 244, 251));
       at(find.text('阿明（你） → 小美'), const Rect.fromLTRB(32, 356, 202, 378));
-      at(find.text('記還款'), const Rect.fromLTRB(293, 371.5, 338, 386.5));
+      at(find.text('記還款'), const Rect.fromLTRB(291, 368, 342, 390));
       at(inRow('一蘭拉麵'), const Rect.fromLTRB(80, 480, 148, 502));
       at(inRow('小美付 · 2 人均分'), const Rect.fromLTRB(80, 502, 184, 538));
       at(inRow('¥4,800'), const Rect.fromLTRB(220, 489, 322, 511));

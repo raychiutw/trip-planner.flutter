@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
 
@@ -85,7 +84,6 @@ void main() {
       final control = tester.widget<GlassSegmentedControl>(
         find.byType(GlassSegmentedControl),
       );
-      final darkOnMedia = c.onMedia && !c.opaque;
       final track = control.backgroundColor!;
       final indicator = control.indicatorColor!;
       final selectedText = tester
@@ -93,22 +91,14 @@ void main() {
           .style!
           .color!;
 
-      final expectedIndicator = darkOnMedia
-          ? Color.alphaBlend(
-              TpSystemColorsDark.tintBackground,
-              TpSystemColorsDark.secondary,
-            )
-          : c.opaque
+      final expectedIndicator = c.opaque
           ? Color.alphaBlend(scheme.primaryContainer, track)
           : scheme.primaryContainer;
       expect(indicator, expectedIndicator);
       if (c.opaque || c.onMedia) {
         expect(indicator.a, 1, reason: '降低透明度、提高對比與地圖上選取底不透明');
       }
-      expect(
-        selectedText,
-        darkOnMedia ? TpSystemColorsDark.tint : scheme.primary,
-      );
+      expect(selectedText, scheme.primary);
 
       final backdrops = c.onMedia
           ? const [Colors.white, Colors.black]

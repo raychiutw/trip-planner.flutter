@@ -13,22 +13,33 @@ import '../theme/tokens.dart';
 /// `primaryContainer` 底色與 `onPrimaryContainer` 文字,但不畫 `primary` 邊框,
 /// 以免看起來像可選取的選項。標籤文字可換行,Dynamic Type 放大時不會溢位。
 class TpTag extends StatelessWidget {
-  const TpTag({super.key, required this.label, this.emphasized = false});
+  const TpTag({
+    super.key,
+    required this.label,
+    this.emphasized = false,
+    this.tone,
+  }) : assert(tone == null || !emphasized, '分類色階與重點擇一');
 
   final String label;
   final bool emphasized;
+
+  /// 分類標籤的色階;文字本身就是分類名稱,不只靠顏色。
+  final TpTone? tone;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tone = this.tone;
+    final toneColors = tone == null ? null : scheme.tone(tone);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: emphasized
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerHigh,
+        color:
+            toneColors?.container ??
+            (emphasized
+                ? scheme.primaryContainer
+                : scheme.surfaceContainerHigh),
         borderRadius: BorderRadius.circular(TpRadius.pill),
-        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -41,7 +52,9 @@ class TpTag extends StatelessWidget {
           // 不跟著按鈕的 17pt：它常與列內文字並排，比正文大會搶層級。
           style: theme.textTheme.bodyMedium?.copyWith(
             fontWeight: FontWeight.w600,
-            color: emphasized ? scheme.onPrimaryContainer : scheme.onSurface,
+            color:
+                toneColors?.foreground ??
+                (emphasized ? scheme.onPrimaryContainer : scheme.onSurface),
           ),
         ),
       ),

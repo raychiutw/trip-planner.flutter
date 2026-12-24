@@ -18,6 +18,7 @@ import 'package:tripline/features/trips/share/share_screen.dart';
 import 'package:tripline/models/trip_share.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_button.dart';
 
 class _MockShareRepo extends Mock implements ShareRepository {}
 
@@ -181,7 +182,12 @@ void main() {
       isTrue,
     );
     final progress = tester.widget<Semantics>(
-      find.byKey(const ValueKey('share-create-progress')),
+      find.descendant(
+        of: find.byKey(const ValueKey('share-create')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.liveRegion == true,
+        ),
+      ),
     );
     expect(progress.properties.liveRegion, isTrue);
     expect(progress.properties.label, '正在建立分享連結');
@@ -274,7 +280,7 @@ void main() {
     );
     final create = find.byKey(const ValueKey('share-create'));
     await tester.ensureVisible(create);
-    expect(tester.widget<FilledButton>(create).onPressed, isNull);
+    expect(tester.widget<TpButton>(create).onPressed, isNull);
     await tester.tap(create, warnIfMissed: false);
     await tester.pumpAndSettle();
 

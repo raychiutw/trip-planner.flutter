@@ -1,87 +1,170 @@
 import 'package:flutter/material.dart';
 
-/// HIG 淺色系統角色；暖褐主色只用於選取、連結與主要動作。
+/// 淺色色票，與 Web 共用（DESIGN.md §4.3「色彩」）。
 abstract final class TpSystemColorsLight {
   static const tint = Color(0xFF8A6038);
-  static const tintDeep = Color(0xFF6F4C2C);
-  static const tintSubtle = Color(0x1F8A6038);
-  static const tintBackground = Color(0x268A6038);
+  static const onTint = Color(0xFFFDF9F2);
 
-  static const background = Color(0xFFFFFFFF);
-  static const secondary = Color(0xFFF2F2F7);
-  static const tertiary = Color(0xFFE5E5EA);
+  /// 前景文字、圖示與選中字。
+  static const tintDeep = Color(0xFF6A4826);
 
-  /// iOS systemGray4 —— 比 [tertiary] 再高一階的填充層。
-  ///
-  /// 選取膠囊、骨架屏這類「要浮在容器之上」的填充需要它。缺這一階時
-  /// `ColorScheme.surfaceContainerHighest` 會回退成 `surface`（純白／純黑），
-  /// 膠囊因此比容器更暗或幾乎同色，等於隱形。
-  static const quaternary = Color(0xFFD1D1D6);
-  static const hover = Color(0x0F000000);
+  /// 選中底。
+  static const tintBackground = Color(0xFFEBDDCB);
+  static const hero = Color(0xFFE9D8C1);
 
-  static const label = Color(0xFF000000);
+  /// 頁面底。
+  static const background = Color(0xFFF4EDE3);
 
-  /// iOS 系統值是 60%（對白底 3.44:1），Tripline 提高到 75% 以達 WCAG AA 4.5:1。
-  static const secondaryLabel = Color(0xBF3C3C43);
-  static const separator = Color(0x493C3C43);
-  static const opaqueSeparator = Color(0x5C3C3C43);
+  /// 卡片底。
+  static const secondary = Color(0xFFFDF9F2);
 
-  /// iOS 系統紅（#FF3B30）當文字對白底只有 3.55:1；Tripline 改用 Apple 的
-  /// 高對比紅 #D70015 以達 WCAG AA 4.5:1（#469）。
-  static const destructive = Color(0xFFD70015);
-  static const destructiveBackground = Color(0x1AFF3B30);
-  static const success = Color(0xFF34C759);
-  static const warning = Color(0xFFFF9500);
+  /// 灰底：次要按鈕、篩選標籤、分段軌道。
+  static const tertiary = Color(0xFFE4DACD);
 
-  static const disabled = Color(0x4D3C3C43);
-  static const overlay = Color(0x52000000);
+  /// 比 [tertiary] 再深一階的填充，骨架屏的條紋用。
+  static const quaternary = Color(0xFFDCCFC0);
+  static const hover = Color(0x0F2A1F18);
+
+  static const label = Color(0xFF2A1F18);
+  static const secondaryLabel = Color(0xFF655241);
+  static const secondaryLabelHighContrast = Color(0xFF463628);
+  static const separator = Color(0xFFDCCFBD);
+  static const opaqueSeparator = Color(0xFF8F7A65);
+
+  static const destructive = Color(0xFFB3261E);
+  static const destructiveBackground = Color(0xFFFDE4DF);
+
+  static const disabled = Color(0x66655241);
+  static const overlay = Color(0x522A1F18);
+
+  /// 導覽玻璃與選單的底色；在任何地圖圖磚上都要讓文字達 4.5:1。
+  static const glass = Color(0xE6FDF9F2);
+  static const menuGlass = Color(0xF5FDF9F2);
 }
 
-/// HIG 深色系統角色；與淺色模式使用相同的語意層級。
+/// 深色色票，語意層級與淺色相同。
 abstract final class TpSystemColorsDark {
   static const tint = Color(0xFFD0A576);
-  static const tintDeep = Color(0xFFE5C39F);
-  static const tintSubtle = Color(0x33D0A576);
-  static const tintBackground = Color(0x40D0A576);
+  static const onTint = Color(0xFF21170F);
+  static const tintDeep = Color(0xFFE8CAA6);
+  static const tintBackground = Color(0xFF4A3A2A);
+  static const hero = Color(0xFF3F2F20);
 
-  static const background = Color(0xFF000000);
-  static const secondary = Color(0xFF1C1C1E);
-  static const tertiary = Color(0xFF2C2C2E);
+  static const background = Color(0xFF1E1712);
+  static const secondary = Color(0xFF2D231B);
+  static const tertiary = Color(0xFF42372D);
+  static const quaternary = Color(0xFF4F4236);
+  static const hover = Color(0x1FF3E9DC);
 
-  /// iOS systemGray4 —— 比 [tertiary] 再高一階的填充層。見淺色版說明。
-  static const quaternary = Color(0xFF3A3A3C);
-  static const hover = Color(0x1FFFFFFF);
+  static const label = Color(0xFFF3E9DC);
+  static const secondaryLabel = Color(0xFFC3B19E);
+  static const secondaryLabelHighContrast = Color(0xFFE3D5C5);
+  static const separator = Color(0xFF4A3C30);
+  static const opaqueSeparator = Color(0xFF8A7560);
 
-  static const label = Color(0xFFFFFFFF);
-  static const secondaryLabel = Color(0x99EBEBF5);
-  static const separator = Color(0x5C545458);
-  static const opaqueSeparator = Color(0x99545458);
+  static const destructive = Color(0xFFFF8A7A);
+  static const destructiveBackground = Color(0xFF4C2A24);
 
-  /// iOS 深色系統紅（#FF453A）當文字對 sheet 內 grouped 卡片（#2C2C2E）只有 4.09:1、
-  /// 對錯誤面板 3.95:1；改用 Apple 的深色高對比紅 #FF6961（4.94:1／4.77:1），
-  /// 與淺色改用 #D70015 同一個理由（#469、#544）。
-  static const destructive = Color(0xFFFF6961);
-  static const destructiveBackground = Color(0x33FF453A);
-  static const success = Color(0xFF30D158);
-  static const warning = Color(0xFFFF9F0A);
+  static const disabled = Color(0x66C3B19E);
+  static const overlay = Color(0x99120C08);
 
-  static const disabled = Color(0x4DEBEBF5);
-  static const overlay = Color(0x99000000);
+  static const glass = Color(0xED372C23);
+  static const menuGlass = Color(0xF5372C23);
 }
 
-/// 品牌棕的「非文字」用途：底色、邊線、填色。
-///
-/// 淺色 `colorScheme.primary` 是前景文字／圖示用的深棕 tintDeep（對選中底 6.2:1）；
-/// 底色與邊線仍用較淺的 tint #8A6038。深色兩者同為 primary，不變。
-extension TpTintFill on ColorScheme {
+/// `ColorScheme` 沒有對應角色的共用色。
+extension TpLookColors on ColorScheme {
+  bool get _isLight => brightness == Brightness.light;
+
+  /// 主要按鈕、開關與選取框的實底；文字與圖示改用 [primary]。
   Color get tintFill =>
-      brightness == Brightness.light ? TpSystemColorsLight.tint : primary;
+      _isLight ? TpSystemColorsLight.tint : TpSystemColorsDark.tint;
+
+  Color get heroSurface =>
+      _isLight ? TpSystemColorsLight.hero : TpSystemColorsDark.hero;
+
+  Color get glass =>
+      _isLight ? TpSystemColorsLight.glass : TpSystemColorsDark.glass;
+
+  Color get menuGlass =>
+      _isLight ? TpSystemColorsLight.menuGlass : TpSystemColorsDark.menuGlass;
+
+  TpToneColors tone(TpTone tone) => switch ((tone, _isLight)) {
+    (TpTone.brown, true) => const TpToneColors(
+      fill: TpSystemColorsLight.tint,
+      onFill: TpSystemColorsLight.onTint,
+      container: TpSystemColorsLight.tintBackground,
+      foreground: TpSystemColorsLight.tintDeep,
+    ),
+    (TpTone.brown, false) => const TpToneColors(
+      fill: TpSystemColorsDark.tint,
+      onFill: TpSystemColorsDark.onTint,
+      container: TpSystemColorsDark.tintBackground,
+      foreground: TpSystemColorsDark.tintDeep,
+    ),
+    (TpTone.caramel, true) => const TpToneColors(
+      fill: Color(0xFFC99A63),
+      onFill: TpSystemColorsLight.label,
+      container: Color(0xFFF7E8D3),
+      foreground: Color(0xFF7D5226),
+    ),
+    (TpTone.caramel, false) => const TpToneColors(
+      fill: Color(0xFFE9C897),
+      onFill: TpSystemColorsDark.onTint,
+      container: Color(0xFF4D3D27),
+      foreground: Color(0xFFF2DBB4),
+    ),
+    (TpTone.cocoa, true) => const TpToneColors(
+      fill: Color(0xFF5A3A22),
+      onFill: TpSystemColorsLight.onTint,
+      container: Color(0xFFE8D8C7),
+      foreground: Color(0xFF4F3119),
+    ),
+    (TpTone.cocoa, false) => const TpToneColors(
+      fill: Color(0xFFB07D4B),
+      onFill: TpSystemColorsDark.onTint,
+      container: Color(0xFF3D2A1A),
+      foreground: Color(0xFFE3BD92),
+    ),
+  };
 }
 
-extension TpTintSubtle on ColorScheme {
-  Color get tintSubtle => brightness == Brightness.light
-      ? TpSystemColorsLight.tintSubtle
-      : TpSystemColorsDark.tintSubtle;
+/// 分類色階：同一柔褐色相，只分深淺；一律搭配圖示或文字。
+enum TpTone {
+  /// 景點、購物、活動與其餘。
+  brown,
+
+  /// 住宿、交通、Bot。
+  caramel,
+
+  /// 餐飲、收藏。
+  cocoa;
+
+  /// [poiType] 是 `mapGooglePrimaryTypeToPoiType` 的結果。
+  static TpTone forPoiType(String poiType) => switch (poiType) {
+    'hotel' || 'transport' || 'parking' => caramel,
+    'restaurant' => cocoa,
+    _ => brown,
+  };
+}
+
+class TpToneColors {
+  const TpToneColors({
+    required this.fill,
+    required this.onFill,
+    required this.container,
+    required this.foreground,
+  });
+
+  /// 圖示底。
+  final Color fill;
+  final Color onFill;
+
+  /// 淡底。
+  final Color container;
+
+  /// 淡底、卡片與頁面上的文字。
+  final Color foreground;
 }
 
 /// 圓角 token；md 8 為卡片/按鈕主力。

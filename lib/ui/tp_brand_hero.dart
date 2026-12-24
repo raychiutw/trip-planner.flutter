@@ -4,16 +4,6 @@ import '../theme/tokens.dart';
 import 'dynamic_type.dart';
 import 'tp_amount_text.dart';
 
-LinearGradient tpBrandGradient(
-  ColorScheme scheme, {
-  Alignment begin = const Alignment(-0.34, -0.94),
-  Alignment end = const Alignment(0.34, 0.94),
-}) => LinearGradient(
-  begin: begin,
-  end: end,
-  colors: [scheme.primaryContainer, scheme.tintSubtle],
-);
-
 class TpBrandHeroStat {
   const TpBrandHeroStat({
     required this.label,
@@ -171,27 +161,21 @@ class TpBrandHeroSurface extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(TpRadius.hero),
       child: DecoratedBox(
-        decoration: BoxDecoration(color: scheme.surface),
-        child: DecoratedBox(
-          decoration: BoxDecoration(gradient: tpBrandGradient(scheme)),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -30,
-                top: -30,
-                child: const ExcludeSemantics(
-                  child: TpBrandRings(
-                    key: ValueKey('tp-brand-hero-decoration'),
-                    size: 160,
-                  ),
+        decoration: BoxDecoration(color: scheme.heroSurface),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -30,
+              top: -30,
+              child: const ExcludeSemantics(
+                child: TpBrandRings(
+                  key: ValueKey('tp-brand-hero-decoration'),
+                  size: 160,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(TpSpacing.s5),
-                child: child,
-              ),
-            ],
-          ),
+            ),
+            Padding(padding: const EdgeInsets.all(TpSpacing.s5), child: child),
+          ],
         ),
       ),
     );
@@ -209,11 +193,7 @@ class _StatCell extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final solid = stat.emphasized;
-    final background = solid
-        ? scheme.tintFill
-        : scheme.brightness == Brightness.light
-        ? scheme.surface
-        : scheme.surfaceContainerHigh;
+    final background = solid ? scheme.tintFill : scheme.surfaceContainerLow;
     final labelColor = solid ? scheme.onPrimary : scheme.onSurfaceVariant;
     final valueColor = solid ? scheme.onPrimary : scheme.onSurface;
     final label = Text(

@@ -5,6 +5,7 @@ import '../../app/root_tabs.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_glass_surface.dart';
 import '../../ui/tp_large_content_viewer.dart';
+import '../../theme/button_styles.dart';
 
 /// root tabs；套件負責選取指示、點選與拖曳。
 /// App 只整合品牌前景、媒體背景、無障礙與佔位，不隨捲動縮小。
@@ -110,10 +111,10 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
                       child: IgnorePointer(
                         child: ExcludeSemantics(
                           child: TextButton(
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(44, 44),
-                              padding: EdgeInsets.zero,
-                              shape: const StadiumBorder(),
+                            style: tpButtonStyle(
+                              Theme.of(context),
+                              size: TpButtonSize.capsule,
+                              role: TpButtonRole.plain,
                             ),
                             focusNode: widget.focusNodes?[index],
                             onPressed: () => _select(index),

@@ -30,6 +30,7 @@ import 'package:tripline/api/oauth/oauth_login_service.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/api/share_repository.dart';
+import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/app_feedback.dart' show showAppError;
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/app/app_version.dart';
@@ -61,6 +62,7 @@ import 'package:tripline/ui/tp_app_bar.dart' show TpToolbarDoneButton;
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
+import 'package:tripline/ui/tp_button.dart';
 
 import 'app_flow_fixture.dart';
 
@@ -298,7 +300,11 @@ class HigFakes {
   }
 
   /// 與 `AppFlowFixture.app` 相同的 override 鏈，再補 account／share／poi 與網路訊號。
-  Widget buildApp({double textScale = 1.0, bool highContrast = false}) {
+  Widget buildApp({
+    double textScale = 1.0,
+    bool highContrast = false,
+    bool reduceTransparency = false,
+  }) {
     final f = fixture;
     final app = ProviderScope(
       key: UniqueKey(),
@@ -335,7 +341,12 @@ class HigFakes {
         shareRepositoryProvider.overrideWithValue(share),
         poiRepositoryProvider.overrideWithValue(poi),
       ],
-      child: const TriplineApp(),
+      child: reduceTransparency
+          ? const AppAccessibilityScope(
+              reduceTransparency: true,
+              child: TriplineApp(),
+            )
+          : const TriplineApp(),
     );
     if (textScale == 1.0 && !highContrast) return app;
     return _TextScaled(
@@ -529,13 +540,18 @@ Future<void> runHigScene(
   ThemeMode mode,
   HigCapture capture, {
   bool highContrast = false,
+  bool reduceTransparency = false,
 }) async {
   await _resetErrorBanner(tester);
   final f = HigFakes.create(mode: mode, loggedIn: scene.loggedIn);
   addTearDown(f.fixture.dispose);
   await scene.stub?.call(f);
   await tester.pumpWidget(
-    f.buildApp(textScale: scene.textScale, highContrast: highContrast),
+    f.buildApp(
+      textScale: scene.textScale,
+      highContrast: highContrast,
+      reduceTransparency: reduceTransparency,
+    ),
   );
   await higSettle(tester, settle: scene.settle);
   final loc = scene.location;
@@ -1967,7 +1983,7 @@ List<HigScene> higScenes() => [
       await higSettle(tester);
       // 場景畫面裡「停用應用程式」捲到底仍有一半在螢幕外（中心點 y=894，螢幕高 874），點不到，
       // 所以直接觸發它的 onPressed。這個畫面現象本身記為待真機確認（修改清單 A19）。
-      final button = tester.widget<FilledButton>(
+      final button = tester.widget<TpButton>(
         find.byKey(const Key('developer-app-delete')),
       );
       button.onPressed!();

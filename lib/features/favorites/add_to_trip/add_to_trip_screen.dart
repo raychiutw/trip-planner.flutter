@@ -30,6 +30,8 @@ import '../../../app/my_trips.dart';
 import '../explore/explore_controller.dart' show poiRepositoryProvider;
 import '../favorites_providers.dart';
 import '../../../models/display_format.dart';
+import '../../../theme/button_styles.dart';
+import '../../../ui/tp_settings_group.dart';
 
 /// 時間區間有效性：結束須晚於開始。抽為頂層純函式以利單元測試。
 bool isAddToTripTimeValid(TimeOfDay start, TimeOfDay end) =>
@@ -476,50 +478,54 @@ class _SelectionField<T> extends StatelessWidget {
     final selected = options
         .where((option) => option.value == value)
         .firstOrNull;
-    return OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(TpSpacing.tapMin),
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.all(TpSpacing.s3),
-      ),
-      onPressed: options.isEmpty
-          ? null
-          : () async {
-              final result = await showAppSelectionSheet<T>(
-                context,
-                title: '選擇$label',
-                builder: (sheetContext, select) => ListView(
+    return TpGroupedSurface(
+      children: [
+        TextButton(
+          style: tpButtonStyle(
+            Theme.of(context),
+            size: TpButtonSize.capsule,
+            role: TpButtonRole.plain,
+          ).copyWith(alignment: Alignment.centerLeft),
+          onPressed: options.isEmpty
+              ? null
+              : () async {
+                  final result = await showAppSelectionSheet<T>(
+                    context,
+                    title: '選擇$label',
+                    builder: (sheetContext, select) => ListView(
+                      children: [
+                        for (final option in options)
+                          ListTile(
+                            title: Text(option.label),
+                            selected: option.value == value,
+                            trailing: option.value == value
+                                ? const Icon(CupertinoIcons.check_mark)
+                                : null,
+                            onTap: () => select(option.value),
+                          ),
+                      ],
+                    ),
+                  );
+                  if (result != null && context.mounted && result != value) {
+                    onChanged(result);
+                  }
+                },
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final option in options)
-                      ListTile(
-                        title: Text(option.label),
-                        selected: option.value == value,
-                        trailing: option.value == value
-                            ? const Icon(CupertinoIcons.check_mark)
-                            : null,
-                        onTap: () => select(option.value),
-                      ),
+                    Text(label, style: Theme.of(context).textTheme.labelLarge),
+                    Text(selected?.label ?? '尚無$label'),
                   ],
                 ),
-              );
-              if (result != null && context.mounted && result != value) {
-                onChanged(result);
-              }
-            },
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: Theme.of(context).textTheme.labelLarge),
-                Text(selected?.label ?? '尚無$label'),
-              ],
-            ),
+              ),
+              const Icon(CupertinoIcons.chevron_up_chevron_down, size: 16),
+            ],
           ),
-          const Icon(CupertinoIcons.chevron_down),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

@@ -13,6 +13,7 @@ import '../../../ui/tp_inline_banner.dart';
 import '../entry_mutations.dart';
 import '../trip_providers.dart';
 import 'keep_my_version_confirm.dart';
+import '../../../ui/tp_button.dart';
 
 /// 開啟交通編輯 bottom sheet。
 Future<void> showTravelEditSheet(
@@ -416,10 +417,11 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
                 ),
               if (widget.formController == null) ...[
                 const SizedBox(height: TpSpacing.s5),
-                FilledButton(
+                TpButton(
                   key: const ValueKey('travel-submit'),
+                  label: _submitting ? '更新中…' : '儲存',
                   onPressed: _canSubmit ? _submitLegacy : null,
-                  child: Text(_submitting ? '更新中…' : '儲存'),
+                  size: TpButtonSize.wide,
                 ),
               ],
             ],

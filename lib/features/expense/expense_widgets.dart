@@ -14,6 +14,7 @@ import '../../app/app_loading_skeleton.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_button.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../../ui/tp_action_item.dart';
@@ -176,6 +177,12 @@ IconData expenseCategoryIcon(ExpenseCategory? category) => switch (category) {
   ExpenseCategory.other || null => CupertinoIcons.ellipsis_circle_fill,
 };
 
+TpTone expenseCategoryTone(ExpenseCategory? category) => switch (category) {
+  ExpenseCategory.food => TpTone.cocoa,
+  ExpenseCategory.transport || ExpenseCategory.lodging => TpTone.caramel,
+  _ => TpTone.brown,
+};
+
 String expenseTitle(LedgerExpense expense) {
   final title = expense.title;
   if (title != null && title.isNotEmpty) return title;
@@ -335,17 +342,18 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final tone = theme.colorScheme.tone(expenseCategoryTone(expense.category));
     final icon = Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
+        color: tone.container,
         borderRadius: BorderRadius.circular(TpRadius.md),
       ),
       child: Icon(
         expenseCategoryIcon(expense.category),
         size: 18,
-        color: theme.colorScheme.onSurfaceVariant,
+        color: tone.foreground,
       ),
     );
     final description = [
@@ -469,31 +477,15 @@ class ExpenseCompactDateButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
-      button: true,
+      container: true,
       label: '日期',
-      child: InkWell(
+      child: TpButton(
         key: buttonKey,
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(TpRadius.sm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
-          child: Center(
-            widthFactor: 1,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: TpSpacing.s3,
-                vertical: TpSpacing.s1,
-              ),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(TpRadius.sm),
-              ),
-              child: Text(label, style: theme.textTheme.bodyLarge),
-            ),
-          ),
-        ),
+        label: label,
+        onPressed: onPressed,
+        size: TpButtonSize.value,
+        role: TpButtonRole.secondary,
       ),
     );
   }

@@ -82,9 +82,9 @@ class TpPickerField<T extends Object> extends StatelessWidget {
         children: [
           Text(
             current ?? placeholder,
-            style: theme.textTheme.bodyMedium?.copyWith(
+            style: theme.textTheme.bodyLarge?.copyWith(
               color: !enabled
-                  ? scheme.onSurface.withAlpha(TpDisabled.contentAlpha)
+                  ? scheme.onSurfaceVariant
                   : current == null
                   ? scheme.onSurfaceVariant
                   : scheme.primary,

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/features/favorites/poi_favorite_card.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 
 Future<void> pumpCard(
   WidgetTester tester,
@@ -97,7 +98,7 @@ void main() {
       expect(matched.style?.color, AppTheme.light().colorScheme.onSurface);
     });
 
-    testWidgets('所有 POI 類型的 leading 都使用同一 Tripline accent', (tester) async {
+    testWidgets('leading 依 POI 類型取分類色階', (tester) async {
       await pumpCard(
         tester,
         const PoiFavorite(
@@ -115,7 +116,8 @@ void main() {
       );
       final decoration = leading.decoration! as BoxDecoration;
       final colors = AppTheme.light().colorScheme;
-      expect(decoration.color, colors.primaryContainer);
+      final tone = colors.tone(TpTone.caramel);
+      expect(decoration.color, tone.container);
       expect(
         tester
             .widget<Icon>(
@@ -125,7 +127,7 @@ void main() {
               ),
             )
             .color,
-        colors.onPrimaryContainer,
+        tone.foreground,
       );
       expect(
         tester

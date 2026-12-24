@@ -29,6 +29,8 @@ import '../favorites/explore/explore_controller.dart'
 import 'trip_providers.dart';
 import 'widgets/entry_edit_sheet.dart';
 import '../../models/display_format.dart';
+import '../../theme/button_styles.dart';
+import '../../ui/tp_settings_group.dart';
 
 /// 新增停留點頁的初始模式。
 enum EntryAddMode { search, favorites, custom }
@@ -945,39 +947,43 @@ class _DayPicker extends StatelessWidget {
       (day) => day.dayNum == selectedDayNum,
       orElse: () => days.first,
     );
-    return OutlinedButton(
-      key: const ValueKey('entry-add-day-picker'),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(56),
-        padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-        alignment: Alignment.centerLeft,
-      ),
-      onPressed: () async {
-        final selected = await showAppSelectionSheet<int>(
-          context,
-          title: '選擇日期',
-          builder: (sheetContext, select) => ListView(
+    return TpGroupedSurface(
+      children: [
+        TextButton(
+          key: const ValueKey('entry-add-day-picker'),
+          style: tpButtonStyle(
+            Theme.of(context),
+            size: TpButtonSize.capsule,
+            role: TpButtonRole.plain,
+          ).copyWith(alignment: Alignment.centerLeft),
+          onPressed: () async {
+            final selected = await showAppSelectionSheet<int>(
+              context,
+              title: '選擇日期',
+              builder: (sheetContext, select) => ListView(
+                children: [
+                  for (final day in days)
+                    ListTile(
+                      key: ValueKey('entry-add-day-${day.dayNum}'),
+                      title: Text(_dayLabel(day)),
+                      trailing: day.dayNum == selectedDayNum
+                          ? const Icon(CupertinoIcons.check_mark)
+                          : null,
+                      onTap: () => select(day.dayNum),
+                    ),
+                ],
+              ),
+            );
+            if (selected != null && context.mounted) onSelected(selected);
+          },
+          child: Row(
             children: [
-              for (final day in days)
-                ListTile(
-                  key: ValueKey('entry-add-day-${day.dayNum}'),
-                  title: Text(_dayLabel(day)),
-                  trailing: day.dayNum == selectedDayNum
-                      ? const Icon(CupertinoIcons.check_mark)
-                      : null,
-                  onTap: () => select(day.dayNum),
-                ),
+              Expanded(child: Text(_dayLabel(selectedDay))),
+              const Icon(CupertinoIcons.chevron_up_chevron_down, size: 16),
             ],
           ),
-        );
-        if (selected != null && context.mounted) onSelected(selected);
-      },
-      child: Row(
-        children: [
-          Expanded(child: Text(_dayLabel(selectedDay))),
-          const Icon(CupertinoIcons.chevron_down),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

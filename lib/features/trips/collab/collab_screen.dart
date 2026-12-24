@@ -17,6 +17,7 @@ import '../../../ui/tp_field_hint.dart';
 import '../../../ui/tp_action_item.dart';
 import '../../../ui/tp_app_bar.dart';
 import 'collab_controller.dart';
+import '../../../ui/tp_button.dart';
 
 const _roleLabels = {
   'owner': '擁有者',
@@ -312,27 +313,15 @@ class _CollabScreenState extends ConsumerState<CollabScreen> {
                 ),
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _email,
-                  builder: (_, value, child) => FilledButton(
+                  builder: (_, value, _) => TpButton(
                     key: const ValueKey('collab-add'),
+                    label: '新增',
                     onPressed: state.adding || _isBlank(value)
                         ? null
                         : () => _invite(state),
-                    child: child,
+                    busy: state.adding,
+                    busyLabel: '正在新增共編成員',
                   ),
-                  child: state.adding
-                      ? Semantics(
-                          key: const ValueKey('collab-invite-progress'),
-                          liveRegion: true,
-                          label: '正在新增共編成員',
-                          child: const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator.adaptive(
-                              strokeWidth: 2,
-                            ),
-                          ),
-                        )
-                      : const Text('新增'),
                 ),
               ],
             ),

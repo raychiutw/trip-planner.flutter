@@ -15,7 +15,7 @@ import 'package:tripline/features/bot/connect/bot_final_step.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/ui/tp_filled_button.dart';
+import 'package:tripline/ui/tp_button.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
@@ -349,8 +349,8 @@ void main() {
 
       final copyUrl = find.byKey(const ValueKey('bot-connect-copy-url'));
       final copyToken = find.byKey(const ValueKey('bot-connect-copy-token'));
-      expect(tester.widget<TpFilledButton>(copyUrl).tonal, isFalse);
-      expect(tester.widget<TpFilledButton>(copyToken).tonal, isFalse);
+      expect(tester.widget<TpButton>(copyUrl).role, TpButtonRole.primary);
+      expect(tester.widget<TpButton>(copyToken).role, TpButtonRole.primary);
       expect(tester.getSize(copyUrl), tester.getSize(copyToken));
       expect(tester.getTopLeft(copyUrl).dy, lessThan(token));
     });

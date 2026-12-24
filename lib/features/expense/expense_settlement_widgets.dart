@@ -11,7 +11,7 @@ import '../../models/split_core.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_brand_hero.dart';
-import '../../ui/tp_filled_button.dart';
+import '../../ui/tp_button.dart';
 import '../../ui/tp_settings_group.dart';
 
 String memberNameWithMe(ExpenseLedger ledger, String id) =>
@@ -65,10 +65,10 @@ class ExpenseTransferList extends StatelessWidget {
     final id = '${t.currency}-${t.fromId}-${t.toId}';
     final repay = onRepay == null
         ? null
-        : TpFilledButton(
+        : TpButton(
             key: ValueKey('expense-transfer-repay-$id'),
             label: '記還款',
-            tonal: true,
+            role: TpButtonRole.secondary,
             onPressed: () => onRepay!(t),
           );
     final row = TpSettingsRow(

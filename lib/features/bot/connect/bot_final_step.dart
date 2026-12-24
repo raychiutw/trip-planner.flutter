@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import '../../../app/adaptive.dart';
 import '../../../app/adaptive_content.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/tp_filled_button.dart';
+import '../../../ui/tp_button.dart';
 import '../../../ui/tp_tag.dart';
 
 const _pasteReminder = '存取權杖請貼進 Bot 的連線設定欄位，不要直接貼進對話或提示詞。';
@@ -106,7 +106,7 @@ class BotFinalStepView extends StatelessWidget {
     const _FieldLabel('存取權杖', tag: '只會顯示這一次'),
     _Capsule(text: token, textKey: const ValueKey('bot-connect-secret')),
     const SizedBox(height: TpSpacing.s4),
-    TpFilledButton(
+    TpButton(
       key: const ValueKey('bot-connect-copy-token'),
       label: '複製存取權杖',
       onPressed: () => unawaited(_copyToken(context, token)),
@@ -146,7 +146,7 @@ class BotFinalStepView extends StatelessWidget {
   List<Widget> _urlParts(BuildContext context) => [
     _Capsule(text: url, textKey: const ValueKey('bot-connect-url')),
     const SizedBox(height: TpSpacing.s4),
-    TpFilledButton(
+    TpButton(
       key: const ValueKey('bot-connect-copy-url'),
       label: '複製網址',
       onPressed: () => unawaited(_copy(context, url, '已複製網址')),
@@ -159,10 +159,10 @@ class BotFinalStepView extends StatelessWidget {
     String hint,
   ) => [
     const SizedBox(height: TpSpacing.s8),
-    TpFilledButton(
+    TpButton(
       key: const ValueKey('bot-connect-copy-for-bot'),
       label: '複製給你的 Bot 看',
-      tonal: true,
+      role: TpButtonRole.secondary,
       onPressed: () =>
           unawaited(_copy(context, instructions, '已複製給 Bot 的連線說明')),
     ),

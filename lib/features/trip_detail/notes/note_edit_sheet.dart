@@ -14,6 +14,8 @@ import '../../../ui/tp_inline_banner.dart';
 import '../trip_providers.dart';
 import '../widgets/keep_my_version_confirm.dart';
 import 'note_field_spec.dart';
+import '../../../ui/tp_button.dart';
+import '../../../theme/button_styles.dart';
 
 /// 以 modal bottom sheet 開啟筆記新增/編輯表單。
 /// create：rowId 為 null;edit：帶 initialFields(來自 row.toEditFields)+ rowId + version。
@@ -353,12 +355,11 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
               ],
               if (widget.formController == null) ...[
                 const SizedBox(height: TpSpacing.s2),
-                FilledButton(
+                TpButton(
                   key: const ValueKey('note-edit-submit'),
+                  label: _submitting ? '處理中…' : (widget.isEdit ? '儲存' : '新增'),
                   onPressed: _canSubmit ? _submitLegacy : null,
-                  child: Text(
-                    _submitting ? '處理中…' : (widget.isEdit ? '儲存' : '新增'),
-                  ),
+                  size: TpButtonSize.wide,
                 ),
               ],
             ],
@@ -458,6 +459,11 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
             Expanded(
               child: OutlinedButton(
                 key: ValueKey('note-datetime-${spec.key}'),
+                style: tpButtonStyle(
+                  Theme.of(context),
+                  size: TpButtonSize.value,
+                  role: TpButtonRole.secondary,
+                ),
                 onPressed: () => _pickDateTime(spec.key),
                 child: Align(
                   alignment: Alignment.centerLeft,
