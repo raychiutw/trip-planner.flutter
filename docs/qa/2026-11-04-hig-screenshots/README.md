@@ -149,3 +149,11 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 登出其他裝置前驗證身分（flutter#769）
 
 新增 `account-sessions-password`、`account-sessions-no-password`、`account-session-offline`，淺深共 6 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。
+
+## 交通方式（flutter#759）
+
+新增 `travel-edit-manual`、`travel-edit-other`、`travel-edit-discard-menu`、`travel-edit-failed`、`ax-travel-edit-2x`，並重拍 `travel-edit-sheet`、`travel-edit-overwrite-confirm`，淺深共 14 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。
+
+## 行程筆記（flutter#763）
+
+新增 `trip-notes-flights`、`trip-notes-lodgings`、`trip-notes-reservations`、`trip-notes-pretrip`、`trip-notes-emergency`、`trip-notes-empty`、`trip-notes-viewer`、`note-edit-lodgings`、`note-edit-reservations`、`note-edit-pretrip`、`note-edit-emergency`、`note-edit-discard-menu`、`note-edit-failed`、`ax-note-edit-2x`，並重拍 `trip-notes`、`note-edit-sheet`、`note-edit-date-picker`、`note-edit-time-picker`、`note-delete-confirm`、`note-edit-overwrite-confirm`、`ax-trip-notes-2x`，淺深共 42 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。
