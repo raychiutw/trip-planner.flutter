@@ -58,48 +58,190 @@ void main() {
     expect(state.searching, isFalse);
   });
 
-  test('search：q < 2 字 → 更新 query 但不呼叫 repo 或顯示錯誤', () async {
-    final poi = _MockPoiRepository();
-    final fav = _MockFavoritesRepository();
-    when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
-    final container = _container(poi, fav);
-    final controller = container.read(exploreControllerProvider.notifier);
+  group('推薦與搜尋（#771）', () {
+    late _MockPoiRepository poi;
+    late ProviderContainer container;
+    late ExploreController controller;
+    late List<(String, String?)> requests;
+    late Map<(String, String?), Object> replies;
 
-    await controller.search('a');
-    expect(container.read(exploreControllerProvider).query, 'a');
-    expect(container.read(exploreControllerProvider).errorMessage, isNull);
-    verifyNever(
-      () => poi.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    );
-  });
+    ExploreState state() => container.read(exploreControllerProvider);
+    List<String> names() => [for (final poi in state().results) poi.name];
 
-  test('search：查詢清空會立即移除上一批結果', () async {
-    final poi = _MockPoiRepository();
-    final fav = _MockFavoritesRepository();
-    when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
-    when(
-      () => poi.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer((_) async => [_poi('p1', '首里城', 'tourist_attraction')]);
-    final container = _container(poi, fav);
-    final controller = container.read(exploreControllerProvider.notifier);
+    setUp(() {
+      poi = _MockPoiRepository();
+      final fav = _MockFavoritesRepository();
+      when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
+      requests = [];
+      replies = {};
+      when(
+        () => poi.searchPois(
+          q: any(named: 'q'),
+          limit: any(named: 'limit'),
+          region: any(named: 'region'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer((invocation) async {
+        final key = (
+          invocation.namedArguments[#q] as String,
+          invocation.namedArguments[#region] as String?,
+        );
+        requests.add(key);
+        final reply = replies[key];
+        if (reply is Future<List<PoiSearchResult>>) return reply;
+        if (reply is List<PoiSearchResult>) return reply;
+        if (reply != null) throw reply;
+        return [_poi('${key.$1}@${key.$2}', '${key.$1}景點', 'park')];
+      });
+      container = _container(poi, fav);
+      controller = container.read(exploreControllerProvider.notifier);
+    });
 
-    await controller.search('首里城');
-    expect(container.read(exploreControllerProvider).results, isNotEmpty);
+    test('打開時查一次目前地區的推薦，搜尋文字留空；再次進頁不重查', () async {
+      final first = controller.open();
+      final second = controller.open();
+      await Future.wait([first, second]);
+      await controller.open();
 
-    await controller.search('');
+      expect(requests, [('東京', '全部地區')]);
+      expect(names(), ['東京景點']);
+      expect(state().query, '');
+      expect(state().showsSearchResults, isFalse);
+    });
 
-    expect(container.read(exploreControllerProvider).results, isEmpty);
-    expect(container.read(exploreControllerProvider).searching, isFalse);
+    test('推薦跟著地區換，換回看過的地區不重查', () async {
+      await controller.open();
+      await controller.setRegion('沖繩');
+      expect(names(), ['沖繩景點']);
+      await controller.setRegion('京都');
+      await controller.setRegion('沖繩');
+
+      expect(names(), ['沖繩景點']);
+      expect(requests, [('東京', '全部地區'), ('沖繩', '沖繩'), ('京都', '京都')]);
+    });
+
+    test('換地區時不留前一個地區的推薦；來回切換沿用還沒回來的查詢', () async {
+      await controller.open();
+      final slow = Completer<List<PoiSearchResult>>();
+      replies[('沖繩', '沖繩')] = slow.future;
+
+      final first = controller.setRegion('沖繩');
+      expect(names(), isEmpty);
+      expect(state().searching, isTrue);
+      await controller.setRegion('全部地區');
+      expect(names(), ['東京景點']);
+      expect(state().searching, isFalse);
+      final again = controller.setRegion('沖繩');
+      slow.complete([_poi('n', '波上宮', 'shinto_shrine')]);
+      await Future.wait([first, again]);
+
+      expect(names(), ['波上宮']);
+      expect(requests, hasLength(2));
+    });
+
+    test('搜尋後是搜尋結果；清除文字回到推薦且不重查', () async {
+      await controller.open();
+      await controller.search(' 水族館 ');
+      expect(state().query, '水族館');
+      expect(state().showsSearchResults, isTrue);
+
+      await controller.clearSearch();
+
+      expect(names(), ['東京景點']);
+      expect(state().query, '');
+      expect(state().showsSearchResults, isFalse);
+      expect(requests, [('東京', '全部地區'), ('水族館', '全部地區')]);
+    });
+
+    test('清除文字後，還沒回來的搜尋不會蓋掉推薦', () async {
+      await controller.open();
+      final slow = Completer<List<PoiSearchResult>>();
+      replies[('水族館', '全部地區')] = slow.future;
+      final search = controller.search('水族館');
+      await controller.clearSearch();
+      slow.complete([_poi('a', '美麗海', 'aquarium')]);
+      await search;
+
+      expect(names(), ['東京景點']);
+      expect(state().showsSearchResults, isFalse);
+      expect(state().searching, isFalse);
+    });
+
+    test('搜尋中換地區不另外查詢；清除後才顯示新地區的推薦', () async {
+      await controller.open();
+      await controller.search('水族館');
+      await controller.setRegion('沖繩');
+      expect(names(), ['水族館景點']);
+      expect(requests, hasLength(2));
+
+      await controller.clearSearch();
+      expect(names(), ['沖繩景點']);
+      expect(requests.last, ('沖繩', '沖繩'));
+      expect(requests, hasLength(3));
+    });
+
+    test('不到 2 個字不送出，說明原因並保留畫面上的結果', () async {
+      await controller.open();
+      await controller.search('水');
+
+      expect(state().queryError, '至少輸入 2 個字');
+      expect(names(), ['東京景點']);
+      expect(requests, hasLength(1));
+
+      controller.clearQueryError();
+      expect(state().queryError, isNull);
+    });
+
+    test('搜尋失敗保留先前結果；重試只再查同一個搜尋', () async {
+      await controller.open();
+      replies[('水族館', '全部地區')] = Exception('x');
+      await controller.search('水族館');
+
+      expect(state().errorMessage, '請稍後再試');
+      expect(names(), ['東京景點']);
+      expect(state().showsSearchResults, isFalse);
+
+      replies.clear();
+      await controller.retry();
+      expect(state().errorMessage, isNull);
+      expect(names(), ['水族館景點']);
+      expect(state().showsSearchResults, isTrue);
+      expect(requests, hasLength(3));
+    });
+
+    test('推薦載入失敗後再次進頁不自動重查，按重試才查', () async {
+      replies[('東京', '全部地區')] = Exception('x');
+      await controller.open();
+      await controller.open();
+      expect(requests, hasLength(1));
+      expect(state().errorMessage, isNotNull);
+
+      replies.clear();
+      await controller.retry();
+      expect(names(), ['東京景點']);
+      expect(requests, hasLength(2));
+    });
+
+    test('收藏失敗不當成搜尋失敗', () async {
+      await controller.open();
+      when(
+        () => poi.findOrCreatePoi(
+          name: any(named: 'name'),
+          type: any(named: 'type'),
+          lat: any(named: 'lat'),
+          lng: any(named: 'lng'),
+          address: any(named: 'address'),
+          category: any(named: 'category'),
+          placeId: any(named: 'placeId'),
+        ),
+      ).thenThrow(Exception('x'));
+
+      await controller.toggleFavorite(state().results.single);
+
+      expect(state().favoriteError, '收藏操作失敗，請稍後再試');
+      expect(state().errorMessage, isNull);
+      expect(requests, hasLength(1));
+    });
   });
 
   test('fineCategories 聚合細類計數，filteredResults 精確篩選', () async {

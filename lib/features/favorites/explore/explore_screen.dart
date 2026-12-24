@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -12,6 +14,10 @@ import '../../../models/add_to_trip.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_chip.dart';
+import '../../../ui/tp_field_hint.dart';
+import '../../../ui/tp_form.dart';
+import '../../../ui/tp_inline_banner.dart';
+import '../../../ui/tp_state_view.dart';
 import '../../../ui/dynamic_type.dart';
 import '../../../ui/tp_action_item.dart';
 import '../../../ui/tp_app_bar.dart';
@@ -19,10 +25,18 @@ import '../../../ui/tp_sidebar_app_bar.dart';
 import 'explore_controller.dart';
 import 'poi_search_card.dart';
 
-const List<String> _popularRegions = ['全部地區', '沖繩', '東京', '京都', '首爾', '台北'];
+const List<String> _popularRegions = [
+  kAllRegions,
+  '沖繩',
+  '東京',
+  '京都',
+  '首爾',
+  '台北',
+];
 const String _kCustomRegion = '__custom__';
+const _suggestions = ['沖繩美麗海水族館', '首里城', '國際通', '古宇利大橋', '美國村'];
 
-/// 探索畫面：搜尋 POI + region/分類 filter + heart 收藏 toggle。
+/// 探索畫面：推薦景點與搜尋 POI + region/分類 filter + heart 收藏 toggle。
 class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
 
@@ -33,22 +47,18 @@ class ExploreScreen extends ConsumerStatefulWidget {
 class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   late final TextEditingController _searchController;
 
+  ExploreController get _controller =>
+      ref.read(exploreControllerProvider.notifier);
+
   @override
   void initState() {
     super.initState();
-    final savedState = ref.read(exploreControllerProvider);
-    _searchController = TextEditingController(text: savedState.query);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final controller = ref.read(exploreControllerProvider.notifier);
-      await controller.ensureSavedLoaded();
-      if (!mounted) return;
-      final state = ref.read(exploreControllerProvider);
-      if (!state.hasSearched) {
-        final query = state.region != '全部地區' ? state.region : '東京';
-        // 自動搜尋也要回填搜尋框,否則空欄位配上「沒有找到『東京』」會對不起來。
-        if (_searchController.text.isEmpty) _searchController.text = query;
-        await controller.search(query);
-      }
+    _searchController = TextEditingController(
+      text: ref.read(exploreControllerProvider).query,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_controller.ensureSavedLoaded());
+      unawaited(_controller.open());
     });
   }
 
@@ -59,12 +69,21 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   }
 
   void _submitSearch() {
-    ref.read(exploreControllerProvider.notifier).search(_searchController.text);
+    unawaited(_controller.search(_searchController.text));
     FocusScope.of(context).unfocus();
   }
 
-  void _searchAsTyped(String _) {
-    ref.read(exploreControllerProvider.notifier).search(_searchController.text);
+  void _searchChanged(String text) =>
+      text.isEmpty ? _controller.clearSearch() : _controller.clearQueryError();
+
+  void _searchSuggestion(String suggestion) {
+    _searchController.text = suggestion;
+    _submitSearch();
+  }
+
+  void _backToRecommendations() {
+    _searchController.clear();
+    unawaited(_controller.clearSearch());
   }
 
   Future<void> _openCustomRegion() async {
@@ -85,9 +104,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       );
       if ((submitted ?? false) && mounted) {
         final region = regionInput.trim();
-        ref
-            .read(exploreControllerProvider.notifier)
-            .setRegion(region.isEmpty ? '全部地區' : region);
+        await _controller.setRegion(region.isEmpty ? kAllRegions : region);
       }
     } finally {
       formController.dispose();
@@ -104,19 +121,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         .where((category) => category.label == state.category)
         .firstOrNull;
 
-    ref.listen(exploreControllerProvider.select((s) => s.errorMessage), (
+    ref.listen(exploreControllerProvider.select((s) => s.favoriteError), (
       prev,
       next,
     ) {
-      if (next != null && next != prev) {
-        showAppError(
-          context,
-          next,
-          onRetry: () => ref
-              .read(exploreControllerProvider.notifier)
-              .search(ref.read(exploreControllerProvider).query),
-        );
-      }
+      if (next != null && next != prev) showAppError(context, next);
     });
 
     return Scaffold(
@@ -137,16 +146,24 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 TpSpacing.s2,
               ),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AppSearchField(
                     fieldKey: const ValueKey('explore-search-field'),
                     controller: _searchController,
                     placeholder: '搜尋地點',
                     semanticLabel: '搜尋地點',
-                    debounce: const Duration(milliseconds: 300),
-                    onChanged: _searchAsTyped,
+                    onChanged: _searchChanged,
                     onSubmitted: (_) => _submitSearch(),
                   ),
+                  if (state.queryError case final error?)
+                    Semantics(
+                      liveRegion: true,
+                      child: TpFieldHint(
+                        error,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   if (state.searching) ...[
                     const SizedBox(height: TpSpacing.s1),
                     const TpProgressBar(height: 2, semanticLabel: '搜尋中'),
@@ -181,11 +198,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     return _categoryChip(
                       key: const ValueKey('explore-category-all'),
                       label: '全部',
-                      count: state.results.length,
+                      count: state.results.isEmpty
+                          ? null
+                          : state.results.length,
                       selected: state.category == 'all',
-                      onSelected: () => ref
-                          .read(exploreControllerProvider.notifier)
-                          .setCategory('all'),
+                      onSelected: () => _controller.setCategory('all'),
                     );
                   }
                   if (index <= inlineCategories.length) {
@@ -195,9 +212,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                       label: category.label,
                       count: category.count,
                       selected: state.category == category.label,
-                      onSelected: () => ref
-                          .read(exploreControllerProvider.notifier)
-                          .setCategory(category.label),
+                      onSelected: () => _controller.setCategory(category.label),
                     );
                   }
                   return _moreCategoriesMenu(
@@ -238,8 +253,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   }) {
     return TpMoreMenuButton<String>(
       tooltip: '更多分類',
-      onSelected: (selected) =>
-          ref.read(exploreControllerProvider.notifier).setCategory(selected),
+      onSelected: (selected) => _controller.setCategory(selected),
       items: [
         for (final category in categories)
           TpActionItem(
@@ -261,7 +275,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
 
   Widget _regionPill(String region) {
     final options = [..._popularRegions];
-    if (region != '全部地區' && !options.contains(region)) {
+    if (region != kAllRegions && !options.contains(region)) {
       options.insert(1, region);
     }
     return TpMoreMenuButton<String>(
@@ -270,7 +284,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         if (selected == _kCustomRegion) {
           _openCustomRegion();
         } else {
-          ref.read(exploreControllerProvider.notifier).setRegion(selected);
+          unawaited(_controller.setRegion(selected));
         }
       },
       // 地區是值選項：只以勾選標示目前地區，不配圖示；自訂地區是動作才有字符。
@@ -289,83 +303,134 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         ),
       ],
       triggerBuilder: (context, onPressed) => TextButton.icon(
+        key: const ValueKey('explore-region'),
         onPressed: onPressed,
         icon: const Icon(CupertinoIcons.location_solid, size: 16),
-        label: Text('$region ▾'),
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: TpSpacing.s1,
+          children: [
+            Flexible(child: Text(region)),
+            const Icon(CupertinoIcons.chevron_down, size: 14),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildBody(BuildContext context, ExploreState state) {
-    final theme = Theme.of(context);
-
     if (state.results.isEmpty) {
-      if (state.searching) {
+      if (state.searching || !state.loaded) {
         return const AppListLoadingSkeleton(key: ValueKey('explore-loading'));
       }
-      if (state.errorMessage != null) return const SizedBox.shrink();
-      if (state.query.trim().length >= 2 && state.hasSearched) {
-        return Center(
-          child: Text(
-            '沒有找到「${state.query}」的結果。換個關鍵字試試?',
-            style: theme.textTheme.bodyMedium,
-          ),
-        );
-      }
-      return const Center(child: Text('輸入至少 2 個字開始搜尋'));
-    }
-
-    final filtered = state.filteredResults;
-    if (filtered.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '沒有符合「${state.activeCategoryLabel}」的結果。試試其他分類或回到「全部」。',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: TpSpacing.s3),
-            FilledButton(
-              onPressed: () => ref
-                  .read(exploreControllerProvider.notifier)
-                  .setCategory('all'),
-              child: const Text('回到全部'),
-            ),
-          ],
-        ),
+      return SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: _message(state),
       );
     }
 
+    final filtered = state.filteredResults;
     return SingleChildScrollView(
       key: const ValueKey('explore-results-list'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.all(TpSpacing.s4),
+      padding: const EdgeInsets.all(
+        TpSpacing.s4,
+      ).add(EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom)),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var index = 0; index < filtered.length; index++) ...[
-            if (index > 0) const SizedBox(height: TpSpacing.s3),
-            PoiSearchCard(
-              poi: filtered[index],
-              isSaved: state.isSaved(filtered[index]),
-              isSaving: state.savingPlaceIds.contains(filtered[index].placeId),
-              onToggleFavorite: () {
-                HapticFeedback.selectionClick();
-                ref
-                    .read(exploreControllerProvider.notifier)
-                    .toggleFavorite(filtered[index]);
-              },
-              onAddToTrip: () => context.go(
-                '/favorites/add-to-trip',
-                extra: AddToTripDirect(poi: filtered[index]),
+          if (state.errorMessage case final error?) ...[
+            TpInlineBanner(
+              message: '搜尋失敗，仍顯示先前結果。\n$error',
+              action: TextButton(
+                onPressed: _controller.retry,
+                child: const Text('重新搜尋'),
               ),
             ),
+            const SizedBox(height: TpSpacing.s4),
           ],
+          TpFormSection(
+            title: state.showsSearchResults ? '搜尋結果' : '推薦景點',
+            children: [
+              for (final poi in filtered)
+                PoiSearchCard(
+                  key: ValueKey('explore-result-${poi.placeId}'),
+                  poi: poi,
+                  isSaved: state.isSaved(poi),
+                  isSaving: state.savingPlaceIds.contains(poi.placeId),
+                  onToggleFavorite: () {
+                    HapticFeedback.selectionClick();
+                    unawaited(_controller.toggleFavorite(poi));
+                  },
+                  onAddToTrip: () => context.go(
+                    '/favorites/add-to-trip',
+                    extra: AddToTripDirect(poi: poi),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
   }
+
+  Widget _message(ExploreState state) {
+    final error = state.errorMessage;
+    if (state.query.isNotEmpty) {
+      return error == null
+          ? TpStateView(
+              kind: TpStateKind.noResults,
+              title: '沒有找到「${state.query}」的結果',
+              message: '換個關鍵字試試？',
+              actionLabel: '回到推薦',
+              onAction: _backToRecommendations,
+            )
+          : _failure('搜尋失敗', error);
+    }
+    return Column(
+      children: [
+        if (error == null)
+          const TpStateView(
+            kind: TpStateKind.noResults,
+            title: '試試這些',
+            message: '看起來這個地區暫時沒結果，點下方建議或自行搜尋。',
+          )
+        else
+          _failure('搜尋暫時失敗', error),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            0,
+            TpSpacing.s4,
+            TpSpacing.s6,
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: TpSpacing.s2,
+            children: [
+              for (final suggestion in _suggestions)
+                TpChip(
+                  key: ValueKey('explore-suggestion-$suggestion'),
+                  label: suggestion,
+                  onPressed: () => _searchSuggestion(suggestion),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _failure(String title, String reason) => Semantics(
+    liveRegion: true,
+    child: TpStateView(
+      kind: TpStateKind.error,
+      title: title,
+      message: reason,
+      actionLabel: '重新搜尋',
+      onAction: _controller.retry,
+    ),
+  );
 }
 
 /// 輸入 controller 跟隨 sheet 內容卸載，避免離場動畫仍使用已釋放的 controller。
