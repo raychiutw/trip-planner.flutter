@@ -11,10 +11,13 @@ typedef _Segment = ({String text, TapGestureRecognizer? recognizer});
 
 /// 可選取的備註文字；http(s) 網址顯示為連結，點擊以外部瀏覽器開啟。
 class NoteLinkText extends StatefulWidget {
-  const NoteLinkText(this.text, {super.key, this.style});
+  const NoteLinkText(this.text, {super.key, this.style, this.onTap});
 
   final String text;
   final TextStyle? style;
+
+  /// 點網址以外的文字；長按選取與網址不受影響。
+  final VoidCallback? onTap;
 
   @override
   State<NoteLinkText> createState() => _NoteLinkTextState();
@@ -83,20 +86,27 @@ class _NoteLinkTextState extends State<NoteLinkText> {
       decoration: TextDecoration.underline,
       decorationColor: linkColor,
     );
-    return SelectionArea(
-      child: Text.rich(
-        TextSpan(
-          children: [
-            for (final segment in _segments)
-              TextSpan(
-                text: segment.text,
-                style: segment.recognizer == null ? null : linkStyle,
-                recognizer: segment.recognizer,
-              ),
-          ],
-        ),
-        style: widget.style,
+    final content = Text.rich(
+      TextSpan(
+        children: [
+          for (final segment in _segments)
+            TextSpan(
+              text: segment.text,
+              style: segment.recognizer == null ? null : linkStyle,
+              recognizer: segment.recognizer,
+            ),
+        ],
       ),
+      style: widget.style,
+    );
+    return SelectionArea(
+      child: widget.onTap == null
+          ? content
+          : GestureDetector(
+              excludeFromSemantics: true,
+              onTap: widget.onTap,
+              child: content,
+            ),
     );
   }
 

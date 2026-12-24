@@ -11,6 +11,8 @@ import 'entry_duration.dart';
 import 'note_link_text.dart';
 import '../../../models/display_format.dart';
 
+const _kNoTime = '未設定時間';
+
 const double kTimelineRailWidth = 32;
 
 /// 序號圓點的基準直徑,隨 Dynamic Type 等比放大。
@@ -23,6 +25,13 @@ double _timelineDotSize(BuildContext context) =>
 double timelineRailWidth(BuildContext context) =>
     math.max(kTimelineRailWidth, _timelineDotSize(context) + 4);
 
+/// 卡片內距與外框；序號圓點用同一組數字對齊名稱那一列。
+const double _kCardInset = TpSpacing.s1;
+const double _kCardBorder = 2;
+
+/// 時間軸上的停留點：左邊是序號與直線，右邊是一張卡片。
+///
+/// 收合時只有名稱與一行重點；展開的地圖鈕、備註、訂位與備選都在同一張卡片裡。
 class TimelineEntryTile extends StatelessWidget {
   const TimelineEntryTile({
     super.key,
@@ -34,6 +43,10 @@ class TimelineEntryTile extends StatelessWidget {
     this.expanded = false,
     this.onTap,
     this.onLongPress,
+    this.onEditTime,
+    this.timeEditor,
+    this.onEditNote,
+    this.noteEditor,
     this.trailing,
     this.mapLinks,
     this.expandedChild,
@@ -49,34 +62,82 @@ class TimelineEntryTile extends StatelessWidget {
 
   /// 長按卡片的入口；畫面接的是 `⋯` 那顆選單的 [TpMoreMenuController]。
   final VoidCallback? onLongPress;
+
+  /// 點時間；null 表示不能編輯，時間只是文字。
+  final VoidCallback? onEditTime;
+
+  /// 編輯時間時接在重點那一行下方，不需要先展開卡片。
+  final Widget? timeEditor;
+
+  /// 點備註；null 表示不能編輯。
+  final VoidCallback? onEditNote;
+
+  /// 編輯備註時取代備註文字。
+  final Widget? noteEditor;
   final Widget? trailing;
+
+  /// 展開時才顯示。
   final Widget? mapLinks;
   final Widget? expandedChild;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final railWidth = timelineRailWidth(context);
+    return KeyedSubtree(
+      key: ValueKey('timeline-entry-d1-${entry.id}'),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: railWidth,
+            child: _TimelineRail(
+              entryId: entry.id,
+              number: number,
+              isFirst: isFirst,
+              color: scheme.onPrimaryContainer,
+              lineColor: scheme.primaryContainer,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(
+              left: railWidth + 10,
+              bottom: TpSpacing.s3,
+            ),
+            child: _card(context),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context) {
     final theme = Theme.of(context);
     final categoryLabel =
         poiCategoryLabel(entry.master?.category) ??
         kPoiTypeLabels[entry.master?.type];
     final timeLabel = _timeLabel(entry);
-    final semanticsLabel = [
-      entry.title,
-      timeLabel,
-      categoryLabel ?? '停留點',
-    ].join('，');
     final details = _details(entry);
-    // 展開區裝的是「這個停留點的細節」—— 七個欄位與備選景點。兩者都沒有時展開區是
-    // 空的,此時不該留下可點但展不開的空殼。
+    final note = entry.master?.note?.trim() ?? '';
+    final reservation = entry.master?.reservation?.trim() ?? '';
+    final hasNote = note.isNotEmpty || onEditNote != null;
+    // 沒有東西可展開時，不留下可點但展不開的空殼。
     final expandable =
-        onTap != null && (details.isNotEmpty || entry.alternates.isNotEmpty);
+        onTap != null &&
+        (details.isNotEmpty ||
+            hasNote ||
+            reservation.isNotEmpty ||
+            mapLinks != null ||
+            entry.alternates.isNotEmpty);
     final onExpandTap = expandable ? onTap : null;
 
-    final card = Semantics(
+    final header = Semantics(
       key: ValueKey('timeline-entry-content-${entry.id}'),
       container: true,
       explicitChildNodes: true,
-      label: semanticsLabel,
+      label: [entry.title, timeLabel, categoryLabel ?? '停留點'].join('，'),
       hint: expandable ? (expanded ? '點兩下收合停留點細節' : '點兩下展開停留點細節') : null,
       button: expandable,
       expanded: expandable ? expanded : null,
@@ -86,101 +147,94 @@ class TimelineEntryTile extends StatelessWidget {
         excludeFromSemantics: true,
         onTap: onExpandTap,
         onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(18),
-        child: _EntryCard(
+        borderRadius: BorderRadius.circular(16),
+        child: _EntryHeader(
           entry: entry,
-          isFocused: isFocused,
           categoryLabel: categoryLabel,
           compact: compact,
           timeLabel: timeLabel,
+          onEditTime: onEditTime,
           trailing: trailing,
-          mapLinks: mapLinks,
         ),
       ),
     );
 
-    final expansionChildren = <Widget>[
-      if (expanded && details.isNotEmpty)
-        _EntryDetailsPanel(entryId: entry.id, details: details),
+    final expansion = <Widget>[
+      if (details.isNotEmpty)
+        NoteLinkText(
+          details.join('\n'),
+          key: ValueKey('entry-details-${entry.id}'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      if (noteEditor case final editor?)
+        editor
+      else if (hasNote)
+        _EntryNote(entryId: entry.id, note: note, onEdit: onEditNote),
+      ?mapLinks,
+      if (reservation.isNotEmpty)
+        _LabeledText(
+          key: ValueKey('entry-reservation-${entry.id}'),
+          label: '訂位',
+          child: NoteLinkText(reservation, style: theme.textTheme.bodyMedium),
+        ),
       ?expandedChild,
     ];
 
-    return KeyedSubtree(
-      key: ValueKey('timeline-entry-d1-${entry.id}'),
-      child: Column(
-        children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _TimelineRail(
-                  entryId: entry.id,
-                  number: number,
-                  isFirst: isFirst,
-                  color: theme.colorScheme.onPrimaryContainer,
-                  lineColor: theme.colorScheme.primaryContainer,
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: card),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: TpSpacing.s3,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: timelineRailWidth(context),
-                  child: Center(
-                    child: Container(
-                      key: ValueKey('entry-rail-gap-${entry.id}'),
-                      width: 2,
-                      color: theme.colorScheme.primaryContainer,
+    return Container(
+      key: ValueKey('entry-card-${entry.id}'),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isFocused ? theme.colorScheme.tintFill : Colors.transparent,
+          width: _kCardBorder,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            AnimatedSize(
+              duration: TpMotion.resolve(context, TpMotion.normal),
+              curve: TpMotion.appleEase,
+              alignment: Alignment.topCenter,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (timeEditor case final editor?)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        TpSpacing.s4,
+                        0,
+                        TpSpacing.s4,
+                        TpSpacing.s3,
+                      ),
+                      child: editor,
                     ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                const Expanded(child: SizedBox.shrink()),
-              ],
-            ),
-          ),
-          AnimatedSize(
-            duration: TpMotion.resolve(context, TpMotion.normal),
-            curve: TpMotion.appleEase,
-            alignment: Alignment.topCenter,
-            child: expansionChildren.isEmpty
-                ? const SizedBox.shrink()
-                : IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                          width: timelineRailWidth(context),
-                          child: Center(
-                            child: Container(
-                              width: 2,
-                              color: theme.colorScheme.primaryContainer,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: TpSpacing.s3,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: TpSpacing.s2,
-                              children: expansionChildren,
-                            ),
-                          ),
-                        ),
-                      ],
+                  if (expanded && expansion.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        TpSpacing.s4,
+                        TpSpacing.s1,
+                        TpSpacing.s4,
+                        TpSpacing.s4,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: TpSpacing.s3,
+                        children: expansion,
+                      ),
                     ),
-                  ),
-          ),
-        ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -189,7 +243,7 @@ class TimelineEntryTile extends StatelessWidget {
 String _timeLabel(TimelineEntry entry) {
   final start = _resolvedStartTime(entry);
   final end = _resolvedEndTime(entry);
-  if (start.isEmpty && end.isEmpty) return '未設定時間';
+  if (start.isEmpty && end.isEmpty) return _kNoTime;
   return formatTimeRange(start, end);
 }
 
@@ -216,71 +270,80 @@ class _TimelineRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dotSize = _timelineDotSize(context);
+    const cardTop = _kCardBorder + _kCardInset;
+    final dotCenter = cardTop + math.max(TpSpacing.tapMin, dotSize) / 2;
+    Widget line(String key) => Center(
+      child: Container(key: ValueKey(key), width: 2, color: lineColor),
+    );
     return ExcludeSemantics(
-      child: SizedBox(
-        width: timelineRailWidth(context),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: FractionallySizedBox(
-                  heightFactor: isFirst ? 0.5 : 1,
-                  child: Container(
-                    key: ValueKey('entry-rail-line-$entryId'),
-                    width: 2,
-                    color: lineColor,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: isFirst ? dotCenter : 0,
+            bottom: TpSpacing.s3,
+            child: line('entry-rail-line-$entryId'),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: TpSpacing.s3,
+            child: line('entry-rail-gap-$entryId'),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: dotCenter - dotSize / 2,
+            child: Center(
+              child: Container(
+                key: ValueKey('entry-dot-$entryId'),
+                width: dotSize,
+                height: dotSize,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: scheme.tintFill, width: 2),
+                ),
+                child: Text(
+                  '$number',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                    height: 1,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
             ),
-            Container(
-              key: ValueKey('entry-dot-$entryId'),
-              width: _timelineDotSize(context),
-              height: _timelineDotSize(context),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                shape: BoxShape.circle,
-                border: Border.all(color: scheme.tintFill, width: 2),
-              ),
-              child: Text(
-                '$number',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                  height: 1,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _EntryCard extends StatelessWidget {
-  const _EntryCard({
+/// 收合時看得到的全部：名稱一列、重點一行。整塊可點開，時間另有自己的動作。
+class _EntryHeader extends StatelessWidget {
+  const _EntryHeader({
     required this.entry,
-    required this.isFocused,
     required this.categoryLabel,
     required this.compact,
     required this.timeLabel,
+    this.onEditTime,
     this.trailing,
-    this.mapLinks,
   });
 
   final TimelineEntry entry;
-  final bool isFocused;
   final String? categoryLabel;
   final bool compact;
   final String timeLabel;
+  final VoidCallback? onEditTime;
   final Widget? trailing;
-  final Widget? mapLinks;
 
   @override
   Widget build(BuildContext context) {
@@ -291,179 +354,226 @@ class _EntryCard extends StatelessWidget {
       _resolvedStartTime(entry),
       _resolvedEndTime(entry),
     );
-    final accessibilityText = MediaQuery.textScalerOf(context).scale(1) >= 2;
+    final secondary = theme.textTheme.bodyMedium?.copyWith(
+      color: muted,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
-    return Container(
-      key: ValueKey('entry-card-${entry.id}'),
-      width: double.infinity,
-      padding: compact
-          ? const EdgeInsets.symmetric(
-              horizontal: TpSpacing.s4,
-              vertical: TpSpacing.s2,
-            )
-          : const EdgeInsets.all(TpSpacing.s4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isFocused ? theme.colorScheme.tintFill : Colors.transparent,
-          width: 2,
-        ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        _kCardInset,
+        trailing == null ? TpSpacing.s4 : TpSpacing.s1,
+        compact || onEditTime != null ? _kCardInset : TpSpacing.s3,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Text(
-                  entry.title,
-                  // 排序模式(compact)維持單行;其餘完整換行,不用省略號吃掉名稱。
-                  maxLines: compact ? 1 : null,
-                  overflow: compact ? TextOverflow.ellipsis : null,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: TpSpacing.s1),
-                trailing!,
-              ],
-            ],
-          ),
-          if (!compact) ...[
-            const SizedBox(height: TpSpacing.s1),
-            Column(
-              key: ValueKey('entry-meta-${entry.id}'),
-              crossAxisAlignment: CrossAxisAlignment.start,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+            child: Row(
               children: [
-                Wrap(
-                  spacing: TpSpacing.s2,
-                  runSpacing: TpSpacing.s1,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    // 時間是純顯示:不是 chip、不是按鈕。點它與點卡片其他地方
-                    // 一樣會展開 —— 整張卡片行為一致,不留死區(使用者拍板)。
-                    KeyedSubtree(
-                      key: ValueKey('entry-time-${entry.id}'),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!accessibilityText) ...[
-                            Icon(CupertinoIcons.clock, size: 14, color: muted),
-                            const SizedBox(width: 4),
-                          ],
-                          // 定版版面要求完整起訖時間維持一行。先拿掉裝飾性圖示,
-                          // 只有無障礙字級真的撐破卡片寬度時才等比縮小。
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                timeLabel,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                Expanded(
+                  child: Text(
+                    entry.title,
+                    // 排序模式(compact)維持單行;其餘完整換行,不用省略號吃掉名稱。
+                    maxLines: compact ? 1 : null,
+                    overflow: compact ? TextOverflow.ellipsis : null,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
                     ),
-                    if (duration != null)
-                      Text(
-                        duration,
-                        key: ValueKey('entry-duration-${entry.id}'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: muted,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                  ],
-                ),
-                if (categoryLabel != null || master?.rating != null) ...[
-                  const SizedBox(height: TpSpacing.s1),
-                  Wrap(
-                    spacing: TpSpacing.s2,
-                    runSpacing: TpSpacing.s1,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (categoryLabel != null)
-                        TpTag(
-                          key: ValueKey('entry-category-${entry.id}'),
-                          label: categoryLabel!,
-                          tone: TpTone.forPoiType(
-                            mapGooglePrimaryTypeToPoiType(
-                              master?.type ?? master?.category,
-                            ),
-                          ),
-                        ),
-                      if (master?.rating != null)
-                        Row(
-                          key: ValueKey('entry-rating-${entry.id}'),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              CupertinoIcons.star_fill,
-                              size: 14,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(width: 2),
-                            Text(
-                              master!.rating!.toStringAsFixed(1),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
                   ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: TpSpacing.s1),
+                  trailing!,
                 ],
               ],
             ),
-            if (mapLinks != null) ...[
-              const SizedBox(height: TpSpacing.s1),
-              mapLinks!,
-            ],
-          ],
+          ),
+          if (!compact)
+            Wrap(
+              key: ValueKey('entry-meta-${entry.id}'),
+              spacing: TpSpacing.s2,
+              runSpacing: TpSpacing.s1,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _EntryTime(
+                  key: ValueKey('entry-time-${entry.id}'),
+                  label: timeLabel,
+                  onEdit: onEditTime,
+                ),
+                if (categoryLabel != null)
+                  TpTag(
+                    key: ValueKey('entry-category-${entry.id}'),
+                    label: categoryLabel!,
+                    tone: TpTone.forPoiType(
+                      mapGooglePrimaryTypeToPoiType(
+                        master?.type ?? master?.category,
+                      ),
+                    ),
+                  ),
+                if (duration != null)
+                  Text(
+                    duration,
+                    key: ValueKey('entry-duration-${entry.id}'),
+                    style: secondary,
+                  ),
+                if (master?.rating case final rating?)
+                  Row(
+                    key: ValueKey('entry-rating-${entry.id}'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        CupertinoIcons.star_fill,
+                        size: 14,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(rating.toStringAsFixed(1), style: secondary),
+                    ],
+                  ),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-/// 展開區裡的七個欄位。與備選景點並排在同一個展開區,因此沿用同一套卡片樣式。
-class _EntryDetailsPanel extends StatelessWidget {
-  const _EntryDetailsPanel({required this.entryId, required this.details});
+/// 起訖時間。可以編輯時是 44pt 高的按鈕，不能編輯時只是文字、點它等同點卡片。
+class _EntryTime extends StatelessWidget {
+  const _EntryTime({super.key, required this.label, this.onEdit});
 
-  final int entryId;
-  final List<String> details;
+  final String label;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(TpSpacing.s4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: NoteLinkText(
-        details.join('\n'),
-        key: ValueKey('entry-details-$entryId'),
+    final editable = onEdit != null;
+    final shown = editable && label == _kNoTime ? '設定時間' : label;
+    // 起訖時間維持一行；只有無障礙字級真的撐破卡片寬度時才等比縮小。
+    final text = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        shown,
+        maxLines: 1,
+        softWrap: false,
         style: theme.textTheme.bodyMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+          color: editable ? theme.colorScheme.primary : null,
+          decoration: editable ? TextDecoration.underline : null,
+          decorationStyle: TextDecorationStyle.dotted,
+          decorationColor: theme.colorScheme.primary,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
+      ),
+    );
+    if (!editable) return text;
+    return Semantics(
+      container: true,
+      button: true,
+      label: label == _kNoTime ? shown : '$shown，修改時間',
+      onTap: onEdit,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onEdit,
+        borderRadius: BorderRadius.circular(TpRadius.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: TpSpacing.tapMin,
+            minHeight: TpSpacing.tapMin,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: text,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LabeledText extends StatelessWidget {
+  const _LabeledText({super.key, required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        child,
+      ],
+    );
+  }
+}
+
+/// 展開區裡的備註（正選景點的備註）。可以編輯時整塊可點，裡面的網址照常外開。
+class _EntryNote extends StatelessWidget {
+  const _EntryNote({required this.entryId, required this.note, this.onEdit});
+
+  final int entryId;
+  final String note;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final content = Container(
+      key: ValueKey('entry-note-$entryId'),
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+      padding: const EdgeInsets.all(TpSpacing.s3),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(TpRadius.lg),
+      ),
+      child: note.isEmpty
+          ? Text(
+              '加上備註',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            )
+          : _LabeledText(
+              label: '備註',
+              child: NoteLinkText(
+                note,
+                style: theme.textTheme.bodyMedium,
+                onTap: onEdit,
+              ),
+            ),
+    );
+    if (onEdit == null) return content;
+    return Semantics(
+      container: true,
+      explicitChildNodes: note.isNotEmpty,
+      button: true,
+      label: note.isEmpty ? null : '編輯備註',
+      onTap: onEdit,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: onEdit,
+        child: content,
       ),
     );
   }
@@ -474,11 +584,11 @@ List<String> _details(TimelineEntry entry) {
   final values = [
     entry.description,
     master?.description,
-    entry.note == null ? null : '備註：${entry.note}',
-    master?.note == null ? null : '備註：${master?.note}',
+    entry.note == null || entry.note?.trim() == master?.note?.trim()
+        ? null
+        : '備註：${entry.note}',
     master?.price,
-    master?.hours,
-    master?.reservation,
+    master?.hours == null ? null : '營業時間：${master?.hours}',
   ];
   final result = <String>[];
   for (final value in values) {
