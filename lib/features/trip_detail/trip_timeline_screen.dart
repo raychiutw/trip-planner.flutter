@@ -42,6 +42,7 @@ import 'trip_days_lookup.dart';
 import 'entry_action_route_screen.dart';
 import 'entry_edit_route_screen.dart';
 import 'entry_mutations.dart';
+import 'entry_place_picker_screen.dart';
 import 'entry_poi_screen.dart';
 import 'trip_providers.dart';
 import 'trip_notes_screen.dart';
@@ -195,6 +196,7 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
           tripId: tripId,
           entryId: entryId!,
         ),
+        TripPaneTask.pois => EntryPoiScreen(tripId: tripId, entryId: entryId!),
         TripPaneTask.move => EntryActionRouteScreen(
           tripId: tripId,
           entryId: entryId!,
@@ -1515,7 +1517,7 @@ class _DaySection extends ConsumerWidget {
               entry: entry,
               canEdit: canEdit,
               settingMaster: settingMasterEntryIds.contains(entry.id),
-              onChangePoi: () => unawaited(_openEntryPois(context, entry)),
+              onChangePoi: () => unawaited(_changePlace(context, entry)),
               onSetMaster: (alternate) =>
                   onSetMaster(entry, alternate, day.dayNum),
               onMapError: () => showAppError(context, '無法開啟地圖，請稍後再試'),
@@ -1757,18 +1759,19 @@ class _DaySection extends ConsumerWidget {
     );
   }
 
-  Future<void> _openEntryPois(BuildContext context, TimelineEntry entry) async {
+  Future<void> _changePlace(BuildContext context, TimelineEntry entry) async {
+    Widget picker(BuildContext _) => EntryPlacePickerScreen(
+      tripId: tripId,
+      entryId: entry.id,
+      purpose: EntryPlacePurpose.changeMaster,
+    );
     final opened = await AppRightPane.open(
       context,
-      id: ('entry-pois', tripId, entry.id),
-      builder: (_) => EntryPoiScreen(tripId: tripId, entryId: entry.id),
+      id: ('entry-place', tripId, entry.id),
+      builder: picker,
     );
     if (opened || !context.mounted) return;
-    unawaited(
-      context.push(
-        '/trips/${Uri.encodeComponent(tripId)}/entries/${entry.id}/pois',
-      ),
-    );
+    await showAppTaskSheet<void>(context, builder: picker);
   }
 
   Future<void> _editEntry(BuildContext context, TimelineEntry entry) async {
@@ -1850,7 +1853,7 @@ class _DaySection extends ConsumerWidget {
       case _EntryMoreAction.reorder:
         onStartEditing();
       case _EntryMoreAction.changePoi:
-        unawaited(_openEntryPois(context, entry));
+        unawaited(_changePlace(context, entry));
       case _EntryMoreAction.edit:
         unawaited(_editEntry(context, entry));
       case _EntryMoreAction.move:

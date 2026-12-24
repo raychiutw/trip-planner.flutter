@@ -2645,7 +2645,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('編輯停留點'), findsOneWidget);
     expect(find.byKey(const ValueKey('entry-edit-submit')), findsOneWidget);
-    expect(find.text('取消'), findsWidgets);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.text('entry-edit-11'), findsNothing);
   });
 

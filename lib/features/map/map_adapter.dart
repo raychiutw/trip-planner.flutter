@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'map_canvas_mobile.dart'
     if (dart.library.js_interop) 'map_canvas_web.dart'
@@ -42,6 +43,10 @@ const List<TripMapTilePreset> kTripMapTilePresets = [
 
 typedef TripMapTapCallback = void Function(TripMapPoint point);
 typedef TripMapCanvasBuilder = Widget Function(TripMapCanvasConfig config);
+
+final tripMapCanvasBuilderProvider = Provider<TripMapCanvasBuilder?>((ref) {
+  return null;
+});
 
 @immutable
 class GoogleMapPoiSelection {

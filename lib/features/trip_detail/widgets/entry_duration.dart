@@ -31,3 +31,13 @@ String? formatEntryDuration(String? startTime, String? endTime) {
   if (hours == 0) return '$minutes min';
   return '$hours hr $minutes min';
 }
+
+String formatStayLength(int? startMinutes, int? endMinutes) {
+  if (startMinutes == null || endMinutes == null) return '—';
+  final minutes = endMinutes - startMinutes;
+  if (minutes <= 0) return '—';
+  return [
+    if (minutes >= 60) '${minutes ~/ 60} 小時',
+    if (minutes % 60 > 0) '${minutes % 60} 分',
+  ].join(' ');
+}

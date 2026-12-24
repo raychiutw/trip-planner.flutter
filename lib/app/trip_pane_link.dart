@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'right_pane.dart';
 
 /// 可以用網址直接開在行程右欄的工作。
-enum TripPaneTask { edit, move, copy, share }
+enum TripPaneTask { edit, move, copy, pois, share }
 
 /// 路由的 `extra`：指定開整頁，不再改到右欄。
 const tripPaneFullPage = 'trip-pane-full-page';

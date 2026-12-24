@@ -112,6 +112,7 @@ class TpFormRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.role = TpFormRowRole.value,
+    this.emphasized = false,
   });
 
   final String label;
@@ -123,6 +124,8 @@ class TpFormRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final TpFormRowRole role;
+
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +140,7 @@ class TpFormRow extends StatelessWidget {
         TpFormRowRole.action => scheme.primary,
         TpFormRowRole.destructive => scheme.error,
       },
-      emphasized: role != TpFormRowRole.value,
+      emphasized: emphasized || role != TpFormRowRole.value,
       trailing:
           trailing ??
           (onTap != null && role == TpFormRowRole.value
@@ -207,6 +210,57 @@ class TpFormCheckRow extends StatelessWidget {
                 ? scheme.tintFill
                 : scheme.onSurfaceVariant,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class TpFormChoiceRow extends StatelessWidget {
+  const TpFormChoiceRow({
+    super.key,
+    this.lead,
+    required this.label,
+    this.subtitle,
+    this.value,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String? lead;
+  final String label;
+  final String? subtitle;
+  final String? value;
+  final bool selected;
+  final VoidCallback? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      selected: selected,
+      enabled: onSelected != null,
+      label: [
+        [?lead, label].join(' '),
+        ?subtitle,
+        ?value,
+      ].join('，'),
+      onTap: onSelected,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onSelected,
+        child: TpFormRowLayout(
+          lead: lead,
+          label: label,
+          subtitle: subtitle,
+          value: value,
+          enabled: onSelected != null,
+          trailing: selected
+              ? Icon(CupertinoIcons.check_mark, size: 18, color: scheme.primary)
+              : null,
         ),
       ),
     );
@@ -300,6 +354,7 @@ class TpFormTextField extends StatelessWidget {
 class TpFormRowLayout extends StatelessWidget {
   const TpFormRowLayout({
     super.key,
+    this.lead,
     required this.label,
     this.subtitle,
     this.value,
@@ -310,6 +365,7 @@ class TpFormRowLayout extends StatelessWidget {
     this.labelColor,
   });
 
+  final String? lead;
   final String label;
   final String? subtitle;
   final String? value;
@@ -330,8 +386,17 @@ class TpFormRowLayout extends StatelessWidget {
     final names = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
+        Text.rich(
+          TextSpan(
+            children: [
+              if (lead case final lead?)
+                TextSpan(
+                  text: '$lead ',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              TextSpan(text: label),
+            ],
+          ),
           style: theme.textTheme.bodyLarge?.copyWith(
             color:
                 labelColor ??

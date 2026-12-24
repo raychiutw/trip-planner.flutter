@@ -63,6 +63,17 @@ const _scenes = [
   'entry-add-address-candidates',
   'entry-add-address-missing',
   'entry-edit',
+  'entry-edit-time',
+  'entry-edit-invalid-time',
+  'entry-edit-discard-menu',
+  'entry-edit-delete-confirm',
+  'entry-edit-sheet-remote-conflict',
+  'entry-pois',
+  'entry-pois-menu',
+  'poi-info-edit-sheet',
+  'entry-swap',
+  'entry-swap-failed',
+  'entry-swap-custom',
   'favorites',
   'explore',
   'expense',
@@ -121,6 +132,8 @@ const _axScenes = [
   'ax-expense-add-2x',
   'ax-settlement-2x',
   'ax-entry-add-custom-2x',
+  'ax-entry-edit-2x',
+  'ax-entry-pois-2x',
 ];
 
 typedef _Mode = ({

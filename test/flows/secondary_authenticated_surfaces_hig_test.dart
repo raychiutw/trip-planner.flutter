@@ -97,10 +97,13 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'EntryAddRouteScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/entry_edit_route_screen.dart': {
-    'EntryEditRouteScreen': _HeaderContract.modalForm,
+    'EntryEditRouteScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/entry_poi_screen.dart': {
-    'EntryPoiScreen': _HeaderContract.authenticatedDetail,
+    'EntryPoiScreen': _HeaderContract.taskForm,
+  },
+  'lib/features/trip_detail/entry_place_picker_screen.dart': {
+    'EntryPlacePickerScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/trip_map_screen.dart': {
     'TripMapScreen': _HeaderContract.root,

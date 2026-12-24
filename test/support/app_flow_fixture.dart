@@ -27,7 +27,6 @@ import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/app_lock.dart';
-import 'package:tripline/app/router.dart';
 import 'package:tripline/app/app_version.dart';
 import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/theme_mode_controller.dart';
