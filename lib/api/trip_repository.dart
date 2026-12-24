@@ -205,20 +205,15 @@ class TripRepository {
       .map((b) => _one(b, Trip.fromJson));
 
   /// GET /trips/:id/days?all=1（完整 timeline）。
-  Future<List<TripDay>> fetchDays(String id) async => _list(
-    await _client.get(
-      '/trips/${Uri.encodeComponent(id)}/days',
-      query: {'all': '1'},
-    ),
-    TripDay.fromJson,
-  );
-
-  /// GET /trips/:id/days（僅 day 摘要，不含 timeline）。
-  Future<List<TripDay>> fetchDaySummaries(
+  Future<List<TripDay>> fetchDays(
     String id, {
     CacheReadPolicy policy = CacheReadPolicy.cached,
   }) async => _list(
-    await _client.get('/trips/${Uri.encodeComponent(id)}/days', policy: policy),
+    await _client.get(
+      '/trips/${Uri.encodeComponent(id)}/days',
+      query: {'all': '1'},
+      policy: policy,
+    ),
     TripDay.fromJson,
   );
 

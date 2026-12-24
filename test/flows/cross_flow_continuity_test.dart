@@ -263,7 +263,7 @@ void main() {
       () => fixture.trips.watchDays('okinawa'),
     ).thenAnswer((_) => Stream.value(longDays));
     when(
-      () => fixture.trips.fetchDaySummaries('okinawa'),
+      () => fixture.trips.fetchDays('okinawa'),
     ).thenAnswer((_) async => longDays);
     await _pumpApp(tester, fixture);
     await _openOkinawaDay2(tester);
@@ -724,7 +724,7 @@ void main() {
       () => fixture.trips.watchDays('okinawa'),
     ).thenAnswer((_) => Stream.value(days));
     when(
-      () => fixture.trips.fetchDaySummaries('okinawa'),
+      () => fixture.trips.fetchDays('okinawa'),
     ).thenAnswer((_) async => days);
     await _pumpApp(tester, fixture);
     _routerOf(tester).go('/map?tripId=okinawa&day=1');

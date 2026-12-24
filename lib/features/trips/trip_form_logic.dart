@@ -6,6 +6,19 @@ import '../../models/destination_input.dart';
 String deriveTripName(List<DestinationInput> dests) =>
     dests.map((d) => d.name).join('、');
 
+/// 目的地變更後建議的行程名稱，例如「2026 那霸・沖繩」；沒有目的地回 null。
+String? suggestTripTitle(List<DestinationInput> dests, String? startDate) {
+  if (dests.isEmpty) return null;
+  final year = startDate != null && startDate.length >= 4
+      ? startDate.substring(0, 4)
+      : '${DateTime.now().year}';
+  return switch (dests) {
+    [final only] => '$year ${only.name}',
+    [final first, final second] => '$year ${first.name}・${second.name}',
+    _ => '$year ${dests.first.name}等 ${dests.length} 地',
+  };
+}
+
 String _pad2(int n) => n.toString().padLeft(2, '0');
 String _ymd(DateTime d) => '${d.year}-${_pad2(d.month)}-${_pad2(d.day)}';
 

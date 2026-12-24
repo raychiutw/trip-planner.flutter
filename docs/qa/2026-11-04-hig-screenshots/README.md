@@ -1,7 +1,7 @@
 # App HIG 截圖（#531：#534～#536 新補場景＋既有場景重拍）
 
 iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測試 `integration_test/hig_screenshots_test.dart` 產生，全程走 mock repository，不碰 prod。
-現有 184 個場景 × 淺／深 = 368 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 372 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 182 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
+現有 188 個場景 × 淺／深 = 376 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 380 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 186 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
 
 **#664 的八個 `bot-*` 場景是主機渲染**：本機沒有 iOS 26 模擬器 runtime（Xcode SDK 23C57 只接受 26.x），整合測試建不起來。改在 `flutter test`（flutter_tester）以同一批 `higScenes()` 場景、393×852 pt @3x 渲染根圖層存成 PNG，中文字與系統字一律用 `test/fixtures/fonts/noto-sans-tc` 的 Noto Sans TC，圖示載入 CupertinoIcons 與 MaterialIcons 字型，再縮到寬 603。字型、陰影與玻璃 shader 的細節與模擬器不同；有模擬器時應以整合測試重拍。（已由 #731、#740 以模擬器重拍取代。）
 
@@ -86,7 +86,7 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 
 ## 新標題列與表單（flutter#753）
 
-新增 `trip-create-destinations`、`trip-create-currencies`、`trip-create-discard-menu`、`trip-create-submitting`，淺深共 8 張，做法同 #762。`trip-create`、`create-trip-date-picker`、`trip-edit*`、`ax-trip-create-2x` 改成新標題列與底部視窗，現有的圖沒有重拍。
+新增 `trip-create-destinations`、`trip-create-currencies`、`trip-create-discard-menu`、`trip-create-submitting`，淺深共 8 張，做法同 #762。`trip-create`、`create-trip-date-picker`、`trip-edit*`、`ax-trip-create-2x` 改成新標題列與底部視窗，已在 flutter#754 重拍。
 
 ## 搜尋欄（flutter#755）
 
@@ -121,6 +121,10 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 停留點卡片與就地編輯（flutter#760）
 
 新增 `trip-stop-expanded`、`trip-stop-time-edit`、`trip-stop-note-failed`、`trip-stop-viewer`、`ax-trip-stop-expanded-2x`，並重拍 `trip-timeline`，淺深共 12 張，做法同 #762。主機渲染的平台是 Android，所以只有 Google 鈕，iPhone 與 iPad 另有 Apple 鈕。
+
+## 編輯行程與新增行程（flutter#754）
+
+新增 `trip-create-flexible`、`trip-edit-days`、`trip-edit-shift-preview`、`trip-edit-publish-confirm`，並重拍 `trip-create`、`trip-create-*`、`create-trip-date-picker`、`trip-edit`、`trip-edit-*`、`ax-trip-create-2x`，淺深共 32 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。
 
 ## 選單（flutter#761）
 

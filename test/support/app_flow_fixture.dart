@@ -336,7 +336,7 @@ class AppFlowFixture {
       () => trips.watchDays('okinawa'),
     ).thenAnswer((_) => Stream.value(releaseSmokeDays));
     when(
-      () => trips.fetchDaySummaries('okinawa'),
+      () => trips.fetchDays('okinawa'),
     ).thenAnswer((_) async => releaseSmokeDays);
     when(
       () => trips.watchNotes('okinawa'),
@@ -354,7 +354,7 @@ class AppFlowFixture {
       () => trips.watchDays('tokyo'),
     ).thenAnswer((_) => Stream.value(releaseSmokeTokyoDays));
     when(
-      () => trips.fetchDaySummaries('tokyo'),
+      () => trips.fetchDays('tokyo'),
     ).thenAnswer((_) async => releaseSmokeTokyoDays);
     when(
       () => trips.watchNotes('tokyo'),

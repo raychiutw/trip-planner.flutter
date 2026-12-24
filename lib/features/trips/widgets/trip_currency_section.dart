@@ -10,6 +10,7 @@ import '../../../theme/tokens.dart';
 import '../../../ui/tp_button.dart';
 import '../../../ui/tp_form.dart';
 import '../../../ui/tp_picker_field.dart';
+import '../trip_currencies.dart';
 
 class TripCurrencySection extends StatelessWidget {
   const TripCurrencySection({
@@ -39,11 +40,21 @@ class TripCurrencySection extends StatelessWidget {
 
   void _update(List<String> travel) => onChanged!(value.withTravel(travel));
 
-  String? _name(String code) {
-    for (final c in currencies) {
-      if (c.code == code) return c.name;
-    }
-    return null;
+  /// 已選與建議的排前面，其餘照原本順序。
+  List<String> get _usable {
+    final travel = value.travelCurrencies;
+    final known = [
+      for (final c in currencies)
+        if (c.code != value.homeCurrency) c.code,
+    ];
+    bool first(String code) =>
+        travel.contains(code) || suggested.contains(code);
+    return [
+      for (final code in travel)
+        if (!known.contains(code)) code,
+      ...known.where(first),
+      ...known.where((code) => !first(code)),
+    ];
   }
 
   @override
@@ -51,12 +62,6 @@ class TripCurrencySection extends StatelessWidget {
     final theme = Theme.of(context);
     final active = onChanged != null && enabled;
     final travel = value.travelCurrencies;
-    final usable = [
-      for (final code in travel)
-        if (_name(code) == null) code,
-      for (final c in currencies)
-        if (c.code != value.homeCurrency) c.code,
-    ];
     Widget message(String text, String key, Color color) => Padding(
       padding: const EdgeInsets.fromLTRB(
         TpSpacing.s4,
@@ -89,6 +94,8 @@ class TripCurrencySection extends StatelessWidget {
           TpButton(
             key: const ValueKey('trip-currency-confirm'),
             label: '確認幣別',
+            size: TpButtonSize.wide,
+            role: TpButtonRole.secondary,
             onPressed: enabled ? onConfirm : null,
           ),
           const SizedBox(height: TpSpacing.s5),
@@ -101,7 +108,8 @@ class TripCurrencySection extends StatelessWidget {
             for (final (index, code) in travel.indexed)
               TpFormRow(
                 key: ValueKey('trip-currency-default-$code'),
-                label: code,
+                label: currencyLabel(code, currencies),
+                subtitle: suggested.contains(code) ? '依國家建議' : null,
                 trailing: index == 0
                     ? Icon(
                         CupertinoIcons.checkmark_alt,
@@ -111,7 +119,7 @@ class TripCurrencySection extends StatelessWidget {
                       )
                     : active
                     ? Semantics(
-                        label: '$code，',
+                        label: '${currencyLabel(code, currencies)}，',
                         child: TpButton(
                           key: ValueKey('trip-currency-make-default-$code'),
                           label: '設為預設',
@@ -129,17 +137,31 @@ class TripCurrencySection extends StatelessWidget {
           ],
         ),
         TpFormSection(
-          title: '可以使用的幣別',
-          footer: '已經有支出用到的幣別不能移除。',
+          title: '本國幣別',
+          footer: '沒有旅行幣別時用它記帳。',
           children: [
-            for (final code in usable)
+            TpPickerField<String>(
+              key: const ValueKey('trip-currency-home'),
+              label: '幣別',
+              sheetTitle: '本國幣別',
+              grouped: true,
+              value: value.homeCurrency,
+              options: {for (final c in currencies) c.code: c.label},
+              onChanged: active
+                  ? (code) => onChanged!(value.withHome(code))
+                  : null,
+            ),
+          ],
+        ),
+        TpFormSection(
+          title: '可以使用的幣別',
+          footer: '勾選就生效。匯率與合併結算在分帳「⋯」選單的「幣別與匯率」設定。',
+          children: [
+            for (final code in _usable)
               TpFormCheckRow(
                 key: ValueKey('trip-currency-row-$code'),
-                label: code,
-                subtitle: [
-                  ?_name(code),
-                  if (suggested.contains(code)) '依國家建議',
-                ].join('，'),
+                label: currencyLabel(code, currencies),
+                subtitle: suggested.contains(code) ? '依國家建議' : null,
                 checked: travel.contains(code),
                 onChanged: active
                     ? (checked) => _update([
@@ -149,22 +171,6 @@ class TripCurrencySection extends StatelessWidget {
                       ])
                     : null,
               ),
-          ],
-        ),
-        TpFormSection(
-          title: '本國幣別',
-          footer: '匯率與合併結算在「分帳 › 幣別與匯率」設定。',
-          children: [
-            TpPickerField<String>(
-              key: const ValueKey('trip-currency-home'),
-              label: '本國幣別',
-              grouped: true,
-              value: value.homeCurrency,
-              options: {for (final c in currencies) c.code: c.label},
-              onChanged: active
-                  ? (code) => onChanged!(value.withHome(code))
-                  : null,
-            ),
           ],
         ),
       ],

@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../app/adaptive.dart' show formatAppFullDate;
+import '../models/display_format.dart';
 import '../theme/tokens.dart';
 import 'tp_inline_picker_field.dart';
 
-/// 表單卡片裡的日期列：名稱在左、本地化完整日期在右，點了在下方展開月曆。
+/// 表單卡片裡的日期列：名稱在左、日期（`7 月 1 日（三）`）在右，點了在下方展開月曆。
 ///
 /// 選到日期就呼叫 [onChanged]；翻月、換年份不算選。月曆維持展開，要收合時把
 /// [group] 的值設成 null。
@@ -21,7 +21,7 @@ class TpCompactDateField extends StatefulWidget {
     this.group,
     this.buttonKey,
     this.enabled = true,
-    this.emptyLabel = '選擇日期',
+    this.emptyLabel = '選擇',
     this.errorKey,
     this.errorText,
   });
@@ -69,9 +69,7 @@ class _TpCompactDateFieldState extends State<TpCompactDateField> {
         vertical: TpSpacing.s1,
       ),
       label: widget.label,
-      display: value == null
-          ? widget.emptyLabel
-          : formatAppFullDate(context, value),
+      display: value == null ? widget.emptyLabel : formatFormDate(value),
       pickerName: '日期',
       group: widget.group,
       enabled: widget.enabled,

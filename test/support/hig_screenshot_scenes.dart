@@ -38,6 +38,7 @@ import 'package:tripline/features/account/settings/theme_mode_controller.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
+import 'package:tripline/features/trips/edit/edit_trip_screen.dart';
 import 'package:tripline/main.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/segment.dart';
@@ -626,9 +627,51 @@ List<HigScene> higPadScenes() => [
     proof: () => find.text('捨棄變更'),
   ),
   HigScene(
+    'pad-trip-create-flexible',
+    'flutter#754',
+    location: '/new-trip',
+    over: true,
+    act: (tester, f) async {
+      await _addOkinawa(tester);
+      await _tapText(tester, '大概時間');
+    },
+    proof: () => find.text('建立後再邀請'),
+  ),
+  HigScene(
+    'pad-trip-edit-days',
+    'flutter#754',
+    location: '/edit-trip/okinawa',
+    over: true,
+    stub: _editableTrip,
+    act: (tester, f) => _showEditRow(tester, 'edit-add-day-end'),
+    proof: () => find.text('11/1（日）· 3 個停留點 · 17\u00a0km'),
+  ),
+  HigScene(
+    'pad-trip-edit-shift-preview',
+    'flutter#754',
+    location: '/edit-trip/okinawa',
+    over: true,
+    stub: _editableTrip,
+    act: _pickNewStart,
+    proof: () => find.text('11/1（日）→ 11/8（日）'),
+  ),
+  HigScene(
+    'pad-trip-edit-publish-confirm',
+    'flutter#754',
+    location: '/edit-trip/okinawa',
+    over: true,
+    stub: _editableTrip,
+    act: (tester, f) async {
+      await _showEditRow(tester, 'edit-published');
+      await _tapKey(tester, 'edit-published');
+    },
+    proof: () => find.text('上線後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
+  ),
+  HigScene(
     'pad-trip-edit',
     'flutter#753',
     location: '/trips/okinawa',
+    stub: _editableTrip,
     act: (tester, f) async {
       await _tapKey(tester, 'trip-actions-menu');
       await _tapKey(tester, 'trip-action-edit-info');
@@ -859,6 +902,84 @@ Future<void> _swipeDeleteFirst(WidgetTester tester, String prefix) async {
 }
 
 /// 新增行程選好一個目的地並回到第一頁。
+/// 編輯行程的資料：三天，11/3 沒有這一天，只有第一天有距離。
+void _editableTrip(HigFakes f) {
+  when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
+    (_) async => const Trip(
+      id: 'okinawa',
+      name: 'okinawa',
+      title: '沖繩家族之旅',
+      description: '四天三夜',
+      lang: 'zh-TW',
+      countries: 'JP',
+      startDate: '2026-11-01',
+      endDate: '2026-11-04',
+      destinations: [TripDestination(name: '沖繩', country: 'JP')],
+    ),
+  );
+  TimelineEntry stop(int id, String title, [int? distanceM]) => TimelineEntry(
+    id: id,
+    sortOrder: id,
+    version: 0,
+    title: title,
+    travel: distanceM == null
+        ? null
+        : Travel(type: 'driving', distanceM: distanceM),
+  );
+  when(() => f.trips.fetchDays('okinawa')).thenAnswer(
+    (_) async => [
+      TripDay(
+        id: 1,
+        dayNum: 1,
+        date: '2026-11-01',
+        label: '那霸市區',
+        version: 0,
+        timeline: [
+          stop(1, '那霸機場', 12400),
+          stop(2, '首里城', 4700),
+          stop(3, '國際通'),
+        ],
+      ),
+      TripDay(
+        id: 2,
+        dayNum: 2,
+        date: '2026-11-02',
+        label: '美國村',
+        version: 0,
+        timeline: [stop(4, '美國村')],
+      ),
+      const TripDay(id: 3, dayNum: 3, date: '2026-11-04', version: 0),
+    ],
+  );
+}
+
+Future<void> _showEditRow(WidgetTester tester, String key) async {
+  final row = find.byKey(ValueKey(key));
+  await tester.scrollUntilVisible(
+    row,
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byType(EditTripScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(row);
+  await higSettle(tester);
+}
+
+Future<void> _pickNewStart(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'edit-shift-days');
+  final picker = find.byType(CalendarDatePicker);
+  await tester.ensureVisible(picker);
+  await tester.pump();
+  await tester.tap(
+    find.descendant(of: picker, matching: find.text('8')).hitTestable(),
+  );
+  await higSettle(tester);
+}
+
 Future<void> _addOkinawa(WidgetTester tester) async {
   await _tapKey(tester, 'create-destinations');
   await _tapKey(tester, 'dest-hot-沖繩');
@@ -1504,6 +1625,17 @@ List<HigScene> higScenes() => [
     proof: () => find.byKey(const ValueKey('trip-currency-section')),
   ),
   HigScene(
+    'trip-create-flexible',
+    'flutter#754',
+    location: '/new-trip',
+    over: true,
+    act: (tester, f) async {
+      await _addOkinawa(tester);
+      await _tapText(tester, '大概時間');
+    },
+    proof: () => find.text('建立後再邀請'),
+  ),
+  HigScene(
     'trip-create-discard-menu',
     'flutter#753',
     location: '/new-trip',
@@ -1545,17 +1677,7 @@ List<HigScene> higScenes() => [
     '#417 #424 #546',
     location: '/edit-trip/okinawa',
     over: true,
-    stub: (f) => when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
-      (_) async => const Trip(
-        id: 'okinawa',
-        name: 'okinawa',
-        title: '沖繩家族之旅',
-        description: '四天三夜',
-        lang: 'zh-TW',
-        startDate: '2026-11-01',
-        endDate: '2026-11-04',
-      ),
-    ),
+    stub: _editableTrip,
     proof: () => find.byKey(const ValueKey('edit-done')),
   ),
   HigScene(
@@ -1563,27 +1685,47 @@ List<HigScene> higScenes() => [
     '#560',
     location: '/edit-trip/okinawa',
     over: true,
-    stub: (f) => when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
-      (_) async => const Trip(
-        id: 'okinawa',
-        name: 'okinawa',
-        title: '沖繩家族之旅',
-        description: '四天三夜',
-        lang: 'zh-TW',
-        startDate: '2026-11-01',
-        endDate: '2026-11-04',
-      ),
-    ),
+    stub: _editableTrip,
     act: (tester, f) async {
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('edit-delete-day-1')),
+        find.byKey(const ValueKey('edit-day-menu-1')),
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await _tapKey(tester, 'edit-day-menu-1');
       await _tapKey(tester, 'edit-delete-day-1');
     },
-    // 標題「刪除行程日」只出現在確認框（列上的 tooltip 是「刪除 Day 1」）。
-    proof: () => find.text('刪除行程日'),
+    proof: () => find.text('刪除 Day 1？'),
+  ),
+  HigScene(
+    'trip-edit-days',
+    'flutter#754',
+    location: '/edit-trip/okinawa',
+    over: true,
+    stub: _editableTrip,
+    act: (tester, f) => _showEditRow(tester, 'edit-add-day-end'),
+    proof: () => find.text('11/1（日）· 3 個停留點 · 17\u00a0km'),
+  ),
+  HigScene(
+    'trip-edit-shift-preview',
+    'flutter#754',
+    location: '/edit-trip/okinawa',
+    over: true,
+    stub: _editableTrip,
+    act: _pickNewStart,
+    proof: () => find.text('11/1（日）→ 11/8（日）'),
+  ),
+  HigScene(
+    'trip-edit-publish-confirm',
+    'flutter#754',
+    location: '/edit-trip/okinawa',
+    over: true,
+    stub: _editableTrip,
+    act: (tester, f) async {
+      await _showEditRow(tester, 'edit-published');
+      await _tapKey(tester, 'edit-published');
+    },
+    proof: () => find.text('上線後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'),
   ),
   HigScene(
     'trip-edit-save-failed',
@@ -1591,17 +1733,7 @@ List<HigScene> higScenes() => [
     location: '/edit-trip/okinawa',
     over: true,
     stub: (f) {
-      when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
-        (_) async => const Trip(
-          id: 'okinawa',
-          name: 'okinawa',
-          title: '沖繩家族之旅',
-          description: '四天三夜',
-          lang: 'zh-TW',
-          startDate: '2026-11-01',
-          endDate: '2026-11-04',
-        ),
-      );
+      _editableTrip(f);
       when(
         () => f.trips.updateTrip(
           any(),
@@ -1630,17 +1762,7 @@ List<HigScene> higScenes() => [
     location: '/edit-trip/okinawa',
     over: true,
     stub: (f) {
-      when(() => f.trips.fetchTrip('okinawa')).thenAnswer(
-        (_) async => const Trip(
-          id: 'okinawa',
-          name: 'okinawa',
-          title: '沖繩家族之旅',
-          description: '四天三夜',
-          lang: 'zh-TW',
-          startDate: '2026-11-01',
-          endDate: '2026-11-04',
-        ),
-      );
+      _editableTrip(f);
       when(
         () => f.trips.updateTrip(
           any(),
