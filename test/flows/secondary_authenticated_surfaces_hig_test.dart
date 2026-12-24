@@ -94,7 +94,7 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'EntryActionRouteScreen': _HeaderContract.modalForm,
   },
   'lib/features/trip_detail/entry_add_route_screen.dart': {
-    'EntryAddRouteScreen': _HeaderContract.modalForm,
+    'EntryAddRouteScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/entry_edit_route_screen.dart': {
     'EntryEditRouteScreen': _HeaderContract.modalForm,

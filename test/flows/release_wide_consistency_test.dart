@@ -303,6 +303,7 @@ void main() {
   test('停留點與加入行程的時間欄位走 compact 就地展開，不再開時間 modal', () {
     const compactCallers = [
       'lib/features/trip_detail/widgets/entry_edit_sheet.dart',
+      'lib/features/trip_detail/widgets/custom_stop_form.dart',
       'lib/features/favorites/add_to_trip/add_to_trip_screen.dart',
     ];
     for (final path in compactCallers) {
