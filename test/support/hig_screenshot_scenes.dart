@@ -769,13 +769,14 @@ List<HigScene> higPadScenes() => [
   ),
   HigScene(
     'pad-pane-move',
-    '#768',
+    '#768 flutter#757',
     location: '/trips/okinawa',
+    stub: _daysToMove,
     act: (tester, f) async {
       await _tapKey(tester, 'entry-more-11');
       await _tapKey(tester, 'entry-move-11');
     },
-    proof: () => _inRightPane(find.text('移到其他天')),
+    proof: () => _inRightPane(find.text('首里城要移動到')),
   ),
   HigScene(
     'pad-pane-share',
@@ -1315,6 +1316,58 @@ void _stopWithDetails(HigFakes f) {
   when(
     () => f.trips.watchDays('okinawa'),
   ).thenAnswer((_) => Stream.value([day, ...releaseSmokeDays.skip(1)]));
+}
+
+void _daysToMove(HigFakes f) {
+  TimelineEntry stop(int id, String title, String start, String end) =>
+      TimelineEntry(
+        id: id,
+        sortOrder: id % 10,
+        version: 1,
+        title: title,
+        startTime: start,
+        endTime: end,
+        travel: const Travel(type: 'car', min: 15, distanceM: 8400),
+      );
+  when(() => f.trips.watchDays('okinawa')).thenAnswer(
+    (_) => Stream.value([
+      TripDay(
+        id: 1,
+        dayNum: 1,
+        date: '2026-07-01',
+        version: 0,
+        timeline: [
+          stop(11, '首里城', '11:30', '13:00'),
+          stop(12, '國際通', '14:00', '16:00'),
+          stop(13, '第一牧志公設市場', '17:00', '18:30'),
+        ],
+      ),
+      TripDay(
+        id: 2,
+        dayNum: 2,
+        date: '2026-07-02',
+        version: 0,
+        timeline: [
+          stop(21, '美麗海水族館', '10:00', '12:30'),
+          stop(22, '古宇利島', '14:00', '16:00'),
+        ],
+      ),
+      TripDay(
+        id: 3,
+        dayNum: 3,
+        date: '2026-07-03',
+        version: 0,
+        timeline: [stop(31, '瀨長島', '10:00', '12:00')],
+      ),
+      const TripDay(
+        id: 4,
+        dayNum: 4,
+        date: '2026-07-04',
+        version: 0,
+        timeline: [],
+      ),
+    ]),
+  );
 }
 
 void _asViewer(HigFakes f) => when(f.trips.watchMyTrips).thenAnswer(
@@ -2635,15 +2688,57 @@ List<HigScene> higScenes() => [
   ),
   HigScene(
     'entry-copy',
-    '#536',
+    '#536 flutter#757',
     location: '/trips/okinawa/entries/11/copy',
-    proof: () => find.byKey(const ValueKey('entry-action-submit')),
+    over: true,
+    stub: _daysToMove,
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-action-day-1');
+      await _tapKey(tester, 'entry-action-slot-dinner');
+    },
+    proof: () => find.text('首里城要複製到'),
   ),
   HigScene(
     'entry-move',
-    '#536',
+    '#536 flutter#757',
     location: '/trips/okinawa/entries/11/move',
-    proof: () => find.byKey(const ValueKey('entry-action-submit')),
+    over: true,
+    stub: _daysToMove,
+    proof: () => find.text('首里城要移動到'),
+  ),
+  HigScene(
+    'entry-move-custom',
+    'flutter#757',
+    location: '/trips/okinawa/entries/11/move',
+    over: true,
+    stub: _daysToMove,
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-action-day-2');
+      await _tapKey(tester, 'entry-action-slot-custom');
+      await _tapKey(tester, 'entry-action-start');
+      await _tapKey(tester, 'entry-action-end');
+    },
+    proof: () => find.byType(CupertinoDatePicker),
+  ),
+  HigScene(
+    'entry-move-failed',
+    'flutter#757',
+    location: '/trips/okinawa/entries/11/move',
+    over: true,
+    stub: (f) {
+      _daysToMove(f);
+      when(
+        () => f.trips.reorderEntries(
+          tripId: any(named: 'tripId'),
+          updates: any(named: 'updates'),
+        ),
+      ).thenThrow(_failure);
+    },
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-action-day-2');
+      await _tapKey(tester, 'entry-action-submit');
+    },
+    proof: () => find.text('移動失敗，請稍後再試'),
   ),
   HigScene(
     'entry-pois',
@@ -3759,6 +3854,15 @@ List<HigScene> higScenes() => [
     stub: _entryWithPois,
     textScale: 2.0,
     proof: () => find.text('編輯停留點'),
+  ),
+  HigScene(
+    'ax-entry-move-2x',
+    'flutter#757',
+    location: '/trips/okinawa/entries/11/move',
+    over: true,
+    stub: _daysToMove,
+    textScale: 2.0,
+    proof: () => find.text('首里城要移動到'),
   ),
   HigScene(
     'ax-entry-pois-2x',

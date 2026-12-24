@@ -36,8 +36,8 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `audit` | TripAuditScreen | 已有場景 | `trip-audit` `trip-audit-empty` `trip-audit-load-failed` |
 | `/trips/:tripId/entries/new`（手機底部視窗、iPad 置中視窗） | EntryAddRouteScreen | 已有場景 | `entry-add` `entry-add-with-custom` `entry-add-custom-incomplete` `entry-add-partly-failed` `entry-add-custom` `entry-add-address-candidates` `entry-add-address-missing` `ax-entry-add-custom-2x` |
 | `/trips/:tripId/entries/:eid/edit`（手機底部視窗、iPad 右欄） | EntryEditRouteScreen | 已有場景 | `entry-edit` `entry-edit-time` `entry-edit-invalid-time` `entry-edit-discard-menu` `entry-edit-delete-confirm` `ax-entry-edit-2x` |
-| `/trips/:tripId/entries/:eid/copy`（shell 外整頁 modal） | EntryActionRouteScreen | 已有場景 | `entry-copy` |
-| `/trips/:tripId/entries/:eid/move`（shell 外整頁 modal） | EntryActionRouteScreen | 已有場景 | `entry-move` |
+| `/trips/:tripId/entries/:eid/copy`（手機底部視窗、iPad 右欄） | EntryActionRouteScreen | 已有場景 | `entry-copy` |
+| `/trips/:tripId/entries/:eid/move`（手機底部視窗、iPad 右欄） | EntryActionRouteScreen | 已有場景 | `entry-move` `entry-move-custom` `entry-move-failed` `ax-entry-move-2x` |
 | `/trips/:tripId/entries/:eid/pois`（手機底部視窗、iPad 右欄） | EntryPoiScreen | 已有場景 | `entry-pois` `entry-pois-menu` `poi-info-edit-sheet` `ax-entry-pois-2x` |
 | 換景點（從時間軸選單或管理地點推入） | EntryPlacePickerScreen | 已有場景 | `entry-swap` `entry-swap-failed` `entry-swap-custom` |
 | `/map` | GlobalMapScreen | 已有場景 | `global-map` `global-map-empty` `global-map-load-failed` |
@@ -81,7 +81,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | helper | 呼叫畫面 | 狀態 | 場景 |
 |---|---|---|---|
 | `showAppDatePicker` | 分享、筆記編輯 | 部分 | `note-edit-date-picker`（筆記；分享仍無場景） |
-| `showAppTaskSheet` | 編輯行程、編輯停留點、換景點、記支出、記還款、幣別與匯率、同步衝突；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `expense-add` `expense-repayment-add` `expense-rates` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
+| `showAppTaskSheet` | 編輯行程、編輯停留點、移動與複製停留點、換景點、記支出、記還款、幣別與匯率、同步衝突；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `expense-add` `expense-repayment-add` `expense-rates` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
 | `showAppTimePicker` | 筆記編輯 | 已有場景 | `note-edit-time-picker` |
 | `showAppConfirm` | 帳號、通知設定、停留點異動、編輯行程的公開 | 部分 | `trip-edit-publish-confirm`；帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
 | `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、我的 Bot、登入裝置 | 部分 | `account-logout-confirm` `bot-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `account-sessions-revoke-others-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選的批次移除）|

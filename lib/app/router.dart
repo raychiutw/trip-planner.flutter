@@ -187,7 +187,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             PublicShareScreen(token: state.pathParameters['token']!),
       ),
-      // 停留點新增是視窗;編輯/複製/移動是 shell 外整頁 modal(沒有分頁列),網址不變。
+      // 停留點的新增/編輯/複製/移動與管理地點都是視窗,網址不變。
       GoRoute(
         path: '/trips/:tripId/entries/new',
         pageBuilder: (context, state) => AppTaskSheetPage<void>(
@@ -225,28 +225,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/trips/:tripId/entries/:eid/copy',
         redirect: toRightPane(TripPaneTask.copy),
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) => EntryActionRouteScreen(
-              tripId: tripId,
-              entryId: entryId,
-              action: EntryRouteAction.copy,
-            ),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryActionRouteScreen(
+            tripId: tripId,
+            entryId: entryId,
+            action: EntryRouteAction.copy,
           ),
         ),
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/move',
         redirect: toRightPane(TripPaneTask.move),
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) => EntryActionRouteScreen(
-              tripId: tripId,
-              entryId: entryId,
-              action: EntryRouteAction.move,
-            ),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryActionRouteScreen(
+            tripId: tripId,
+            entryId: entryId,
+            action: EntryRouteAction.move,
           ),
         ),
       ),

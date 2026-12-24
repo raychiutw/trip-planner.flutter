@@ -610,13 +610,22 @@ class TripRepository {
   Future<void> reorderEntries({
     required String tripId,
     required List<({int id, int sortOrder, int? dayId})> updates,
+    ({int entryId, String start, String end})? time,
   }) {
     return _client.patch(
       '/trips/${Uri.encodeComponent(tripId)}/entries/batch',
       body: {
         'updates': [
           for (final u in updates)
-            {'id': u.id, 'sort_order': u.sortOrder, 'day_id': ?u.dayId},
+            {
+              'id': u.id,
+              'sort_order': u.sortOrder,
+              'day_id': ?u.dayId,
+              if (time != null && time.entryId == u.id) ...{
+                'start_time': time.start,
+                'end_time': time.end,
+              },
+            },
         ],
       },
     );

@@ -940,6 +940,37 @@ void main() {
     );
   });
 
+  test('reorderEntries：移動時可一併帶新的起訖時間', () async {
+    dioAdapter.onPatch(
+      '/trips/okinawa/entries/batch',
+      (server) => server.reply(200, {'ok': true, 'updated': 2}),
+      data: {
+        'updates': [
+          {
+            'id': 11,
+            'sort_order': 0,
+            'day_id': 2,
+            'start_time': '18:00',
+            'end_time': '20:00',
+          },
+          {'id': 12, 'sort_order': 1, 'day_id': 2},
+        ],
+      },
+    );
+
+    await expectLater(
+      tripRepository.reorderEntries(
+        tripId: 'okinawa',
+        updates: [
+          (id: 11, sortOrder: 0, dayId: 2),
+          (id: 12, sortOrder: 1, dayId: 2),
+        ],
+        time: (entryId: 11, start: '18:00', end: '20:00'),
+      ),
+      completes,
+    );
+  });
+
   group('recomputeTravel', () {
     test('一頁算完：POST /recompute-travel?day=all 一次，回該頁統計', () async {
       dioAdapter.onPost(

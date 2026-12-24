@@ -68,6 +68,10 @@ const _scenes = [
   'entry-edit-discard-menu',
   'entry-edit-delete-confirm',
   'entry-edit-sheet-remote-conflict',
+  'entry-move',
+  'entry-move-custom',
+  'entry-move-failed',
+  'entry-copy',
   'entry-pois',
   'entry-pois-menu',
   'poi-info-edit-sheet',
@@ -134,6 +138,7 @@ const _axScenes = [
   'ax-entry-add-custom-2x',
   'ax-entry-edit-2x',
   'ax-entry-pois-2x',
+  'ax-entry-move-2x',
 ];
 
 typedef _Mode = ({

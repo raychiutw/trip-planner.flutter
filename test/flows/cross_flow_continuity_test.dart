@@ -496,7 +496,7 @@ void main() {
     }
 
     for (final (menu, item, title) in [
-      ('entry-more-21', 'entry-move-21', '移到其他天'),
+      ('entry-more-21', 'entry-move-21', '移動停留點'),
       ('entry-more-21', 'entry-copy-21', '複製停留點'),
       ('trip-actions-menu', 'trip-action-share', '分享連結'),
       ('trip-actions-menu', 'trip-action-audit', '異動紀錄'),
@@ -532,7 +532,7 @@ void main() {
       for (final (link, title) in [
         ('/trips/okinawa/entries/21/edit', '編輯停留點'),
         ('/trips/okinawa/entries/21/pois', '管理地點'),
-        ('/trips/okinawa/entries/21/move', '移到其他天'),
+        ('/trips/okinawa/entries/21/move', '移動停留點'),
         ('/trips/okinawa/entries/21/copy', '複製停留點'),
         ('/share-trip/okinawa', '分享連結'),
         ('/trip/okinawa/stop/21/edit', '編輯停留點'),
@@ -567,7 +567,7 @@ void main() {
     router.go('/trips/okinawa/entries/21/move');
     await tester.pumpAndSettle();
     expect(_pane, findsNothing);
-    expect(find.text('移到其他天'), findsOneWidget);
+    expect(find.text('移動停留點'), findsOneWidget);
     expect(router.state.uri.path, '/trips/okinawa/entries/21/move');
 
     router.go('/trips');
@@ -592,7 +592,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(tester.binding.hasScheduledFrame, isFalse);
-    expect(find.text('移到其他天'), findsOneWidget);
+    expect(find.text('移動停留點'), findsOneWidget);
     expect(_pane, findsNothing);
 
     router.pop();
