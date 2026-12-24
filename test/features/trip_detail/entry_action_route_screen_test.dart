@@ -513,8 +513,8 @@ void main() {
     await _tap(tester, 'day-2');
     expect(find.byKey(const ValueKey('entry-action-start')), findsNothing);
     await _tap(tester, 'slot-custom');
-    expect(find.text('11:30 AM'), findsOneWidget);
-    expect(find.text('1:00 PM'), findsOneWidget);
+    expect(find.text('11:30'), findsOneWidget);
+    expect(find.text('13:00'), findsOneWidget);
 
     Future<void> pick(String field, int hour, int minute) async {
       await _tap(tester, field);

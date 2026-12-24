@@ -274,7 +274,7 @@ void main() {
       await _tap(tester, _done);
 
       expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
-      expect(find.text('10:15 AM'), findsOneWidget);
+      expect(find.text('10:15'), findsOneWidget);
       expect(find.text('重試'), findsOneWidget);
 
       _stubTime(repo, (_) async {});
@@ -314,8 +314,8 @@ void main() {
       await _tap(tester, _done);
 
       expect(_editor, findsOneWidget);
-      expect(find.text('10:15 AM'), findsOneWidget);
-      expect(find.text('3:00 PM'), findsOneWidget, reason: '沒改的欄位帶入對方的值');
+      expect(find.text('10:15'), findsOneWidget);
+      expect(find.text('15:00'), findsOneWidget, reason: '沒改的欄位帶入對方的值');
 
       _stubTime(repo, (_) async {});
       await _tap(tester, _done);
@@ -343,7 +343,7 @@ void main() {
       await _pick(tester, 'start', 10, 15);
       await _tap(tester, _done);
       expect(find.textContaining('協作者也修改了開始時間'), findsOneWidget);
-      expect(find.text('10:15 AM'), findsOneWidget);
+      expect(find.text('10:15'), findsOneWidget);
 
       _stubTime(repo, (_) async {});
       await _tap(tester, _done);

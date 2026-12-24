@@ -367,9 +367,9 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 
 - **HIG 必須**：只選擇時與分時使用 system time picker，不混入日期或秒。
 - **Tripline 決策**：分鐘間隔固定為 5 分鐘。
-- **HIG 必須**：12／24 小時顯示跟隨系統 locale 與偏好，不強制 24 小時制。
+- **Tripline 決策（2026-12-24 #764）**：時間欄位、滾輪與顯示一律 24 小時制，與時間軸和 Web 相同，不跟隨系統的 12／24 小時偏好。
 - **HIG 必須**：起訖時間分開選擇，錯誤顯示在相關欄位附近；不得靜默改寫使用者選擇。
-- **HIG 必須**：VoiceOver 讀出本地化時間，例如「下午三點二十五分」。
+- **HIG 必須**：VoiceOver 讀出與畫面相同的時間，例如「15:25」。
 
 參考：[Pickers](https://developer.apple.com/design/human-interface-guidelines/pickers)。
 

@@ -190,7 +190,7 @@ void main() {
     );
   });
 
-  testWidgets('時間欄位顯示與讀法跟隨系統 12 小時制', (tester) async {
+  testWidgets('時間欄位在系統是 12 小時制時仍顯示 24 小時制', (tester) async {
     final repo = _MockTripRepository();
     await _open(
       tester,
@@ -203,13 +203,13 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('entry-edit-start')),
-        matching: find.text('9:00 AM'),
+        matching: find.text('09:00'),
       ),
       findsOneWidget,
     );
   });
 
-  testWidgets('時間欄位顯示與讀法跟隨系統 24 小時制', (tester) async {
+  testWidgets('時間欄位在系統是 24 小時制時顯示 24 小時制', (tester) async {
     final repo = _MockTripRepository();
     await _open(
       tester,
@@ -319,7 +319,7 @@ void main() {
       find.byType(CupertinoDatePicker),
     );
     expect(picker.minuteInterval, 5);
-    expect(picker.use24hFormat, isFalse);
+    expect(picker.use24hFormat, isTrue);
     expect(find.text('完成'), findsNothing);
   });
 
@@ -480,7 +480,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('entry-edit-start')),
-        matching: find.text('11:00 AM'),
+        matching: find.text('11:00'),
       ),
       findsOneWidget,
     );

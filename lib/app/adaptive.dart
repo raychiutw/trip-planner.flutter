@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../models/display_format.dart';
 import '../theme/tokens.dart';
 import '../ui/tp_action_item.dart';
 import '../ui/tp_app_bar.dart';
@@ -99,10 +100,10 @@ Future<DateTime?> showAppDatePicker(
 String formatAppFullDate(BuildContext context, DateTime date) =>
     MaterialLocalizations.of(context).formatFullDate(date);
 
-/// 以裝置 locale 與 12/24 小時偏好顯示日期時間。
+/// 以裝置 locale 的日期加 24 小時制時間顯示。
 String formatAppDateTime(BuildContext context, DateTime dateTime) =>
     '${formatAppFullDate(context, dateTime)} '
-    '${TimeOfDay.fromDateTime(dateTime).format(context)}';
+    '${formatClock(dateTime.hour, dateTime.minute)}';
 
 /// 全平台使用符合 iOS HIG 的底部 time wheel，固定五分鐘間隔。
 ///
@@ -139,7 +140,7 @@ Future<TimeOfDay?> showAppTimePicker(
                 child: CupertinoDatePicker(
                   mode: CupertinoDatePickerMode.time,
                   minuteInterval: 5,
-                  use24hFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+                  use24hFormat: true,
                   initialDateTime: DateTime(
                     2000,
                     1,

@@ -56,6 +56,9 @@ String formatUtcTimestamp(String value, {Duration? localOffset}) {
       '${two(local.hour)}:${two(local.minute)}';
 }
 
+String formatClock(int hour, int minute) =>
+    '${'$hour'.padLeft(2, '0')}:${'$minute'.padLeft(2, '0')}';
+
 const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
 String? formatMonthDayWeekday(String? value) {

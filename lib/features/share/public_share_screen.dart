@@ -422,7 +422,7 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final timeLine = _timeLine(context, entry);
+    final timeLine = _timeLine(entry);
     return ListTile(
       title: Text(entry.title),
       subtitle: Column(
@@ -622,19 +622,16 @@ class _InlineError extends StatelessWidget {
   }
 }
 
-String _timeLine(BuildContext context, TimelineEntry entry) {
+String _timeLine(TimelineEntry entry) {
   final start = entry.startTime?.trim() ?? '';
   final end = entry.endTime?.trim() ?? '';
   if (start.isNotEmpty && end.isNotEmpty) {
-    return formatTimeRange(
-      _localizedTime(context, start),
-      _localizedTime(context, end),
-    );
+    return formatTimeRange(_clockTime(start), _clockTime(end));
   }
   if (entry.time?.trim().isNotEmpty == true) {
-    return _localizedTime(context, entry.time!.trim());
+    return _clockTime(entry.time!.trim());
   }
-  return _localizedTime(context, start.isNotEmpty ? start : end);
+  return _clockTime(start.isNotEmpty ? start : end);
 }
 
 String _localizedDateRange(BuildContext context, PublicTripShare share) {
@@ -656,7 +653,7 @@ String _localizedDate(BuildContext context, String? value) {
   return MaterialLocalizations.of(context).formatCompactDate(date.toLocal());
 }
 
-String _localizedTime(BuildContext context, String value) {
+String _clockTime(String value) {
   final parts = value.split(':');
   if (parts.length < 2) return value;
   final hour = int.tryParse(parts[0]);
@@ -669,10 +666,7 @@ String _localizedTime(BuildContext context, String value) {
       minute > 59) {
     return value;
   }
-  return MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay(hour: hour, minute: minute),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
+  return formatClock(hour, minute);
 }
 
 /// 列印、PDF 兩顆圖示鈕加上主要的「複製」鈕。
