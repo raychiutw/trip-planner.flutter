@@ -172,12 +172,12 @@ void main() {
     expect(mainSource, contains('highContrastDarkTheme:'));
     expect(accountSource, contains("ValueKey('settings-appearance')"));
     expect(accountSource, contains('AppearanceScreen'));
-    expect(accountSource, isNot(contains('accountStatsProvider')));
+    expect(accountSource, contains('accountStatsProvider'));
     expect(accountSource, isNot(contains('_ProfileHero')));
     expect(accountSource, isNot(contains('_StatsRow')));
     expect(accountSource, isNot(contains('embedded')));
     expect(repositorySource, isNot(contains('fetchStats')));
-    expect(userSource, isNot(contains('AccountStats')));
+    expect(userSource, contains('class AccountStats'));
 
     expect(
       File(

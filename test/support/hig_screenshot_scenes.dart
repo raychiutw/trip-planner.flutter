@@ -132,6 +132,10 @@ class HigFakes {
       fixture.session.signedIn = true;
       when(fixture.auth.currentUser).thenAnswer((_) async => higUser);
     }
+    when(() => account.fetchAccountStats()).thenAnswer(
+      (_) async =>
+          const AccountStats(tripCount: 3, totalDays: 10, collaboratorCount: 4),
+    );
     when(() => account.fetchAccountSessions()).thenAnswer(
       (_) async => AccountSessionsPage.fromJson({
         'current_sid': 's1',
@@ -1875,7 +1879,30 @@ List<HigScene> higScenes() => [
   ),
 
   // ── 帳號 ──
-  const HigScene('account-home', '#425', location: '/trips?account=home'),
+  HigScene(
+    'account-home',
+    '#425 flutter#770',
+    location: '/trips?account=home',
+    proof: () => find.text('10 天'),
+  ),
+  HigScene(
+    'account-home-stats-loading',
+    'flutter#770',
+    location: '/trips?account=home',
+    stub: (f) => when(
+      () => f.account.fetchAccountStats(),
+    ).thenAnswer((_) => Completer<AccountStats>().future),
+    proof: () => find.text('…'),
+  ),
+  HigScene(
+    'account-home-stats-failed',
+    'flutter#770',
+    location: '/trips?account=home',
+    stub: (f) => when(
+      () => f.account.fetchAccountStats(),
+    ).thenAnswer((_) async => throw _failure),
+    proof: () => find.text('無法載入統計'),
+  ),
   const HigScene(
     'account-sessions',
     '#425',
@@ -2925,11 +2952,12 @@ List<HigScene> higScenes() => [
     location: '/share-trip/okinawa',
     textScale: 2.0,
   ),
-  const HigScene(
+  HigScene(
     'ax-account-home-2x',
-    '#422 #425',
+    '#422 #425 flutter#770',
     location: '/trips?account=home',
     textScale: 2.0,
+    proof: () => find.text('10 天'),
   ),
   const HigScene(
     'ax-invite-2x',

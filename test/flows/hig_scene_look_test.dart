@@ -58,6 +58,8 @@ const _scenes = [
   'bot-my-bots',
   'bot-detail-token',
   'account-home',
+  'account-home-stats-loading',
+  'account-home-stats-failed',
   'account-sessions',
   'account-sessions-revoke-others-confirm',
   'account-sessions-revoke-others-failed',
@@ -83,6 +85,7 @@ const _axScenes = [
   'ax-trip-map-2x',
   'ax-favorites-2x',
   'ax-trip-create-2x',
+  'ax-account-home-2x',
 ];
 
 typedef _Mode = ({

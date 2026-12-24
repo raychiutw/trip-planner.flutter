@@ -311,6 +311,9 @@ class AppFlowFixture {
         policy: CacheReadPolicy.noStore,
       ),
     ).thenAnswer((_) async => {'accessTokens': <Object>[]});
+    when(() => apiClient.get('/account/stats')).thenAnswer(
+      (_) async => {'tripCount': 2, 'totalDays': 8, 'collaboratorCount': 1},
+    );
     when(
       () => apiClient.get('/account/connected-apps'),
     ).thenAnswer((_) async => {'apps': <Object>[]});

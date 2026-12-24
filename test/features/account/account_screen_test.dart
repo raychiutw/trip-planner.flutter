@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/ui/tp_dialog.dart';
+import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/oauth/oauth_providers.dart';
@@ -19,8 +22,8 @@ import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/app/app_version.dart';
 import 'package:tripline/features/account/account_sheet.dart';
 import 'package:tripline/features/account/account_screen.dart';
+import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/models/user.dart';
-import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 
@@ -31,6 +34,8 @@ import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}
+
+class MockAccountRepository extends Mock implements AccountRepository {}
 
 class MockTripRepository extends Mock implements TripRepository {}
 
@@ -57,6 +62,7 @@ List<String> _captureLaunches(WidgetTester tester) {
 
 void main() {
   late MockAuthRepository mockAuthRepository;
+  late MockAccountRepository mockAccountRepository;
   late MockTripRepository mockTripRepository;
   late InMemoryOAuthTokenStore tokenStore;
   late RecordingOAuthRepository oauthRepo;
@@ -70,6 +76,11 @@ void main() {
 
   setUp(() {
     mockAuthRepository = MockAuthRepository();
+    mockAccountRepository = MockAccountRepository();
+    when(() => mockAccountRepository.fetchAccountStats()).thenAnswer(
+      (_) async =>
+          const AccountStats(tripCount: 3, totalDays: 10, collaboratorCount: 4),
+    );
     mockTripRepository = MockTripRepository();
     tokenStore = signedInTokenStore();
     oauthRepo = RecordingOAuthRepository();
@@ -95,6 +106,7 @@ void main() {
         overrides: [
           authRepositoryProvider.overrideWithValue(mockAuthRepository),
           ...signedInOverrides(store: tokenStore, repo: oauthRepo),
+          accountRepositoryProvider.overrideWithValue(mockAccountRepository),
           tripRepositoryProvider.overrideWithValue(mockTripRepository),
           settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
           appVersionProvider.overrideWith((ref) => Future.value(version)),
@@ -149,6 +161,7 @@ void main() {
         overrides: [
           authRepositoryProvider.overrideWithValue(mockAuthRepository),
           ...signedInOverrides(store: tokenStore, repo: oauthRepo),
+          accountRepositoryProvider.overrideWithValue(mockAccountRepository),
           tripRepositoryProvider.overrideWithValue(mockTripRepository),
           settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
           appVersionProvider.overrideWith(
@@ -213,9 +226,6 @@ void main() {
     expect(find.byKey(const ValueKey('settings-app-lock')), findsOneWidget);
     await tester.scrollUntilVisible(find.text('版本 0.9.1（12）'), 200);
     expect(find.text('版本 0.9.1（12）'), findsOneWidget);
-    expect(find.text('行程數'), findsNothing);
-    expect(find.text('旅程天數'), findsNothing);
-    expect(find.text('旅伴數'), findsNothing);
     expect(find.byKey(const ValueKey('app-large-sheet-close')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('app-large-sheet-drag-indicator')),
@@ -581,28 +591,33 @@ void main() {
       createdAt: '2024-03-01T08:00:00.000Z',
     );
 
-    testWidgets('對齊 Web：名字、email 與行程數統計格，不顯示加入年份', (tester) async {
+    final stats = find.descendant(
+      of: hero,
+      matching: find.byKey(const ValueKey('tp-brand-hero-stats')),
+    );
+
+    testWidgets('對齊 Web：名字、email 與行程、旅程、旅伴三格，不顯示加入年份', (tester) async {
       final semantics = tester.ensureSemantics();
-      when(() => mockTripRepository.watchMyTrips()).thenAnswer(
-        (_) => Stream.value(const [
-          TripSummary(tripId: 'a', name: 'a', title: 'A'),
-          TripSummary(tripId: 'b', name: 'b', title: 'B'),
-        ]),
-      );
       await pumpAccountScreen(tester, user: joinedUser);
 
       expect(
         find.descendant(of: hero, matching: find.text('ray@example.com')),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: hero,
-          matching: find.byKey(const ValueKey('tp-brand-hero-stat-行程')),
-        ),
-        findsOneWidget,
-      );
-      expect(find.bySemanticsLabel('行程 2 個'), findsOneWidget);
+      for (final (label, value) in [
+        ('行程', '3 個'),
+        ('旅程', '10 天'),
+        ('旅伴', '4 位'),
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('tp-brand-hero-stat-$label')),
+            matching: find.text(value),
+          ),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('$label $value'), findsOneWidget);
+      }
       expect(
         find.descendant(of: hero, matching: find.textContaining('加入')),
         findsNothing,
@@ -610,57 +625,112 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('行程清單載入中不顯示行程數，也不顯示 0', (tester) async {
+    testWidgets('統計載入中：念出載入中，不顯示 0，其他帳號功能照常', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final pending = Completer<AccountStats>();
       when(
-        () => mockTripRepository.watchMyTrips(),
-      ).thenAnswer((_) => const Stream.empty());
+        () => mockAccountRepository.fetchAccountStats(),
+      ).thenAnswer((_) => pending.future);
       await pumpAccountScreen(tester, user: joinedUser);
 
+      expect(find.bySemanticsLabel('統計載入中'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^行程 ')), findsNothing);
       expect(
-        find.descendant(of: hero, matching: find.text('ray@example.com')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: hero,
-          matching: find.byKey(const ValueKey('tp-brand-hero-stats')),
-        ),
-        findsNothing,
+        find.descendant(of: stats, matching: find.text('…')),
+        findsNWidgets(3),
       );
       expect(
         find.descendant(of: hero, matching: find.textContaining('0')),
         findsNothing,
       );
+      await tester.tap(find.byKey(const ValueKey('settings-appearance')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppearanceScreen), findsOneWidget);
+
+      pending.complete(
+        const AccountStats(tripCount: 0, totalDays: 0, collaboratorCount: 0),
+      );
+      Navigator.of(tester.element(find.byType(AppearanceScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('行程 0 個'), findsOneWidget);
+      semantics.dispose();
     });
 
-    testWidgets('行程清單讀取失敗時不顯示行程數', (tester) async {
-      when(
-        () => mockTripRepository.watchMyTrips(),
-      ).thenAnswer((_) => Stream.error(Exception('offline')));
+    testWidgets('統計讀取失敗：說明並可重試，不顯示 0，設定列還在', (tester) async {
+      var attempts = 0;
+      when(() => mockAccountRepository.fetchAccountStats()).thenAnswer((
+        _,
+      ) async {
+        attempts++;
+        if (attempts == 1) throw Exception('offline');
+        return const AccountStats(
+          tripCount: 3,
+          totalDays: 10,
+          collaboratorCount: 4,
+        );
+      });
       await pumpAccountScreen(tester, user: joinedUser);
 
+      expect(find.text('無法載入統計'), findsOneWidget);
+      expect(stats, findsNothing);
       expect(
-        find.descendant(of: hero, matching: find.text('ray@example.com')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: hero,
-          matching: find.byKey(const ValueKey('tp-brand-hero-stats')),
-        ),
+        find.descendant(of: hero, matching: find.textContaining('0')),
         findsNothing,
       );
+      expect(find.byKey(const ValueKey('settings-sessions')), findsOneWidget);
+      expect(find.text('登出'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('account-stats-retry')));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text('無法載入統計'), findsNothing);
+      expect(find.text('10 天'), findsOneWidget);
+    });
+
+    testWidgets('最大字級時三格上下排，文字都在格子內', (tester) async {
+      when(() => mockAccountRepository.fetchAccountStats()).thenAnswer(
+        (_) async => const AccountStats(
+          tripCount: 128,
+          totalDays: 1024,
+          collaboratorCount: 256,
+        ),
+      );
+      await pumpAccountEntry(
+        tester,
+        size: const Size(320, 568),
+        textScaler: const TextScaler.linear(3.2),
+      );
+      await tester.tap(find.byKey(const ValueKey('account-avatar-button')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final cells = [
+        for (final label in ['行程', '旅程', '旅伴'])
+          tester.getRect(find.byKey(ValueKey('tp-brand-hero-stat-$label'))),
+      ];
+      expect(cells[1].top, greaterThanOrEqualTo(cells[0].bottom));
+      expect(cells[2].top, greaterThanOrEqualTo(cells[1].bottom));
+      for (final paragraph in tester.renderObjectList<RenderParagraph>(
+        find.descendant(of: stats, matching: find.byType(RichText)),
+      )) {
+        expect(paragraph.didExceedMaxLines, isFalse);
+        final rect = paragraph.localToGlobal(Offset.zero) & paragraph.size;
+        expect(
+          cells.any(
+            (cell) => cell.contains(rect.topLeft) && rect.right <= cell.right,
+          ),
+          isTrue,
+          reason: paragraph.text.toPlainText(),
+        );
+      }
     });
   });
 
-  testWidgets('Account root 顯示 displayName 與 avatar 首字母，不含舊統計', (tester) async {
+  testWidgets('Account root 顯示 displayName 與 avatar 首字母', (tester) async {
     await pumpAccountScreen(tester);
 
     expect(find.text('Ray'), findsOneWidget);
     expect(find.text('R'), findsOneWidget); // avatar 首字母大寫
-    expect(find.text('行程數'), findsNothing);
-    expect(find.text('旅程天數'), findsNothing);
-    expect(find.text('旅伴數'), findsNothing);
   });
 
   testWidgets('無 displayName 時顯示 email local part 與其首字母大寫', (tester) async {
