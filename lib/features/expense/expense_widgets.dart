@@ -115,7 +115,7 @@ class ExpenseCurrencyOptionsStatus extends ConsumerWidget {
             child: AppListLoadingSkeleton(itemCount: 1),
           ),
           error: (_, _) => Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s3),
+            padding: const EdgeInsets.only(bottom: TpSpacing.s4),
             child: TpInlineBanner(
               key: const ValueKey('currency-options-error'),
               message: '幣別清單載入失敗，暫時以幣別代碼顯示。',

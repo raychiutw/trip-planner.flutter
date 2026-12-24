@@ -141,3 +141,7 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 新增停留點（flutter#758）
 
 新增 `entry-add-with-custom`、`entry-add-custom-incomplete`、`entry-add-partly-failed`、`entry-add-custom`、`entry-add-address-candidates`、`entry-add-address-missing`、`ax-entry-add-custom-2x`，並重拍 `entry-add`，淺深共 16 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。地圖是測試用的替代畫面。
+
+## 分帳（flutter#763）
+
+新增 `expense-add-discard-menu`、`expense-add-date`、`expense-add-split-equal`、`expense-add-split-exact`、`expense-add-split-percent`、`expense-add-split-shares`、`expense-delete-confirm`、`expense-repayment-edit`、`expense-rates`、`ax-expense-2x`、`ax-expense-add-2x`、`ax-settlement-2x`，並重拍 `expense`、`expense-viewer`、`expense-ledger`、`expense-add`、`expense-detail`、`expense-add-currency-load-failed`、`expense-summary`、`expense-settlement`、`expense-settlement-combined`、`expense-settlement-missing-rates`、`expense-settlement-settled`、`expense-repayment-add`、`sync-conflict-expense`、`sync-conflict-sheet`、`sync-conflict-sheet-many`，淺深共 54 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。

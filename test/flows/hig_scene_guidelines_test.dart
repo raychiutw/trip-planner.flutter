@@ -67,7 +67,6 @@ const _scenesWithDialog = {
   'travel-edit-overwrite-confirm',
   'bot-connect-rebuild-revoke-confirm',
   'bot-connect-discard-confirm',
-  'expense-delete-confirm',
 };
 
 /// 走語意樹，回傳所有「可點擊但最短邊小於 [_minTapTarget] pt」的元素。

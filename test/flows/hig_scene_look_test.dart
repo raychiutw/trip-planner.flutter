@@ -82,7 +82,6 @@ const _scenes = [
   'expense-settlement-missing-rates',
   'expense-settlement-settled',
   'expense-repayment-add',
-  'expense-repayment-edit',
   'expense-rates',
   'sync-conflict-expense',
   'bot-my-bots',
