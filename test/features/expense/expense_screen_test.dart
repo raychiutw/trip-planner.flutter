@@ -27,7 +27,7 @@ import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
-import 'package:tripline/ui/tp_settings_group.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 import '../../helpers/fake_oauth.dart';
 import '../../helpers/solid_accent.dart';
@@ -1214,7 +1214,7 @@ void main() {
       expect(find.text('阿明（你）'), findsOneWidget);
       expect(find.text('小美'), findsOneWidget);
 
-      await tester.tap(find.text('新增'));
+      await tester.tap(find.byTooltip('新增分帳成員'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('expense-member-name-field')),
@@ -1228,6 +1228,27 @@ void main() {
       expect(op.collection, LedgerCollection.members);
       expect(op.action, LedgerAction.put);
       expect(op.body['name'], '阿嬤');
+    });
+
+    testWidgets('成員表單是 ✕ 與 ✓；改過按 ✕ 先問捨棄', (tester) async {
+      await pumpExpense(tester, initialLocation: '/expense/okinawa/members');
+      expect(find.text('1 份'), findsNWidgets(2));
+      await tester.tap(find.text('小美'));
+      await tester.pumpAndSettle();
+      expect(find.text('編輯分帳成員'), findsOneWidget);
+      expect(find.byTooltip('儲存'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-member-name-field')),
+        '小美美',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('取消'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('捨棄變更'));
+      await tester.pumpAndSettle();
+      expect(find.text('編輯分帳成員'), findsNothing);
+      expect(submitted, isEmpty);
     });
 
     testWidgets('只有名字的成員可以對應到自動帶入的帳號', (tester) async {
@@ -1320,10 +1341,10 @@ void main() {
       await tester.tap(find.text('阿嬤'));
       await tester.pumpAndSettle();
 
-      final delete = tester.widget<TpSettingsRow>(
+      final delete = tester.widget<TpFormRow>(
         find.byKey(const ValueKey('expense-member-delete')),
       );
-      expect(delete.onTap, isNull);
+      expect(delete.enabled, isFalse);
       expect(
         find.text('已出現在支出或還款裡的成員不能刪除。不想再分到新支出，可以改用「取消新支出預設包含」。'),
         findsOneWidget,
@@ -1354,7 +1375,7 @@ void main() {
 
     testWidgets('新增成員時沒有對應帳號', (tester) async {
       await pumpExpense(tester, initialLocation: '/expense/okinawa/members');
-      await tester.tap(find.text('新增'));
+      await tester.tap(find.byTooltip('新增分帳成員'));
       await tester.pumpAndSettle();
 
       expect(
@@ -1367,7 +1388,7 @@ void main() {
       await pumpExpense(tester, initialLocation: '/expense/tokyo/members');
 
       expect(find.text('小美'), findsOneWidget);
-      expect(find.text('新增'), findsNothing);
+      expect(find.byTooltip('新增分帳成員'), findsNothing);
     });
   });
 
@@ -1654,6 +1675,7 @@ void main() {
         '1200',
       );
       await tester.pump();
+      expect(find.text('1,200'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('repayment-form-submit')));
       await tester.pumpAndSettle();
 

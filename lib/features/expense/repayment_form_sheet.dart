@@ -20,6 +20,7 @@ import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 import 'expense_widgets.dart';
 import 'ledger_form.dart';
+import 'thousands_formatter.dart';
 
 /// [suggestion] 是要帶入的建議轉帳；[repayment] 有值是修正既有還款；[correction] 是
 /// 被拒絕的還款（id 與送出內容），套在 [repayment]（沒有就是新增）上修正，
@@ -112,7 +113,9 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm>
             suggestion: widget.suggestion,
           );
     _opened = _draft;
-    _amount = TextEditingController(text: _draft.amount);
+    _amount = TextEditingController(
+      text: ThousandsSeparatorFormatter.format(_draft.amount),
+    );
     _note = TextEditingController(text: _draft.note);
   }
 
@@ -255,7 +258,12 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm>
                 fieldKey: const ValueKey('repayment-amount-field'),
                 controller: _amount,
                 label: '金額',
-                onChanged: (v) => _update(_draft.copyWith(amount: v)),
+                inputFormatters: const [ThousandsSeparatorFormatter()],
+                onChanged: (v) => _update(
+                  _draft.copyWith(
+                    amount: ThousandsSeparatorFormatter.stripped(v),
+                  ),
+                ),
               ),
             ),
             ExpensePopRow(
