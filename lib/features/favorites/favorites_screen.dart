@@ -855,6 +855,7 @@ class _FavoritesFilterFormState extends State<_FavoritesFilterForm> {
             ),
         ],
       ),
+      const SizedBox(height: TpSpacing.s4),
       if (widget.regionOptions.length > 1)
         TpFormSection(
           title: '地區',

@@ -28,6 +28,7 @@ import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/theme/tokens.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
@@ -114,6 +115,7 @@ Future<void> _pump(
   Object? entryError,
   PickerMap? map,
   Stream<TimelineEntry> Function()? watchEntry,
+  bool inSheet = false,
 }) async {
   if (tester.view.physicalSize == const Size(2400, 1800)) {
     tester.view.physicalSize = const Size(390, 1400);
@@ -140,16 +142,33 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
-        home: EntryPoiScreen(
-          tripId: 't1',
-          entryId: 11,
-          reservationUrlLauncher: reservationUrlLauncher,
-        ),
+        home: inSheet
+            ? Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showAppTaskSheet<void>(
+                    context,
+                    builder: (_) =>
+                        const EntryPoiScreen(tripId: 't1', entryId: 11),
+                  ),
+                  child: const Text('開啟'),
+                ),
+              )
+            : EntryPoiScreen(
+                tripId: 't1',
+                entryId: 11,
+                reservationUrlLauncher: reservationUrlLauncher,
+              ),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+Future<void> _swipeDown(WidgetTester tester) => tester.timedDragFrom(
+  const Offset(195, 20),
+  const Offset(0, 700),
+  const Duration(milliseconds: 800),
+);
 
 Future<void> _openMore(WidgetTester tester, int poiId) async {
   final more = find.byKey(ValueKey('alt-more-$poiId'));
@@ -667,6 +686,39 @@ void main() {
       ),
     ).called(1);
   });
+
+  for (final (way, leave) in [
+    ('往下滑', _swipeDown),
+    ('系統返回', (tester) => tester.binding.handlePopRoute()),
+    ('按 ✕', (tester) => tester.tap(find.byTooltip('取消'))),
+  ]) {
+    testWidgets('手機視窗裡管理地點有未儲存內容，$way先確認；捨棄後回管理地點', (tester) async {
+      await _pump(tester, _MockTripRepository(), inSheet: true);
+      await tester.tap(find.text('開啟'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('poi-edit-master')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('poi-note')), '還沒存');
+      await tester.pumpAndSettle();
+
+      await leave(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄變更'), findsOneWidget);
+      expect(find.text('還沒存'), findsOneWidget);
+
+      await tester.tapAt(const Offset(195, 780));
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄變更'), findsNothing);
+      expect(find.text('還沒存').hitTestable(), findsOneWidget);
+
+      await leave(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('捨棄變更'));
+      await tester.pumpAndSettle();
+      expect(find.text('管理地點'), findsOneWidget);
+      expect(find.byKey(const ValueKey('poi-note')), findsNothing);
+    });
+  }
 
   testWidgets('窄版最大字級與鍵盤下長備註及訂位資訊仍可編輯並送出', (tester) async {
     tester.view.physicalSize = const Size(320, 568);

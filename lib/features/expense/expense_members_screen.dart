@@ -317,6 +317,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> with LedgerFormState {
             SwitchListTile.adaptive(
               key: const ValueKey('expense-member-included'),
               title: const Text('預設包含'),
+              materialTapTargetSize: MaterialTapTargetSize.padded,
               value: _included,
               onChanged: (v) => setState(() => _included = v),
             ),

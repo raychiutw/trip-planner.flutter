@@ -86,6 +86,48 @@ void main() {
     });
   });
 
+  test('formatTravelDistance 與 Web 的 formatDistance 同一套寫法', () {
+    expect(
+      {
+        for (final meters in [
+          350,
+          374,
+          880,
+          975,
+          1000,
+          1500,
+          2000,
+          5300,
+          5500,
+          9940,
+          9960,
+          10000,
+          10499,
+          11000,
+          30500,
+        ])
+          meters: formatTravelDistance(meters),
+      },
+      {
+        350: '350 m',
+        374: '350 m',
+        880: '900 m',
+        975: '1000 m',
+        1000: '1 km',
+        1500: '1.5 km',
+        2000: '2 km',
+        5300: '5.3 km',
+        5500: '5.5 km',
+        9940: '9.9 km',
+        9960: '10 km',
+        10000: '10 km',
+        10499: '10 km',
+        11000: '11 km',
+        30500: '31 km',
+      },
+    );
+  });
+
   group('formatTripDateRange', () {
     test('起迄都有：月/日（週）– 月/日（週）', () {
       expect(formatTripDateRange('2026-07-01', '2026-07-05'), '7/1（三）– 7/5（日）');

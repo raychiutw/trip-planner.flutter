@@ -32,7 +32,7 @@ Color? _containerUnder(WidgetTester tester, Finder of) => tester
 void main() {
   for (final (type, label, tone) in [
     ('attraction', '景點', _brown),
-    ('hotel', '飯店', _caramel),
+    ('hotel', '住宿', _caramel),
     ('restaurant', '餐廳', _cocoa),
   ]) {
     testWidgets('停留點「$label」用同一套分類色階並保留文字', (tester) async {

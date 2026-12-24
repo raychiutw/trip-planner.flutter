@@ -29,6 +29,13 @@ String formatEntryTime(String? start, String? end, String? time) {
 String _normalizeTime(String? value) =>
     (value ?? '').trim().replaceAll('：', ':');
 
+String formatTravelDistance(int meters) {
+  if (meters < 1000) return '${(meters / 50).round() * 50} m';
+  if (meters >= 10000) return '${(meters / 1000).round()} km';
+  final km = (meters / 1000).toStringAsFixed(1);
+  return '${km.endsWith('.0') ? km.substring(0, km.length - 2) : km} km';
+}
+
 /// Day 標籤,例如 `Day 2` 或 `Day 2 · 首里城`。
 ///
 /// [title] 為空或本身就是預設的 `Day N` 時不重複顯示。

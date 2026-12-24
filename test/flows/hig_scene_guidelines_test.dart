@@ -26,10 +26,7 @@ const _collectOnly = bool.fromEnvironment('HIG_COLLECT');
 
 /// 場景名稱 → 該場景已知的違規（`標籤 寬x高`，邏輯 pt、四捨五入到整數）。
 /// 更新方式：`--dart-define=HIG_COLLECT=true` 跑一次，把印出的 `HIGTAP` 行貼進來。
-const _knownTapTargetViolations = <String, Set<String>>{
-  'auth-signup': {'(無標籤) 40x40'},
-  'expense-member-edit': {'(無標籤) 60x40'},
-};
+const _knownTapTargetViolations = <String, Set<String>>{};
 
 /// 刻意在畫面上顯示對話框的場景。其餘場景若出現對話框，代表畫面被不相干的詢問蓋住
 /// （例如已登入場景預設會跳「要用 Face ID 登入嗎？」），截圖與量測都不是畫面本體。

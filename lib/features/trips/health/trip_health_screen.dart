@@ -195,6 +195,8 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
                             _ReportSection(
                               report: report,
                               tripId: widget.tripId,
+                              poiAttentionCount:
+                                  _poiHealth?.attentionCount ?? 0,
                             )
                           else if (_entryCount > 0)
                             _EmptyReport(canAskBot: canAskBot),
@@ -402,10 +404,15 @@ class _EmptyReport extends StatelessWidget {
 }
 
 class _ReportSection extends StatelessWidget {
-  const _ReportSection({required this.report, required this.tripId});
+  const _ReportSection({
+    required this.report,
+    required this.tripId,
+    required this.poiAttentionCount,
+  });
 
   final TripHealthReport report;
   final String tripId;
+  final int poiAttentionCount;
 
   @override
   Widget build(BuildContext context) {
@@ -414,13 +421,22 @@ class _ReportSection extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: TpSpacing.s6),
         child: TpGroupedSurface(
           children: [
-            _StatusRow(
-              key: const ValueKey('trip-health-no-issues'),
-              icon: CupertinoIcons.checkmark_circle_fill,
-              iconColor: Theme.of(context).colorScheme.primary,
-              title: '看起來沒有問題',
-              message: '沒有找到需要修正的地方。行程安排良好。',
-            ),
+            if (poiAttentionCount > 0)
+              _StatusRow(
+                key: const ValueKey('trip-health-poi-attention'),
+                icon: CupertinoIcons.exclamationmark_circle_fill,
+                iconColor: Theme.of(context).colorScheme.primary,
+                title: '$poiAttentionCount 個景點要留意',
+                message: '行程安排沒有建議，景點狀態列在下方。',
+              )
+            else
+              _StatusRow(
+                key: const ValueKey('trip-health-no-issues'),
+                icon: CupertinoIcons.checkmark_circle_fill,
+                iconColor: Theme.of(context).colorScheme.primary,
+                title: '看起來沒有問題',
+                message: '沒有找到需要修正的地方。行程安排良好。',
+              ),
           ],
         ),
       );

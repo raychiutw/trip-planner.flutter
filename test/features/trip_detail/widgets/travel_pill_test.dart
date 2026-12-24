@@ -91,9 +91,9 @@ void main() {
       expect(find.text('20 分鐘 · 11 km'), findsOneWidget);
     });
 
-    testWidgets('僅 distanceM(>=1000m) → 整數 km', (tester) async {
+    testWidgets('僅 distanceM（1–10 km）→ 一位小數，與交通視窗相同', (tester) async {
       await pumpPill(tester, const Travel(type: 'walk', distanceM: 5500));
-      expect(find.text('5 km'), findsOneWidget);
+      expect(find.text('5.5 km'), findsOneWidget);
     });
 
     testWidgets('僅 distanceM(<1000m) → 「M m」', (tester) async {
@@ -196,7 +196,7 @@ void main() {
 
       expect(find.text('車程待更新'), findsOneWidget);
       expect(find.textContaining('20'), findsNothing);
-      expect(find.textContaining('5 km'), findsNothing);
+      expect(find.textContaining('km'), findsNothing);
       expect(find.byKey(const ValueKey('travel-stale')), findsOneWidget);
     });
 

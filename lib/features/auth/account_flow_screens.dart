@@ -241,6 +241,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       key: const ValueKey('signup-privacy-consent-checkbox'),
                       contentPadding: EdgeInsets.zero,
                       controlAffinity: ListTileControlAffinity.leading,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
                       value: field.value ?? false,
                       onChanged: _submitting
                           ? null

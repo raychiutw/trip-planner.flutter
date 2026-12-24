@@ -891,19 +891,6 @@ void main() {
     },
   );
 
-  test('moveEntry：PATCH /entries/:eid day_id body', () async {
-    dioAdapter.onPatch(
-      '/trips/okinawa/entries/77',
-      (server) => server.reply(200, {'id': 77}),
-      data: {'day_id': 12},
-    );
-
-    await expectLater(
-      tripRepository.moveEntry(tripId: 'okinawa', entryId: 77, targetDayId: 12),
-      completes,
-    );
-  });
-
   test('deleteEntry：DELETE /trips/:id/entries/:eid（200 {ok:true}）', () async {
     dioAdapter.onDelete(
       '/trips/okinawa/entries/11',

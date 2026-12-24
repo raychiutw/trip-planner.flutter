@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../../../models/display_format.dart';
 import '../../../models/entry.dart';
 import '../../../models/segment.dart';
 import '../../../theme/tokens.dart';
@@ -66,14 +67,6 @@ class TravelPill extends StatelessWidget {
         final glyph? => TpTransitIcon(glyph: glyph, size: size, color: color),
         null => Icon(iconForType(type), size: size, color: color),
       };
-
-  /// 距離公尺 → 顯示字串：>=1000m 整數 km；<1000m 顯示 M m。
-  static String _formatDistance(int distanceM) {
-    if (distanceM >= 1000) {
-      return '${distanceM ~/ 1000} km';
-    }
-    return '$distanceM m';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -152,11 +145,12 @@ class TravelPill extends StatelessWidget {
     } else if (hasMin && hasDist) {
       label =
           '${showMethod ? '$method · ' : ''}$min 分鐘 · '
-          '${_formatDistance(distanceM)}';
+          '${formatTravelDistance(distanceM)}';
     } else if (hasMin) {
       label = '${showMethod ? '$method · ' : ''}$min 分鐘';
     } else if (hasDist) {
-      label = '${showMethod ? '$method · ' : ''}${_formatDistance(distanceM)}';
+      label =
+          '${showMethod ? '$method · ' : ''}${formatTravelDistance(distanceM)}';
     } else if (isStale) {
       label = showMethod ? '$method · 車程待更新' : '車程待更新';
     } else if (showMethod) {
