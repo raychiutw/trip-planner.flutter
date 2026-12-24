@@ -33,3 +33,26 @@ class TpActionItem<T> {
   final TpActionRole role;
   final bool enabled;
 }
+
+/// 把分好組的項目接成一份清單：分組線只在兩個有內容的組之間。
+List<TpActionItem<T>> joinActionGroups<T>(List<List<TpActionItem<T>>> groups) {
+  final joined = <TpActionItem<T>>[];
+  for (final group in groups) {
+    for (final (index, item) in group.indexed) {
+      joined.add(
+        TpActionItem(
+          value: item.value,
+          label: item.label,
+          icon: item.icon,
+          key: item.key,
+          semanticLabel: item.semanticLabel,
+          selected: item.selected,
+          dividerBefore: index == 0 && joined.isNotEmpty,
+          role: item.role,
+          enabled: item.enabled,
+        ),
+      );
+    }
+  }
+  return joined;
+}
