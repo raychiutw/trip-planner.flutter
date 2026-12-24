@@ -1889,6 +1889,33 @@ List<HigScene> higScenes() => [
       () => f.account.fetchAccountSessions(),
     ).thenAnswer((_) async => throw _failure),
   ),
+  HigScene(
+    'account-sessions-revoke-others-confirm',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    act: (tester, f) async => _tapKey(tester, 'account-sessions-revoke-others'),
+    proof: () => find.text('登出其他所有裝置？'),
+  ),
+  HigScene(
+    'account-sessions-revoke-others-failed',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => when(
+      () => f.account.revokeOtherAccountSessions(),
+    ).thenAnswer((_) async => throw _failure),
+    act: (tester, f) async {
+      await _tapKey(tester, 'account-sessions-revoke-others');
+      await _tapText(tester, '登出全部');
+    },
+    proof: () => find.text('登出其他裝置失敗，其他裝置可能仍保持登入。'),
+  ),
+  HigScene(
+    'account-sessions-offline',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => f.network = Stream<bool>.value(false),
+    proof: () => find.text('目前離線，連線後才能登出其他裝置。'),
+  ),
   const HigScene(
     'account-developer-apps',
     '#425',

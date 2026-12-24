@@ -125,3 +125,7 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 編輯行程與新增行程（flutter#754）
 
 新增 `trip-create-flexible`、`trip-edit-days`、`trip-edit-shift-preview`、`trip-edit-publish-confirm`，並重拍 `trip-create`、`trip-create-*`、`create-trip-date-picker`、`trip-edit`、`trip-edit-*`、`ax-trip-create-2x`，淺深共 32 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。
+
+## 登出其他所有裝置（flutter#769）
+
+新增 `account-sessions-revoke-others-confirm`、`account-sessions-revoke-others-failed`、`account-sessions-offline`，並重拍 `account-sessions`，淺深共 8 張，做法同 flutter#754。

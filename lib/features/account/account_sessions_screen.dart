@@ -15,15 +15,41 @@ import '../../app/adaptive.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../models/user.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_activity_indicator.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_form.dart';
 import '../../ui/tp_settings_group.dart';
+import '../offline/offline_sync.dart';
 import 'account_display.dart';
 import '../../ui/tp_button.dart';
 
 /// 登入裝置清單 provider（GET /account/sessions）。
-final accountSessionsProvider = FutureProvider<AccountSessionsPage>((ref) {
-  return ref.watch(accountRepositoryProvider).fetchAccountSessions();
-});
+final accountSessionsProvider =
+    AsyncNotifierProvider<AccountSessionsNotifier, AccountSessionsPage>(
+      AccountSessionsNotifier.new,
+    );
+
+class AccountSessionsNotifier extends AsyncNotifier<AccountSessionsPage> {
+  @override
+  Future<AccountSessionsPage> build() =>
+      ref.watch(accountRepositoryProvider).fetchAccountSessions();
+
+  /// 登出目前這台以外的所有裝置；失敗會丟出，清單不變。
+  Future<void> revokeOthers() async {
+    await ref.read(accountRepositoryProvider).revokeOtherAccountSessions();
+    final page = state.value;
+    if (page == null) return;
+    state = AsyncData(
+      AccountSessionsPage(
+        currentSid: page.currentSid,
+        sessions: [
+          for (final session in page.sessions)
+            if (session.isCurrent) session,
+        ],
+      ),
+    );
+  }
+}
 
 /// 登入裝置管理頁。
 class AccountSessionsScreen extends ConsumerStatefulWidget {
@@ -37,6 +63,8 @@ class AccountSessionsScreen extends ConsumerStatefulWidget {
 class _AccountSessionsScreenState extends ConsumerState<AccountSessionsScreen> {
   String? _busySessionSid;
   String? _mutationError;
+  bool _revokingOthers = false;
+  bool _revokeOthersFailed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +95,11 @@ class _AccountSessionsScreenState extends ConsumerState<AccountSessionsScreen> {
             }
           },
           onRevoke: _revokeSession,
+          online: ref.watch(deviceOnlineProvider),
+          revokingOthers: _revokingOthers,
+          revokeOthersFailed: _revokeOthersFailed,
+          onRevokeOthers: _confirmRevokeOthers,
+          onRetryRevokeOthers: _revokeOthers,
           onOpenMyBots: () {
             final router = GoRouter.maybeOf(context);
             TpLargeSheetNavigationScope.maybeOf(context)?.onClose();
@@ -82,6 +115,7 @@ class _AccountSessionsScreenState extends ConsumerState<AccountSessionsScreen> {
     setState(() {
       _busySessionSid = sid;
       _mutationError = null;
+      _revokeOthersFailed = false;
     });
     try {
       await ref.read(accountRepositoryProvider).revokeAccountSession(sid);
@@ -105,6 +139,38 @@ class _AccountSessionsScreenState extends ConsumerState<AccountSessionsScreen> {
     }
   }
 
+  Future<void> _confirmRevokeOthers() async {
+    final confirmed = await showAppDestructiveConfirm(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '登出其他所有裝置？',
+      message: '目前裝置不受影響。其他登入過的瀏覽器 / 手機都會立即跳回登入畫面。',
+      confirmLabel: '登出全部',
+    );
+    if (confirmed && mounted) await _revokeOthers();
+  }
+
+  Future<void> _revokeOthers() async {
+    if (_revokingOthers) return;
+    setState(() {
+      _revokingOthers = true;
+      _revokeOthersFailed = false;
+      _mutationError = null;
+    });
+    var failed = false;
+    try {
+      await ref.read(accountSessionsProvider.notifier).revokeOthers();
+    } on Object {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _revokingOthers = false;
+      _revokeOthersFailed = failed;
+    });
+    if (!failed) showAppNotice(context, '已登出其他所有裝置');
+  }
+
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
     final shouldLogout = await confirmLogout(context, ref);
     if (shouldLogout && mounted) {
@@ -125,6 +191,11 @@ class _SessionsList extends StatelessWidget {
     required this.onRetry,
     required this.onRefresh,
     required this.onRevoke,
+    required this.online,
+    required this.revokingOthers,
+    required this.revokeOthersFailed,
+    required this.onRevokeOthers,
+    required this.onRetryRevokeOthers,
     required this.onOpenMyBots,
     required this.onLogout,
   });
@@ -136,11 +207,17 @@ class _SessionsList extends StatelessWidget {
   final VoidCallback onRetry;
   final Future<void> Function() onRefresh;
   final Future<String?> Function(String sid) onRevoke;
+  final bool online;
+  final bool revokingOthers;
+  final bool revokeOthersFailed;
+  final VoidCallback onRevokeOthers;
+  final VoidCallback onRetryRevokeOthers;
   final VoidCallback onOpenMyBots;
   final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
+    final canRevokeOthers = online && !revokingOthers && busySessionSid == null;
     return RefreshIndicator.adaptive(
       onRefresh: onRefresh,
       child: ListView(
@@ -166,16 +243,76 @@ class _SessionsList extends StatelessWidget {
                   _SessionTile(
                     session: sessions[index],
                     isBusy: busySessionSid == sessions[index].sid,
+                    enabled: sessions[index].isCurrent || !revokingOthers,
                     onRevoke: () => onRevoke(sessions[index].sid),
                   ),
               ],
             ),
           const SizedBox(height: TpSpacing.s4),
+          if (sessions.any((session) => !session.isCurrent)) ...[
+            if (revokeOthersFailed) ...[
+              _InlineErrorPanel(
+                message: '登出其他裝置失敗，其他裝置可能仍保持登入。',
+                onRetry: canRevokeOthers ? onRetryRevokeOthers : null,
+              ),
+              const SizedBox(height: TpSpacing.s4),
+            ],
+            _RevokeOthersSection(
+              busy: revokingOthers,
+              offline: !online,
+              onTap: canRevokeOthers ? onRevokeOthers : null,
+            ),
+          ],
           _SessionsInfoPanel(onOpenMyBots: onOpenMyBots),
           const SizedBox(height: TpSpacing.s4),
           _SessionsFooter(onLogout: onLogout),
         ],
       ),
+    );
+  }
+}
+
+class _RevokeOthersSection extends StatelessWidget {
+  const _RevokeOthersSection({
+    required this.busy,
+    required this.offline,
+    required this.onTap,
+  });
+
+  final bool busy;
+  final bool offline;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = busy ? '登出中…' : '登出其他所有裝置';
+    return TpFormSection(
+      footer: offline ? '目前離線，連線後才能登出其他裝置。' : null,
+      children: [
+        Semantics(
+          key: const Key('account-sessions-revoke-others'),
+          container: true,
+          button: true,
+          enabled: onTap != null,
+          liveRegion: busy,
+          label: label,
+          onTap: onTap,
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: onTap,
+            child: TpFormRowLayout(
+              label: label,
+              emphasized: true,
+              enabled: onTap != null,
+              labelColor: onTap == null ? null : scheme.error,
+              trailing: busy
+                  ? TpActivityIndicator(color: scheme.onSurfaceVariant)
+                  : null,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -308,18 +445,20 @@ class _SessionTile extends StatelessWidget {
   const _SessionTile({
     required this.session,
     required this.isBusy,
+    required this.enabled,
     required this.onRevoke,
   });
 
   final AccountSession session;
   final bool isBusy;
+  final bool enabled;
   final Future<String?> Function() onRevoke;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       key: Key('account-session-row-${session.sid}'),
-      onTap: () => _showDetails(context),
+      onTap: enabled ? () => _showDetails(context) : null,
       leading: Icon(
         session.isCurrent
             ? CupertinoIcons.device_phone_portrait
@@ -504,7 +643,7 @@ class _InlineErrorPanel extends StatelessWidget {
   const _InlineErrorPanel({required this.message, required this.onRetry});
 
   final String message;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
