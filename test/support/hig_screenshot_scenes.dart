@@ -761,10 +761,31 @@ List<HigScene> higPadScenes() => [
   ),
   const HigScene('pad-notes', '#768', location: '/trips/okinawa/notes'),
   const HigScene('pad-explore', '#768', location: '/favorites/explore'),
-  const HigScene(
+  HigScene(
     'pad-settlement',
     '#768',
     location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f),
+    proof: () => _inRightPane(find.byKey(const ValueKey('settle-hero'))),
+  ),
+  HigScene(
+    'pad-expense-detail',
+    '#763',
+    location: '/expense/okinawa/expenses/e-ramen',
+    stub: _stubLedgerWithExpenses,
+    proof: () =>
+        _inRightPane(find.byKey(const ValueKey('expense-detail-content'))),
+  ),
+  HigScene(
+    'pad-expense-add',
+    '#763',
+    location: '/expense?tripId=okinawa',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) async {
+      await _tapKey(tester, 'expense-add');
+      await _fillExpense(tester);
+    },
+    proof: () => find.byKey(const ValueKey('expense-amount-field')),
   ),
   HigScene(
     'pad-map',
@@ -2330,7 +2351,7 @@ List<HigScene> higScenes() => [
     'expense',
     '#1853',
     location: '/expense?tripId=okinawa',
-    proof: () => find.byKey(const ValueKey('tp-brand-hero-stat-我付了')),
+    proof: () => find.byKey(const ValueKey('expense-empty')),
   ),
   HigScene(
     'expense-empty',
@@ -2365,7 +2386,9 @@ List<HigScene> higScenes() => [
         ]),
       );
       when(() => f.expense.watchLedger('okinawa')).thenAnswer(
-        (_) => Stream.value(fixtureLedger('okinawa', canWrite: false)),
+        (_) => Stream.value(
+          fixtureLedger('okinawa', canWrite: false, expenses: [_ramenJson]),
+        ),
       );
     },
     proof: () => find.byKey(const ValueKey('expense-hero')),
@@ -2397,7 +2420,7 @@ List<HigScene> higScenes() => [
     '#1855',
     location: '/expense?tripId=okinawa',
     act: (tester, f) async => _tapKey(tester, 'expense-add'),
-    proof: () => find.text('新增支出'),
+    proof: () => find.byKey(const ValueKey('expense-amount-field')),
   ),
   HigScene(
     'expense-detail',
@@ -2464,14 +2487,14 @@ List<HigScene> higScenes() => [
     '#1856',
     location: '/expense/okinawa/settlement',
     stub: (f) => _stubSettlementLedger(f, settlementCurrency: 'TWD'),
-    proof: () => find.byKey(const ValueKey('settle-rates-save')),
+    proof: () => find.text('還缺日圓的匯率，補上後才能合併結算。'),
   ),
   HigScene(
     'expense-settlement-settled',
     '#1856',
     location: '/expense/okinawa/settlement',
     stub: (f) => _stubSettlementLedger(f, settled: true),
-    proof: () => find.byKey(const ValueKey('settle-all-settled')),
+    proof: () => find.text('已結清'),
   ),
   HigScene(
     'expense-repayment-add',
@@ -2480,7 +2503,79 @@ List<HigScene> higScenes() => [
     stub: (f) => _stubSettlementLedger(f),
     act: (tester, f) async =>
         _tapKey(tester, 'expense-transfer-repay-JPY-m-ray-m-mei'),
-    proof: () => find.text('新增還款'),
+    proof: () => find.byKey(const ValueKey('repayment-amount-field')),
+  ),
+  // ── #763：記支出、記還款、幣別與匯率 ──
+  HigScene(
+    'expense-add-discard-menu',
+    '#763',
+    location: '/expense?tripId=okinawa',
+    act: (tester, f) async {
+      await _tapKey(tester, 'expense-add');
+      await _fillExpense(tester);
+      await tester.tap(find.byTooltip('取消'));
+      await higSettle(tester);
+    },
+    proof: () => find.text('捨棄變更'),
+  ),
+  for (final (name, method) in [
+    ('equal', '均分'),
+    ('exact', '金額'),
+    ('percent', '比例'),
+    ('shares', '份數'),
+  ])
+    HigScene(
+      'expense-add-split-$name',
+      '#763',
+      location: '/expense?tripId=okinawa',
+      act: (tester, f) async {
+        await _tapKey(tester, 'expense-add');
+        await _fillExpense(tester);
+        await _tapText(tester, method);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('expense-note-field')),
+        );
+        await higSettle(tester);
+      },
+      proof: () => find.byKey(const ValueKey('expense-split-m-mei')),
+    ),
+  HigScene(
+    'expense-add-date',
+    '#763',
+    location: '/expense?tripId=okinawa',
+    act: (tester, f) async {
+      await _tapKey(tester, 'expense-add');
+      await _tapKey(tester, 'expense-date-button');
+    },
+    proof: () => find.byType(CalendarDatePicker),
+  ),
+  HigScene(
+    'expense-delete-confirm',
+    '#763',
+    location: '/expense/okinawa/expenses/e-ramen',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) async => _tapKey(tester, 'expense-detail-delete'),
+    proof: () => find.text('刪除「一蘭拉麵」？'),
+  ),
+  HigScene(
+    'expense-repayment-edit',
+    '#763',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(f, settled: true),
+    act: (tester, f) async => _tapKey(tester, 'settle-repayment-r-1'),
+    proof: () => find.text('修正還款'),
+  ),
+  HigScene(
+    'expense-rates',
+    '#763',
+    location: '/expense/okinawa/settlement',
+    stub: (f) => _stubSettlementLedger(
+      f,
+      settlementCurrency: 'TWD',
+      rates: const {'JPY': '0.21'},
+    ),
+    act: (tester, f) async => _tapKey(tester, 'settle-open-currencies'),
+    proof: () => find.byKey(const ValueKey('settle-rate-JPY')),
   ),
   HigScene(
     'sync-conflict-expense',
@@ -2491,7 +2586,7 @@ List<HigScene> higScenes() => [
       await _seedLedgerConflicts(tester);
       await _tapText(tester, '檢視');
     },
-    proof: () => find.text('被拒絕、請修正 · 支出'),
+    proof: () => find.byKey(const ValueKey('conflict-keep-ours-x-stale')),
   ),
   HigScene(
     'add-to-trip-direct',
@@ -3134,6 +3229,30 @@ List<HigScene> higScenes() => [
     textScale: 2.0,
   ),
   HigScene(
+    'ax-expense-2x',
+    '#763',
+    location: '/expense?tripId=okinawa',
+    textScale: 2,
+    stub: (f) => _stubSettlementLedger(f),
+    proof: () => find.byKey(const ValueKey('expense-hero')),
+  ),
+  HigScene(
+    'ax-expense-add-2x',
+    '#763',
+    location: '/expense?tripId=okinawa',
+    textScale: 2,
+    act: (tester, f) async => _tapKey(tester, 'expense-add'),
+    proof: () => find.byKey(const ValueKey('expense-amount-field')),
+  ),
+  HigScene(
+    'ax-settlement-2x',
+    '#763',
+    location: '/expense/okinawa/settlement',
+    textScale: 2,
+    stub: (f) => _stubSettlementLedger(f),
+    proof: () => find.byKey(const ValueKey('settle-hero')),
+  ),
+  HigScene(
     'ax-account-home-2x',
     '#422 #425 flutter#770',
     location: '/trips?account=home',
@@ -3548,6 +3667,19 @@ void _stubSettlementLedger(
     ),
   ),
 );
+
+Future<void> _fillExpense(WidgetTester tester) async {
+  await tester.enterText(
+    find.byKey(const ValueKey('expense-amount-field')),
+    '1000',
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey('expense-title-field')),
+    '一蘭拉麵',
+  );
+  FocusManager.instance.primaryFocus?.unfocus();
+  await higSettle(tester);
+}
 
 Future<void> _seedLedgerConflicts(WidgetTester tester) async {
   final store = ProviderScope.containerOf(

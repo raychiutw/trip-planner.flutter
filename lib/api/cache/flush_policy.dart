@@ -3,6 +3,7 @@
 library;
 
 import '../api_error.dart';
+import 'cache_store.dart';
 import 'optimistic_patchers.dart';
 import 'rebase_merge.dart';
 
@@ -51,3 +52,11 @@ Object? rebasedBody(
         e.key: e.value,
   };
 }
+
+/// 衝突裡只有我改到、對方沒動的欄位；沒有 base 時分不出來，視為沒有。
+List<String> autoMergedFields(ConflictRecord c) => c.base == null
+    ? const []
+    : [
+        for (final field in dirtyFields(c.base, c.ours))
+          if (!c.conflictFields.contains(field)) field,
+      ];

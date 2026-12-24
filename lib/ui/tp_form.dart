@@ -22,6 +22,7 @@ class TpFormSection extends StatelessWidget {
     this.title,
     this.footer,
     this.error,
+    this.noteKey,
     required this.children,
   });
 
@@ -30,6 +31,9 @@ class TpFormSection extends StatelessWidget {
 
   /// 這一組的錯誤（紅字，會宣告），顯示在卡片下方。
   final String? error;
+
+  /// 下方說明或錯誤的 key。
+  final Key? noteKey;
   final List<Widget> children;
 
   @override
@@ -44,6 +48,7 @@ class TpFormSection extends StatelessWidget {
       ),
       child: Text(
         text,
+        key: noteKey,
         style: theme.textTheme.bodySmall?.copyWith(color: color),
       ),
     );
@@ -162,12 +167,14 @@ class TpFormCheckRow extends StatelessWidget {
     super.key,
     required this.label,
     this.subtitle,
+    this.value,
     required this.checked,
     required this.onChanged,
   });
 
   final String label;
   final String? subtitle;
+  final String? value;
   final bool checked;
   final ValueChanged<bool>? onChanged;
 
@@ -179,7 +186,7 @@ class TpFormCheckRow extends StatelessWidget {
       container: true,
       checked: checked,
       enabled: toggle != null,
-      label: [label, ?subtitle].join('，'),
+      label: [label, ?subtitle, ?value].join('，'),
       onTap: toggle,
       excludeSemantics: true,
       child: InkWell(
@@ -187,6 +194,7 @@ class TpFormCheckRow extends StatelessWidget {
         child: TpFormRowLayout(
           label: label,
           subtitle: subtitle,
+          value: value,
           enabled: toggle != null,
           leading: Icon(
             checked
@@ -264,6 +272,7 @@ class TpFormTextField extends StatelessWidget {
         textInputAction: textInputAction,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
+        scrollPadding: EdgeInsets.fromLTRB(20, 20, 20, maxLines == 1 ? 20 : 96),
         style: theme.textTheme.bodyLarge,
         decoration: InputDecoration(
           hintText: hint,

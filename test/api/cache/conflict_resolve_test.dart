@@ -396,4 +396,53 @@ void main() {
     // 沒有發出任何 HTTP request。
     expect(adapter.recorded, isEmpty);
   });
+
+  test('採用對方的、合併只有我改到的欄位：只送出沒衝突的欄位，帶新版本', () async {
+    const c = ConflictRecord(
+      id: 'c1',
+      type: 'expense.patch',
+      path: '/trips/t/expenses/e-1',
+      body: {'amount': 2000, 'title': '一蘭', 'expectedVersion': 1},
+      args: {
+        'id': 'e-1',
+        'body': {'amount': 2000, 'title': '一蘭'},
+        'expectedVersion': 1,
+      },
+      cacheKey: 'GET /trips/t/ledger',
+      ours: {'amount': 2000, 'title': '一蘭'},
+      theirs: {'amount': 1000, 'title': '拉麵'},
+      base: {'amount': 1800, 'title': '拉麵'},
+      newVersion: 2,
+      conflictFields: ['amount'],
+      createdAt: 't',
+    );
+    await cache.appendConflict(c);
+    adapter.on('PATCH', '/trips/t/expenses/e-1', [
+      const Scripted.json(200, {'ok': true}),
+    ]);
+
+    await client.resolveConflictMergeTheirs(c);
+
+    expect(bodyOf(adapter.recorded.single), {
+      'title': '一蘭',
+      'expectedVersion': 2,
+    });
+    expect(await cache.readConflicts(), isEmpty);
+  });
+
+  test('採用對方的，但沒有只有我改到的欄位：只移除衝突，不送出', () async {
+    final c = entryConflict(
+      id: 'c1',
+      entryId: 5,
+      oursTitle: '我改的標題',
+      theirsTitle: '他人改的標題',
+      newVersion: 7,
+    );
+    await cache.appendConflict(c);
+
+    await client.resolveConflictMergeTheirs(c);
+
+    expect(adapter.recorded, isEmpty);
+    expect(await cache.readConflicts(), isEmpty);
+  });
 }

@@ -22,6 +22,7 @@ class TpBrandHero extends StatelessWidget {
     required this.title,
     this.eyebrow,
     this.eyebrowIcon,
+    this.titleDetail,
     this.subtitle,
     this.stats = const [],
     this.stackStatsAtLargeText = false,
@@ -32,6 +33,9 @@ class TpBrandHero extends StatelessWidget {
   final String title;
   final String? eyebrow;
   final IconData? eyebrowIcon;
+
+  /// 標題下方同樣大的第二行（例如支出金額）。
+  final String? titleDetail;
   final String? subtitle;
   final List<TpBrandHeroStat> stats;
   final bool stackStatsAtLargeText;
@@ -93,6 +97,11 @@ class TpBrandHero extends StatelessWidget {
                     ],
                   ),
           ),
+          if (titleDetail case final titleDetail?)
+            TpAmountText(
+              titleDetail,
+              style: text.displaySmall?.copyWith(color: scheme.onSurface),
+            ),
           if (subtitle != null)
             Text(
               subtitle,

@@ -113,7 +113,7 @@ void main() {
       find.byKey(const ValueKey('expense-title-field')),
       title,
     );
-    // 名稱也是必填：讓「加入」的啟用狀態先重繪。
+    // 讓「加入」的啟用狀態先重繪。
     await tester.pump();
     if (currencyLabel != null) {
       await tester.tap(find.byKey(const ValueKey('expense-currency-button')));
@@ -136,7 +136,7 @@ void main() {
     await addExpense(tester, amount: '3000', title: '晚餐');
     expect(server.expenses.single['title'], '晚餐');
     expect(inPosition('應收 ¥1,500'), findsOneWidget);
-    expect(find.text('小美 → 阿明（你）'), findsOneWidget);
+    expect(find.text('小美付給你'), findsOneWidget);
 
     server.online = false;
     await addExpense(
@@ -163,11 +163,16 @@ void main() {
 
     final combined = find.byKey(const ValueKey('settle-card-combined'));
     expect(
-      find.descendant(of: combined, matching: find.text('小美 → 阿明（你）')),
+      find.descendant(of: combined, matching: find.text('應收 600')),
+      findsOneWidget,
+    );
+    final transfers = find.byKey(const ValueKey('settle-transfers'));
+    expect(
+      find.descendant(of: transfers, matching: find.text('小美 → 阿明（你）')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: combined, matching: find.text('NT\$600')),
+      find.descendant(of: transfers, matching: find.text('NT\$600')),
       findsOneWidget,
     );
 
@@ -176,16 +181,35 @@ void main() {
     expect(find.byKey(const ValueKey('settle-card-JPY')), findsOneWidget);
     expect(find.byKey(const ValueKey('settle-card-TWD')), findsOneWidget);
 
-    await tester.tap(
-      find.byKey(const ValueKey('expense-transfer-repay-JPY-m-b-m-a')),
+    final repay = find.byKey(
+      const ValueKey('expense-transfer-repay-JPY-m-b-m-a'),
     );
+    await tester.scrollUntilVisible(
+      repay,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ExpenseSettlementScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await settle(tester);
+    await tester.tap(repay);
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('repayment-form-submit')));
     await settle(tester);
 
     expect(server.repayments.single['amount'], 1500);
     expect(server.repayments.single['fromId'], 'm-b');
-    expect(find.text('日圓 JPY · 已結清'), findsOneWidget);
+    expect(repay, findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settle-card-JPY')),
+        matching: find.text('0'),
+      ),
+      findsNWidgets(2),
+    );
     expect(find.text('還款紀錄'), findsOneWidget);
   });
 }

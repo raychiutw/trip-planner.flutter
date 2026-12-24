@@ -12,6 +12,7 @@ import '../features/bot/bot_screen.dart';
 import '../features/bot/connect/bot_connect_screen.dart';
 import '../features/expense/expense_detail_screen.dart';
 import '../features/expense/expense_members_screen.dart';
+import '../features/expense/expense_pane_link.dart';
 import '../features/expense/expense_screen.dart';
 import '../features/expense/expense_settlement_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
@@ -61,14 +62,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   });
 
   late final GoRouter router;
-  GoRouterRedirect toRightPane(TripPaneTask task) => (context, state) {
-    final alreadyOpen = router.routerDelegate.currentConfiguration.matches.any(
-      (match) => match.matchedLocation == state.matchedLocation,
+  bool isOpen(GoRouterState state) {
+    bool contains(List<RouteMatchBase> matches) => matches.any(
+      (match) =>
+          match.matchedLocation == state.matchedLocation ||
+          match is ShellRouteMatch && contains(match.matches),
     );
-    return alreadyOpen || state.extra == tripPaneFullPage
-        ? null
-        : tripPaneRedirect(context, state.pathParameters, task);
-  };
+    return contains(router.routerDelegate.currentConfiguration.matches);
+  }
+
+  GoRouterRedirect toRightPane(TripPaneTask task) =>
+      (context, state) => isOpen(state) || state.extra == tripPaneFullPage
+      ? null
+      : tripPaneRedirect(context, state.pathParameters, task);
+
+  String? toExpensePane(BuildContext context, GoRouterState state) =>
+      state.extra == tripPaneFullPage || isOpen(state)
+      ? null
+      : expensePaneRedirect(context, state.pathParameters);
 
   router = GoRouter(
     initialLocation: '/trips',
@@ -248,7 +259,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
         branches: [
           for (final tab in RootTab.values)
-            StatefulShellBranch(routes: [_rootTabRoute(tab, mapBuilder)]),
+            StatefulShellBranch(
+              routes: [_rootTabRoute(tab, mapBuilder, toExpensePane)],
+            ),
         ],
       ),
     ],
@@ -260,6 +273,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 GoRoute _rootTabRoute(
   RootTab tab,
   TripMapCanvasBuilder? mapBuilder,
+  GoRouterRedirect toExpensePane,
 ) => switch (tab) {
   RootTab.trips => GoRoute(
     path: tab.path,
@@ -332,8 +346,10 @@ GoRoute _rootTabRoute(
   ),
   RootTab.expense => GoRoute(
     path: tab.path,
-    builder: (context, state) =>
-        ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
+    builder: (context, state) => ExpenseScreen(
+      initialTripId: state.uri.queryParameters['tripId'],
+      paneRequest: expensePaneFromQuery(state.uri),
+    ),
     routes: [
       GoRoute(
         path: ':tripId/members',
@@ -342,11 +358,13 @@ GoRoute _rootTabRoute(
       ),
       GoRoute(
         path: ':tripId/settlement',
+        redirect: toExpensePane,
         builder: (context, state) =>
             ExpenseSettlementScreen(tripId: state.pathParameters['tripId']!),
       ),
       GoRoute(
         path: ':tripId/expenses/:expenseId',
+        redirect: toExpensePane,
         builder: (context, state) => ExpenseDetailScreen(
           tripId: state.pathParameters['tripId']!,
           expenseId: state.pathParameters['expenseId']!,

@@ -6,22 +6,20 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
+import '../../models/expense_settings.dart';
 import '../../theme/tokens.dart';
-import '../../ui/tp_button.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/swipe_to_delete.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_amount_text.dart';
 import '../../ui/tp_inline_banner.dart';
 import '../../ui/tp_more_menu.dart';
-import '../../ui/tp_settings_group.dart';
 import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 
@@ -40,7 +38,6 @@ class ExpensePopUpButton<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     required this.tooltip,
-    this.muted = false,
     this.dividerBefore = const {},
   });
 
@@ -49,18 +46,13 @@ class ExpensePopUpButton<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final String tooltip;
 
-  /// 設定列的右側值用次要色（iOS 清單列的 pull-down 值是灰字）；預設是 tint 色。
-  final bool muted;
-
   /// 這些選項前面畫分隔線（例如「未分類」與其他分類之間）。
   final Set<T> dividerBefore;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = muted
-        ? theme.colorScheme.onSurfaceVariant
-        : theme.colorScheme.primary;
+    final color = theme.colorScheme.primary;
     return TpMoreMenuButton<T>(
       tooltip: tooltip,
       onSelected: onChanged,
@@ -146,8 +138,28 @@ class ExpensePopRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final label = Text(title, style: Theme.of(context).textTheme.bodyLarge);
     if (!isLargeTextScale(context)) {
-      return TpSettingsRow(title: title, trailing: child);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          TpSpacing.s4,
+          TpSpacing.s1,
+          TpSpacing.s2,
+          TpSpacing.s1,
+        ),
+        child: Row(
+          children: [
+            label,
+            const SizedBox(width: TpSpacing.s3),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: child,
+              ),
+            ),
+          ],
+        ),
+      );
     }
     return Container(
       width: double.infinity,
@@ -159,10 +171,7 @@ class ExpensePopRow extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.bodyLarge),
-          child,
-        ],
+        children: [label, child],
       ),
     );
   }
@@ -186,7 +195,7 @@ TpTone expenseCategoryTone(ExpenseCategory? category) => switch (category) {
 String expenseTitle(LedgerExpense expense) {
   final title = expense.title;
   if (title != null && title.isNotEmpty) return title;
-  return expense.category?.label ?? '支出';
+  return '未命名支出';
 }
 
 /// 份數增減：減到 1 為止。
@@ -195,33 +204,50 @@ class ExpenseSharesStepper extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.label = '份數',
     this.minusKey,
     this.plusKey,
   });
 
   final int value;
   final ValueChanged<int> onChanged;
+
+  /// 讀屏時加在按鈕名稱前面，分得出是哪一位的。
+  final String label;
   final Key? minusKey;
   final Key? plusKey;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget button(Key? key, String tooltip, IconData icon, int? next) =>
+        IconButton(
+          key: key,
+          tooltip: tooltip,
+          onPressed: next == null ? null : () => onChanged(next),
+          icon: DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              shape: BoxShape.circle,
+            ),
+            child: SizedBox.square(dimension: 36, child: Icon(icon, size: 16)),
+          ),
+          padding: EdgeInsets.zero,
+        );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          key: minusKey,
-          tooltip: '少一份',
-          onPressed: value > 1 ? () => onChanged(value - 1) : null,
-          icon: const Icon(CupertinoIcons.minus_circle),
+        button(
+          minusKey,
+          '$label減一份',
+          CupertinoIcons.minus,
+          value > 1 ? value - 1 : null,
         ),
-        Text('$value', style: Theme.of(context).textTheme.bodyLarge),
-        IconButton(
-          key: plusKey,
-          tooltip: '多一份',
-          onPressed: () => onChanged(value + 1),
-          icon: const Icon(CupertinoIcons.plus_circle),
+        Semantics(
+          liveRegion: true,
+          child: Text('$value 份', style: Theme.of(context).textTheme.bodyLarge),
         ),
+        button(plusKey, '$label加一份', CupertinoIcons.plus, value + 1),
       ],
     );
   }
@@ -239,7 +265,7 @@ Future<bool> confirmDeleteExpense(
     context,
     source: source,
     title: '刪除「${expenseTitle(expense)}」？',
-    message: '刪除後，結算會重新計算。',
+    message: '這筆支出會從帳本永久刪除，結算也會跟著更新。',
     confirmLabel: '刪除支出',
   );
   if (!confirmed || !context.mounted) return false;
@@ -280,6 +306,12 @@ Future<bool> _submitExpenseDelete(
   }
 }
 
+String currencyName(String code, List<CurrencyOption> options) =>
+    options.where((c) => c.code == code).firstOrNull?.name ?? code;
+
+String expenseHomeLocation(String tripId) =>
+    '/expense?tripId=${Uri.encodeQueryComponent(tripId)}';
+
 String expenseSettlementLocation(String tripId) =>
     '/expense/${Uri.encodeComponent(tripId)}/settlement';
 
@@ -294,12 +326,14 @@ class ExpenseLedgerRow extends ConsumerStatefulWidget {
     super.key,
     required this.ledger,
     required this.expense,
+    required this.onOpen,
     required this.onEdit,
     required this.onCopy,
   });
 
   final ExpenseLedger ledger;
   final LedgerExpense expense;
+  final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onCopy;
 
@@ -339,6 +373,12 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
     final currencies = ref.watch(expenseCurrenciesProvider);
     final canWrite = canWriteLedger(widget.ledger);
     final part = myPart(expense, widget.ledger.myMemberId);
+    final pending =
+        ref
+            .watch(ledgerPendingIdsProvider(widget.ledger.tripId))
+            .value
+            ?.contains(expense.id) ??
+        false;
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -363,6 +403,7 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
         '${splitSummary(expense)}',
         style: secondary,
       ),
+      if (pending) Text('尚未同步', style: secondary),
     ];
     final amounts = [
       TpAmountText(
@@ -407,8 +448,7 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
           )
         : null;
     final row = InkWell(
-      onTap: () =>
-          context.push(expenseDetailLocation(widget.ledger.tripId, expense.id)),
+      onTap: widget.onOpen,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           TpSpacing.s4,
@@ -457,35 +497,6 @@ class _ExpenseLedgerRowState extends ConsumerState<ExpenseLedgerRow> {
         dismissKey: ValueKey('expense-dismiss-${expense.id}'),
         onDelete: () => _delete(TpDestructiveConfirmSource.direct),
         child: row,
-      ),
-    );
-  }
-}
-
-/// 精簡日期按鈕：顯示目前日期，按下打開日期選擇器。
-class ExpenseCompactDateButton extends StatelessWidget {
-  const ExpenseCompactDateButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.buttonKey = const ValueKey('expense-date-button'),
-  });
-
-  final String label;
-  final VoidCallback onPressed;
-  final Key buttonKey;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      label: '日期',
-      child: TpButton(
-        key: buttonKey,
-        label: label,
-        onPressed: onPressed,
-        size: TpButtonSize.value,
-        role: TpButtonRole.secondary,
       ),
     );
   }

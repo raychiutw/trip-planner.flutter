@@ -1,4 +1,5 @@
 import '../../helpers/semantics_flags.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,17 @@ ConflictRecord _conflict() => ConflictRecord(
   conflictFields: const ['title'],
   createdAt: 't',
 );
+
+class _OfflineClient extends ApiClient {
+  _OfflineClient({super.cacheStore});
+
+  @override
+  Future<void> resolveConflictKeepOurs(ConflictRecord c) async =>
+      throw DioException(
+        requestOptions: RequestOptions(path: c.path),
+        type: DioExceptionType.connectionError,
+      );
+}
 
 class _MockExpenseRepo extends Mock implements ExpenseRepository {}
 
@@ -81,7 +93,7 @@ void main() {
     expect(reads, 2);
   });
 
-  testWidgets('取消衝突選擇只捨棄 pending choice，不呼叫解決 API', (tester) async {
+  testWidgets('再點一次取消選擇；沒選任何一筆時關閉，衝突留著', (tester) async {
     final semantics = tester.ensureSemantics();
     final cache = InMemoryCacheStore();
     await cache.appendConflict(_conflict());
@@ -108,47 +120,30 @@ void main() {
 
     await tester.tap(find.text('開啟'));
     await tester.pumpAndSettle();
+    expect(find.text('已選 0 / 1 筆'), findsOneWidget);
+    expect(find.text('取消'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('conflict-keep-theirs-c1')));
     await tester.pump();
     final theirs = find.byKey(const ValueKey('conflict-keep-theirs-c1'));
     final ours = find.byKey(const ValueKey('conflict-keep-ours-c1'));
     expect(tester.isSelectedOf(theirs), isTrue);
     expect(tester.isSelectedOf(ours), isFalse);
-    // A20：已選項要有文字與勾選記號，不能只靠按鈕填色。
-    final chosen = find.byKey(const ValueKey('conflict-chosen-c1'));
-    expect(
-      find.descendant(of: chosen, matching: find.text('已選：對方的')),
-      findsOneWidget,
+    // A20：已選項要有勾選記號，不能只靠填色。
+    Finder check(Finder row) => find.descendant(
+      of: row,
+      matching: find.byIcon(CupertinoIcons.checkmark),
     );
-    expect(
-      find.descendant(
-        of: chosen,
-        matching: find.byIcon(CupertinoIcons.checkmark_circle_fill),
-      ),
-      findsOneWidget,
-    );
-    // 輔助技術：「已選」整列是一個節點，label 就是文字，勾選圖示是裝飾不另念。
-    final chosenNode = tester.getSemantics(chosen);
-    expect(chosenNode.label, '已選：對方的');
-    expect(
-      find.descendant(
-        of: chosen,
-        matching: find.byWidgetPredicate(
-          (w) => w is ExcludeSemantics && w.excluding,
-        ),
-      ),
-      findsWidgets,
-    );
+    expect(check(theirs), findsOneWidget);
+    expect(check(ours), findsNothing);
+    expect(find.text('已選 1 / 1 筆'), findsOneWidget);
     await tester.tap(ours);
     await tester.pump();
-    expect(find.text('已選：你的'), findsOneWidget);
-    expect(tester.getSemantics(chosen).label, '已選：你的');
-    expect(find.text('已選：對方的'), findsNothing);
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    await tester.tap(find.text('捨棄'));
+    expect(check(ours), findsOneWidget);
+    expect(check(theirs), findsNothing);
+    await tester.tap(ours);
+    await tester.pump();
+    expect(find.text('已選 0 / 1 筆'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('conflict-card-c1')), findsNothing);
@@ -168,7 +163,7 @@ void main() {
       },
       'members': [
         {'id': 'm-a', 'name': '阿明'},
-        {'id': 'm-b', 'name': '小美'},
+        {'id': 'm-b', 'name': '小美', 'userId': 'u-b'},
       ],
       'expenses': [
         {
@@ -183,6 +178,7 @@ void main() {
           ],
           'title': '拉麵',
           'version': 2,
+          'updatedBy': 'u-b',
         },
       ],
       'myMemberId': 'm-a',
@@ -198,7 +194,11 @@ void main() {
       );
     });
 
-    Future<void> open(WidgetTester tester, ConflictRecord conflict) async {
+    Future<void> open(
+      WidgetTester tester,
+      ConflictRecord conflict, {
+      ApiClient Function(CacheStore cache)? client,
+    }) async {
       tester.view.physicalSize = const Size(390, 844) * 3;
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -214,7 +214,9 @@ void main() {
         ProviderScope(
           overrides: [
             cacheStoreProvider.overrideWithValue(cache),
-            apiClientProvider.overrideWithValue(ApiClient(cacheStore: cache)),
+            apiClientProvider.overrideWithValue(
+              client?.call(cache) ?? ApiClient(cacheStore: cache),
+            ),
             expenseRepositoryProvider.overrideWithValue(repo),
             expenseCurrenciesProvider.overrideWithValue(const [
               Currency(code: 'JPY', decimals: 0, countries: []),
@@ -283,16 +285,53 @@ void main() {
         ),
       );
 
-      expect(inCard('s1', '雙方都改到 · 支出'), findsOneWidget);
-      expect(inCard('s1', '一蘭'), findsOneWidget);
-      expect(inCard('s1', '金額與分攤（一起選）'), findsOneWidget);
-      expect(inCard('s1', '¥2,000\n2 人均分'), findsOneWidget);
-      expect(inCard('s1', '¥1,000\n1 人指定金額'), findsOneWidget);
+      expect(inCard('s1', '一蘭 · 金額與分攤（一起選）'), findsOneWidget);
+      expect(inCard('s1', '你的：¥2,000，2 人均分'), findsOneWidget);
+      expect(inCard('s1', '小美的：¥1,000，1 人指定金額'), findsOneWidget);
       expect(inCard('s1', '名稱只有你改到，會自動合併。'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('conflict-keep-theirs-s1')),
-        findsOneWidget,
+      expect(inCard('s1', '放棄這次修改'), findsOneWidget);
+      expect(inCard('s1', '保留雲端版本，你的變更都不送出'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('conflict-discard-s1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+      await tester.pumpAndSettle();
+      expect(await cache.readConflicts(), isEmpty);
+    });
+
+    testWidgets('離線時處理失敗：說明沒處理成功，選擇還在，之後可以直接關閉', (tester) async {
+      await open(
+        tester,
+        ConflictRecord(
+          id: 's2',
+          type: 'expense.patch',
+          path: '/trips/t/expenses/e-1',
+          body: const {'title': '一蘭', 'expectedVersion': 1},
+          args: const {'id': 'e-1'},
+          cacheKey: ledgerKey,
+          ours: const {'title': '一蘭'},
+          theirs: const {'title': '豚骨拉麵'},
+          base: const {'title': '拉麵'},
+          newVersion: 2,
+          conflictFields: const ['title'],
+          createdAt: 't',
+        ),
+        client: (cache) => _OfflineClient(cacheStore: cache),
       );
+      expect(inCard('s2', '放棄這次修改'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('conflict-keep-ours-s2')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('有變更沒處理成功，請再試一次。'), findsOneWidget);
+      expect(find.text('已選 1 / 1 筆'), findsOneWidget);
+      expect(await cache.readConflicts(), hasLength(1));
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('conflict-card-s2')), findsNothing);
+      expect(await cache.readConflicts(), hasLength(1));
     });
 
     testWidgets('被拒絕、請修正：說明原因，「修正…」打開編輯，送出後移除這筆衝突', (tester) async {
@@ -328,8 +367,9 @@ void main() {
         ),
       );
 
-      expect(inCard('r1', '被拒絕、請修正 · 支出'), findsOneWidget);
-      expect(inCard('r1', '藥妝店'), findsOneWidget);
+      expect(inCard('r1', '藥妝店 · 被拒絕、請修正'), findsOneWidget);
+      expect(inCard('r1', '你離線時記的'), findsOneWidget);
+      expect(inCard('r1', '捨棄這筆'), findsOneWidget);
       expect(inCard('r1', 'KRW 38000 · 小美付 · 2 人均分'), findsOneWidget);
       expect(
         inCard('r1', '幣別「KRW」已不在這趟行程的旅行幣別裡，這筆沒有存進去。修正後再送出，或捨棄這筆。'),
@@ -466,11 +506,10 @@ void main() {
         ),
       );
 
-      expect(inCard('d1', '刪除與修改衝突 · 支出'), findsOneWidget);
-      expect(inCard('d1', '拉麵'), findsOneWidget);
-      expect(inCard('d1', '刪除這筆'), findsOneWidget);
-      expect(inCard('d1', '¥1,800\n2 人均分'), findsOneWidget);
+      expect(inCard('d1', '拉麵 · 刪除與修改衝突'), findsOneWidget);
       expect(inCard('d1', '仍要刪除'), findsOneWidget);
+      expect(inCard('d1', '保留小美的'), findsOneWidget);
+      expect(inCard('d1', '¥1,800，2 人均分'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('conflict-keep-theirs-d1')));
       await tester.pump();
@@ -501,7 +540,7 @@ void main() {
         ),
       );
 
-      expect(inCard('d2', '被拒絕、請修正 · 分帳成員'), findsOneWidget);
+      expect(inCard('d2', '小美 · 被拒絕、請修正'), findsOneWidget);
       expect(
         inCard('d2', '這位分帳成員已被支出或還款引用，不能刪除。不想再分到新支出，可以改用「取消新支出預設包含」。'),
         findsOneWidget,
@@ -512,6 +551,30 @@ void main() {
 
       expect(find.byKey(const ValueKey('conflict-card-d2')), findsNothing);
       expect(await cache.readConflicts(), hasLength(1));
+    });
+
+    testWidgets('沒有衝突時說明都已同步', (tester) async {
+      await open(
+        tester,
+        ConflictRecord(
+          id: 'g1',
+          type: 'expense.patch',
+          path: '/trips/t/expenses/e-1',
+          body: const {'title': '一蘭'},
+          args: const {'id': 'e-1'},
+          cacheKey: ledgerKey,
+          ours: const {'title': '一蘭'},
+          theirs: const {'title': '豚骨拉麵'},
+          newVersion: 2,
+          conflictFields: const ['title'],
+          createdAt: 't',
+        ),
+      );
+      await cache.removeConflict('g1');
+      await tester.pumpAndSettle();
+
+      expect(find.text('沒有待處理的衝突'), findsOneWidget);
+      expect(find.text('所有變更都已同步。'), findsOneWidget);
     });
   });
 }
