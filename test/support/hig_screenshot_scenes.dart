@@ -699,7 +699,53 @@ List<HigScene> higPadScenes() => [
     },
     proof: () => _inRightPane(find.text('異動紀錄')),
   ),
-  const HigScene('pad-map', '#768', location: '/trips/okinawa/map'),
+  HigScene(
+    'pad-pane-from-health',
+    '#768',
+    location: '/trips/okinawa',
+    stub: (f) {
+      _entryDetailOk(f);
+      _poiHealthOk(f);
+      when(() => f.fixture.trips.fetchHealthReport(any())).thenAnswer(
+        (_) async => const TripHealthReport(
+          tripId: 'okinawa',
+          userId: 'u-1',
+          status: TripHealthStatus.completed,
+          createdAt: '2026-10-10T00:00:00Z',
+          completedAt: '2026-10-10T00:01:00Z',
+          findings: [
+            TripHealthFinding(
+              severity: TripHealthSeverity.high,
+              title: '停留時間太短',
+              description: '只停留一小時。',
+              actionTarget: TripHealthActionTarget(day: 1, entryId: 11),
+            ),
+          ],
+        ),
+      );
+    },
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-actions-menu');
+      await _tapKey(tester, 'trip-action-health');
+      await _tapText(tester, '停留時間太短');
+      expect(find.text('停留時間太短'), findsNothing);
+    },
+    proof: () => _inRightPane(find.text('管理地點')),
+  ),
+  const HigScene('pad-notes', '#768', location: '/trips/okinawa/notes'),
+  const HigScene('pad-explore', '#768', location: '/favorites/explore'),
+  const HigScene(
+    'pad-settlement',
+    '#768',
+    location: '/expense/okinawa/settlement',
+  ),
+  HigScene(
+    'pad-map',
+    '#768',
+    location: '/trips/okinawa/map',
+    stub: _day1WithTwoEntries,
+    proof: () => find.byKey(const ValueKey('entry-card-12')),
+  ),
   const HigScene('pad-expense', '#768', location: '/expense'),
   HigScene(
     'pad-ax-sidebar-3x',

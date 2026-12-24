@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../ui/tp_app_bar.dart' show TpLargeSheetNavigationScope;
+import '../ui/tp_app_bar.dart';
+import '../ui/tp_root_scaffold.dart' show TpRootSidebarScope;
 
 /// App 外殼依可用寬度分成三種版面。
 enum AppPaneLayout {
@@ -163,17 +164,31 @@ abstract final class AppRightPane {
     if (controller == null || !controller._canOpen) return false;
     if (controller.isOpen) {
       if (controller._id == id) return true;
-      if (!await controller._confirmLeave()) return true;
+      if (!await controller.requestClose()) return true;
     }
     if (controller._disposed || controller._host == null) return true;
     controller._show(id, builder);
     return true;
   }
 
+  /// 目前寬度的行程頁能不能開右欄。
+  static bool isAvailable(BuildContext context) {
+    final layout = context
+        .getInheritedWidgetOfExactType<AppRightPaneScope>()
+        ?.layout;
+    return layout != null && layout != AppPaneLayout.compact;
+  }
+
   /// 目前內容是否在右欄裡；是的話回傳右欄控制器。
   static AppRightPaneController? contentOf(BuildContext context) => context
       .getInheritedWidgetOfExactType<_AppRightPaneContentScope>()
       ?.controller;
+
+  /// 右欄第一層只有 ✕，更深一層才是返回；不在右欄時維持一般子頁。
+  static TpAppBarRole detailRole(BuildContext context) =>
+      contentOf(context) != null && (ModalRoute.of(context)?.isFirst ?? false)
+      ? TpAppBarRole.modalContent
+      : TpAppBarRole.detail;
 
   /// 在右欄內再推入一層。只能從右欄內容呼叫。
   static Future<T?> push<T>(BuildContext context, WidgetBuilder builder) {
@@ -381,8 +396,8 @@ class _PaneContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _AppRightPaneContentScope(
     controller: controller,
-    child: TpLargeSheetNavigationScope(
-      onClose: () => unawaited(controller.requestClose()),
+    child: TpRootSidebarScope(
+      onOpen: null,
       child: FocusTraversalGroup(
         child: FocusScope(
           node: controller._focusScope,
@@ -405,8 +420,12 @@ class _PaneContent extends StatelessWidget {
               bottom: clearsBottom,
               child: Navigator(
                 key: controller._navigatorKey,
-                onGenerateRoute: (_) =>
-                    MaterialPageRoute<void>(builder: controller._builder!),
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (context) => TpLargeSheetNavigationScope(
+                    onClose: () => unawaited(controller.requestClose()),
+                    child: Builder(builder: controller._builder!),
+                  ),
+                ),
               ),
             ),
           ),

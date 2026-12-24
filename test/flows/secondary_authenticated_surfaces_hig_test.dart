@@ -236,7 +236,7 @@ void main() {
       }
       if (contracts.contains(_HeaderContract.authenticatedDetail) &&
           !RegExp(
-            r'TpAppBar\([\s\S]{0,240}role:\s*TpAppBarRole\.detail',
+            r'TpAppBar\([\s\S]{0,240}role:\s*(TpAppBarRole\.detail|AppRightPane\.detailRole\(context\))',
           ).hasMatch(source)) {
         violations.add('${entry.key}: authenticated detail 缺少 detail TpAppBar');
       }
@@ -300,7 +300,7 @@ void main() {
     for (final entry in _secondaryAuthenticatedSurfaces.entries) {
       final source = File(entry.key).readAsStringSync();
       if (!RegExp(
-        r'TpAppBar\([\s\S]{0,240}role:\s*TpAppBarRole\.detail',
+        r'TpAppBar\([\s\S]{0,240}role:\s*(TpAppBarRole\.detail|AppRightPane\.detailRole\(context\))',
       ).hasMatch(source)) {
         violations.add('${entry.key}: 缺少 detail TpAppBar');
       }
@@ -348,7 +348,7 @@ void main() {
     ]) {
       expect(
         File(path).readAsStringSync(),
-        contains('accountEntry: TpAccountAvatarButton()'),
+        matches(RegExp(r'accountEntry:\s*(const )?TpAccountAvatarButton\(\)')),
         reason: path,
       );
     }

@@ -15,6 +15,7 @@ import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_sidebar_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_state_view.dart';
 import 'expense_providers.dart';
@@ -43,7 +44,7 @@ class ExpenseMembersScreen extends ConsumerWidget {
                   unawaited(showMemberFormSheet(context, ledger: ledger!)),
             ),
         ],
-      ),
+      ).withSidebarButton(),
       body: state.when(
         skipLoadingOnRefresh: true,
         skipLoadingOnReload: true,

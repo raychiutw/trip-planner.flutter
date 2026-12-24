@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr/qr.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../app/right_pane.dart';
 import '../../../api/api_client.dart' show kTriplineWebOrigin;
 import '../../../app/adaptive.dart';
 import '../../../app/adaptive_content.dart';
@@ -306,10 +307,10 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       child: Scaffold(
         // 本頁在 StatefulShellRoute 之外、沒有 root tab bar，
         // 帳號入口是這裡唯一的路徑，明文保留。
-        appBar: const TpAppBar(
-          role: TpAppBarRole.detail,
-          title: Text('分享連結'),
-          accountEntry: TpAccountAvatarButton(),
+        appBar: TpAppBar(
+          role: AppRightPane.detailRole(context),
+          title: const Text('分享連結'),
+          accountEntry: const TpAccountAvatarButton(),
         ),
         body: AppAdaptiveContent(
           maxWidth: AppContentWidth.form,

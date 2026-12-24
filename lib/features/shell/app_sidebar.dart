@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,19 +18,23 @@ import '../../ui/tp_state_view.dart';
 import '../trips/current_trip_provider.dart';
 import '../trips/trip_search.dart';
 
-/// regular 寬度的側欄：五個主分頁與行程清單。
+/// regular 寬度的側欄：五個主分頁、探索捷徑與行程清單。
 class AppSidebar extends ConsumerWidget {
   const AppSidebar({
     super.key,
     required this.selectedIndex,
     required this.onSelected,
     required this.focusNodes,
+    required this.exploreSelected,
+    required this.onExplore,
     this.onNavigated,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final List<FocusNode> focusNodes;
+  final bool exploreSelected;
+  final VoidCallback onExplore;
 
   /// 從側欄換了畫面之後呼叫；叫出來的側欄用它收起自己。
   final VoidCallback? onNavigated;
@@ -43,6 +48,10 @@ class AppSidebar extends ConsumerWidget {
         MediaQuery.textScalerOf(context).scale(_baseWidth / 10) * 10,
       ) +
       MediaQuery.paddingOf(context).left;
+
+  bool _isSelected(RootTab tab) =>
+      tab.index == selectedIndex &&
+      !(exploreSelected && tab == RootTab.favorites);
 
   void _selectTab(int index) {
     onSelected(index);
@@ -106,17 +115,27 @@ class AppSidebar extends ConsumerWidget {
                       placeholder: '搜尋行程',
                     ),
                   ),
-                  for (final tab in RootTab.values)
+                  for (final tab in RootTab.values) ...[
                     _SidebarRow(
                       key: ValueKey('sidebar-tab-${tab.label}'),
                       label: tab.label,
-                      icon: tab.index == selectedIndex
-                          ? tab.activeIcon
-                          : tab.icon,
-                      selected: tab.index == selectedIndex,
+                      icon: _isSelected(tab) ? tab.activeIcon : tab.icon,
+                      selected: _isSelected(tab),
                       focusNode: focusNodes[tab.index],
                       onTap: () => _selectTab(tab.index),
                     ),
+                    if (tab == RootTab.favorites)
+                      _SidebarRow(
+                        key: const ValueKey('sidebar-explore'),
+                        label: '探索',
+                        icon: CupertinoIcons.search,
+                        selected: exploreSelected,
+                        onTap: () {
+                          onExplore();
+                          onNavigated?.call();
+                        },
+                      ),
+                  ],
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       TpSpacing.s3,

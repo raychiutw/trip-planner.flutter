@@ -13,6 +13,7 @@ import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/irreversible_action.dart';
 import '../../app/right_pane.dart';
+import '../../app/trip_pane_link.dart';
 import '../../models/day.dart';
 import '../../models/entry.dart';
 import '../../models/poi_type.dart';
@@ -78,6 +79,7 @@ class TripTimelineScreen extends ConsumerStatefulWidget {
     required this.tripId,
     this.initialEntryId,
     this.initialDayNum,
+    this.paneRequest,
   });
 
   final String tripId;
@@ -87,6 +89,9 @@ class TripTimelineScreen extends ConsumerStatefulWidget {
 
   /// 初始聚焦的天數，用於 `/trips/:tripId?day=N` deep link。
   final int? initialDayNum;
+
+  /// 網址指定要開在右欄的工作；開啟後就從網址拿掉。
+  final TripPaneRequest? paneRequest;
 
   @override
   ConsumerState<TripTimelineScreen> createState() => _TripTimelineScreenState();
@@ -154,8 +159,49 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
         unawaited(
           ref.read(currentTripIdProvider.notifier).select(widget.tripId),
         );
+        unawaited(_openRequestedPane());
       }
     });
+  }
+
+  Future<void> _openRequestedPane() async {
+    final request = widget.paneRequest;
+    if (request == null) return;
+    final tripId = widget.tripId;
+    final entryId = request.entryId;
+    final router = GoRouter.of(context);
+    router.go(withoutTripPane(GoRouterState.of(context).uri));
+    final opened = await AppRightPane.open(
+      context,
+      id: switch (request.task) {
+        TripPaneTask.share => ('share', tripId),
+        final task => ('entry-${task.name}', tripId, entryId!),
+      },
+      builder: (_) => switch (request.task) {
+        TripPaneTask.share => ShareScreen(tripId: tripId),
+        TripPaneTask.edit => EntryEditRouteScreen(
+          tripId: tripId,
+          entryId: entryId!,
+        ),
+        TripPaneTask.move => EntryActionRouteScreen(
+          tripId: tripId,
+          entryId: entryId!,
+          action: EntryRouteAction.move,
+        ),
+        TripPaneTask.copy => EntryActionRouteScreen(
+          tripId: tripId,
+          entryId: entryId!,
+          action: EntryRouteAction.copy,
+        ),
+      },
+    );
+    if (opened) return;
+    unawaited(
+      router.push(
+        tripPaneFullPageLocation(tripId, request),
+        extra: tripPaneFullPage,
+      ),
+    );
   }
 
   @override
@@ -168,6 +214,12 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       _bodyStartDayNum = null;
       _lastIndex = null;
       _lastObservedShared = ref.read(selectedDayProvider);
+    }
+    if (widget.paneRequest != null &&
+        oldWidget.paneRequest != widget.paneRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openRequestedPane());
+      });
     }
     if (oldWidget.tripId != widget.tripId) {
       _editingTripId = null;

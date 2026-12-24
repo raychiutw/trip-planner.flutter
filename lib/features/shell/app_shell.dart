@@ -27,12 +27,20 @@ class AppShell extends StatefulWidget {
     super.key,
     required this.navigationShell,
     this.showRootTab = true,
+    this.showSidebar = true,
+    this.exploreSelected = false,
     this.accountPage,
     this.accountReturnLocation = '/trips',
   });
 
   final StatefulNavigationShell navigationShell;
   final bool showRootTab;
+
+  /// 側欄在子頁也保留；手機的分頁列另由 [showRootTab] 決定。
+  final bool showSidebar;
+  final bool exploreSelected;
+
+  static final explorePath = '${RootTab.favorites.path}/explore';
   final String? accountPage;
   final String accountReturnLocation;
 
@@ -49,6 +57,7 @@ class _AppShellState extends State<AppShell> {
 
   final _rightPane = AppRightPaneController();
   var _sidebarShown = false;
+  var _favoritesAtExplore = false;
 
   Future<void> _selectTab(BuildContext context, int selectedIndex) async {
     HapticFeedback.selectionClick();
@@ -69,6 +78,43 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// 收藏分支最上層還有未儲存內容時交給它自己確認，這次先不換畫面。
+  bool _favoritesHoldDraft() {
+    final navigator = widget
+        .navigationShell
+        .route
+        .branches[RootTab.favorites.index]
+        .navigatorKey
+        .currentState;
+    Route<Object?>? top;
+    navigator?.popUntil((route) {
+      top = route;
+      return true;
+    });
+    if (top?.popDisposition != RoutePopDisposition.doNotPop) return false;
+    widget.navigationShell.goBranch(RootTab.favorites.index);
+    unawaited(navigator!.maybePop());
+    return true;
+  }
+
+  void _selectFromSidebar(BuildContext context, int index) {
+    if (index == RootTab.favorites.index &&
+        _favoritesAtExplore &&
+        !_favoritesHoldDraft()) {
+      HapticFeedback.selectionClick();
+      widget.navigationShell.goBranch(index, initialLocation: true);
+      return;
+    }
+    unawaited(_selectTab(context, index));
+  }
+
+  void _openExplore(BuildContext context) {
+    if (widget.exploreSelected) return;
+    HapticFeedback.selectionClick();
+    if (_favoritesHoldDraft()) return;
+    context.go(AppShell.explorePath);
+  }
+
   /// 媒體背景分支:root 地圖(`/map`)。用分支的預設路由判斷,不用索引猜。
   bool get _onMediaBranch {
     final shell = widget.navigationShell;
@@ -79,7 +125,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void didUpdateWidget(covariant AppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.showRootTab) _sidebarShown = false;
+    if (!widget.showSidebar) _sidebarShown = false;
   }
 
   void _openSidebar() => setState(() => _sidebarShown = true);
@@ -91,13 +137,18 @@ class _AppShellState extends State<AppShell> {
   AppSidebar _buildSidebar(BuildContext context, {VoidCallback? onNavigated}) =>
       AppSidebar(
         selectedIndex: widget.navigationShell.currentIndex,
-        onSelected: (index) => _selectTab(context, index),
+        onSelected: (index) => _selectFromSidebar(context, index),
+        exploreSelected: widget.exploreSelected,
+        onExplore: () => _openExplore(context),
         focusNodes: _rootTabFocusNodes,
         onNavigated: onNavigated,
       );
 
   @override
   Widget build(BuildContext context) {
+    if (widget.navigationShell.currentIndex == RootTab.favorites.index) {
+      _favoritesAtExplore = widget.exploreSelected;
+    }
     final showRootTab =
         widget.showRootTab && MediaQuery.viewInsetsOf(context).bottom == 0;
     return LayoutBuilder(
@@ -106,9 +157,9 @@ class _AppShellState extends State<AppShell> {
         final compact = layout == AppPaneLayout.compact;
         final showBottomTabs = showRootTab && compact;
         final sidebarInline =
-            widget.showRootTab && layout == AppPaneLayout.wide;
+            widget.showSidebar && layout == AppPaneLayout.wide;
         final sidebarCollapsed =
-            widget.showRootTab && layout == AppPaneLayout.medium;
+            widget.showSidebar && layout == AppPaneLayout.medium;
         if (!sidebarCollapsed) _sidebarShown = false;
         final sidebarShown = sidebarCollapsed && _sidebarShown;
         return AppRightPaneScope(

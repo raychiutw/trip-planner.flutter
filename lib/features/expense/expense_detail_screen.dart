@@ -16,6 +16,7 @@ import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_sidebar_app_bar.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_state_view.dart';
 import 'expense_form_sheet.dart';
@@ -66,7 +67,7 @@ class ExpenseDetailScreen extends ConsumerWidget {
               ),
             ),
         ],
-      ),
+      ).withSidebarButton(),
       body: state.when(
         skipLoadingOnRefresh: true,
         skipLoadingOnReload: true,

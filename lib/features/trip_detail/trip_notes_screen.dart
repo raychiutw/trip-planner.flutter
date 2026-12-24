@@ -18,6 +18,7 @@ import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_sidebar_app_bar.dart';
 import '../../ui/swipe_to_delete.dart';
 import 'notes/note_edit_sheet.dart';
 import 'notes/note_field_spec.dart';
@@ -42,7 +43,10 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
   Widget build(BuildContext context) {
     final notesAsync = ref.watch(tripNotesProvider(widget.tripId));
     return Scaffold(
-      appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('行程筆記')),
+      appBar: const TpAppBar(
+        role: TpAppBarRole.detail,
+        title: Text('行程筆記'),
+      ).withSidebarButton(),
       body: AppAdaptiveContent(
         maxWidth: AppContentWidth.feed,
         contentKey: const ValueKey('trip-notes-content'),

@@ -352,6 +352,9 @@ void main() {
   });
 
   testWidgets('finding entry target 導向停留點編輯頁', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
     when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
       (_) async => const TripHealthReport(
         tripId: 'trip-1',
