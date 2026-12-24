@@ -396,7 +396,7 @@ void main() {
         ],
       ),
     );
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
     await tester.pumpAndSettle();
     final header = tester.getRect(_header);
     final surface = AppTheme.light().colorScheme.surface;
@@ -422,6 +422,25 @@ void main() {
     expect(
       at(header.bottomLeft + const Offset(80, 40)),
       const Color(0xFF123456),
+    );
+  });
+
+  testWidgets('捲到某一列時停在標題列下方，不會被蓋住', (tester) async {
+    await _open(
+      tester,
+      builder: (_) => AppFormPage.viewer(
+        title: '長內容',
+        children: [
+          for (var i = 0; i < 40; i++)
+            SizedBox(height: 60, child: Text('第$i列')),
+        ],
+      ),
+    );
+    await tester.ensureVisible(find.text('第5列'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('第5列')).top,
+      greaterThanOrEqualTo(tester.getRect(_header).bottom - 0.01),
     );
   });
 }

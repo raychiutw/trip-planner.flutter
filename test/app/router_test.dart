@@ -3144,6 +3144,37 @@ void main() {
     }
   });
 
+  testWidgets('新增行程疊在目前頁面上；直接開網址時關閉後到行程列表', (tester) async {
+    final container = _buildContainer(currentUser: _loggedInUser);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final router = container.read(appRouterProvider);
+    String location() => router.routerDelegate.currentConfiguration.uri.path;
+
+    unawaited(router.push('/new-trip'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsOneWidget);
+    expect(find.byType(TripsListScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsNothing);
+    expect(location(), '/trips');
+
+    router.go('/new-trip');
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsNothing);
+    expect(location(), '/trips');
+  });
+
   testWidgets('已登入可使用 web route aliases', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
@@ -3160,21 +3191,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CreateTripScreen), findsOneWidget);
-    final createPage = ModalRoute.of(
-      tester.element(find.byType(CreateTripScreen)),
-    )!.settings;
-    expect(createPage, isA<MaterialPage<void>>());
-    expect((createPage as MaterialPage<void>).fullscreenDialog, isTrue);
+    expect(
+      find.byKey(const ValueKey('app-large-screen-sheet')),
+      findsOneWidget,
+    );
 
     container.read(appRouterProvider).go('/edit-trip/trip-1');
     await tester.pumpAndSettle();
 
     expect(find.byType(EditTripScreen), findsOneWidget);
-    final editPage = ModalRoute.of(
-      tester.element(find.byType(EditTripScreen)),
-    )!.settings;
-    expect(editPage, isA<MaterialPage<void>>());
-    expect((editPage as MaterialPage<void>).fullscreenDialog, isTrue);
+    expect(
+      find.byKey(const ValueKey('app-large-screen-sheet')),
+      findsOneWidget,
+    );
 
     container.read(appRouterProvider).go('/account/sessions');
     await tester.pumpAndSettle();

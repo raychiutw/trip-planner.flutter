@@ -152,7 +152,12 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       case _TripMoreAction.notes:
         _openActionSheet(TripNotesScreen(tripId: tripId));
       case _TripMoreAction.editInfo:
-        _openActionSheet(EditTripScreen(tripId: tripId));
+        unawaited(
+          showAppTaskSheet<void>(
+            context,
+            builder: (_) => EditTripScreen(tripId: tripId),
+          ),
+        );
       case _TripMoreAction.print:
         _openActionSheet(TripPrintScreen(tripId: tripId));
       case _TripMoreAction.audit:

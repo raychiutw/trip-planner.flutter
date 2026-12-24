@@ -288,12 +288,21 @@ class _AppFormPageState extends State<AppFormPage> {
         body: Stack(
           children: [
             Positioned.fill(
-              child: MediaQuery(
-                data: media.copyWith(
-                  padding: media.padding.copyWith(top: headerBottom),
+              child: switch (widget.body) {
+                final body? => MediaQuery(
+                  data: media.copyWith(
+                    padding: media.padding.copyWith(top: headerBottom),
+                  ),
+                  child: body,
                 ),
-                child: widget.body ?? _list(media, headerBottom),
-              ),
+                // 清單自己讓出標題列與底部；再傳下去會讓卡片裡的月曆、清單多一段空白。
+                null => MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  removeBottom: true,
+                  child: _list(media, headerBottom),
+                ),
+              },
             ),
             Positioned(
               top: 0,
@@ -346,31 +355,41 @@ class _AppFormPageState extends State<AppFormPage> {
     );
   }
 
-  Widget _list(MediaQueryData media, double headerBottom) => ListView(
+  Widget _list(MediaQueryData media, double headerBottom) => CustomScrollView(
     controller: _scroll,
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-    padding: EdgeInsets.fromLTRB(
-      TpSpacing.s4,
-      headerBottom + TpSpacing.s2,
-      TpSpacing.s4,
-      media.padding.bottom + TpSpacing.s4,
-    ),
-    children: [
-      if (widget.error case final error?)
-        Padding(
-          padding: const EdgeInsets.only(bottom: TpSpacing.s5),
-          child: TpInlineBanner(
-            message: error,
-            action: widget.onRetry == null
-                ? null
-                : TpButton(
-                    label: '重試',
-                    onPressed: widget.busy ? null : widget.onRetry,
-                    size: TpButtonSize.inline,
-                  ),
-          ),
+    slivers: [
+      SliverPersistentHeader(
+        pinned: true,
+        delegate: _HeaderSpace(headerBottom),
+      ),
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          TpSpacing.s4,
+          TpSpacing.s2,
+          TpSpacing.s4,
+          media.padding.bottom + TpSpacing.s4,
         ),
-      ...widget.children,
+        sliver: SliverList.list(
+          children: [
+            if (widget.error case final error?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: TpSpacing.s5),
+                child: TpInlineBanner(
+                  message: error,
+                  action: widget.onRetry == null
+                      ? null
+                      : TpButton(
+                          label: '重試',
+                          onPressed: widget.busy ? null : widget.onRetry,
+                          size: TpButtonSize.inline,
+                        ),
+                ),
+              ),
+            ...widget.children,
+          ],
+        ),
+      ),
     ],
   );
 
@@ -387,4 +406,25 @@ class _AppFormPageState extends State<AppFormPage> {
       ),
     ),
   );
+}
+
+/// 清單頂端留給標題列的空白。固定在頂端，捲到某一列（鍵盤焦點、讀屏）時
+/// Flutter 會避開這段高度，那一列不會停在標題列底下。
+class _HeaderSpace extends SliverPersistentHeaderDelegate {
+  const _HeaderSpace(this.height);
+
+  final double height;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      const SizedBox.expand();
+
+  @override
+  bool shouldRebuild(_HeaderSpace oldDelegate) => height != oldDelegate.height;
 }

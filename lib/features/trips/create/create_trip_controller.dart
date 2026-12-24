@@ -29,6 +29,7 @@ class CreateTripState {
     required this.flexYear,
     required this.flexMonth,
     this.flexDayCount = 5,
+    this.name = '',
     this.description = '',
     this.countryChoices = const CountryChoices(),
     this.currencyChoice,
@@ -41,6 +42,9 @@ class CreateTripState {
   final int flexYear;
   final int flexMonth;
   final int flexDayCount;
+
+  /// 使用者自己取的行程名稱；空白時由目的地衍生。
+  final String name;
   final String description;
   final CountryChoices countryChoices;
 
@@ -104,6 +108,7 @@ class CreateTripState {
     int? flexYear,
     int? flexMonth,
     int? flexDayCount,
+    String? name,
     String? description,
     CountryChoices? countryChoices,
     CurrencyDraft? currencyChoice,
@@ -116,6 +121,7 @@ class CreateTripState {
       flexYear: flexYear ?? this.flexYear,
       flexMonth: flexMonth ?? this.flexMonth,
       flexDayCount: flexDayCount ?? this.flexDayCount,
+      name: name ?? this.name,
       description: description ?? this.description,
       countryChoices: countryChoices ?? this.countryChoices,
       currencyChoice: currencyChoice ?? this.currencyChoice,
@@ -131,6 +137,7 @@ class CreateTripState {
       flexYear == other.flexYear &&
       flexMonth == other.flexMonth &&
       flexDayCount == other.flexDayCount &&
+      name == other.name &&
       description == other.description &&
       countryChoices == other.countryChoices &&
       currencyChoice == other.currencyChoice;
@@ -150,7 +157,9 @@ class CreateTripController extends Notifier<CreateTripState> {
         final result = await ref
             .read(tripRepositoryProvider)
             .createTrip(
-              name: deriveTripName(draft.destinations),
+              name: draft.name.trim().isEmpty
+                  ? deriveTripName(draft.destinations)
+                  : draft.name.trim(),
               startDate: draft.startDate!,
               endDate: draft.endDate!,
               description: draft.description.isEmpty ? null : draft.description,
@@ -237,6 +246,7 @@ class CreateTripController extends Notifier<CreateTripState> {
       _edit(state.copyWith(flexYear: year, flexMonth: month));
   void setFlexDayCount(int n) =>
       _edit(state.copyWith(flexDayCount: n.clamp(1, 30)));
+  void setName(String s) => _edit(state.copyWith(name: s));
   void setDescription(String s) => _edit(state.copyWith(description: s));
 
   void addCountry(String code) =>
