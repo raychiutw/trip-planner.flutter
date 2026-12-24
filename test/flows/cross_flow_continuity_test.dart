@@ -406,8 +406,9 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tp-app-bar-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('app-large-sheet-close')), findsNothing);
+    await _openEntryEdit(tester, 11);
     await _keepEditing(tester);
 
     for (final title in ['選擇地點', '地點管理']) {
@@ -449,7 +450,266 @@ void main() {
         reason: title,
       );
       expect(find.byKey(const ValueKey('entry-21')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _pane,
+          matching: find.byKey(const ValueKey('tp-app-bar-back')),
+        ),
+        findsNothing,
+        reason: '$title 是第一層，不該有返回',
+      );
     }
+    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(_pane, findsNothing);
+  });
+
+  for (final size in [_padLandscape, _padPortrait]) {
+    testWidgets('停留點與分享的直接連結開在右欄，底下是同一個行程 $size', (tester) async {
+      _setView(tester, size);
+      final fixture = _signedInFixture();
+      await _pumpApp(tester, fixture);
+      final router = _routerOf(tester);
+
+      for (final (link, title) in [
+        ('/trips/okinawa/entries/21/edit', '編輯停留點'),
+        ('/trips/okinawa/entries/21/move', '移到其他 Day'),
+        ('/trips/okinawa/entries/21/copy', '複製停留點'),
+        ('/share-trip/okinawa', '分享連結'),
+        ('/trip/okinawa/stop/21/edit', '編輯停留點'),
+        ('/trips/okinawa/entries/21/edit', '編輯停留點'),
+      ]) {
+        router.go(link);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: _pane, matching: find.text(title)),
+          findsOneWidget,
+          reason: link,
+        );
+        expect(router.state.uri.path, '/trips/okinawa', reason: link);
+        expect(router.state.uri.queryParameters['pane'], isNull);
+        expect(find.byKey(const ValueKey('entry-21')), findsOneWidget);
+      }
+
+      await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+      await tester.pumpAndSettle();
+      expect(_pane, findsNothing);
+      router.go('/trips/okinawa/entries/21/edit');
+      await tester.pumpAndSettle();
+      expect(_pane, findsOneWidget, reason: '關閉後同一條連結要能再開');
+    });
+  }
+
+  testWidgets('直接連結在手機寬度維持整頁，無效的停留點仍是失效畫面', (tester) async {
+    _setView(tester, _compact);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    final router = _routerOf(tester);
+    router.go('/trips/okinawa/entries/21/move');
+    await tester.pumpAndSettle();
+    expect(_pane, findsNothing);
+    expect(find.text('移到其他 Day'), findsOneWidget);
+    expect(router.state.uri.path, '/trips/okinawa/entries/21/move');
+
+    router.go('/trips');
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = _padLandscape;
+    await tester.pumpAndSettle();
+    router.go('/trips/okinawa/entries/abc/edit');
+    await tester.pumpAndSettle();
+    expect(_pane, findsNothing);
+    expect(router.state.uri.path, '/trips/okinawa/entries/abc/edit');
+  });
+
+  testWidgets('從行程清單開分享連結，進到那個行程的右欄', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    await tester.tap(find.byKey(const ValueKey('trip-card-more-tokyo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-menu-share-tokyo')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: _pane, matching: find.text('分享連結')),
+      findsOneWidget,
+    );
+    expect(_routerOf(tester).state.uri.path, '/trips/tokyo');
+  });
+
+  testWidgets('右欄有草稿時，別的直接連結先確認', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    await _pumpApp(tester, fixture);
+    await _openOkinawaDay2(tester);
+    await _openEntryEdit(tester, 21);
+    await _typeDraft(tester, '連結前的草稿');
+    _routerOf(tester).go('/share-trip/okinawa');
+    await tester.pumpAndSettle();
+    await _keepEditing(tester);
+    expect(find.widgetWithText(TextField, '連結前的草稿'), findsOneWidget);
+    expect(_discardPrompt, findsNothing);
+  });
+
+  testWidgets('側欄的探索與收藏各自標示選中，互相切換都到得了', (tester) async {
+    _setView(tester, _padLandscape);
+    final semantics = tester.ensureSemantics();
+    final fixture = _signedInFixture();
+    when(
+      fixture.favorites.fetchFavorites,
+    ).thenAnswer((_) async => releaseSmokeFavorites);
+    await _pumpApp(tester, fixture);
+    final router = _routerOf(tester);
+    void expectSelected(String key, {required bool selected}) => expect(
+      tester
+          .getSemantics(find.byKey(ValueKey(key)))
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      selected ? Tristate.isTrue : Tristate.isFalse,
+      reason: key,
+    );
+    double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+    expect(top('sidebar-explore'), greaterThan(top('sidebar-tab-收藏')));
+    expect(top('sidebar-explore'), lessThan(top('sidebar-tab-Bot')));
+
+    Future<void> choose(String key) async {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('sidebar-explore');
+    expect(router.state.uri.path, '/favorites/explore');
+    expectSelected('sidebar-explore', selected: true);
+    expectSelected('sidebar-tab-收藏', selected: false);
+
+    await choose('sidebar-tab-行程');
+    expectSelected('sidebar-explore', selected: false);
+    await choose('sidebar-tab-收藏');
+    expect(router.state.uri.path, '/favorites');
+    expectSelected('sidebar-tab-收藏', selected: true);
+    expectSelected('sidebar-explore', selected: false);
+
+    tester.view.physicalSize = _compact;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sidebar-explore')), findsNothing);
+    expect(find.byKey(const ValueKey('root-tab-探索')), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('收起側欄時，子頁不用先返回就能叫出側欄', (tester) async {
+    _setView(tester, _padPortrait);
+    final fixture = _signedInFixture();
+    when(
+      fixture.favorites.fetchFavorites,
+    ).thenAnswer((_) async => releaseSmokeFavorites);
+    when(
+      () => fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
+    ).thenAnswer((_) async => const []);
+    await _pumpApp(tester, fixture);
+    final router = _routerOf(tester);
+    final open = find.byKey(const ValueKey('app-sidebar-open'));
+    for (final path in [
+      '/trips/okinawa/notes',
+      '/trips/okinawa/print',
+      '/trips/okinawa/audit',
+      '/favorites/explore',
+      '/expense/okinawa/settlement',
+      '/expense/okinawa/members',
+    ]) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      final back = find.byKey(const ValueKey('tp-app-bar-back'));
+      expect(back, findsOneWidget, reason: path);
+      expect(
+        tester.getRect(open).right,
+        lessThanOrEqualTo(tester.getRect(back).left),
+        reason: path,
+      );
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('app-sidebar-drawer')),
+        findsOneWidget,
+        reason: path,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, path);
+    }
+
+    tester.view.physicalSize = _compact;
+    await tester.pumpAndSettle();
+    expect(open, findsNothing);
+    tester.view.physicalSize = _padLandscape;
+    await tester.pumpAndSettle();
+    expect(open, findsNothing);
+    expect(find.byKey(const ValueKey('app-sidebar')), findsOneWidget);
+  });
+
+  testWidgets('地圖停留點在 iPad 是約 300 寬、可左右滑的卡片，手機維持整列', (tester) async {
+    _setView(tester, _padLandscape);
+    final fixture = _signedInFixture();
+    final days = [
+      TripDay(
+        id: 1,
+        dayNum: 1,
+        version: 0,
+        timeline: [
+          for (var i = 0; i < 6; i++)
+            TimelineEntry(
+              id: 300 + i,
+              sortOrder: i,
+              version: 0,
+              title: '景點 $i',
+              master: EntryPoiInfo(
+                poiId: 3000 + i,
+                name: '景點 $i',
+                lat: 26.2 + i / 100,
+                lng: 127.6,
+              ),
+            ),
+        ],
+      ),
+    ];
+    when(
+      () => fixture.trips.watchDays('okinawa'),
+    ).thenAnswer((_) => Stream.value(days));
+    when(
+      () => fixture.trips.fetchDaySummaries('okinawa'),
+    ).thenAnswer((_) async => days);
+    await _pumpApp(tester, fixture);
+    _routerOf(tester).go('/map?tripId=okinawa&day=1');
+    await tester.pumpAndSettle();
+
+    final first = find.byKey(const ValueKey('entry-card-300'));
+    final second = find.byKey(const ValueKey('entry-card-301'));
+    expect(tester.getSize(first).width, inInclusiveRange(270, 300));
+    expect(
+      tester.getTopLeft(second).dx - tester.getTopLeft(first).dx,
+      closeTo(310, 1),
+    );
+    await tester.tap(second);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('active-entry-card-301')), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('trip-map-stop-cards')),
+      const Offset(-1500, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const ValueKey('entry-card-305'))).right,
+      lessThanOrEqualTo(_padLandscape.width),
+    );
+
+    tester.view.physicalSize = _compact;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trip-map-stop-cards')), findsNothing);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      closeTo(1, 0.01),
+      reason: '縮放後停在選中的停留點',
+    );
+    expect(find.byKey(const ValueKey('active-entry-card-301')), findsOneWidget);
   });
 
   testWidgets('右欄的分享連結填到一半，換成異動紀錄前先確認', (tester) async {

@@ -22,6 +22,7 @@ import '../../../models/trip.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_sidebar_app_bar.dart';
 import '../../../ui/tp_compact_time_field.dart';
 import '../../../ui/tp_state_view.dart';
 import '../../trip_detail/trip_providers.dart';
@@ -263,7 +264,7 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
           primaryActionKey: const ValueKey('add-to-trip-submit'),
           primaryActionEnabled: canSubmit,
           onPrimaryAction: () => _submit(tripId!, dayNum!),
-        ),
+        ).withSidebarButton(),
         body: AppAdaptiveContent(
           maxWidth: AppContentWidth.form,
           child: tripsAsync.when(
@@ -546,7 +547,7 @@ class _AddToTripRouteState extends StatelessWidget {
         primaryActionLabel: '加入',
         primaryActionEnabled: false,
         onPrimaryAction: () {},
-      ),
+      ).withSidebarButton(),
       body: loading
           ? const AppListLoadingSkeleton(
               key: ValueKey('add-to-trip-route-loading'),

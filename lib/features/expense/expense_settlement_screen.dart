@@ -20,6 +20,7 @@ import '../../models/expense_settlement.dart';
 import '../../models/split_core.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_sidebar_app_bar.dart';
 import '../../ui/tp_button.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/tp_settings_group.dart';
@@ -39,7 +40,10 @@ class ExpenseSettlementScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(expenseLedgerProvider(tripId));
     return Scaffold(
-      appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('結算')),
+      appBar: const TpAppBar(
+        role: TpAppBarRole.detail,
+        title: Text('結算'),
+      ).withSidebarButton(),
       body: state.when(
         skipLoadingOnRefresh: true,
         skipLoadingOnReload: true,

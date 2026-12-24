@@ -20,6 +20,7 @@ import 'note_content_field.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_sidebar_app_bar.dart';
 import 'trip_pdf_service.dart';
 import 'trip_print_data.dart';
 import '../../models/display_format.dart';
@@ -113,7 +114,7 @@ class _TripPrintScreenState extends ConsumerState<TripPrintScreen> {
             ],
           ),
         ],
-      ),
+      ).withSidebarButton(),
       body: SafeArea(
         child: dataAsync.when(
           loading: () => Semantics(
