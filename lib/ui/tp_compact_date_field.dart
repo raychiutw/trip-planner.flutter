@@ -32,7 +32,6 @@ class TpCompactDateField extends StatefulWidget {
 
   final String label;
 
-  /// 讀屏與清除鈕用的完整名稱（「出發日期」）。
   final String? semanticLabel;
   final DateTime? value;
   final DateTime firstDate;
@@ -42,10 +41,8 @@ class TpCompactDateField extends StatefulWidget {
   final Key? buttonKey;
   final Key? clearKey;
 
-  /// 給了才可以清除。
   final VoidCallback? onCleared;
 
-  /// 還沒選日期時月曆先翻到這一天的月份；省略是本月。
   final DateTime? initialMonth;
   final bool enabled;
   final String emptyLabel;
@@ -97,24 +94,29 @@ class _TpCompactDateFieldState extends State<TpCompactDateField> {
         final today = DateUtils.dateOnly(DateTime.now());
         final month = value == null ? widget.initialMonth : null;
         final opensAt = month != null && _inRange(month) ? month : null;
-        return CalendarDatePicker(
-          initialDate: value != null && _inRange(value) ? value : null,
-          currentDate: opensAt ?? (_inRange(today) ? today : widget.firstDate),
-          calendarDelegate: opensAt == null
-              ? const GregorianCalendarDelegate()
-              : _OpensAtDelegate(opensAt),
-          firstDate: widget.firstDate,
-          lastDate: widget.lastDate,
-          onDateChanged: _changed,
-          onDisplayedMonthChanged: _paged,
+        final size = MediaQuery.sizeOf(context);
+        return MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(size: Size(size.shortestSide, size.longestSide)),
+          child: CalendarDatePicker(
+            initialDate: value != null && _inRange(value) ? value : null,
+            currentDate:
+                opensAt ?? (_inRange(today) ? today : widget.firstDate),
+            calendarDelegate: opensAt == null
+                ? const GregorianCalendarDelegate()
+                : _OpensAtDelegate(opensAt),
+            firstDate: widget.firstDate,
+            lastDate: widget.lastDate,
+            onDateChanged: _changed,
+            onDisplayedMonthChanged: _paged,
+          ),
         );
       },
     );
   }
 }
 
-/// `CalendarDatePicker` 只能用 `currentDate` 決定先翻到哪個月，但那一天會被標成
-/// 「今天」。這裡認得那個起點，不讓它被當成今天。
 class _OpensAtDelegate extends GregorianCalendarDelegate {
   const _OpensAtDelegate(this.opensAt);
 

@@ -37,7 +37,6 @@ class TpInlinePickerField extends StatefulWidget {
 
   final String label;
 
-  /// 同一頁有兩組日期時，讀屏與清除鈕用的完整名稱（「出發日期」）。
   final String? semanticLabel;
 
   /// 膠囊上的目前值。

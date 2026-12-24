@@ -57,7 +57,6 @@ class TpCompactTimeField extends StatefulWidget {
   /// 列首的欄位名（「開始」「結束」）。
   final String label;
 
-  /// 讀屏與清除鈕用的完整名稱（「出發時間」）。
   final String? semanticLabel;
 
   /// 目前的值;`null` 顯示 [emptyLabel]。

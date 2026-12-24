@@ -135,7 +135,6 @@ class TpFormRow extends StatelessWidget {
   final VoidCallback? onTap;
   final TpFormRowRole role;
 
-  /// 動作列暫時不能用時變灰，位置不動。
   final bool enabled;
   final bool emphasized;
 
@@ -288,7 +287,6 @@ class TpFormChoiceRow extends StatelessWidget {
 
 const _inputLabelWidth = 88.0;
 
-/// 卡片裡的輸入列：名稱固定在左，輸入在右；大字級時改成上下。點名稱也會開始輸入。
 class TpFormInputRow extends StatelessWidget {
   const TpFormInputRow({
     super.key,
@@ -312,7 +310,6 @@ class TpFormInputRow extends StatelessWidget {
   final TextEditingController controller;
   final String label;
 
-  /// 讀屏名稱；同一頁有兩個「機場」時用來分辨。
   final String? semanticLabel;
   final String hint;
   final FocusNode? focusNode;

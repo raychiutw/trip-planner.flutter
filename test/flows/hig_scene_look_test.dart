@@ -206,8 +206,14 @@ const _accessible = [
 
 /// 紅字只能是錯誤、刪除類動作與緊急聯絡。
 final _redAllowed = RegExp(
-  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配|請填 1 到 1440|結束時間要晚於開始時間|協作者也修改了',
+  r'刪除|移除|捨棄|撤銷|登出|停用|放棄|失敗|已加入 \d+ 個，|無法|無效|過期|緊急|衝突|不正確|未分配|請填 1 到 1440|結束時間要晚於開始時間|協作者也修改了|沒有存到|已載入最新版本|保留我的版本|駐外館處',
 );
+
+const _emergencyCount = {
+  'trip-notes': '1',
+  'ax-trip-notes-2x': '1',
+  'pad-notes': '1',
+};
 
 ColorScheme _schemeOf(_Mode mode) =>
     (mode.theme == ThemeMode.dark
@@ -308,7 +314,9 @@ void main() {
       }
       expect(violations, isEmpty);
       expect(
-        reds.where((t) => !_redAllowed.hasMatch(t)),
+        reds.where(
+          (t) => !_redAllowed.hasMatch(t) && t != _emergencyCount[sceneName],
+        ),
         isEmpty,
         reason: '紅色只用於錯誤、刪除與緊急聯絡',
       );

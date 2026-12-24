@@ -63,7 +63,6 @@ import 'package:tripline/models/trip_member.dart';
 import 'package:tripline/models/trip_share.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/ui/tp_app_bar.dart' show TpToolbarDoneButton;
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
@@ -896,8 +895,9 @@ List<HigScene> higPadScenes() => [
     '#763',
     location: '/trips/okinawa/notes/flights',
     act: (tester, f) async {
-      await _tapKey(tester, 'note-row-flights-1');
-      await _tapKey(tester, 'note-date-depart_at');
+      await _tapKey(tester, 'note-add-flights');
+      await tester.tap(find.byKey(const ValueKey('note-date-depart_at')));
+      await higSettle(tester);
     },
     proof: () => find.byType(CalendarDatePicker),
   ),
@@ -3378,7 +3378,8 @@ List<HigScene> higScenes() => [
     location: '/trips/okinawa/notes/flights',
     act: (tester, f) async {
       await _tapKey(tester, 'note-row-flights-1');
-      await _tapKey(tester, 'note-time-depart_at');
+      await tester.tap(find.byKey(const ValueKey('note-time-depart_at')));
+      await higSettle(tester);
     },
     proof: () => find.byWidgetPredicate(
       (w) => w is CupertinoDatePicker && w.mode == CupertinoDatePickerMode.time,

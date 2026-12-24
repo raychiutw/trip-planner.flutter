@@ -61,7 +61,6 @@ class TravelPill extends StatelessWidget {
     _ => null,
   };
 
-  /// 交通方式的圖示；時間軸與交通方式清單共用。
   static Widget iconFor(String type, {double size = 24, Color? color}) =>
       switch (glyphForType(type)) {
         final glyph? => TpTransitIcon(glyph: glyph, size: size, color: color),

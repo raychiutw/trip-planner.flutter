@@ -23,7 +23,6 @@ import '../trip_providers.dart';
 import 'keep_my_version_confirm.dart';
 import 'travel_pill.dart';
 
-/// 開啟交通方式視窗：手機在底部，iPad 置中。
 Future<void> showTravelEditSheet(
   BuildContext context, {
   required String tripId,
@@ -56,7 +55,6 @@ Future<void> showTravelEditSheet(
   );
 }
 
-/// 交通方式編輯：固定方式可自動估算並覆寫分鐘；「其他」需填名稱與 1–1440 分鐘。
 /// 有 segment 時走 OCC PATCH；缺 segment row 時以 from/to entry pair 建立。
 class TravelEditSheet extends ConsumerStatefulWidget {
   const TravelEditSheet({
@@ -85,14 +83,12 @@ class TravelEditSheet extends ConsumerStatefulWidget {
   final String? fromName;
   final String? toName;
 
-  /// 時間軸上這一段的狀況（重算中、缺座標）；目前的方式沒有改時照樣說明。
   final String? statusLabel;
 
   @override
   ConsumerState<TravelEditSheet> createState() => _TravelEditSheetState();
 }
 
-/// 表單內容；拿來和打開時比較有沒有改過。
 typedef _Choice = ({
   String? methodKey,
   bool noTravel,
@@ -102,7 +98,6 @@ typedef _Choice = ({
 });
 
 class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
-  /// 還沒建立、時間軸也沒有資料時是 null：不替使用者預選。
   late String? _methodKey;
   late bool _noTravel;
   late bool _manual;
@@ -184,7 +179,6 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
 
   bool get _canSubmit => !_submitting && !_waitingForFresh && _complete;
 
-  /// 換方式就清掉手動分鐘，避免鎖到新方式；選回打開時的那一種才還原。
   void _selectMethod(String key) {
     final back = key == _initial.methodKey;
     final same = key == _methodKey;
@@ -319,7 +313,6 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
           fallback: '目前無法儲存，請稍後再試。',
         );
 
-  /// 小字：距離與來源；沒有資料時說明狀況。
   String get _status {
     if (_noTravel) return '不計算路程';
     if (_methodKey == null) return '選好方式後會自動計算';
@@ -340,7 +333,6 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
 
   int? get _storedMin => widget.segment?.min ?? widget.travel?.min;
 
-  /// 這段路的距離只對打開時的方式有效。
   String? get _distanceText {
     if (_methodKey != _initial.methodKey) return null;
     final meters = widget.segment?.distanceM ?? widget.travel?.distanceM;

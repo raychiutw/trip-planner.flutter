@@ -138,7 +138,6 @@ List<NoteContentSection> projectTripNotes(TripNotes notes) => List.unmodifiable(
   ].where((section) => section.rows.isNotEmpty),
 );
 
-/// 撥打用的網址；不是電話號碼時是 null。
 Uri? noteTelUri(String value) {
   final number = value.replaceAll(RegExp(r'[\s().-]'), '');
   return RegExp(r'^\+?[0-9]+$').hasMatch(number)

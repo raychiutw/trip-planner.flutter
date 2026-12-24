@@ -69,7 +69,6 @@ class NoteContentFieldView extends StatelessWidget {
   }
 }
 
-/// 用外部 App 開啟筆記裡的連結或電話；開不了時說明並可重試。
 Future<void> openNoteLink(BuildContext context, Uri uri) async {
   if (!context.mounted) return;
   try {

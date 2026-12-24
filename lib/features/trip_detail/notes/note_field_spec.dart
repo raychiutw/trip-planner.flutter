@@ -1,4 +1,3 @@
-/// 筆記五類的欄位、分組與清單文字；編輯視窗與清單都照這份畫（與 Web `noteForms.ts` 相同）。
 /// key 與後端白名單 + model.toEditFields 一致。
 library;
 
@@ -32,10 +31,8 @@ class NoteFieldSpec {
   final String label;
   final NoteFieldType type;
 
-  /// 離開分組也看得懂的名稱（「出發機場」）；沒給就是 [label]。
   final String? name;
 
-  /// 空白時的提示；沒給就依 [required] 寫「必填」或「選填」。
   final String? hint;
 
   String get fullName => name ?? label;
@@ -62,7 +59,6 @@ class NoteFieldSpec {
   final bool autocorrect;
 }
 
-/// 表單的一張卡片；[title] 省略時沒有標題。
 class NoteFieldGroup {
   const NoteFieldGroup(this.fields, {this.title});
 
@@ -220,7 +216,6 @@ List<NoteFieldSpec> noteSectionSpecs(NoteSection section) => [
   for (final group in noteSectionGroups[section]!) ...group.fields,
 ];
 
-/// 必填都有值；航班是航空公司與航班編號至少一個。
 bool noteFieldsComplete(NoteSection section, Map<String, dynamic> fields) =>
     noteSectionSpecs(
       section,
@@ -234,7 +229,6 @@ String _text(Map<String, dynamic> fields, String key) =>
 
 typedef NoteDateTime = ({String date, String time});
 
-/// 後端字串拆成日期與時間；只填其中一個時另一個是空字串。
 NoteDateTime splitNoteDateTime(String value) {
   final match = RegExp(
     r'^(\d{4}-\d{2}-\d{2})?(?:[T ]?(\d{1,2}:\d{2}).*)?$',
@@ -253,7 +247,6 @@ TimeOfDay? noteTimeOfDay(String time) {
       : null;
 }
 
-/// 清單用的短日期與時間，例如 `7/1 08:20`；12／24 小時制跟隨系統。
 String _shortDateTime(BuildContext context, String value) {
   final (:date, :time) = splitNoteDateTime(value);
   return [
@@ -281,13 +274,11 @@ String _noteTitle(NoteSection section, Map<String, dynamic> fields) =>
       NoteSection.reservations || NoteSection.pretrip => _text(fields, 'title'),
     };
 
-/// 這一列叫什麼；清單、總覽與刪除確認共用。
 String noteRowName(NoteSection section, NoteRow row) {
   final title = _noteTitle(section, row.fields);
   return title.isEmpty ? '未命名${noteSectionTitles[section]}' : title;
 }
 
-/// 清單第二行。
 String noteRowDetail(BuildContext context, NoteSection section, NoteRow row) {
   final fields = row.fields;
   switch (section) {
@@ -329,7 +320,6 @@ String _stay(String from, String to) {
   return _join(['${short(from)} – ${short(to)}', if (nights > 0) '$nights 晚']);
 }
 
-/// 檢視成員沒有表單可以點開，清單直接列出有填的欄位。
 List<String> noteFilledLines(
   BuildContext context,
   NoteSection section,

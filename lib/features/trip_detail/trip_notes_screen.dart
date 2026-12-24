@@ -32,7 +32,6 @@ import 'reorder_helpers.dart';
 import 'trip_providers.dart';
 import 'widgets/reorderable_row.dart';
 
-/// 行程筆記：先看五類總覽方塊，[section] 給了就是那一類的清單。
 class TripNotesScreen extends ConsumerStatefulWidget {
   const TripNotesScreen({super.key, required this.tripId, this.section});
 
@@ -215,7 +214,6 @@ _SectionLook _lookOf(BuildContext context, NoteSection section) {
   };
 }
 
-/// 五類方塊：手機兩欄、寬的三欄，大字級一欄。
 class _Overview extends StatelessWidget {
   const _Overview({required this.tripId, required this.notes});
 
@@ -348,7 +346,6 @@ class _Tile extends StatelessWidget {
   }
 }
 
-/// 單類清單：可編輯的人點一列開視窗、拖把手排序、左滑刪除；檢視成員只看內容。
 class _SectionList extends ConsumerWidget {
   const _SectionList({
     required this.tripId,

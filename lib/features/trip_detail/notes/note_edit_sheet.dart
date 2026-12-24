@@ -24,9 +24,6 @@ import '../trip_providers.dart';
 import '../widgets/keep_my_version_confirm.dart';
 import 'note_field_spec.dart';
 
-/// 開啟筆記的新增／編輯視窗：手機在底部，iPad 置中。
-///
-/// [row] 省略是新增；[month] 是日期還沒填時月曆先翻到的月份。
 Future<void> showNoteEditSheet(
   BuildContext context, {
   required String tripId,
@@ -39,7 +36,6 @@ Future<void> showNoteEditSheet(
       NoteEditSheet(tripId: tripId, section: section, row: row, month: month),
 );
 
-/// 筆記表單：依 [noteSectionGroups] 畫欄位，五類共用。按 ✓ 才儲存，只送改過的欄位。
 class NoteEditSheet extends ConsumerStatefulWidget {
   const NoteEditSheet({
     super.key,
@@ -176,7 +172,6 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
         await repo.createNote(
           widget.section,
           tripId: widget.tripId,
-          // 另存時連表單上不顯示的欄位（行前須知的分類）一起留著。
           fields: {...?row?.fields, ..._collect()},
         );
       }
@@ -202,7 +197,6 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
     );
   }
 
-  /// 對方也改了同一欄才問；改到不同欄位就直接合併。
   Future<bool> _confirmOverwrite(Map<String, dynamic> changed) async {
     final fresh = _freshRow?.fields;
     if (fresh == null) return true;

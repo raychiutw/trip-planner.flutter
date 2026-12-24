@@ -148,7 +148,6 @@ class AppFormPage extends StatefulWidget {
   final String? error;
   final VoidCallback? onRetry;
 
-  /// 錯誤旁那顆按鈕的字；不是單純重送時才需要改。
   final String retryLabel;
   final VoidCallback? onDone;
   final Key? doneKey;

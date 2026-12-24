@@ -346,7 +346,6 @@ class TripEmergencyContact {
   };
 }
 
-/// 五類共用的一列：編輯要送的欄位、OCC 版本與維護者。
 class NoteRow {
   const NoteRow({
     required this.id,
@@ -360,7 +359,6 @@ class NoteRow {
   final int id;
   final int version;
 
-  /// snake_case 欄位，含表單上不顯示的（行前須知的 `section`）。
   final Map<String, dynamic> fields;
   final NoteBotSource? botSource;
   final bool managedByAi;
@@ -385,7 +383,6 @@ class TripNotes {
   final List<TripPretripNote> pretripNotes;
   final List<TripEmergencyContact> emergencyContacts;
 
-  /// 某一類的每一列；清單與編輯視窗共用。
   List<NoteRow> rows(NoteSection section) => switch (section) {
     NoteSection.flights => [
       for (final row in flights)
