@@ -6,6 +6,7 @@ import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_tap_target.dart';
 import '../../theme/button_styles.dart';
+import 'trip_search.dart';
 
 /// 下拉箭頭相對標題的不透明度 —— 次要提示，比標題淡一階。
 const double _chevronOpacity = 0.6;
@@ -192,16 +193,7 @@ class _TripPickerSheetState extends State<_TripPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final query = _query.trim().toLowerCase();
-    final trips = query.isEmpty
-        ? widget.trips
-        : widget.trips
-              .where(
-                (trip) =>
-                    _title(trip).toLowerCase().contains(query) ||
-                    trip.name.toLowerCase().contains(query),
-              )
-              .toList();
+    final trips = searchTrips(widget.trips, _query);
     final colors = Theme.of(context).colorScheme;
 
     return Column(

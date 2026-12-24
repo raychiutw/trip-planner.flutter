@@ -80,6 +80,7 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
   final _search = TextEditingController();
   List<PoiSearchResult> _results = const [];
   bool _searching = false;
+  int _searchRequest = 0;
 
   /// 搜尋回饋:null 表示沒有要提示的狀態。
   String? _searchStatus;
@@ -94,6 +95,7 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
     if (!widget.enabled) return;
     final q = _search.text.trim();
     if (q.length < 2) return;
+    final request = ++_searchRequest;
     setState(() {
       _searching = true;
       _searchStatus = null;
@@ -102,22 +104,33 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
       final r = await ref
           .read(poiRepositoryProvider)
           .searchPois(q: q, region: '全部地區');
-      if (mounted) {
+      if (mounted && request == _searchRequest) {
         setState(() {
           _results = r;
           _searchStatus = r.isEmpty ? '找不到符合的地點' : null;
         });
       }
     } on Exception catch (error) {
-      if (mounted) {
+      if (mounted && request == _searchRequest) {
         setState(() {
           _results = const [];
           _searchStatus = mapsQuotaMessage(error) ?? '搜尋失敗，請稍後再試';
         });
       }
     } finally {
-      if (mounted) setState(() => _searching = false);
+      if (mounted && request == _searchRequest) {
+        setState(() => _searching = false);
+      }
     }
+  }
+
+  void _reset() {
+    _searchRequest++;
+    setState(() {
+      _results = const [];
+      _searching = false;
+      _searchStatus = null;
+    });
   }
 
   bool _isSelected(DestinationInput d) =>
@@ -166,6 +179,9 @@ class _DestinationPickerState extends ConsumerState<DestinationPicker> {
           controller: _search,
           // 大字級下單行放不下完整提示，縮短提示而不是截斷。
           placeholder: isLargeTextScale(context) ? '搜尋地點' : '搜尋城市或景點',
+          onChanged: (value) {
+            if (value.isEmpty) _reset();
+          },
           onSubmitted: (_) => _run(),
         ),
         const SizedBox(height: TpSpacing.s4),

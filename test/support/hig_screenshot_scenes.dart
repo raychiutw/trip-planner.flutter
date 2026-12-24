@@ -543,6 +543,31 @@ const higPadSizes = [Size(834, 1194), Size(1194, 834)];
 List<HigScene> higPadScenes() => [
   const HigScene('pad-trips-list', '#768', location: '/trips'),
   HigScene(
+    'pad-trips-search',
+    'flutter#755',
+    location: '/trips',
+    act: (tester, f) async {
+      await _showSidebar(tester, f);
+      await _searchTrips(tester, '東京');
+    },
+    proof: () => find.byTooltip('結束搜尋'),
+  ),
+  HigScene(
+    'pad-trips-search-condition',
+    'flutter#755',
+    location: '/trips',
+    act: (tester, f) async {
+      await _showSidebar(tester, f);
+      await _searchTrips(tester, '東京');
+      await tester.tapAt(
+        tester.getBottomRight(find.byType(Scaffold).first) -
+            const Offset(20, 200),
+      );
+      await higSettle(tester);
+    },
+    proof: () => find.byKey(const ValueKey('trips-search-condition')),
+  ),
+  HigScene(
     'pad-sidebar',
     '#768',
     location: '/trips/okinawa',
@@ -731,6 +756,15 @@ Future<void> runHigScene(
     expect(proof(), findsWidgets, reason: '場景 ${scene.name} 沒有渲染出預期畫面');
   }
   await capture(scene.name);
+}
+
+Future<void> _searchTrips(WidgetTester tester, String query) async {
+  await _tapKey(tester, 'trips-search-field');
+  await tester.enterText(
+    find.byKey(const ValueKey('trips-search-field')),
+    query,
+  );
+  await higSettle(tester);
 }
 
 Future<void> _tapKey(WidgetTester tester, String key) async {
@@ -1259,6 +1293,13 @@ List<HigScene> higScenes() => [
   // ── 行程列表／建立／編輯 ──
   const HigScene('trips-list', '#426 #427', location: '/trips'),
   HigScene(
+    'trips-list-searching',
+    'flutter#755',
+    location: '/trips',
+    act: (tester, f) async => _searchTrips(tester, '東京'),
+    proof: () => find.byTooltip('結束搜尋'),
+  ),
+  HigScene(
     'trips-list-load-failed',
     '#418',
     location: '/trips',
@@ -1476,6 +1517,13 @@ List<HigScene> higScenes() => [
   // ── 行程詳情 ──
   const HigScene('trip-timeline', '#421 #423', location: '/trips/okinawa'),
   const HigScene('trip-map', '#418', location: '/trips/okinawa/map'),
+  HigScene(
+    'trip-switcher',
+    'flutter#755',
+    location: '/trips/okinawa/map',
+    act: (tester, f) async => _tapKey(tester, 'trip-title-button'),
+    proof: () => find.byKey(const ValueKey('trip-picker-search')),
+  ),
   HigScene(
     'trip-map-type-menu',
     '#762',

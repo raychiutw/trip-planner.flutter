@@ -352,6 +352,8 @@ void main() {
   });
 
   testWidgets('finding entry target 導向停留點編輯頁', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
       (_) async => const TripHealthReport(
         tripId: 'trip-1',

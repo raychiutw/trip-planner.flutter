@@ -72,6 +72,31 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('搜尋欄在內容最上方，地區與分類在下方；離開搜尋不改地區', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('explore-search-field'));
+    final region = find.text('全部地區 ▾');
+    expect(tester.getRect(field).bottom, lessThan(tester.getRect(region).top));
+    expect(
+      tester.getRect(region).bottom,
+      lessThan(
+        tester.getRect(find.byKey(const ValueKey('explore-category-all'))).top,
+      ),
+    );
+
+    await tester.tap(region);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('沖繩'));
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pump();
+    await tester.tap(find.byTooltip('結束搜尋'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CupertinoSearchTextField>(field).controller!.text, '');
+    expect(find.text('沖繩 ▾'), findsOneWidget);
+  });
+
   testWidgets('AX 字級分類 chip 列高度跟著字級放大,文字不被裁切', (tester) async {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;

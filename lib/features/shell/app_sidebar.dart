@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/adaptive.dart';
 import '../../app/my_trips.dart';
 import '../trips/trip_card.dart';
 import '../../app/right_pane.dart';
@@ -15,6 +16,7 @@ import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_state_view.dart';
 import '../trips/current_trip_provider.dart';
+import '../trips/trip_search.dart';
 
 /// regular 寬度的側欄：五個主分頁、探索捷徑與行程清單。
 class AppSidebar extends ConsumerWidget {
@@ -105,6 +107,14 @@ class AppSidebar extends ConsumerWidget {
                   vertical: TpSpacing.s3,
                 ),
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: TpSpacing.s2),
+                    child: AppSearchField(
+                      fieldKey: const ValueKey('trips-search-field'),
+                      controller: ref.watch(tripSearchControllerProvider),
+                      placeholder: '搜尋行程',
+                    ),
+                  ),
                   for (final tab in RootTab.values) ...[
                     _SidebarRow(
                       key: ValueKey('sidebar-tab-${tab.label}'),
@@ -172,12 +182,13 @@ class AppSidebar extends ConsumerWidget {
     WidgetRef ref,
     List<TripSummary> trips,
   ) {
-    if (trips.isEmpty) {
+    final matches = searchTrips(trips, ref.watch(tripSearchQueryProvider));
+    if (matches.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s3),
           child: Text(
-            '尚無行程',
+            trips.isEmpty ? '尚無行程' : '找不到行程',
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -190,7 +201,7 @@ class AppSidebar extends ConsumerWidget {
       ref.watch(currentTripIdProvider).value,
     )?.tripId;
     return [
-      for (final trip in trips)
+      for (final trip in matches)
         _SidebarRow(
           key: ValueKey('trip-sidebar-item-${trip.tripId}'),
           label: trip.displayTitle,

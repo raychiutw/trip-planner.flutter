@@ -17,6 +17,7 @@ import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/clock.dart';
 import '../../app/my_trips.dart';
+import '../../app/right_pane.dart';
 import '../../models/display_format.dart';
 import '../../models/trip.dart';
 import '../../models/trip_countdown.dart';
@@ -33,6 +34,7 @@ import 'current_trip_provider.dart';
 import 'next_trip.dart';
 import 'trip_archive.dart';
 import 'trip_card.dart';
+import 'trip_search.dart';
 
 const int _maxTripImportChars = 512 * 1024;
 
@@ -171,8 +173,6 @@ class TripsListScreen extends ConsumerStatefulWidget {
 }
 
 class _TripsListScreenState extends ConsumerState<TripsListScreen> {
-  final _searchController = TextEditingController();
-  String _query = '';
   TripSortOrder _sortOrder = TripSortOrder.defaultOrder;
   TripFilter _filterTab = TripFilter.all;
   bool _isImporting = false;
@@ -182,22 +182,6 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
 
   /// 每張卡一份，讓「⋯」與長按開同一份選單。
   final Map<String, TpMoreMenuController> _tripMenuControllers = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController.addListener(() {
-      setState(() {
-        _query = _searchController.text;
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
 
   /// 篩選分頁:全部 / 我的(ownerUserId == 當前 user)/ 共編(ownerUserId != 當前 user)
   /// 皆只算未歸檔;已歸檔列出 archivedAt 非 null 的行程。
@@ -228,19 +212,6 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
       case TripFilter.archived:
         throw StateError('Handled above');
     }
-  }
-
-  /// 關鍵字搜尋(displayTitle / name)。
-  List<TripSummary> _search(List<TripSummary> trips) {
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return trips;
-    return trips
-        .where(
-          (t) =>
-              t.displayTitle.toLowerCase().contains(q) ||
-              t.name.toLowerCase().contains(q),
-        )
-        .toList();
   }
 
   /// 在 filter + search 之後套用排序。
@@ -287,6 +258,11 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
     final myTripsAsync = ref.watch(myTripsProvider);
     final currentUserId = ref.watch(authStateProvider).value?.id;
     final theme = Theme.of(context);
+    final searchController = ref.watch(tripSearchControllerProvider);
+    final query = ref.watch(tripSearchQueryProvider);
+    final searchInSidebar =
+        (AppRightPaneScope.maybeOf(context)?.layout ?? AppPaneLayout.compact) !=
+        AppPaneLayout.compact;
 
     return TpRootScaffold(
       header: TpRootHeaderConfig(
@@ -345,19 +321,20 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
           SliverToBoxAdapter(
             child: Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    TpSpacing.s4,
-                    TpSpacing.s2,
-                    TpSpacing.s4,
-                    TpSpacing.s2,
+                if (!searchInSidebar)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      TpSpacing.s4,
+                      TpSpacing.s2,
+                      TpSpacing.s4,
+                      TpSpacing.s2,
+                    ),
+                    child: AppSearchField(
+                      fieldKey: const ValueKey('trips-search-field'),
+                      controller: searchController,
+                      placeholder: '搜尋行程',
+                    ),
                   ),
-                  child: AppSearchField(
-                    fieldKey: const ValueKey('trips-search-field'),
-                    controller: _searchController,
-                    placeholder: '搜尋行程',
-                  ),
-                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     TpSpacing.s4,
@@ -380,6 +357,30 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
                     },
                   ),
                 ),
+                if (searchInSidebar && query.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: TpSpacing.s4,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: const ValueKey('trips-search-condition'),
+                        onPressed: searchController.clear,
+                        iconAlignment: IconAlignment.end,
+                        icon: const Icon(
+                          CupertinoIcons.xmark,
+                          size: 16,
+                          semanticLabel: '清除搜尋',
+                        ),
+                        label: Text(
+                          '搜尋「$query」',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -433,7 +434,10 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
             .toList();
         // 串接:filter(分頁) → search(關鍵字) → sort(排序)。
         final filtered = _sort(
-          _search(_filterByTab(visibleTrips, currentUserId)),
+          searchTrips(
+            _filterByTab(visibleTrips, currentUserId),
+            ref.watch(tripSearchQueryProvider),
+          ),
         );
         if (visibleTrips.isEmpty) {
           return const [
@@ -444,7 +448,9 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
           return [
             SliverFillRemaining(
               hasScrollBody: false,
-              child: _filterTab == TripFilter.archived && _query.trim().isEmpty
+              child:
+                  _filterTab == TripFilter.archived &&
+                      ref.watch(tripSearchQueryProvider).isEmpty
                   ? _buildNoArchived(theme)
                   : _buildNoResults(theme),
             ),
@@ -639,9 +645,9 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            if (_query.trim().isNotEmpty)
+            if (ref.watch(tripSearchQueryProvider).isNotEmpty)
               TextButton(
-                onPressed: _searchController.clear,
+                onPressed: ref.watch(tripSearchControllerProvider).clear,
                 child: const Text('清除搜尋'),
               ),
           ],

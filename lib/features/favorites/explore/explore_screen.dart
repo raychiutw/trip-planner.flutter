@@ -134,15 +134,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 TpSpacing.s4,
                 TpSpacing.s2,
                 TpSpacing.s4,
-                0,
+                TpSpacing.s2,
               ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _regionPill(state.region),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(TpSpacing.s4),
               child: Column(
                 children: [
                   AppSearchField(
@@ -159,6 +152,18 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     const TpProgressBar(height: 2, semanticLabel: '搜尋中'),
                   ],
                 ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                TpSpacing.s4,
+                0,
+                TpSpacing.s4,
+                TpSpacing.s2,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _regionPill(state.region),
               ),
             ),
             SizedBox(
