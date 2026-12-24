@@ -1,8 +1,13 @@
-import 'package:flutter/cupertino.dart' show CupertinoDialogAction;
+import 'package:flutter/cupertino.dart'
+    show CupertinoDialogAction, CupertinoIcons, CupertinoSearchTextField;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tripline/theme/button_styles.dart';
+import 'package:tripline/app/adaptive.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_glass_surface.dart';
+import 'package:tripline/ui/tp_root_scaffold.dart';
+import 'package:tripline/ui/tp_tap_target.dart';
 
 import '../helpers/contrast.dart';
 
@@ -43,7 +48,7 @@ List<String> lookViolations(
 
   void visit(Element element) {
     final widget = element.widget;
-    if (_exempt(widget)) return;
+    if (_exempt(widget) || _isCovered(widget)) return;
     if (widget is Offstage && widget.offstage) return;
     final render = element.renderObject;
     if (render is RenderBox &&
@@ -80,6 +85,153 @@ List<String> lookViolations(
 
   visit(tester.binding.rootElement!);
   return found.toList()..sort();
+}
+
+/// 標題列與搜尋欄（`DESIGN.md` §4.3「標題列按鈕」「搜尋」）。
+///
+/// 左右各最多一顆主要按鈕、‹ ✕ ✓ 不並存、標題不壓按鈕也不出界、搜尋欄是 44pt 灰底膠囊。
+List<String> chromeViolations(
+  WidgetTester tester, {
+  required ColorScheme scheme,
+}) {
+  final found = <String>{};
+  final screen =
+      Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
+  final headers = find.byWidgetPredicate(_isHeader);
+  for (final primary in find.byWidgetPredicate(_isPrimaryAction).evaluate()) {
+    if (find.ancestor(of: _at(primary), matching: headers).evaluate().isEmpty) {
+      found.add('主要按鈕不在標題列：${_describe(primary)}');
+    }
+  }
+  for (final header in headers.evaluate()) {
+    final bounds = _rectOf(header);
+    if (!bounds.overlaps(screen)) continue;
+    Finder within(bool Function(Widget) test) => find.descendant(
+      of: _at(header),
+      matching: find.byWidgetPredicate(test),
+    );
+    final name = _describe(header);
+    final primaries = [
+      for (final element in within(_isPrimaryAction).evaluate())
+        _rectOf(element).center.dx < bounds.center.dx,
+    ];
+    for (final (left, side) in [(true, '左'), (false, '右')]) {
+      final count = primaries.where((isLeft) => isLeft == left).length;
+      if (count > 1) found.add('$side側有 $count 顆主要按鈕：$name');
+    }
+    final glyphs = {
+      for (final element in within((w) => w is Icon).evaluate())
+        (element.widget as Icon).icon,
+    };
+    if (glyphs.contains(CupertinoIcons.back) &&
+        glyphs.contains(CupertinoIcons.xmark) &&
+        glyphs.contains(CupertinoIcons.checkmark_alt)) {
+      found.add('‹、✕、✓ 並存：$name');
+    }
+    final titles = within((w) => w is TpHeaderTitle);
+    final inTitle = {
+      for (final element
+          in find
+              .descendant(
+                of: titles,
+                matching: find.byWidgetPredicate(_isButton),
+              )
+              .evaluate())
+        element,
+    };
+    for (final title
+        in find
+            .descendant(of: titles, matching: find.byType(RichText))
+            .evaluate()) {
+      if (_isGlyph((title.widget as RichText).text.toPlainText())) continue;
+      final rect = _rectOf(title).deflate(0.5);
+      if (rect.left < 0 || rect.right > screen.right) {
+        found.add('標題超出畫面：$name');
+      }
+      for (final button in within(_isButton).evaluate()) {
+        if (!inTitle.contains(button) && _rectOf(button).overlaps(rect)) {
+          found.add('標題與按鈕重疊：$name');
+        }
+      }
+    }
+  }
+  for (final element in find.byType(CupertinoSearchTextField).evaluate()) {
+    final field = element.widget as CupertinoSearchTextField;
+    final name = field.placeholder ?? _describe(element);
+    if (element.findAncestorWidgetOfExactType<AppSearchField>() == null) {
+      found.add('搜尋欄不是 AppSearchField：$name');
+    }
+    final height = _rectOf(element).height;
+    final scaled = MediaQuery.textScalerOf(element).scale(1) > 1;
+    if (height < 43.5 || (!scaled && height > 44.5)) {
+      found.add('搜尋欄高 ${height.toStringAsFixed(0)}：$name');
+    }
+    if (field.borderRadius != const BorderRadius.all(Radius.circular(22))) {
+      found.add('搜尋欄不是膠囊：$name');
+    }
+    if (field.backgroundColor != scheme.surfaceContainerHigh) {
+      found.add('搜尋欄不是灰底：$name');
+    }
+  }
+  return found.toList()..sort();
+}
+
+/// 捲到最底後，仍被底部分頁列蓋住的文字。
+Future<List<String>> tabBarCoveredTexts(WidgetTester tester) async {
+  final bar = find.byKey(const ValueKey('apple-root-tab-bar')).hitTestable();
+  if (bar.evaluate().isEmpty) return const [];
+  final barRect = tester.getRect(bar);
+  final covered = <String>{};
+  for (final element in find.byType(Scrollable).hitTestable().evaluate()) {
+    final state = (element as StatefulElement).state as ScrollableState;
+    if (state.position.axis != Axis.vertical ||
+        !_rectOf(element).overlaps(barRect)) {
+      continue;
+    }
+    for (var i = 0; i < 3; i++) {
+      state.position.jumpTo(state.position.maxScrollExtent);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    for (final text
+        in find
+            .descendant(of: _at(element), matching: find.byType(RichText))
+            .evaluate()) {
+      final rect = _rectOf(text);
+      if (rect.height > 0 && rect.bottom > barRect.top + 1) {
+        covered.add(
+          '捲到底仍被分頁列蓋住：${(text.widget as RichText).text.toPlainText()}',
+        );
+      }
+    }
+  }
+  return covered.toList()..sort();
+}
+
+bool _isHeader(Widget widget) =>
+    widget is TpAppBar ||
+    widget is TpSheetHeader ||
+    widget is TpRootGlassHeader ||
+    widget.key == const ValueKey('app-form-header');
+
+bool _isPrimaryAction(Widget widget) =>
+    widget is TpToolbarConfirmButton ||
+    (widget is TpToolbarTextButton && widget.prominent);
+
+bool _isButton(Widget widget) =>
+    widget is TpToolbarConfirmButton ||
+    widget is TpToolbarTextButton ||
+    widget is TpToolbarGlassButton ||
+    widget is TpNavigationGlassButton ||
+    widget is ButtonStyleButton;
+
+Finder _at(Element element) => find.byElementPredicate((e) => e == element);
+
+Rect _rectOf(Element element) {
+  final render = element.renderObject! as RenderBox;
+  return MatrixUtils.transformRect(
+    render.getTransformTo(null),
+    Offset.zero & render.size,
+  );
 }
 
 /// 紅色文字與圖示旁的文字，給「紅色只用於錯誤、刪除與緊急聯絡」用。
@@ -134,6 +286,9 @@ bool _isFade(Gradient gradient) {
   return gradient.colors.every((c) => c.withValues(alpha: 1) == first);
 }
 
+/// 被上一頁完全蓋住的頁面：看不到，換顯示設定時顏色動畫也停在半途。
+bool _isCovered(Widget widget) => widget is TickerMode && !widget.enabled;
+
 /// QR code 需要固定的高對比；地圖圖磚固定淺色；日別色編號取黑白中對比較高者。
 bool _exempt(Widget widget) {
   final name = widget.runtimeType.toString();
@@ -176,16 +331,46 @@ void _checkButton(
         matching: find.byType(RichText),
       )
       .evaluate()
-      .map((e) => (e.widget as RichText).text.toPlainText())
-      .where((t) => !_isGlyph(t))
-      .join('／');
-  if (label.isEmpty || material.color?.a == 0) return;
+      .map((e) => (e.widget as RichText).text)
+      .where((t) => !_isGlyph(t.toPlainText()))
+      .toList();
+  if ((material.color?.a ?? 0) == 0) return;
   final height = render.size.height;
-  final allowed = TpButtonSize.values.map((size) => size.height);
-  if (!allowed.any((h) => (h - height).abs() < 0.5)) {
-    found.add('按鈕高 ${height.toStringAsFixed(0)}：$label');
+  if (label.isEmpty) {
+    final width = render.size.width;
+    if (!_iconSizes.any(
+      (s) => (s - width).abs() < 0.5 && (s - height).abs() < 0.5,
+    )) {
+      found.add(
+        '圖示鈕 ${width.toStringAsFixed(0)}×${height.toStringAsFixed(0)}：'
+        '${_describe(element)}',
+      );
+    }
+    return;
+  }
+  final name = label.map((t) => t.toPlainText()).join('／');
+  final fontSize = label.first.style?.fontSize;
+  if (!_labelSizes.any(
+    (s) => (s.height - height).abs() < 0.5 && s.fontSize == fontSize,
+  )) {
+    found.add('按鈕高 ${height.toStringAsFixed(0)}、字 $fontSize：$name');
+  }
+  if ((height - 50).abs() < 0.5 &&
+      screen.width >= 720 &&
+      render.size.width > 360.5) {
+    found.add('整寬按鈕寬 ${render.size.width.toStringAsFixed(0)}：$name');
   }
 }
+
+const _labelSizes = [
+  (height: 44.0, fontSize: 17.0),
+  (height: 36.0, fontSize: 15.0),
+  (height: 36.0, fontSize: 17.0),
+  (height: 50.0, fontSize: 17.0),
+];
+
+/// 圓鈕 44；加減鈕看得到的圓是 36，點擊區另由 44pt 檢查守住。
+const _iconSizes = [44.0, 36.0];
 
 Color? _solidColor(Widget widget) => switch (widget) {
   ColoredBox(:final color) => color,
@@ -224,14 +409,30 @@ void _checkText(
   if (color == _black) found.add('純黑文字：$label');
   if (_offPalette(color)) found.add('色票外的顏色：$label');
   if (label.startsWith('圖示@')) return;
-  final action = element.findAncestorWidgetOfExactType<CupertinoDialogAction>();
-  if (action != null && action.onPressed == null) return;
+  if (_isDisabled(element)) return;
   final background = _backgroundOf(element);
   if (background == null) return;
   final ratio = wcagContrast(color, const Color(0x00000000), under: background);
   if (ratio < 4.5) {
     found.add('對比 ${ratio.toStringAsFixed(2)}：$label');
   }
+}
+
+/// 停用的控制項不要求對比（WCAG 1.4.3）。
+bool _isDisabled(Element element) {
+  var disabled = false;
+  element.visitAncestorElements((ancestor) {
+    final widget = ancestor.widget;
+    disabled = switch (widget) {
+      CupertinoDialogAction(:final onPressed) => onPressed == null,
+      ListTile(:final enabled) => !enabled,
+      TpTapTarget(:final onTap, :final button) => button && onTap == null,
+      Semantics(:final properties) => properties.enabled == false,
+      _ => false,
+    };
+    return !disabled;
+  });
+  return disabled;
 }
 
 /// 文字祖先裡實際畫出來的底色，由近到遠疊到第一個不透明的為止。
@@ -253,6 +454,7 @@ Color? _backgroundOf(Element element) {
         position: DecorationPosition.background,
       ) =>
         color,
+      Ink(decoration: ShapeDecoration(:final color)) => color,
       PhysicalShape(:final color) => color,
       PhysicalModel(:final color) => color,
       _ => null,

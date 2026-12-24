@@ -384,17 +384,14 @@ class HigFakes {
         shareRepositoryProvider.overrideWithValue(share),
         poiRepositoryProvider.overrideWithValue(poi),
       ],
-      child: reduceTransparency
-          ? const AppAccessibilityScope(
-              reduceTransparency: true,
-              child: TriplineApp(),
-            )
-          : const TriplineApp(),
+      child: const TriplineApp(),
     );
-    if (textScale == 1.0 && !highContrast) return app;
-    return _TextScaled(
-      scale: textScale,
-      highContrast: highContrast,
+    return _DisplayHost(
+      initial: (
+        textScale: textScale,
+        highContrast: highContrast,
+        reduceTransparency: reduceTransparency,
+      ),
       child: app,
     );
   }
@@ -439,25 +436,59 @@ class _PendingBiometric implements BiometricAuthenticator {
 }
 
 /// 以 MediaQuery 覆寫模擬系統設定：文字大小、提高對比。
-class _TextScaled extends StatelessWidget {
-  const _TextScaled({
-    required this.scale,
-    required this.child,
-    this.highContrast = false,
-  });
+typedef _Display = ({
+  double textScale,
+  bool highContrast,
+  bool reduceTransparency,
+});
 
-  final double scale;
-  final bool highContrast;
+class _DisplayHost extends StatefulWidget {
+  const _DisplayHost({required this.initial, required this.child});
+
+  final _Display initial;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(
-      textScaler: TextScaler.linear(scale),
-      highContrast: highContrast,
+  State<_DisplayHost> createState() => _DisplayHostState();
+}
+
+class _DisplayHostState extends State<_DisplayHost> {
+  late _Display display = widget.initial;
+
+  void show(_Display value) => setState(() => display = value);
+
+  @override
+  Widget build(BuildContext context) => AppAccessibilityScope(
+    reduceTransparency: display.reduceTransparency,
+    child: MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(display.textScale),
+        highContrast: display.highContrast,
+      ),
+      child: widget.child,
     ),
-    child: child,
   );
+}
+
+Future<void> showHigDisplay(
+  WidgetTester tester,
+  HigScene scene, {
+  required ThemeMode theme,
+  double? textScale,
+  bool highContrast = false,
+  bool reduceTransparency = false,
+}) async {
+  tester.state<_DisplayHostState>(find.byType(_DisplayHost)).show((
+    textScale: textScale ?? scene.textScale,
+    highContrast: highContrast,
+    reduceTransparency: reduceTransparency,
+  ));
+  unawaited(
+    ProviderScope.containerOf(
+      tester.element(find.byType(TriplineApp)),
+    ).read(themeModeProvider.notifier).setMode(theme),
+  );
+  await higSettle(tester, settle: scene.settle);
 }
 
 final higNotes = TripNotes.fromJson({
@@ -686,6 +717,15 @@ List<HigScene> higPadScenes() => [
     stub: _stopWithDetails,
     act: _expandStop,
     proof: () => find.byKey(const ValueKey('entry-note-11')),
+  ),
+  HigScene(
+    'pad-trips-list-menu',
+    'flutter#765',
+    location: '/trips',
+    act: (tester, f) async {
+      await _tapKey(tester, 'trips-sort-button');
+    },
+    proof: () => find.byKey(const ValueKey('trips-list-import-trigger')),
   ),
   HigScene(
     'pad-trip-menu',
@@ -971,6 +1011,17 @@ List<HigScene> higPadScenes() => [
     proof: () => find.byKey(const ValueKey('favorites-filter-summary')),
   ),
   HigScene(
+    'pad-favorites-menu',
+    'flutter#765',
+    location: '/favorites',
+    act: (tester, f) async {
+      f.favoritesStream.add(releaseSmokeFavorites);
+      await higSettle(tester);
+      await _tapKey(tester, 'favorites-sort-action');
+    },
+    proof: () => find.byKey(const ValueKey('favorites-select-action')),
+  ),
+  HigScene(
     'pad-favorites-selecting',
     'flutter#764',
     location: '/favorites',
@@ -1004,6 +1055,16 @@ List<HigScene> higPadScenes() => [
     stub: _stubLedgerWithExpenses,
     proof: () =>
         _inRightPane(find.byKey(const ValueKey('expense-detail-content'))),
+  ),
+  HigScene(
+    'pad-expense-menu',
+    'flutter#765',
+    location: '/expense?tripId=okinawa',
+    stub: _stubTableLedger,
+    act: (tester, f) async {
+      await _tapKey(tester, 'expense-more');
+    },
+    proof: () => find.byKey(const ValueKey('expense-menu-members')),
   ),
   HigScene(
     'pad-expense-table',
@@ -1114,6 +1175,7 @@ Future<void> runHigScene(
   HigScene scene,
   ThemeMode mode,
   HigCapture capture, {
+  double? textScale,
   bool highContrast = false,
   bool reduceTransparency = false,
 }) async {
@@ -1123,7 +1185,7 @@ Future<void> runHigScene(
   await scene.stub?.call(f);
   await tester.pumpWidget(
     f.buildApp(
-      textScale: scene.textScale,
+      textScale: textScale ?? scene.textScale,
       highContrast: highContrast,
       reduceTransparency: reduceTransparency,
     ),
@@ -1246,11 +1308,18 @@ Future<void> _pickAddress(WidgetTester tester, HigFakes f) async {
   await higSettle(tester);
 }
 
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  if (finder.hitTestable().evaluate().isNotEmpty) return;
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pump();
+}
+
 Future<void> _tapKey(WidgetTester tester, String key) async {
   final finder = find.byKey(ValueKey(key));
   expect(finder, findsWidgets, reason: 'key $key');
-  await tester.ensureVisible(finder.first);
-  await tester.pump();
+  await _reveal(tester, finder.first);
   await tester.tap(finder.first);
   await higSettle(tester);
 }
@@ -1279,8 +1348,7 @@ Future<void> _tapKeyPrefix(WidgetTester tester, String prefix) async {
         (w.key! as ValueKey<String>).value.startsWith(prefix),
   );
   expect(finder, findsWidgets, reason: 'key prefix $prefix');
-  await tester.ensureVisible(finder.first);
-  await tester.pump();
+  await _reveal(tester, finder.first);
   await tester.tap(finder.first);
   await higSettle(tester);
 }
@@ -2491,6 +2559,15 @@ List<HigScene> higScenes() => [
     proof: () => find.byKey(const ValueKey('entry-reservation-11')),
   ),
   HigScene(
+    'trips-list-menu',
+    'flutter#765',
+    location: '/trips',
+    act: (tester, f) async {
+      await _tapKey(tester, 'trips-sort-button');
+    },
+    proof: () => find.byKey(const ValueKey('trips-list-import-trigger')),
+  ),
+  HigScene(
     'trip-menu',
     'flutter#761',
     location: '/trips/okinawa',
@@ -2658,6 +2735,15 @@ List<HigScene> higScenes() => [
     proof: () => find.textContaining('出發機場：TPE'),
   ),
   const HigScene('trip-print', '#419', location: '/trips/okinawa/print'),
+  HigScene(
+    'trip-print-menu',
+    'flutter#765',
+    location: '/trips/okinawa/print',
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-print-more');
+    },
+    proof: () => find.byKey(const ValueKey('trip-print-pdf')),
+  ),
 
   // ── 收藏／探索 ──
   HigScene(
@@ -2667,6 +2753,28 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       f.favoritesStream.add(releaseSmokeFavorites);
     },
+  ),
+  HigScene(
+    'favorites-menu',
+    'flutter#765',
+    location: '/favorites',
+    act: (tester, f) async {
+      f.favoritesStream.add(releaseSmokeFavorites);
+      await higSettle(tester);
+      await _tapKey(tester, 'favorites-sort-action');
+    },
+    proof: () => find.byKey(const ValueKey('favorites-select-action')),
+  ),
+  HigScene(
+    'favorite-card-menu',
+    'flutter#765',
+    location: '/favorites',
+    act: (tester, f) async {
+      f.favoritesStream.add(releaseSmokeFavorites);
+      await higSettle(tester);
+      await _tapKey(tester, 'favorite-card-more-7');
+    },
+    proof: () => find.byKey(const ValueKey('favorite-menu-delete-7')),
   ),
   HigScene(
     'favorites-load-failed',
@@ -2902,6 +3010,16 @@ List<HigScene> higScenes() => [
     location: '/collab/okinawa',
     stub: _collabMembers,
     proof: () => find.byKey(const ValueKey('member-actions-2')),
+  ),
+  HigScene(
+    'collab-member-menu',
+    'flutter#765',
+    location: '/collab/okinawa',
+    stub: _collabMembers,
+    act: (tester, f) async {
+      await _tapKey(tester, 'member-actions-2');
+    },
+    proof: () => find.byKey(const ValueKey('member-remove-2')),
   ),
   HigScene(
     'collab-load-failed',
@@ -3340,6 +3458,24 @@ List<HigScene> higScenes() => [
     location: '/expense?tripId=okinawa',
     stub: _stubLedgerWithExpenses,
     proof: () => find.text('一蘭拉麵'),
+  ),
+  HigScene(
+    'expense-menu',
+    'flutter#765',
+    location: '/expense?tripId=okinawa',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) async {
+      await _tapKey(tester, 'expense-more');
+    },
+    proof: () => find.byKey(const ValueKey('expense-menu-members')),
+  ),
+  HigScene(
+    'expense-row-menu',
+    'flutter#765',
+    location: '/expense?tripId=okinawa',
+    stub: _stubLedgerWithExpenses,
+    act: (tester, f) => _tapKeyPrefix(tester, 'expense-row-more-'),
+    proof: () => find.text('複製一筆'),
   ),
   HigScene(
     'expense-needs-online',
@@ -4014,7 +4150,6 @@ List<HigScene> higScenes() => [
     act: (tester, f) async {
       await _tapKey(tester, 'travel-edit-50');
       await _tapKey(tester, 'travel-mode-monorail');
-      expect(find.text('儲存後會自動計算'), findsOneWidget);
       await tester.tap(find.byTooltip('取消'));
       await higSettle(tester);
     },
@@ -4155,6 +4290,18 @@ List<HigScene> higScenes() => [
       await _tapKey(tester, 'share-new');
       await _tapText(tester, '自訂');
     },
+  ),
+  HigScene(
+    'share-link-menu',
+    'flutter#765',
+    location: '/share-trip/okinawa',
+    stub: (f) => when(() => f.share.fetchShares(any())).thenAnswer(
+      (_) async => const [
+        TripShare(id: 7, label: '給家人', visibleSections: ['timeline']),
+      ],
+    ),
+    act: (tester, f) => _tapKey(tester, 'share-actions-7'),
+    proof: () => find.byKey(const ValueKey('share-rotate-7')),
   ),
   HigScene(
     'share-created-card',

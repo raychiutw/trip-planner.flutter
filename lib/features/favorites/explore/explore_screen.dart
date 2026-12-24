@@ -298,17 +298,21 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           dividerBefore: true,
         ),
       ],
-      triggerBuilder: (context, onPressed) => TextButton.icon(
-        key: const ValueKey('explore-region'),
-        onPressed: onPressed,
-        icon: const Icon(CupertinoIcons.location_solid, size: 16),
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: TpSpacing.s1,
-          children: [
-            Flexible(child: Text(region)),
-            const Icon(CupertinoIcons.chevron_down, size: 14),
-          ],
+      triggerBuilder: (context, onPressed) => Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: TextButton.icon(
+          key: const ValueKey('explore-region'),
+          onPressed: onPressed,
+          icon: const Icon(CupertinoIcons.location_solid, size: 16),
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: TpSpacing.s1,
+            children: [
+              Flexible(child: Text(region)),
+              const Icon(CupertinoIcons.chevron_down, size: 14),
+            ],
+          ),
         ),
       ),
     );
@@ -320,6 +324,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         return const AppListLoadingSkeleton(key: ValueKey('explore-loading'));
       }
       return SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: _message(state),
       );

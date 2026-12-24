@@ -50,7 +50,7 @@ void main() {
     test('8 類中文標籤', () {
       expect(kPoiTypeLabels['restaurant'], '餐廳');
       expect(kPoiTypeLabels['attraction'], '景點');
-      expect(kPoiTypeLabels['hotel'], '飯店');
+      expect(kPoiTypeLabels['hotel'], '住宿');
       expect(kPoiTypeLabels['other'], '其他');
       expect(kPoiTypeLabels.length, 8);
     });
@@ -68,7 +68,7 @@ void main() {
       expect(poiCategoryLabel('fast_food_restaurant'), '速食');
       expect(poiCategoryLabel('ramen_restaurant'), '拉麵店');
       expect(poiCategoryLabel('shinto_shrine'), '神社');
-      expect(poiCategoryLabel('lodging'), '飯店');
+      expect(poiCategoryLabel('lodging'), '住宿');
       expect(poiCategoryLabel('department_store'), '百貨公司');
       expect(poiCategoryLabel('subway_station'), '地鐵站');
       expect(poiCategoryLabel('restaurant'), '餐廳');

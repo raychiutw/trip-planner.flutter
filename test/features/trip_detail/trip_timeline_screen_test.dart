@@ -3034,13 +3034,6 @@ void main() {
         ],
       ),
     ).called(1);
-    verifyNever(
-      () => repo.moveEntry(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        targetDayId: any(named: 'targetDayId'),
-      ),
-    );
   });
 
   testWidgets('複製到其他天 開複製視窗，送出中不能關閉，失敗保留選擇', (tester) async {

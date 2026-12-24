@@ -130,7 +130,7 @@ void main() {
             .color,
         tone.foreground,
       );
-      expect(find.text('飯店'), findsOneWidget);
+      expect(find.text('住宿'), findsOneWidget);
     });
 
     testWidgets('加入行程與移除不常駐顯示，長按才開選單', (tester) async {

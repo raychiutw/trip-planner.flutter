@@ -71,8 +71,21 @@ class TpHorizontalSelector<T> extends StatefulWidget {
 
 class _TpHorizontalSelectorState<T> extends State<TpHorizontalSelector<T>> {
   static const _iconSize = 14.0;
-  final _controller = _SelectorScrollController();
+  var _controller = _SelectorScrollController();
+  TextScaler? _textScaler;
   final FocusNode _focusNode = FocusNode(debugLabel: 'TpHorizontalSelector');
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final textScaler = MediaQuery.textScalerOf(context);
+    if (_textScaler != null && _textScaler != textScaler) {
+      final previous = _controller;
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+      _controller = _SelectorScrollController();
+    }
+    _textScaler = textScaler;
+  }
 
   @override
   void dispose() {
@@ -130,6 +143,7 @@ class _TpHorizontalSelectorState<T> extends State<TpHorizontalSelector<T>> {
         child: Semantics(
           label: widget.semanticLabel,
           child: TpNavigationGlassSelector(
+            key: ValueKey(_textScaler),
             segments: [
               for (final option in widget.options)
                 GlassSegment(

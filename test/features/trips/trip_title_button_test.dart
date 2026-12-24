@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/features/trips/trip_title_button.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_form.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
 
 void main() {
@@ -66,6 +67,37 @@ void main() {
     } finally {
       semantics.dispose();
     }
+  });
+
+  testWidgets('切換行程每列的小字寫「日期 · 我的／共編」，沒有日期時只寫後者', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TripTitleButton(
+            currentTripId: 'trip-1',
+            currentTitle: '東京五日行',
+            trips: const [
+              TripSummary(
+                tripId: 'trip-1',
+                name: '東京五日行',
+                role: 'owner',
+                startDate: '2026-07-26',
+                endDate: '2026-07-30',
+              ),
+              TripSummary(tripId: 'trip-2', name: '沖繩五日行', role: 'viewer'),
+            ],
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('東京五日行'));
+    await tester.pumpAndSettle();
+    String? subtitle(String id) => tester
+        .widget<TpFormChoiceRow>(find.byKey(ValueKey('trip-picker-item-$id')))
+        .subtitle;
+    expect(subtitle('trip-1'), '7/26（日）– 7/30（四） · 我的');
+    expect(subtitle('trip-2'), '共編');
   });
 
   testWidgets('清除行程搜尋恢復完整清單並保留目前行程', (tester) async {

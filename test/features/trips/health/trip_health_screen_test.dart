@@ -527,6 +527,35 @@ void main() {
     expect(find.textContaining('由 '), findsNothing);
   });
 
+  for (final (name, health, title) in [
+    (
+      '有歇業或缺資料的景點',
+      const TripPoiHealthReport(version: 1, closed: 1, missing: 2),
+      '3 個景點要留意',
+    ),
+    ('景點都正常', noPoiIssues, '看起來沒有問題'),
+  ]) {
+    testWidgets('報告沒有建議、$name：標題寫「$title」', (tester) async {
+      when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
+        (_) async => const TripHealthReport(
+          tripId: 'trip-1',
+          userId: 'user-1',
+          status: TripHealthStatus.completed,
+          createdAt: '2026-12-11 12:00:00',
+          completedAt: '2026-12-11 12:00:00',
+        ),
+      );
+      when(
+        () => repository.fetchPoiHealth('trip-1'),
+      ).thenAnswer((_) async => health);
+
+      await pumpScreen(tester);
+
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('看起來沒有問題').evaluate().isEmpty, health.closed > 0);
+    });
+  }
+
   testWidgets('殘留的處理中或失敗報告不顯示 AI 處理狀態', (tester) async {
     for (final status in [TripHealthStatus.pending, TripHealthStatus.failed]) {
       when(() => repository.fetchHealthReport('trip-1')).thenAnswer(

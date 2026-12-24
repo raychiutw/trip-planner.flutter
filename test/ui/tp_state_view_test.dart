@@ -42,4 +42,34 @@ void main() {
     expect(tester.isLiveRegionOf(find.text('載入失敗')), isFalse);
     handle.dispose();
   });
+
+  testWidgets('最大字級填滿剩餘高度時，長說明不會超出', (tester) async {
+    tester.view.physicalSize = const Size(440, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(3.2)),
+          child: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: TpStateView(
+                    kind: TpStateKind.offline,
+                    title: '需要先連線一次',
+                    message: '這趟的帳本還沒下載到這台裝置。連上網路打開一次後，之後離線也能查看與記帳。',
+                    actionLabel: '重試',
+                    onAction: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

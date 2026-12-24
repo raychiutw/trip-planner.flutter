@@ -669,13 +669,6 @@ void main() {
   testWidgets('move：選目標 day 後以單次 batch 同步來源與目的 Day', (tester) async {
     final repo = _MockTripRepository();
     when(
-      () => repo.moveEntry(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        targetDayId: any(named: 'targetDayId'),
-      ),
-    ).thenAnswer((_) async {});
-    when(
       () => repo.reorderEntries(
         tripId: any(named: 'tripId'),
         updates: any(named: 'updates'),
@@ -700,13 +693,6 @@ void main() {
         ],
       ),
     ).called(1);
-    verifyNever(
-      () => repo.moveEntry(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        targetDayId: any(named: 'targetDayId'),
-      ),
-    );
     expect(find.text('trip trip-1'), findsOneWidget);
   });
 

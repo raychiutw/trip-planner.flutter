@@ -19,7 +19,7 @@ const Map<String, String> kPoiTypeLabels = {
   'restaurant': '餐廳',
   'attraction': '景點',
   'shopping': '購物',
-  'hotel': '飯店',
+  'hotel': '住宿',
   'parking': '停車',
   'transport': '交通',
   'activity': '活動',
@@ -150,7 +150,7 @@ const Map<String, String> _googlePrimaryTypeLabels = {
   'store': '商店',
   'wholesaler': '批發',
   // 住宿
-  'lodging': '飯店',
+  'lodging': '住宿',
   'motel': '汽車旅館',
   'hostel': '青年旅館',
   'guest_house': '民宿',

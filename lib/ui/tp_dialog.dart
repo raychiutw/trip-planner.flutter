@@ -269,19 +269,20 @@ class _DialogPanelState extends State<_DialogPanel> {
                 color: scheme.surfaceContainerLow,
                 child: _scroll(_contentController, widget.content!),
               ),
-            _scroll(
-              _actionsController,
-              _ActionsLayout(
-                sideBySide: widget.sideBySide,
-                children: [
-                  for (final action in widget.actions)
-                    _SlideTapTarget(
-                      onPressed: action.onPressed,
-                      child: action.child,
-                    ),
-                ],
+            if (widget.actions.isNotEmpty)
+              _scroll(
+                _actionsController,
+                _ActionsLayout(
+                  sideBySide: widget.sideBySide,
+                  children: [
+                    for (final action in widget.actions)
+                      _SlideTapTarget(
+                        onPressed: action.onPressed,
+                        child: action.child,
+                      ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

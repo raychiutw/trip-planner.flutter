@@ -190,6 +190,19 @@ class _AppFormPageState extends State<AppFormPage> {
     super.dispose();
   }
 
+  bool _pressed = false;
+
+  VoidCallback? _once(VoidCallback? action) => action == null
+      ? null
+      : () {
+          if (_pressed) return;
+          _pressed = true;
+          WidgetsBinding.instance
+            ..addPostFrameCallback((_) => _pressed = false)
+            ..scheduleFrame();
+          action();
+        };
+
   void _askDiscard() {
     if (_discardMenu.isOpen) {
       _discardMenu.close();
@@ -244,7 +257,7 @@ class _AppFormPageState extends State<AppFormPage> {
     if (widget.onDone case final done?) {
       return TpToolbarConfirmButton(
         key: widget.doneKey,
-        onPressed: done,
+        onPressed: _once(done),
         busy: widget.busy,
         busyLabel: '儲存中',
       );
@@ -263,7 +276,7 @@ class _AppFormPageState extends State<AppFormPage> {
         ? TpToolbarTextButton(
             key: action.key,
             label: action.label,
-            onPressed: action.onPressed,
+            onPressed: _once(action.onPressed),
             busy: widget.busy,
             busyLabel: action.busyLabel,
             prominent: true,
@@ -271,7 +284,7 @@ class _AppFormPageState extends State<AppFormPage> {
         : TpToolbarConfirmButton(
             key: action.key,
             label: action.label,
-            onPressed: action.onPressed,
+            onPressed: _once(action.onPressed),
             busy: widget.busy,
             busyLabel: action.busyLabel,
           );

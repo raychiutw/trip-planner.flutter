@@ -235,7 +235,6 @@ abstract final class AppTheme {
         titleTextStyle: textTheme.titleLarge?.copyWith(
           color: colorScheme.onSurface,
         ),
-        shape: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
       ),
     );
     return theme.copyWith(

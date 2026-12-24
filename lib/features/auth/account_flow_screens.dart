@@ -147,9 +147,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       onPrimaryAction: _submit,
       // 必填未完成時主要動作停用（HIG F5），與 web 一致：沒勾同意就不能建立，原因由下方說明交代。
       primaryActionEnabled: !_submitting && _privacyConsent,
-      footer: TextButton(
+      footer: TpButton(
+        label: '已有帳號，改用登入',
         onPressed: _submitting ? null : () => context.go('/login'),
-        child: const Text('已有帳號，改用登入'),
+        size: TpButtonSize.wide,
+        role: TpButtonRole.secondary,
       ),
       child: Form(
         key: _formKey,
@@ -241,6 +243,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       key: const ValueKey('signup-privacy-consent-checkbox'),
                       contentPadding: EdgeInsets.zero,
                       controlAffinity: ListTileControlAffinity.leading,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
                       value: field.value ?? false,
                       onChanged: _submitting
                           ? null
@@ -448,9 +451,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       primaryActionKey: const ValueKey('forgot-password-submit-button'),
       onPrimaryAction: _submit,
       primaryActionEnabled: !_submitting,
-      footer: TextButton(
+      footer: TpButton(
+        label: '回登入',
         onPressed: () => context.go('/login'),
-        child: const Text('回登入'),
+        size: TpButtonSize.wide,
+        role: TpButtonRole.secondary,
       ),
       child: Form(
         key: _formKey,
@@ -605,9 +610,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                   message: _error!,
                 ),
                 if (_tokenInvalid)
-                  TextButton(
-                    onPressed: () => context.go('/login/forgot'),
-                    child: const Text('重新申請'),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () => context.go('/login/forgot'),
+                      child: const Text('重新申請'),
+                    ),
                   ),
                 const SizedBox(height: TpSpacing.s4),
               ],

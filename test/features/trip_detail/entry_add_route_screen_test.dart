@@ -1459,7 +1459,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-type-p1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('飯店').last);
+    await tester.tap(find.text('住宿').last);
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
@@ -1535,7 +1535,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-type-p1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('飯店').last);
+    await tester.tap(find.text('住宿').last);
     await tester.pumpAndSettle();
 
     await tester.tap(card);

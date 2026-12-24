@@ -59,7 +59,7 @@ void main() {
     );
     expect(auditLines(_row(diff: '{"role":"member","type":"hotel"}')), [
       '角色: 共編成員',
-      '類別: 飯店',
+      '類別: 住宿',
     ]);
   });
 

@@ -208,6 +208,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('篩選視窗的「地區」小標與上方標籤的間距和其他分組相同', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            favoritesProvider.overrideWith((ref) => Stream.value(_favorites)),
+          ],
+          child: buildApp(),
+        ),
+      );
+      await tester.pump();
+      await _openFavoritesFilter(tester);
+
+      final chips = find.descendant(
+        of: find.byType(AppFormPage),
+        matching: find.byType(TpChip),
+      );
+      final gap =
+          tester.getTopLeft(find.text('地區')).dy -
+          tester.getRect(chips.last).bottom;
+      expect(gap, greaterThanOrEqualTo(TpSpacing.s4));
+    });
+
     testWidgets('收藏每一列的可點擊節點都有語意標籤，讀得出地點名稱（VoiceOver，#544 A11）', (
       tester,
     ) async {

@@ -197,11 +197,13 @@ class _InviteBody extends StatelessWidget {
             message: state.acceptError!,
           ),
         ],
-        const SizedBox(height: TpSpacing.s2),
-        TextButton(
+        const SizedBox(height: TpSpacing.s3),
+        TpButton(
           key: const ValueKey('invite-dismiss'),
+          label: '暫不加入',
           onPressed: onDismiss,
-          child: const Text('暫不加入'),
+          size: TpButtonSize.wide,
+          role: TpButtonRole.secondary,
         ),
       ],
     );
@@ -709,10 +711,13 @@ class _ErrorView extends StatelessWidget {
                 size: TpButtonSize.wide,
                 role: TpButtonRole.secondary,
               ),
-        TextButton(
+        const SizedBox(height: TpSpacing.s3),
+        TpButton(
           key: const ValueKey('invite-dismiss'),
+          label: '暫不加入',
           onPressed: onDismiss,
-          child: const Text('暫不加入'),
+          size: TpButtonSize.wide,
+          role: TpButtonRole.secondary,
         ),
       ],
     );

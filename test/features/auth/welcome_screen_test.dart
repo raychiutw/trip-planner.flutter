@@ -10,6 +10,7 @@ void main() {
   Future<void> pumpWelcome(
     WidgetTester tester, {
     required VoidCallback onLogin,
+    VoidCallback? onSignup,
     Size size = const Size(390, 844),
     double textScale = 1,
     Brightness brightness = Brightness.light,
@@ -39,7 +40,7 @@ void main() {
             disableAnimations: reduceMotion,
             padding: padding,
           ),
-          child: WelcomeScreen(onLogin: onLogin),
+          child: WelcomeScreen(onLogin: onLogin, onSignup: onSignup),
         ),
       ),
     );
@@ -283,6 +284,25 @@ void main() {
     final appBar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
     expect(appBar.backgroundColor, AppTheme.light().colorScheme.surface);
     expect(appBar.backgroundColor?.a, 1);
+    expect(appBar.bottom, isNull);
+    expect(AppTheme.light().appBarTheme.shape, isNull);
+  });
+
+  testWidgets('手機的登入與建立帳號上下分開', (tester) async {
+    await pumpWelcome(tester, onLogin: () {}, onSignup: () {});
+
+    Rect shape(String key) => tester.getRect(
+      find
+          .descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(
+      shape('welcome-signup').top - shape('welcome-login-hero').bottom,
+      greaterThanOrEqualTo(8),
+    );
   });
 
   testWidgets('320pt compact 與 regular width 都可抵達完整 Welcome 內容', (

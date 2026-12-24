@@ -58,16 +58,8 @@ class WelcomeScreen extends StatelessWidget {
 
                   child: const Text('登入'),
                 ),
-                SizedBox(width: TpSpacing.s1 + inset.right),
+                SizedBox(width: 18 + inset.right),
               ],
-              bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(1),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: theme.colorScheme.outlineVariant,
-                ),
-              ),
             ),
             SliverToBoxAdapter(
               child: _Hero(
@@ -191,12 +183,14 @@ class _HeroCopy extends StatelessWidget {
           key: const ValueKey('welcome-login-hero'),
           onPressed: onLogin,
         ),
-        if (onSignup != null)
+        if (onSignup != null) ...[
+          const SizedBox(height: TpSpacing.s2),
           TextButton(
             key: const ValueKey('welcome-signup'),
             onPressed: onSignup,
             child: const Text('沒有帳號，建立帳號'),
           ),
+        ],
       ],
     );
   }

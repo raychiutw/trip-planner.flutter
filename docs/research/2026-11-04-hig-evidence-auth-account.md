@@ -17,7 +17,7 @@
 - 修正：預設改成沒有生物辨識的裝置；App 鎖相關場景自行指定 Face ID。修正後只剩 5 個場景有對話框，且都是刻意的（見 `_scenesWithDialog`）。
 - 守門：非刻意場景出現對話框會紅（mutation：預設改回 Face ID，測試轉紅）。
 
-限制：`docs/qa/2026-10-hig-screenshots/` 的 112 張舊截圖，我只開了 `light/account-sessions.png` 一張，裡面看不到這個對話框；其餘沒有逐張確認，所以**不能斷言舊截圖是否受影響**。
+限制：`docs/qa/2026-10-hig-screenshots/`（#765 已刪除，留在 git 歷史）的 112 張舊截圖，我只開了 `light/account-sessions.png` 一張，裡面看不到這個對話框；其餘沒有逐張確認，所以**不能斷言舊截圖是否受影響**。
 
 ## 量測結果（觸控目標 ≥ 44×44 pt，檢查表 A1）
 

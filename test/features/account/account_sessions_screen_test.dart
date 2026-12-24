@@ -806,6 +806,10 @@ void main() {
   testWidgets('顯示帳號 email、OAuth 提醒與頁尾登出', (tester) async {
     await pumpScreen(tester);
 
+    final left = tester.getTopLeft(find.text('目前裝置')).dx;
+    expect(tester.getTopLeft(find.text('帳號')).dx, left);
+    expect(tester.getTopLeft(find.text('traveler@example.com')).dx, left);
+
     expect(
       find.byKey(const Key('account-sessions-user-email')),
       findsOneWidget,

@@ -22,17 +22,17 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/auth/verify-email` | VerifyEmailScreen | 已有場景 | `auth-verify-email` `auth-verify-email-success` `auth-verify-email-incomplete` |
 | `/new-trip` | CreateTripScreen | 已有場景 | `trip-create` `trip-create-destinations` `trip-create-currencies` `trip-create-discard-menu` `trip-create-submitting` `trip-create-flexible` `ax-trip-create-2x` |
 | `/edit-trip/:tripId` | EditTripScreen | 已有場景 | `trip-edit` `trip-edit-days` `trip-edit-shift-preview` `trip-edit-publish-confirm` `trip-edit-save-failed` `trip-edit-finish-blocked-confirm` `trip-edit-load-failed` |
-| `/collab/:tripId` | CollabScreen | 已有場景 | `collab` `collab-members` `collab-load-failed` `collab-remove-member-confirm` `collab-revoke-invite-confirm` |
-| `/share-trip/:tripId` | ShareScreen | 已有場景 | `share-manage` `share-custom-expiry-missing` `share-created-card` `share-create-failed` `share-list-load-failed` `share-revoke-confirm` `ax-share-manage-2x` |
+| `/collab/:tripId` | CollabScreen | 已有場景 | `collab` `collab-members` `collab-member-menu` `collab-load-failed` `collab-remove-member-confirm` `collab-revoke-invite-confirm` |
+| `/share-trip/:tripId` | ShareScreen | 已有場景 | `share-manage` `share-link-menu` `share-custom-expiry-missing` `share-created-card` `share-create-failed` `share-list-load-failed` `share-revoke-confirm` `ax-share-manage-2x` |
 | `/oauth/consent` | InvalidLinkScreen（固定提示文字） | 已有場景 | `oauth-consent-invalid` |
 | `/invite` | InviteScreen | 已有場景 | `invite-signed-in` `invite-wrong-account` `invite-wrong-account-pending` `invite-load-failed` `invite-logged-out` `ax-invite-2x` |
 | `/s/:token` | PublicShareScreen | 已有場景 | `public-share` `public-share-signed-in` `ax-public-share-2x` |
-| `/trips` | TripsListScreen | 已有場景 | `trips-list` `trip-card-menu` `trip-card-hold` `ax-trip-card-menu-2x` `trips-list-searching` `trips-list-load-failed` `trips-list-empty` `offline-banner-network` `offline-banner-pending` `ax-trips-list-2x` `ax-trips-list-3x` |
+| `/trips` | TripsListScreen | 已有場景 | `trips-list` `trips-list-menu` `trip-card-menu` `trip-card-hold` `ax-trip-card-menu-2x` `trips-list-searching` `trips-list-load-failed` `trips-list-empty` `offline-banner-network` `offline-banner-pending` `ax-trips-list-2x` `ax-trips-list-3x` |
 | `:tripId` | TripTimelineScreen | 已有場景 | `trip-timeline` `trip-stop-expanded` `trip-stop-time-edit` `trip-stop-note-failed` `trip-stop-viewer` `trip-menu` `trip-menu-viewer` `trip-stop-menu` `trip-stop-hold` `trip-sort` `ax-trip-stop-menu-2x` `ax-trip-stop-expanded-2x` `timeline-delete-entry-confirm` `ax-trip-timeline-2x` |
 | `map` | 行程地圖（TripMap） | 已有場景 | `trip-map` `trip-map-type-menu` `trip-map-route-failed` `ax-trip-map-2x` |
 | `notes` | TripNotesScreen | 已有場景 | `trip-notes` `ax-trip-notes-2x` |
 | `:section` | TripNotesScreen（單類清單） | 已有場景 | `trip-notes-empty` `trip-notes-flights` `trip-notes-lodgings` `trip-notes-reservations` `trip-notes-pretrip` `trip-notes-emergency` `trip-notes-viewer` |
-| `print` | TripPrintScreen | 已有場景 | `trip-print` `ax-trip-print-2x` |
+| `print` | TripPrintScreen | 已有場景 | `trip-print` `trip-print-menu` `ax-trip-print-2x` |
 | `health` | TripHealthScreen | 已有場景 | `trip-health-not-run` `trip-health-findings` `trip-health-load-failed` |
 | `audit` | TripAuditScreen | 已有場景 | `trip-audit` `trip-audit-empty` `trip-audit-load-failed` |
 | `/trips/:tripId/entries/new`（手機底部視窗、iPad 置中視窗） | EntryAddRouteScreen | 已有場景 | `entry-add` `entry-add-with-custom` `entry-add-custom-incomplete` `entry-add-partly-failed` `entry-add-custom` `entry-add-address-candidates` `entry-add-address-missing` `ax-entry-add-custom-2x` |
@@ -42,11 +42,11 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/trips/:tripId/entries/:eid/pois`（手機底部視窗、iPad 右欄） | EntryPoiScreen | 已有場景 | `entry-pois` `entry-pois-menu` `poi-info-edit-sheet` `ax-entry-pois-2x` |
 | 換景點（從時間軸選單或管理地點推入） | EntryPlacePickerScreen | 已有場景 | `entry-swap` `entry-swap-failed` `entry-swap-custom` |
 | `/map` | GlobalMapScreen | 已有場景 | `global-map` `global-map-empty` `global-map-load-failed` |
-| `/expense` | ExpenseScreen | 已有場景 | `expense` `expense-empty` `expense-load-failed` `expense-viewer` `expense-ledger` `expense-needs-online` `expense-add` `expense-summary` `expense-repayment-add` `expense-add-discard-menu` `expense-add-date` `expense-add-split-equal` `expense-add-split-exact` `expense-add-split-percent` `expense-add-split-shares` `ax-expense-2x` `ax-expense-add-2x` `expense-add-currency-load-failed` |
+| `/expense` | ExpenseScreen | 已有場景 | `expense` `expense-empty` `expense-load-failed` `expense-viewer` `expense-ledger` `expense-menu` `expense-row-menu` `expense-needs-online` `expense-add` `expense-summary` `expense-repayment-add` `expense-add-discard-menu` `expense-add-date` `expense-add-split-equal` `expense-add-split-exact` `expense-add-split-percent` `expense-add-split-shares` `ax-expense-2x` `ax-expense-add-2x` `expense-add-currency-load-failed` |
 | `:tripId/expenses/:expenseId` | ExpenseDetailScreen | 已有場景 | `expense-detail` `expense-delete-confirm` |
 | `:tripId/members` | ExpenseMembersScreen | 已有場景 | `expense-members` `expense-member-edit` |
 | `:tripId/settlement` | ExpenseSettlementScreen | 已有場景 | `expense-settlement` `expense-settlement-combined` `expense-settlement-missing-rates` `expense-settlement-settled` `expense-repayment-edit` `expense-rates` `ax-settlement-2x` |
-| `/favorites` | FavoritesScreen | 已有場景 | `favorites` `favorites-load-failed` `ax-favorites-2x` |
+| `/favorites` | FavoritesScreen | 已有場景 | `favorites` `favorites-menu` `favorite-card-menu` `favorites-load-failed` `ax-favorites-2x` |
 | `explore` | ExploreScreen | 已有場景 | `explore` `explore-empty-results` `explore-search-failed` `explore-search-results` `explore-search-no-results` `explore-search-failed-keeps-results` `explore-quota-exhausted` `explore-load-more` `explore-load-more-failed` `ax-explore-2x` |
 | `:favoriteId/add-to-trip` | AddToTripRouteScreen | 部分 | `add-to-trip-invalid-favorite`（只有無效 ID 狀態；正常載入狀態沒有場景） |
 | `add-to-trip` | AddToTripRouteScreen | 已有場景 | `add-to-trip-direct` `add-to-trip-missing-data` |
@@ -88,8 +88,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `showAppActionSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppSelectionSheet` | 切換行程（地圖、分帳、時間軸） | 已有場景 | `trip-switcher` |
 | `showAppContentSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
-| `showAppScreenSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
-| `showAppFormSheet` | 畫面沒有直接呼叫（改用 `showAppTaskSheet`） | 已排除（沒有使用） | 無 |
 | `showAppNotice` | 幾乎所有可操作的畫面（Snackbar／提示） | 部分 | `favorites-removed-notice`（只覆蓋收藏移除成功；其餘畫面的通知仍無場景） |
 | `confirmAndRunIrreversibleAction` | 協作、分享、編輯停留點的刪除 | 部分 | `entry-edit-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `collab-revoke-invite-confirm`（重新產生、刪除分享連結同一支元件，未各拍一張） |
 | `confirmAndDelete` | 停留點 POI、時間軸、筆記 | 已有場景 | `timeline-delete-entry-confirm` `note-delete-confirm` `entry-alternate-remove-confirm` |
@@ -99,5 +97,5 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 
 - 路由缺口 0 個，另有 1 個部分（#534～#536 補了 15 個）：`:favoriteId/add-to-trip` 只有無效 ID 狀態（正常載入狀態沒有場景）。
 - 彈出層：#531 補了 23 個，#558～#561 再補 8 個（衝突解決 sheet 兩個、加入行程時段衝突 alert、刪除行程日確認〔原稱編輯行程放棄確認〕、三處『保留你的版本？』覆寫確認、停留點遠端衝突狀態），另有編輯行程的完成攔截框 1 個，共 32 個。`showAppAlert` 的呼叫端已全數有場景。仍標「部分」的是 spec #557 範圍外的呼叫端：`showAppConfirm` 四處、`showAppDestructiveConfirm` 一處（收藏批次移除；編輯行程的完成攔截框已有 `trip-edit-finish-blocked-confirm`）、`confirmAndRunIrreversibleAction`（重新產生、刪除分享連結）、`showAppNotice`（其餘畫面）。這些場景用測試替身造狀態的限制見缺口文件第 1 節。App 鎖開啟提示是全螢幕狀態，不算彈出層。
-- 已排除的 4 個 helper 沒有呼叫端；若之後有人開始使用，守門測試會逼著更新這份清單。
+- 已排除的 2 個 helper 沒有呼叫端；若之後有人開始使用，守門測試會逼著更新這份清單。
 - 後續取證票補場景時，把狀態從「**缺口**」改成「已有場景」並填上場景名稱，守門測試會檢查場景名稱真的存在。

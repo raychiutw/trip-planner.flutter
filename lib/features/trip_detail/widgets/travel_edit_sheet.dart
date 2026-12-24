@@ -12,6 +12,7 @@ import '../../../api/providers.dart';
 import '../../../app/adaptive.dart';
 import '../../../app/app_form_page.dart';
 import '../../../app/error_message.dart';
+import '../../../models/display_format.dart';
 import '../../../models/entry.dart';
 import '../../../models/segment.dart';
 import '../../../theme/tokens.dart';
@@ -337,9 +338,7 @@ class _TravelEditSheetState extends ConsumerState<TravelEditSheet> {
     if (_methodKey != _initial.methodKey) return null;
     final meters = widget.segment?.distanceM ?? widget.travel?.distanceM;
     if (meters == null || meters <= 0) return null;
-    if (meters < 1000) return '$meters m';
-    final km = (meters / 1000).toStringAsFixed(1);
-    return '${km.endsWith('.0') ? km.substring(0, km.length - 2) : km} km';
+    return formatTravelDistance(meters);
   }
 
   String get _minutesText {
