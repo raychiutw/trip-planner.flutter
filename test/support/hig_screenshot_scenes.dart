@@ -43,7 +43,8 @@ import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/day.dart' show TripDay;
-import 'package:tripline/models/entry.dart' show EntryPoiInfo, TimelineEntry;
+import 'package:tripline/models/entry.dart'
+    show EntryPoiInfo, TimelineEntry, Travel;
 import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/oauth.dart';
@@ -575,6 +576,14 @@ List<HigScene> higPadScenes() => [
     proof: () => find.byKey(const ValueKey('trip-sidebar-item-okinawa')),
   ),
   const HigScene('pad-timeline', '#768', location: '/trips/okinawa'),
+  HigScene(
+    'pad-stop-expanded',
+    'flutter#760',
+    location: '/trips/okinawa',
+    stub: _stopWithDetails,
+    act: _expandStop,
+    proof: () => find.byKey(const ValueKey('entry-note-11')),
+  ),
   const HigScene(
     'pad-trip-create',
     'flutter#753',
@@ -921,6 +930,75 @@ void _day1WithTwoEntries(HigFakes f) {
   when(
     () => f.trips.watchDays('okinawa'),
   ).thenAnswer((_) => Stream.value(days));
+}
+
+/// 第一站各種資料都有：評分、備註、訂位與備選；第二站沒有時間與評分。
+void _stopWithDetails(HigFakes f) {
+  const day = TripDay(
+    id: 1,
+    dayNum: 1,
+    title: '那霸市區',
+    version: 0,
+    timeline: [
+      TimelineEntry(
+        id: 11,
+        sortOrder: 0,
+        version: 0,
+        startTime: '11:30',
+        endTime: '13:00',
+        title: '首里城',
+        travel: Travel(type: 'car', min: 20, distanceM: 6100),
+        master: EntryPoiInfo(
+          poiId: 1001,
+          name: '首里城',
+          lat: 26.217,
+          lng: 127.7195,
+          type: 'attraction',
+          rating: 4.5,
+          hours: '08:30–18:00',
+          note: '先看正殿，再走石板路',
+          reservation: '線上購票，現場換票',
+        ),
+        alternates: [
+          EntryPoiInfo(
+            poiId: 1002,
+            name: '玉陵',
+            type: 'attraction',
+            rating: 4.1,
+          ),
+        ],
+      ),
+      TimelineEntry(
+        id: 12,
+        sortOrder: 1,
+        version: 0,
+        title: '波上宮',
+        master: EntryPoiInfo(
+          poiId: 1003,
+          name: '波上宮',
+          lat: 26.2205,
+          lng: 127.6712,
+          type: 'attraction',
+        ),
+      ),
+    ],
+  );
+  when(
+    () => f.trips.watchDays('okinawa'),
+  ).thenAnswer((_) => Stream.value([day, ...releaseSmokeDays.skip(1)]));
+}
+
+Future<void> _expandStop(WidgetTester tester, HigFakes f) async {
+  await _tapText(tester, '首里城');
+  await _scrollTimelineTo(tester, 'entry-card-11');
+}
+
+Future<void> _scrollTimelineTo(WidgetTester tester, String key) async {
+  final target = tester.element(find.byKey(ValueKey(key)));
+  await Scrollable.ensureVisible(target, alignment: 0.3);
+  final position = Scrollable.of(target).position;
+  position.jumpTo(position.pixels.roundToDouble());
+  await higSettle(tester);
 }
 
 /// 停留點詳情改走可手動送值的 StreamController（見 [HigFakes.entryDetail]）。
@@ -1516,6 +1594,75 @@ List<HigScene> higScenes() => [
 
   // ── 行程詳情 ──
   const HigScene('trip-timeline', '#421 #423', location: '/trips/okinawa'),
+  HigScene(
+    'trip-stop-expanded',
+    'flutter#760',
+    location: '/trips/okinawa',
+    stub: _stopWithDetails,
+    act: _expandStop,
+    proof: () => find.byKey(const ValueKey('entry-note-11')),
+  ),
+  HigScene(
+    'trip-stop-time-edit',
+    'flutter#760',
+    location: '/trips/okinawa',
+    stub: _stopWithDetails,
+    act: (tester, f) async {
+      await _tapKey(tester, 'entry-time-11');
+      await _tapKey(tester, 'entry-time-end');
+      await _scrollTimelineTo(tester, 'entry-card-11');
+    },
+    proof: () => find.byType(CupertinoDatePicker),
+  ),
+  HigScene(
+    'trip-stop-note-failed',
+    'flutter#760',
+    location: '/trips/okinawa',
+    stub: (f) {
+      _stopWithDetails(f);
+      when(
+        () => f.trips.updateEntryPoi(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          poiId: any(named: 'poiId'),
+          note: any(named: 'note'),
+        ),
+      ).thenAnswer((_) async => throw _failure);
+    },
+    act: (tester, f) async {
+      await _expandStop(tester, f);
+      await _tapText(tester, '先看正殿，再走石板路');
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-note-field-11')),
+        '改走小路',
+      );
+      await tester.pump();
+      await _tapKey(tester, 'inline-edit-done');
+      await _scrollTimelineTo(tester, 'entry-card-11');
+    },
+    proof: () => find.text('放棄修改'),
+  ),
+  HigScene(
+    'trip-stop-viewer',
+    'flutter#760',
+    location: '/trips/okinawa',
+    stub: (f) {
+      _stopWithDetails(f);
+      when(f.trips.watchMyTrips).thenAnswer(
+        (_) => Stream.value([
+          for (final trip in releaseSmokeTrips)
+            TripSummary(
+              tripId: trip.tripId,
+              name: trip.name,
+              title: trip.title,
+              role: 'viewer',
+            ),
+        ]),
+      );
+    },
+    act: _expandStop,
+    proof: () => find.byKey(const ValueKey('entry-reservation-11')),
+  ),
   const HigScene('trip-map', '#418', location: '/trips/okinawa/map'),
   HigScene(
     'trip-switcher',
@@ -2613,6 +2760,15 @@ List<HigScene> higScenes() => [
     '#422 #423',
     location: '/trips/okinawa',
     textScale: 2.0,
+  ),
+  HigScene(
+    'ax-trip-stop-expanded-2x',
+    'flutter#760',
+    location: '/trips/okinawa',
+    textScale: 2.0,
+    stub: _stopWithDetails,
+    act: _expandStop,
+    proof: () => find.byKey(const ValueKey('entry-note-11')),
   ),
   const HigScene(
     'ax-share-manage-2x',
