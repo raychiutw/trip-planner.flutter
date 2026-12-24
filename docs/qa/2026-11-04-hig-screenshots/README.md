@@ -157,3 +157,11 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 移動與複製停留點（flutter#757）
 
 新增 `entry-move-custom`、`entry-move-failed`、`ax-entry-move-2x`，並重拍 `entry-move`、`entry-copy`，淺深共 10 張，做法同 flutter#756，逐張看過。
+
+## 探索的推薦景點（flutter#771）
+
+新增 `explore-search-results`、`explore-search-no-results`、`explore-search-failed-keeps-results`、`explore-quota-exhausted`，並重拍 `explore`、`explore-empty-results`、`explore-search-failed`、`explore-custom-region-sheet`、`ax-explore-2x`，淺深共 18 張，做法同 flutter#756，逐張看過。
+
+## 探索載入更多（flutter#772）
+
+新增 `explore-load-more`、`explore-load-more-failed`，並重拍 `explore`、`explore-search-results`、`explore-search-failed-keeps-results`、`ax-explore-2x`，淺深共 12 張，做法同 flutter#756，逐張看過。
