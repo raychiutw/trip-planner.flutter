@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/app/clock.dart';
 import 'package:go_router/go_router.dart';
@@ -3015,8 +3016,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-delete-11')));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpActionSheet), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsNothing);
     await tester.tap(
       find.widgetWithText(CupertinoActionSheetAction, '取消').last,
     );
@@ -3038,11 +3039,11 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
-    expect(find.byType(CupertinoActionSheet), findsNothing);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsNothing);
     await tester.tap(
       find.descendant(
-        of: find.byType(CupertinoAlertDialog),
+        of: find.byType(TpAlertDialog),
         matching: find.text('刪除'),
       ),
     );
@@ -3186,7 +3187,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(
       find.descendant(
-        of: find.byType(CupertinoAlertDialog),
+        of: find.byType(TpAlertDialog),
         matching: find.text('刪除'),
       ),
     );

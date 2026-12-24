@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
@@ -187,7 +188,7 @@ void main() {
 
     await tapRevoke(tester);
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.text('撤銷「MuseBot 旅遊群組」？'), findsOneWidget);
     expect(
       find.text('「MuseBot 旅遊群組」會立即失去存取權，已經貼在工具裡的設定會失效，無法復原。'),

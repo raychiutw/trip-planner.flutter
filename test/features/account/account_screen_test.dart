@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/oauth/oauth_providers.dart';
@@ -857,7 +858,7 @@ void main() {
     await tester.tap(deleteRow);
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.text('需要重新驗證才能刪除'), findsOneWidget);
     expect(find.textContaining('目前無法在 App 內安全地重新驗證'), findsOneWidget);
     expect(find.text('查看安全刪除方式'), findsOneWidget);
@@ -876,7 +877,7 @@ void main() {
     await tester.tap(find.text('登出'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.text('確定要登出嗎？'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出'));
@@ -884,7 +885,7 @@ void main() {
 
     expect(oauthRepo.revoked, ['RT']);
     expect(await tokenStore.read(), isNull);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpAlertDialog), findsNothing);
   });
 
   testWidgets('登出是動作列不是導航，不畫向右 chevron（A25 同型）', (tester) async {
@@ -912,7 +913,7 @@ void main() {
 
     expect(oauthRepo.revoked, isEmpty);
     expect(await tokenStore.read(), isNotNull);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpAlertDialog), findsNothing);
     // 取消後仍停留在帳號頁。
     expect(find.text('Ray'), findsOneWidget);
   });

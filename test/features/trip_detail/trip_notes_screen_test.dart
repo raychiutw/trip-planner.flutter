@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/api/providers.dart';
@@ -486,7 +487,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(
       find.descendant(
-        of: find.byType(CupertinoAlertDialog),
+        of: find.byType(TpAlertDialog),
         matching: find.text('刪除'),
       ),
     );
@@ -533,7 +534,7 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byType(CupertinoAlertDialog),
+        of: find.byType(TpAlertDialog),
         matching: find.textContaining('長榮航空 BR112'),
       ),
       findsOneWidget,
@@ -832,7 +833,7 @@ void main() {
     await tester.longPress(find.text('我改過的 AI 項目'));
     await tester.pumpAndSettle();
     // 由列附近展開的錨定選單，不再是底部動作表。
-    expect(find.byType(CupertinoActionSheet), findsNothing);
+    expect(find.byType(TpActionSheet), findsNothing);
     expect(find.text('取消'), findsNothing);
     final reassign = find.byKey(
       const ValueKey('note-menu-reassign-pretrip-11'),
@@ -997,7 +998,7 @@ void main() {
 
     await tester.longPress(find.text('我自己建的'));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoActionSheet), findsNothing);
+    expect(find.byType(TpActionSheet), findsNothing);
     expect(find.text('交還 Bot 維護'), findsNothing);
     expect(find.byKey(const ValueKey('note-more-pretrip-12')), findsNothing);
   });
