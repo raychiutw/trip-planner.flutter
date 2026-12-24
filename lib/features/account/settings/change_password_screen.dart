@@ -24,27 +24,15 @@ const _minPasswordLength = 8;
 
 const _rateLimitedCode = 'CHANGE_PASSWORD_RATE_LIMITED';
 
-/// server 變更密碼錯誤碼 → 文案（單一來源；限流另有帶等待時間的版本，見 [_rateLimitMessage]）。
+/// server 變更密碼錯誤碼 → 文案（單一來源；限流用 [rateLimitMessage]）。
 ///
 /// `CHANGE_PASSWORD_TOO_SHORT`／`_SAME` 刻意不列：本地已在送出前擋下同樣的規則
 /// （[_ChangePasswordScreenState._localError]），server 若仍回這兩個碼，
 /// 由 [userFacingApiError] 採 server 給的繁中說明，沒有繁中才落到通用文案。
 const _errorMessageByCode = {
   'CHANGE_PASSWORD_CURRENT_INVALID': '目前密碼不正確',
-  _rateLimitedCode: '嘗試次數過多，請稍後再試',
   'CHANGE_PASSWORD_NO_PASSWORD': '此帳號沒有設定密碼',
 };
-
-/// 被限流且後端有給 Retry-After 時,告訴使用者要等多久(秒數 ≥ 60 換成分鐘,進位)。
-String? _rateLimitMessage(Object error) {
-  if (error is! ApiError || error.code != _rateLimitedCode) {
-    return null;
-  }
-  final seconds = error.retryAfterSeconds;
-  if (seconds == null || seconds <= 0) return null;
-  final wait = seconds < 60 ? '$seconds 秒' : '${(seconds / 60).ceil()} 分鐘';
-  return '嘗試次數過多，請在 $wait後再試';
-}
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -125,13 +113,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error =
-            _rateLimitMessage(error) ??
-            userFacingApiError(
-              error,
-              fallback: '無法變更密碼，請稍後再試',
-              byCode: _errorMessageByCode,
-            );
+        _error = error is ApiError && error.code == _rateLimitedCode
+            ? rateLimitMessage(error)
+            : userFacingApiError(
+                error,
+                fallback: '無法變更密碼，請稍後再試',
+                byCode: _errorMessageByCode,
+              );
       });
       return;
     }

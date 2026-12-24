@@ -67,6 +67,7 @@ import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
 import 'package:tripline/ui/tp_button.dart';
 
+import '../helpers/fake_biometric.dart';
 import 'app_flow_fixture.dart';
 import 'menu_probe.dart';
 
@@ -543,6 +544,28 @@ Future<void> _resetErrorBanner(WidgetTester tester) async {
   showAppError(context, '');
   ScaffoldMessenger.of(context).removeCurrentMaterialBanner();
   await tester.pump();
+}
+
+void _rejectRevokePassword(HigFakes f, String code) {
+  f.biometric = FakeBiometricAuthenticator(outcomes: [BiometricOutcome.failed]);
+  when(
+    () => f.account.revokeOtherAccountSessions(
+      password: any(named: 'password', that: isNotNull),
+    ),
+  ).thenAnswer(
+    (_) async => throw ApiError(status: 403, code: code, message: code),
+  );
+}
+
+Future<void> _submitRevokePassword(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'account-sessions-revoke-others');
+  await _tapText(tester, '登出全部');
+  await tester.enterText(
+    find.byKey(const ValueKey('session-revoke-password')),
+    'fake-password',
+  );
+  await higSettle(tester);
+  await _tapKey(tester, 'session-revoke-submit');
 }
 
 /// iPad 直向與橫向，[higPadScenes] 兩種都要跑。
@@ -2232,14 +2255,41 @@ List<HigScene> higScenes() => [
     'account-sessions-revoke-others-failed',
     'flutter#769',
     location: '/trips?account=sessions',
-    stub: (f) => when(
-      () => f.account.revokeOtherAccountSessions(),
-    ).thenAnswer((_) async => throw _failure),
+    stub: (f) {
+      f.biometric = FakeBiometricAuthenticator();
+      when(
+        () => f.account.revokeOtherAccountSessions(),
+      ).thenAnswer((_) async => throw _failure);
+    },
     act: (tester, f) async {
       await _tapKey(tester, 'account-sessions-revoke-others');
       await _tapText(tester, '登出全部');
     },
     proof: () => find.text('登出其他裝置失敗，其他裝置可能仍保持登入。'),
+  ),
+  HigScene(
+    'account-sessions-password',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => _rejectRevokePassword(f, 'SESSION_REVOKE_PASSWORD_INVALID'),
+    act: _submitRevokePassword,
+    proof: () => find.text('密碼不正確，請重新輸入'),
+  ),
+  HigScene(
+    'account-sessions-no-password',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => _rejectRevokePassword(f, 'SESSION_REVOKE_NO_PASSWORD'),
+    act: _submitRevokePassword,
+    proof: () => find.text('還沒有設定密碼'),
+  ),
+  HigScene(
+    'account-session-offline',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => f.network = Stream<bool>.value(false),
+    act: (tester, f) => _tapKey(tester, 'account-session-row-s2'),
+    proof: () => find.text('目前離線，連線後才能登出裝置。'),
   ),
   HigScene(
     'account-sessions-offline',

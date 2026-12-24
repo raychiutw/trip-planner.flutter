@@ -4,7 +4,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/app_lock.dart';
+import 'package:tripline/app/biometric_login.dart'
+    show foregroundWaiterProvider;
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/providers.dart';
@@ -16,6 +21,8 @@ import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_button.dart';
+
+import '../../helpers/fake_biometric.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -41,6 +48,7 @@ void main() {
   late MockAccountRepository mockAccountRepository;
   late MockAuthRepository mockAuthRepository;
   late List<void> logoutCalls;
+  late FakeBiometricAuthenticator bio;
 
   const currentSession = AccountSession(
     sid: 'sid-current',
@@ -72,6 +80,8 @@ void main() {
         authStateProvider.overrideWith(
           () => _FakeAuthNotifier(loggedInUser, logoutCalls),
         ),
+        biometricAuthenticatorProvider.overrideWithValue(bio),
+        foregroundWaiterProvider.overrideWithValue(() async {}),
       ],
     );
     addTearDown(container.dispose);
@@ -93,6 +103,7 @@ void main() {
     mockAccountRepository = MockAccountRepository();
     mockAuthRepository = MockAuthRepository();
     logoutCalls = <void>[];
+    bio = FakeBiometricAuthenticator();
     when(() => mockAccountRepository.fetchAccountSessions()).thenAnswer(
       (_) async => const AccountSessionsPage(
         currentSid: 'sid-current',
@@ -100,7 +111,10 @@ void main() {
       ),
     );
     when(
-      () => mockAccountRepository.revokeAccountSession(any()),
+      () => mockAccountRepository.revokeAccountSession(
+        any(),
+        password: any(named: 'password'),
+      ),
     ).thenAnswer((_) async {});
     when(
       () => mockAccountRepository.revokeOtherAccountSessions(),
@@ -177,6 +191,8 @@ void main() {
         authStateProvider.overrideWith(
           () => _FakeAuthNotifier(loggedInUser, logoutCalls),
         ),
+        biometricAuthenticatorProvider.overrideWithValue(bio),
+        foregroundWaiterProvider.overrideWithValue(() async {}),
       ],
     );
     addTearDown(container.dispose);
@@ -230,7 +246,12 @@ void main() {
 
     expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.textContaining('無法復原'), findsOneWidget);
-    verifyNever(() => mockAccountRepository.revokeAccountSession(any()));
+    verifyNever(
+      () => mockAccountRepository.revokeAccountSession(
+        any(),
+        password: any(named: 'password'),
+      ),
+    );
 
     await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出'));
     await tester.pumpAndSettle();
@@ -285,8 +306,17 @@ void main() {
     );
     await pumpScreen(tester);
 
-    verifyNever(() => mockAccountRepository.revokeOtherAccountSessions());
-    verifyNever(() => mockAccountRepository.revokeAccountSession(any()));
+    verifyNever(
+      () => mockAccountRepository.revokeOtherAccountSessions(
+        password: any(named: 'password'),
+      ),
+    );
+    verifyNever(
+      () => mockAccountRepository.revokeAccountSession(
+        any(),
+        password: any(named: 'password'),
+      ),
+    );
 
     expect(find.text('目前裝置'), findsOneWidget);
     await tester.tap(find.byKey(const Key('account-session-row-sid-phone')));
@@ -294,7 +324,12 @@ void main() {
     await tester.tap(find.text('登出此裝置'));
     await tester.pumpAndSettle();
     expect(find.text('登出 Safari on iPhone？'), findsOneWidget);
-    verifyNever(() => mockAccountRepository.revokeAccountSession(any()));
+    verifyNever(
+      () => mockAccountRepository.revokeAccountSession(
+        any(),
+        password: any(named: 'password'),
+      ),
+    );
 
     await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出'));
     await tester.pumpAndSettle();
@@ -311,9 +346,16 @@ void main() {
     expect(find.text('Safari on iPhone'), findsNothing);
     expect(find.text('目前裝置'), findsOneWidget);
     expect(attempts, 2);
-    verifyNever(() => mockAccountRepository.revokeOtherAccountSessions());
     verifyNever(
-      () => mockAccountRepository.revokeAccountSession('sid-current'),
+      () => mockAccountRepository.revokeOtherAccountSessions(
+        password: any(named: 'password'),
+      ),
+    );
+    verifyNever(
+      () => mockAccountRepository.revokeAccountSession(
+        'sid-current',
+        password: any(named: 'password'),
+      ),
     );
   });
 
@@ -357,7 +399,11 @@ void main() {
       expect(find.text('目前裝置不受影響。其他登入過的瀏覽器 / 手機都會立即跳回登入畫面。'), findsOneWidget);
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
       await tester.pumpAndSettle();
-      verifyNever(() => mockAccountRepository.revokeOtherAccountSessions());
+      verifyNever(
+        () => mockAccountRepository.revokeOtherAccountSessions(
+          password: any(named: 'password'),
+        ),
+      );
 
       await confirm(tester);
 
@@ -468,6 +514,292 @@ void main() {
       await confirm(tester);
       expect(find.text('Safari on iPhone'), findsNothing);
       semantics.dispose();
+    });
+  });
+
+  group('移除登入前驗證身分（#769）', () {
+    const invalid = ApiError(
+      status: 403,
+      code: 'SESSION_REVOKE_PASSWORD_INVALID',
+      message: 'invalid',
+    );
+    final field = find.byKey(const ValueKey('session-revoke-password'));
+    final submit = find.byKey(const ValueKey('session-revoke-submit'));
+
+    void stub(Future<void> Function(String? password) respond) {
+      when(
+        () => mockAccountRepository.revokeAccountSession(
+          any(),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer(
+        (call) => respond(call.namedArguments[#password] as String?),
+      );
+      when(
+        () => mockAccountRepository.revokeOtherAccountSessions(
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((call) async {
+        await respond(call.namedArguments[#password] as String?);
+        return 1;
+      });
+    }
+
+    Future<void> enter(WidgetTester tester, String password) async {
+      await tester.enterText(field, password);
+      await tester.pump();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+    }
+
+    for (final one in [true, false]) {
+      final target = one ? '單一裝置' : '其他所有裝置';
+
+      Future<void> confirm(WidgetTester tester) async {
+        if (one) {
+          await tester.tap(
+            find.byKey(const Key('account-session-row-sid-phone')),
+          );
+          await tester.pumpAndSettle();
+        }
+        final button = find.byKey(
+          Key(
+            one
+                ? 'account-session-revoke-sid-phone'
+                : 'account-sessions-revoke-others',
+          ),
+        );
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(bio.authenticateCalls, 0);
+        await tester.tap(
+          find.widgetWithText(CupertinoDialogAction, one ? '登出' : '登出全部'),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('$target：裝置驗證通過就送出，不帶密碼', (tester) async {
+        final sent = <String?>[];
+        stub((password) async => sent.add(password));
+        await pumpScreen(tester);
+        await confirm(tester);
+
+        expect(bio.biometricOnlyCalls, [true]);
+        expect(field, findsNothing);
+        expect(sent, [null]);
+        expect(find.text(one ? '已登出該裝置' : '已登出其他所有裝置'), findsOneWidget);
+      });
+
+      testWidgets('$target：取消裝置驗證就停止，什麼都不送', (tester) async {
+        final sent = <String?>[];
+        stub((password) async => sent.add(password));
+        bio.outcomes.add(BiometricOutcome.cancelled);
+        await pumpScreen(tester);
+        await confirm(tester);
+
+        expect(bio.authenticateCalls, 1);
+        expect(field, findsNothing);
+        expect(sent, isEmpty);
+        expect(find.byKey(const Key('account-sessions-retry')), findsNothing);
+        expect(find.text('Safari on iPhone'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(
+            Key(
+              one
+                  ? 'account-session-revoke-sid-phone'
+                  : 'account-sessions-revoke-others',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(TpAlertDialog), findsOneWidget);
+      });
+
+      testWidgets('$target：裝置驗證失敗改用密碼，密碼錯留在原地，改對才登出', (tester) async {
+        final sent = <String?>[];
+        stub((password) async {
+          sent.add(password);
+          if (password != 'fake-right') throw invalid;
+        });
+        bio.outcomes.add(BiometricOutcome.failed);
+        await pumpScreen(tester);
+        await confirm(tester);
+
+        expect(find.textContaining('Face ID 沒有通過'), findsOneWidget);
+        expect(tester.widget<CupertinoTextField>(field).obscureText, isTrue);
+        expect(tester.widget<CupertinoDialogAction>(submit).onPressed, isNull);
+        expect(sent, isEmpty);
+
+        await enter(tester, 'fake-wrong');
+        expect(find.text('密碼不正確，請重新輸入'), findsOneWidget);
+        expect(
+          tester.widget<CupertinoTextField>(field).controller!.text,
+          isEmpty,
+        );
+        expect(find.text('Safari on iPhone'), findsWidgets);
+
+        await enter(tester, 'fake-right');
+        expect(sent, ['fake-wrong', 'fake-right']);
+        expect(field, findsNothing);
+        expect(
+          find.text('Safari on iPhone'),
+          one ? findsWidgets : findsNothing,
+        );
+        expect(find.text(one ? '已登出該裝置' : '已登出其他所有裝置'), findsOneWidget);
+      });
+
+      testWidgets('$target：裝置沒有生物辨識時直接問密碼，取消就停止', (tester) async {
+        final sent = <String?>[];
+        stub((password) async => sent.add(password));
+        bio.kind = one ? null : BiometricKind.passcode;
+        await pumpScreen(tester);
+        await confirm(tester);
+
+        expect(bio.authenticateCalls, 0);
+        await tester.enterText(field, 'fake-typed');
+        await tester.pump();
+        await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
+        await tester.pumpAndSettle();
+
+        expect(field, findsNothing);
+        expect(sent, isEmpty);
+        expect(find.text('Safari on iPhone'), findsOneWidget);
+      });
+    }
+
+    Future<void> openOthersPassword(WidgetTester tester) async {
+      bio.kind = null;
+      final button = find.byKey(const Key('account-sessions-revoke-others'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出全部'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('嘗試太多次：說明要等多久，留在輸入畫面', (tester) async {
+      var wait = 90 as int?;
+      stub(
+        (_) async => throw ApiError(
+          status: 429,
+          code: 'SESSION_REVOKE_RATE_LIMITED',
+          message: 'limited',
+          retryAfterSeconds: wait,
+        ),
+      );
+      await pumpScreen(tester);
+      await openOthersPassword(tester);
+
+      await enter(tester, 'fake-wrong');
+      expect(find.text('嘗試次數過多，請在 2 分鐘後再試'), findsOneWidget);
+      wait = null;
+      await enter(tester, 'fake-wrong');
+      expect(find.text('嘗試次數過多，請稍後再試'), findsOneWidget);
+      expect(find.text('Safari on iPhone'), findsOneWidget);
+    });
+
+    testWidgets('連線失敗：說明可能仍保持登入，沒有自動重送', (tester) async {
+      final sent = <String?>[];
+      stub((password) async {
+        sent.add(password);
+        throw Exception('offline');
+      });
+      await pumpScreen(tester);
+      await openOthersPassword(tester);
+
+      await enter(tester, 'fake-password');
+      expect(find.text('登出其他裝置失敗，其他裝置可能仍保持登入。'), findsOneWidget);
+      expect(field, findsOneWidget);
+      expect(sent, ['fake-password']);
+    });
+
+    testWidgets('輸入到一半離線：不送出並說明', (tester) async {
+      final sent = <String?>[];
+      stub((password) async => sent.add(password));
+      final container = await pumpScreen(tester);
+      await openOthersPassword(tester);
+      container.read(deviceOnlineProvider.notifier).set(false);
+
+      await enter(tester, 'fake-password');
+      expect(find.text('目前離線，連線後才能登出裝置。'), findsOneWidget);
+      expect(sent, isEmpty);
+    });
+
+    testWidgets('被系統中斷：等回到前景再驗一次', (tester) async {
+      final sent = <String?>[];
+      stub((password) async => sent.add(password));
+      bio.outcomes.add(BiometricOutcome.interrupted);
+      await pumpScreen(tester);
+      final button = find.byKey(const Key('account-sessions-revoke-others'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '登出全部'));
+      await tester.pumpAndSettle();
+
+      expect(bio.authenticateCalls, 2);
+      expect(sent, [null]);
+    });
+
+    testWidgets('帳號沒有密碼：說明原因並前往設定密碼', (tester) async {
+      stub(
+        (_) async => throw const ApiError(
+          status: 403,
+          code: 'SESSION_REVOKE_NO_PASSWORD',
+          message: 'none',
+        ),
+      );
+      bio.kind = null;
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const AccountSessionsScreen()),
+          GoRoute(
+            path: '/login/forgot',
+            builder: (_, _) => const Scaffold(body: Text('forgot')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            accountRepositoryProvider.overrideWithValue(mockAccountRepository),
+            authStateProvider.overrideWith(
+              () => _FakeAuthNotifier(loggedInUser, logoutCalls),
+            ),
+            biometricAuthenticatorProvider.overrideWithValue(bio),
+          ],
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openOthersPassword(tester);
+      await enter(tester, 'fake-password');
+
+      expect(find.text('此帳號沒有設定密碼，要先設定密碼才能登出其他裝置。'), findsOneWidget);
+      expect(field, findsNothing);
+      expect(submit, findsNothing);
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '設定密碼'));
+      await tester.pumpAndSettle();
+      expect(find.text('forgot'), findsOneWidget);
+    });
+
+    testWidgets('單一裝置離線時不能按並說明原因', (tester) async {
+      final container = await pumpScreen(tester);
+      await tester.tap(find.byKey(const Key('account-session-row-sid-phone')));
+      await tester.pumpAndSettle();
+      container.read(deviceOnlineProvider.notifier).set(false);
+      await tester.pumpAndSettle();
+
+      final button = find.byKey(const Key('account-session-revoke-sid-phone'));
+      expect(tester.widget<TpButton>(button).onPressed, isNull);
+      expect(find.text('目前離線，連線後才能登出裝置。'), findsOneWidget);
+      expect(bio.authenticateCalls, 0);
     });
   });
 

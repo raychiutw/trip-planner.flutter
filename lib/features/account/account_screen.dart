@@ -26,6 +26,7 @@ import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_tap_target.dart';
 import 'account_sessions_screen.dart';
 import 'developer_apps_screen.dart';
+import 'password_confirm_field.dart';
 import 'settings/app_lock_row.dart';
 import 'settings/biometric_login_row.dart';
 import 'settings/appearance_screen.dart';
@@ -588,7 +589,6 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final preview = widget.preview;
-    final scheme = Theme.of(context).colorScheme;
     return TpAlertDialog(
       key: const ValueKey('delete-account-dialog'),
       title: const Text('永久刪除帳號？'),
@@ -601,24 +601,12 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             '並影響 ${preview.collaboratorsAffected} 位共編者。此操作無法復原。',
           ),
           const SizedBox(height: TpSpacing.s3),
-          CupertinoTextField(
-            key: const ValueKey('delete-account-confirmation-field'),
+          PasswordConfirmField(
+            fieldKey: const ValueKey('delete-account-confirmation-field'),
             controller: _controller,
             enabled: !_submitting,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            autofillHints: const [AutofillHints.password],
             placeholder: '目前密碼（重新驗證）',
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
-            placeholderStyle: TextStyle(color: scheme.onSurfaceVariant),
-            style: TextStyle(color: scheme.onSurface),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              border: Border.all(color: scheme.outlineVariant),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            onSubmitted: (_) => _delete(),
+            onSubmitted: _delete,
           ),
           if (_error != null) ...[
             const SizedBox(height: TpSpacing.s2),

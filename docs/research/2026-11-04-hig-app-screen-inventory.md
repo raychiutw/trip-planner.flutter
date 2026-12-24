@@ -59,7 +59,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | 區段 | 狀態 | 場景 |
 |---|---|---|
 | 首頁 | 已有場景 | `account-home` `account-home-stats-loading` `account-home-stats-failed` `account-home-security` `ax-account-home-2x` `ax-account-home-2x-bottom` |
-| 登入裝置 | 已有場景 | `account-sessions` `account-sessions-load-failed` `account-sessions-revoke-others-failed` `account-sessions-offline` |
+| 登入裝置 | 已有場景 | `account-sessions` `account-sessions-load-failed` `account-sessions-revoke-others-failed` `account-sessions-offline` `account-sessions-password` `account-sessions-no-password` `account-session-offline` |
 | 開發者 App | 已有場景 | `account-developer-apps` |
 | 新增開發者 App | 已有場景 | `account-developer-app-new` |
 | 外觀 | 已有場景 | `account-settings-appearance` `ax-account-appearance-2x` |
