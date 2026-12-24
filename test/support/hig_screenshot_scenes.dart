@@ -133,6 +133,10 @@ class HigFakes {
       fixture.session.signedIn = true;
       when(fixture.auth.currentUser).thenAnswer((_) async => higUser);
     }
+    when(() => account.fetchAccountStats()).thenAnswer(
+      (_) async =>
+          const AccountStats(tripCount: 3, totalDays: 10, collaboratorCount: 4),
+    );
     when(() => account.fetchAccountSessions()).thenAnswer(
       (_) async => AccountSessionsPage.fromJson({
         'current_sid': 's1',
@@ -2039,7 +2043,30 @@ List<HigScene> higScenes() => [
   ),
 
   // ── 帳號 ──
-  const HigScene('account-home', '#425', location: '/trips?account=home'),
+  HigScene(
+    'account-home',
+    '#425 flutter#770',
+    location: '/trips?account=home',
+    proof: () => find.text('10 天'),
+  ),
+  HigScene(
+    'account-home-stats-loading',
+    'flutter#770',
+    location: '/trips?account=home',
+    stub: (f) => when(
+      () => f.account.fetchAccountStats(),
+    ).thenAnswer((_) => Completer<AccountStats>().future),
+    proof: () => find.text('…'),
+  ),
+  HigScene(
+    'account-home-stats-failed',
+    'flutter#770',
+    location: '/trips?account=home',
+    stub: (f) => when(
+      () => f.account.fetchAccountStats(),
+    ).thenAnswer((_) async => throw _failure),
+    proof: () => find.text('無法載入統計'),
+  ),
   const HigScene(
     'account-sessions',
     '#425',
@@ -2052,6 +2079,33 @@ List<HigScene> higScenes() => [
     stub: (f) => when(
       () => f.account.fetchAccountSessions(),
     ).thenAnswer((_) async => throw _failure),
+  ),
+  HigScene(
+    'account-sessions-revoke-others-confirm',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    act: (tester, f) async => _tapKey(tester, 'account-sessions-revoke-others'),
+    proof: () => find.text('登出其他所有裝置？'),
+  ),
+  HigScene(
+    'account-sessions-revoke-others-failed',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => when(
+      () => f.account.revokeOtherAccountSessions(),
+    ).thenAnswer((_) async => throw _failure),
+    act: (tester, f) async {
+      await _tapKey(tester, 'account-sessions-revoke-others');
+      await _tapText(tester, '登出全部');
+    },
+    proof: () => find.text('登出其他裝置失敗，其他裝置可能仍保持登入。'),
+  ),
+  HigScene(
+    'account-sessions-offline',
+    'flutter#769',
+    location: '/trips?account=sessions',
+    stub: (f) => f.network = Stream<bool>.value(false),
+    proof: () => find.text('目前離線，連線後才能登出其他裝置。'),
   ),
   const HigScene(
     'account-developer-apps',
@@ -3079,11 +3133,12 @@ List<HigScene> higScenes() => [
     location: '/share-trip/okinawa',
     textScale: 2.0,
   ),
-  const HigScene(
+  HigScene(
     'ax-account-home-2x',
-    '#422 #425',
+    '#422 #425 flutter#770',
     location: '/trips?account=home',
     textScale: 2.0,
+    proof: () => find.text('10 天'),
   ),
   const HigScene(
     'ax-invite-2x',

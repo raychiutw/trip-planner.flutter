@@ -52,6 +52,7 @@ const _scenesWithDialog = {
   'account-delete-preview-failed',
   'collab-revoke-invite-confirm',
   'account-session-revoke-confirm',
+  'account-sessions-revoke-others-confirm',
   'developer-app-delete-confirm',
   'note-delete-confirm',
   'entry-alternate-remove-confirm',

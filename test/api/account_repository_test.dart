@@ -100,6 +100,23 @@ void main() {
     },
   );
 
+  test('fetchAccountStats：GET /account/stats 解析行程數、旅程天數與旅伴數', () async {
+    dioAdapter.onGet(
+      '/account/stats',
+      (server) => server.reply(200, {
+        'tripCount': 3,
+        'totalDays': 10,
+        'collaboratorCount': 4,
+      }),
+    );
+
+    final stats = await accountRepository.fetchAccountStats();
+
+    expect(stats.tripCount, 3);
+    expect(stats.totalDays, 10);
+    expect(stats.collaboratorCount, 4);
+  });
+
   test('fetchAccountSessions：GET /account/sessions 解析登入裝置', () async {
     dioAdapter.onGet(
       '/account/sessions',
