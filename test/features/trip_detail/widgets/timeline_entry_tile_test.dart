@@ -150,7 +150,7 @@ const _sevenFieldTexts = [
   '黑潮之海旁集合',
   '備註：行程備註：帶泳具',
   '世界最大級水槽',
-  '備註：3-37 Toyosaki, Tomigusuku, Okinawa 901-0225日本',
+  '3-37 Toyosaki, Tomigusuku, Okinawa 901-0225日本',
   '成人 2180 日圓',
   '08:30–18:30',
   '線上預約可享折扣',
@@ -158,7 +158,7 @@ const _sevenFieldTexts = [
 
 void main() {
   group('TimelineEntryTile 收合與展開', () {
-    testWidgets('收合時七個欄位一個都畫不出來，標題/時間/分類/地圖按鈕仍在', (tester) async {
+    testWidgets('收合時只有標題、時間、分類，細節與地圖按鈕都不出現', (tester) async {
       await pumpTile(
         tester,
         _sevenFieldEntry,
@@ -182,7 +182,7 @@ void main() {
       expect(find.text('美麗海水族館'), findsOneWidget);
       expect(find.text('09:30 - 11:00'), findsOneWidget);
       expect(find.text('景點'), findsOneWidget);
-      expect(find.byKey(const ValueKey('test-map-link')), findsOneWidget);
+      expect(find.byKey(const ValueKey('test-map-link')), findsNothing);
     });
 
     testWidgets('長備註不再撐高收合的卡片 —— 與沒有備註時同高', (tester) async {
@@ -216,12 +216,17 @@ void main() {
       expect(withDetails.height, withoutDetails.height);
     });
 
-    testWidgets('展開後七個欄位可見，且與備選景點同在卡片下方的展開區', (tester) async {
+    testWidgets('展開後七個欄位與地圖按鈕可見，且與備選景點都在同一張卡片裡', (tester) async {
       await pumpTile(
         tester,
         _sevenFieldEntry,
         expanded: true,
         onTap: () {},
+        mapLinks: TextButton(
+          key: const ValueKey('test-map-link'),
+          onPressed: () {},
+          child: const Text('Google 地圖'),
+        ),
         expandedChild: Container(
           key: const ValueKey('test-alternates'),
           height: 40,
@@ -244,18 +249,16 @@ void main() {
       final alternates = tester.getRect(
         find.byKey(const ValueKey('test-alternates')),
       );
-      expect(
-        details.top,
-        greaterThanOrEqualTo(card.bottom),
-        reason: '欄位要落在收合卡片之外的展開區',
-      );
-      expect(
-        alternates.top,
-        greaterThanOrEqualTo(details.bottom),
-        reason: '欄位與備選景點同一個展開區，欄位在上',
-      );
-      expect(alternates.left, closeTo(card.left, 0.1), reason: '展開區與收合卡片左緣切齊');
-      expect(details.left, greaterThanOrEqualTo(alternates.left));
+      final map = tester.getRect(find.byKey(const ValueKey('test-map-link')));
+      for (final rect in [details, map, alternates]) {
+        expect(
+          card.contains(rect.topLeft) && card.contains(rect.bottomRight),
+          isTrue,
+          reason: '展開的內容留在同一張卡片裡',
+        );
+      }
+      expect(alternates.top, greaterThanOrEqualTo(details.bottom));
+      expect(alternates.top, greaterThanOrEqualTo(map.bottom));
     });
 
     testWidgets('七個欄位與備選景點皆空 → 沒有可點但展不開的空殼', (tester) async {
@@ -648,7 +651,7 @@ void main() {
       expect(tapped, 1);
     });
 
-    testWidgets('地圖控制不會誤觸卡片展開，時間則跟著卡片一起展開', (tester) async {
+    testWidgets('地圖控制不會誤觸卡片展開，不能編輯時點時間等同點卡片', (tester) async {
       var cardTaps = 0;
       var mapTaps = 0;
       await tester.pumpWidget(
@@ -665,6 +668,7 @@ void main() {
                 description: '有細節，所以卡片可展開',
               ),
               number: 1,
+              expanded: true,
               onTap: () => cardTaps++,
               mapLinks: TextButton(
                 key: const ValueKey('test-map-link'),
@@ -773,11 +777,8 @@ void main() {
       );
       expect(
         tester.getCenter(find.byKey(const ValueKey('entry-dot-43'))).dy,
-        closeTo(
-          tester.getCenter(find.byKey(const ValueKey('entry-card-43'))).dy,
-          1,
-        ),
-        reason: '停留點編號需與主卡片垂直置中',
+        closeTo(tester.getCenter(find.text('那覇空港')).dy, 1),
+        reason: '停留點編號對齊名稱那一列，展開後不會跑到卡片中間',
       );
       expect(
         tester.getSize(find.byKey(const ValueKey('entry-dot-43'))),
@@ -822,45 +823,55 @@ void main() {
       );
     });
 
-    testWidgets(
-      'metadata stacks time with duration above category with rating',
-      (tester) async {
-        await pumpTile(
-          tester,
-          const TimelineEntry(
-            id: 44,
-            sortOrder: 0,
-            version: 1,
-            startTime: '12:00',
-            endTime: '12:45',
-            title: '首里城',
-            master: EntryPoiInfo(
-              poiId: 502,
-              type: 'attraction',
-              category: 'tourist_attraction',
-              rating: 4.7,
-            ),
+    testWidgets('時間、分類、停留時長與評分同一行，沒有資料的不佔位', (tester) async {
+      await pumpTile(
+        tester,
+        const TimelineEntry(
+          id: 44,
+          sortOrder: 0,
+          version: 1,
+          startTime: '12:00',
+          endTime: '12:45',
+          title: '首里城',
+          master: EntryPoiInfo(
+            poiId: 502,
+            type: 'attraction',
+            category: 'tourist_attraction',
+            rating: 4.7,
           ),
-        );
+        ),
+      );
 
-        final time = tester.getRect(
-          find.byKey(const ValueKey('entry-time-44')),
-        );
-        final duration = tester.getRect(
-          find.byKey(const ValueKey('entry-duration-44')),
-        );
-        final category = tester.getRect(
-          find.byKey(const ValueKey('entry-category-44')),
-        );
-        final rating = tester.getRect(
-          find.byKey(const ValueKey('entry-rating-44')),
-        );
-        expect((time.center.dy - duration.center.dy).abs(), lessThan(5));
-        expect((category.center.dy - rating.center.dy).abs(), lessThan(5));
-        expect(category.top, greaterThan(time.bottom));
-        expect(find.text('45 min'), findsOneWidget);
-      },
-    );
+      final time = tester.getRect(find.byKey(const ValueKey('entry-time-44')));
+      final duration = tester.getRect(
+        find.byKey(const ValueKey('entry-duration-44')),
+      );
+      final category = tester.getRect(
+        find.byKey(const ValueKey('entry-category-44')),
+      );
+      final rating = tester.getRect(
+        find.byKey(const ValueKey('entry-rating-44')),
+      );
+      for (final rect in [duration, category, rating]) {
+        expect((time.center.dy - rect.center.dy).abs(), lessThan(5));
+      }
+      expect(category.left, greaterThan(time.right));
+      expect(find.text('45 min'), findsOneWidget);
+
+      await pumpTile(
+        tester,
+        const TimelineEntry(
+          id: 44,
+          sortOrder: 0,
+          version: 1,
+          title: '首里城',
+          master: EntryPoiInfo(poiId: 502, category: 'tourist_attraction'),
+        ),
+      );
+      expect(find.byKey(const ValueKey('entry-duration-44')), findsNothing);
+      expect(find.byKey(const ValueKey('entry-rating-44')), findsNothing);
+      expect(find.text('·'), findsNothing);
+    });
 
     testWidgets('legacy time fallback also drives the displayed duration', (
       tester,
@@ -882,7 +893,7 @@ void main() {
     });
 
     testWidgets(
-      'first stop rail starts at the centered marker for a dynamic-height card',
+      'first stop rail starts at the marker for a dynamic-height card',
       (tester) async {
         await pumpTile(
           tester,
@@ -1035,7 +1046,7 @@ void main() {
       );
     });
 
-    testWidgets('時間在語意上不是按鈕，也沒有點擊動作', (tester) async {
+    testWidgets('不能編輯時，時間在語意上不是按鈕，也沒有點擊動作', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpTile(
         tester,
@@ -1064,7 +1075,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('時間貼合文字高度，不再撐出 chip 的最小點擊區', (tester) async {
+    testWidgets('不能編輯時，時間貼合文字高度', (tester) async {
       await pumpTile(
         tester,
         const TimelineEntry(
@@ -1093,7 +1104,7 @@ void main() {
       );
     });
 
-    testWidgets('點時間與點卡片本體一樣會展開，整張卡行為一致', (tester) async {
+    testWidgets('不能編輯時，點時間與點卡片本體一樣會展開', (tester) async {
       await tester.pumpWidget(
         const _ExpandableTileHost(
           entry: TimelineEntry(

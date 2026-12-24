@@ -1,0 +1,560 @@
+/// 時間軸上就地編輯停留點：起訖時間與正選景點的備註。
+///
+/// 同一時間只開一個編輯器，關閉就是儲存；存不了時編輯器與輸入都留著。
+library;
+
+import 'dart:async';
+
+import 'package:dio/dio.dart' show DioException;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../api/api_client.dart' show isOfflineError;
+import '../../../api/api_error.dart';
+import '../../../api/providers.dart';
+import '../../../api/trip_repository.dart';
+import '../../../models/entry.dart';
+import '../../../models/field_merge.dart';
+import '../../../theme/tokens.dart';
+import '../../../ui/tp_button.dart';
+import '../../../ui/tp_compact_time_field.dart';
+import '../entry_mutations.dart';
+import 'entry_edit_sheet.dart' show entryTimeRangeValid;
+import 'entry_field_merge.dart';
+import 'keep_my_version_confirm.dart';
+
+enum InlineEditField { time, note }
+
+/// 目前開著的就地編輯器。離開畫面、排序或開啟其他工作前先呼叫 [close]。
+class InlineEditController extends ChangeNotifier {
+  ({int entryId, InlineEditField field})? _target;
+  _InlineEditorState? _editor;
+  var _hasChanges = false;
+  var _disposed = false;
+
+  bool get isActive => _target != null;
+  int? get entryId => _target?.entryId;
+
+  /// 有還沒存的輸入。
+  bool get hasChanges => _hasChanges;
+
+  bool isEditing(int entryId, InlineEditField field) =>
+      _target == (entryId: entryId, field: field);
+
+  /// 先存好並關閉目前的編輯器再開啟；存不了就維持原狀。
+  Future<void> open(int entryId, InlineEditField field) async {
+    if (isEditing(entryId, field) || !await close() || _disposed) return;
+    _target = (entryId: entryId, field: field);
+    notifyListeners();
+  }
+
+  /// 儲存並關閉。回 false 代表還有存不了的內容，編輯器維持開著。
+  Future<bool> close() async {
+    if (_target == null) return true;
+    final editor = _editor;
+    if (editor != null && !await editor.save()) return false;
+    if (identical(editor, _editor)) _finish();
+    return true;
+  }
+
+  /// 放棄輸入並關閉。
+  void discard() {
+    _editor?._settled = true;
+    _finish();
+  }
+
+  void _finish() {
+    if (_disposed) return;
+    _target = null;
+    _editor = null;
+    _hasChanges = false;
+    notifyListeners();
+  }
+
+  void _setHasChanges(bool value) {
+    if (_disposed || _hasChanges == value) return;
+    _hasChanges = value;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// 兩種編輯器共用的儲存、錯誤、衝突與離開時的處理。
+abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
+    extends ConsumerState<T> {
+  late final TripRepository repository = ref.read(tripRepositoryProvider);
+  late final EntryMutations mutations = ref.read(
+    entryMutationsProvider(tripId).notifier,
+  );
+  Future<bool>? _saving;
+  String? _error;
+
+  /// 已存好或已放棄：移除時不必再存。
+  var _settled = false;
+
+  InlineEditController get controller;
+  String get tripId;
+  bool get isDirty;
+  bool get canSave;
+
+  /// 協作者也改了的欄位名稱；沒有衝突時為 null。
+  String? get conflict;
+
+  /// 使用者同意以自己的版本覆蓋。
+  void acceptConflict();
+
+  /// 送出；成功後把新值交給時間軸並排定重新讀取。
+  Future<void> send();
+
+  @override
+  void initState() {
+    super.initState();
+    repository;
+    mutations;
+    controller._editor = this;
+  }
+
+  @override
+  void dispose() {
+    if (identical(controller._editor, this)) controller._editor = null;
+    // 還開著就被移走（例如換行程）：能存的照樣存。
+    if (!_settled &&
+        _saving == null &&
+        isDirty &&
+        canSave &&
+        conflict == null) {
+      unawaited(send().catchError((Object _) {}));
+    }
+    super.dispose();
+  }
+
+  void changed(VoidCallback change) {
+    _settled = false;
+    setState(change);
+    controller._setHasChanges(isDirty);
+  }
+
+  Future<bool> save() => _saving ??= _save().whenComplete(() => _saving = null);
+
+  Future<bool> _save() async {
+    if (!isDirty) return true;
+    if (!canSave) return false;
+    if (conflict case final what?) {
+      final overwrite = await confirmKeepMyVersion(context, what: what);
+      if (!mounted || !overwrite) return false;
+      acceptConflict();
+    }
+    setState(() => _error = null);
+    try {
+      await send();
+      _settled = true;
+      unawaited(HapticFeedback.lightImpact());
+      return true;
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = describe(error));
+      return false;
+    }
+  }
+
+  String describe(Exception error) => switch (error) {
+    ApiError(status: 404) => '此停留點已被刪除，無法再儲存；你的修改仍保留。',
+    ApiError(status: 403) => '無法儲存：你沒有編輯這趟行程的權限。',
+    DioException() when isOfflineError(error) => '目前無法連線，請檢查網路後再試',
+    _ => '儲存失敗，請稍後再試',
+  };
+
+  /// 錯誤或衝突說明，加上「完成」。存不了時另有「放棄修改」。
+  Widget buildFooter(BuildContext context, {String? notice}) {
+    final theme = Theme.of(context);
+    final failed = _error != null;
+    final conflictMessage = conflict == null
+        ? null
+        : '協作者也修改了$conflict。你的修改已保留；再次儲存前請確認是否覆蓋對方的版本。';
+    final message = _error ?? conflictMessage;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (message ?? notice case final text?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: TpSpacing.s1),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: message == null
+                      ? theme.colorScheme.onSurfaceVariant
+                      : theme.colorScheme.error,
+                ),
+              ),
+            ),
+          ),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: TpSpacing.s2,
+          children: [
+            if (message != null)
+              TpButton(
+                key: const ValueKey('inline-edit-discard'),
+                label: '放棄修改',
+                onPressed: _saving == null ? controller.discard : null,
+                size: TpButtonSize.inline,
+                role: TpButtonRole.destructive,
+              ),
+            TpButton(
+              key: const ValueKey('inline-edit-done'),
+              label: failed ? '重試' : '完成',
+              busy: _saving != null,
+              onPressed: canSave || !isDirty
+                  ? () => unawaited(controller.close())
+                  : null,
+              size: TpButtonSize.inline,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 停留點的起訖時間；欄位在卡片裡展開滾輪。
+class EntryTimeEditor extends ConsumerStatefulWidget {
+  const EntryTimeEditor({
+    super.key,
+    required this.tripId,
+    required this.entry,
+    required this.controller,
+    required this.onSaved,
+  });
+
+  final String tripId;
+  final TimelineEntry entry;
+  final InlineEditController controller;
+  final ValueChanged<TimelineEntry> onSaved;
+
+  @override
+  ConsumerState<EntryTimeEditor> createState() => _EntryTimeEditorState();
+}
+
+class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
+  final _group = TpTimeFieldGroup();
+  late TimelineEntry _entry = widget.entry;
+  late EntryFields _base = _fieldsOf(widget.entry);
+  late TimeOfDay? _start = _parse(_base['startTime'] as String?);
+  late TimeOfDay? _end = _parse(_base['endTime'] as String?);
+  Set<String> _conflicts = const {};
+  int? _staleVersion;
+  String? _notice;
+
+  static const _labels = {'startTime': '開始時間', 'endTime': '結束時間'};
+
+  @override
+  InlineEditController get controller => widget.controller;
+  @override
+  String get tripId => widget.tripId;
+
+  EntryFields get _ours => {
+    ..._base,
+    'startTime': _format(_start),
+    'endTime': _format(_end),
+  };
+
+  @override
+  bool get isDirty => dirtyFields(_base, _ours).isNotEmpty;
+  @override
+  bool get canSave =>
+      _staleVersion == null && entryTimeRangeValid(_start, _end);
+
+  @override
+  String? get conflict => _conflicts.isEmpty
+      ? null
+      : _labels.entries
+            .where((label) => _conflicts.contains(label.key))
+            .map((label) => label.value)
+            .join('、');
+
+  @override
+  void acceptConflict() => setState(() => _conflicts = const {});
+
+  @override
+  void didUpdateWidget(covariant EntryTimeEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.entry.version < _entry.version ||
+        identical(widget.entry, _entry)) {
+      return;
+    }
+    _merge(widget.entry);
+  }
+
+  void _merge(TimelineEntry entry) {
+    final theirs = _fieldsOf(entry);
+    final merged = mergeEntryFields(
+      base: _base,
+      ours: _ours,
+      theirs: theirs,
+      previousConflicts: _conflicts,
+    );
+    _conflicts = merged.conflicts;
+    if (merged.adopt.contains('startTime')) {
+      _start = _parse(theirs['startTime'] as String?);
+    }
+    if (merged.adopt.contains('endTime')) {
+      _end = _parse(theirs['endTime'] as String?);
+    }
+    _entry = entry;
+    _base = theirs;
+    final stale = _staleVersion;
+    if (stale != null && entry.version > stale) {
+      _staleVersion = null;
+      _error = null;
+      _notice = '已載入最新資料；你的修改已保留，請再儲存一次。';
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) controller._setHasChanges(isDirty);
+    });
+  }
+
+  @override
+  Future<void> send() async {
+    final entry = _entry;
+    final start = _format(_start);
+    final end = _format(_end);
+    final onSaved = widget.onSaved;
+    try {
+      await repository.updateEntry(
+        tripId: tripId,
+        entryId: entry.id,
+        expectedVersion: entry.version,
+        description: entry.description,
+        startTime: start,
+        endTime: end,
+      );
+    } on ApiError catch (error) {
+      if (error.status == 409 && error.code == 'STALE_ENTRY') {
+        if (mounted && _entry.version == entry.version) {
+          _staleVersion = entry.version;
+        }
+        _reload();
+      }
+      rethrow;
+    }
+    onSaved(entry.withTimes(startTime: start, endTime: end));
+    unawaited(mutations.record(EntryMutation.updated, entryId: entry.id));
+  }
+
+  void _reload() => mutations.refreshAfter({
+    TripChange.days,
+    TripChange.entry,
+  }, entryId: _entry.id);
+
+  @override
+  String describe(Exception error) =>
+      error is ApiError && error.status == 409 && error.code == 'STALE_ENTRY'
+      ? '協作者更新了此停留點，無法直接儲存；你的修改已保留，正在載入新版。'
+      : super.describe(error);
+
+  void _set(bool isStart, TimeOfDay? value) => changed(() {
+    if (isStart) {
+      _start = value;
+    } else {
+      _end = value;
+    }
+    _error = null;
+    _notice = null;
+    final field = isStart ? 'startTime' : 'endTime';
+    if (_ours[field] == _base[field]) {
+      _conflicts = {..._conflicts}..remove(field);
+    }
+  });
+
+  @override
+  void dispose() {
+    super.dispose();
+    _group.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final valid = entryTimeRangeValid(_start, _end);
+    return Column(
+      key: ValueKey('entry-time-editor-${widget.entry.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _field(true),
+        _field(false, errorText: valid ? null : '結束時間需晚於開始時間'),
+        const SizedBox(height: TpSpacing.s2),
+        if (_staleVersion != null)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TpButton(
+              key: const ValueKey('inline-edit-reload'),
+              label: '重新載入新版',
+              onPressed: _reload,
+              size: TpButtonSize.inline,
+              role: TpButtonRole.secondary,
+            ),
+          ),
+        buildFooter(context, notice: _notice),
+      ],
+    );
+  }
+
+  Widget _field(bool isStart, {String? errorText}) {
+    final name = isStart ? 'start' : 'end';
+    return TpCompactTimeField(
+      buttonKey: ValueKey('entry-time-$name'),
+      clearKey: ValueKey('entry-time-$name-clear'),
+      label: isStart ? '開始' : '結束',
+      value: isStart ? _start : _end,
+      fallbackValue: _start ?? const TimeOfDay(hour: 9, minute: 0),
+      group: _group,
+      enabled: _saving == null,
+      errorText: errorText,
+      onChanged: (value) => _set(isStart, value),
+      onCleared: () => _set(isStart, null),
+    );
+  }
+
+  /// 舊資料只有 `time` 時，畫面上的開始時間就是它。
+  static EntryFields _fieldsOf(TimelineEntry entry) => {
+    ...entryFieldsOf(entry),
+    'startTime': normalizeHm(entry.startTime ?? entry.time),
+  };
+
+  static TimeOfDay? _parse(String? hm) {
+    if (hm == null) return null;
+    final [hour, minute] = hm.split(':');
+    return TimeOfDay(hour: int.parse(hour), minute: int.parse(minute));
+  }
+
+  static String? _format(TimeOfDay? time) =>
+      time == null ? null : normalizeHm('${time.hour}:${time.minute}');
+}
+
+/// 正選景點的備註；收起鍵盤或按完成就儲存。
+class EntryNoteEditor extends ConsumerStatefulWidget {
+  const EntryNoteEditor({
+    super.key,
+    required this.tripId,
+    required this.entry,
+    required this.poi,
+    required this.controller,
+    required this.onSaved,
+  });
+
+  final String tripId;
+  final TimelineEntry entry;
+  final EntryPoiInfo poi;
+  final InlineEditController controller;
+  final ValueChanged<TimelineEntry> onSaved;
+
+  @override
+  ConsumerState<EntryNoteEditor> createState() => _EntryNoteEditorState();
+}
+
+class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
+  late String _base = widget.poi.note?.trim() ?? '';
+  late final _text = TextEditingController(text: _base);
+  final _focus = FocusNode();
+  var _conflicted = false;
+
+  @override
+  InlineEditController get controller => widget.controller;
+  @override
+  String get tripId => widget.tripId;
+  @override
+  bool get isDirty => _text.text.trim() != _base;
+  @override
+  bool get canSave => true;
+  @override
+  String? get conflict => _conflicted ? '備註' : null;
+  @override
+  void acceptConflict() => setState(() => _conflicted = false);
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (_focus.hasFocus || !mounted || conflict != null || _settled) return;
+    unawaited(controller.close());
+  }
+
+  @override
+  void didUpdateWidget(covariant EntryNoteEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final theirs = widget.poi.note?.trim() ?? '';
+    if (theirs == _base) return;
+    if (!isDirty) {
+      _text.text = theirs;
+    } else {
+      _conflicted = theirs != _text.text.trim();
+    }
+    _base = theirs;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) controller._setHasChanges(isDirty);
+    });
+  }
+
+  @override
+  Future<void> send() async {
+    final entry = widget.entry;
+    final note = _text.text.trim();
+    final onSaved = widget.onSaved;
+    await repository.updateEntryPoi(
+      tripId: tripId,
+      entryId: entry.id,
+      poiId: widget.poi.poiId,
+      note: note,
+    );
+    onSaved(entry.withMasterNote(note));
+    unawaited(mutations.record(EntryMutation.poiUpdated, entryId: entry.id));
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChanged);
+    super.dispose();
+    _focus.dispose();
+    _text.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: TpSpacing.s2,
+    children: [
+      Semantics(
+        label: '備註',
+        child: TextField(
+          key: ValueKey('entry-note-field-${widget.entry.id}'),
+          controller: _text,
+          focusNode: _focus,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 8,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(hintText: '加上備註'),
+          scrollPadding: const EdgeInsets.only(
+            bottom: TpSpacing.s10 + TpSpacing.s6,
+          ),
+          onChanged: (_) => changed(() {
+            _error = null;
+            if (!isDirty) _conflicted = false;
+          }),
+        ),
+      ),
+      buildFooter(context),
+    ],
+  );
+}
