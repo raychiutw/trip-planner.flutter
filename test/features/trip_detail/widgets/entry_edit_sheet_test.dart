@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart' show CupertinoDatePicker;
+import 'package:flutter/cupertino.dart'
+    show CupertinoDatePicker, CupertinoDialogAction;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +17,9 @@ import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_compact_time_field.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
 
@@ -38,14 +41,13 @@ Future<void> _open(
   Stream<TimelineEntry>? entryStream,
   bool alwaysUse24HourFormat = false,
   double textScale = 1,
+  List<TripDay> days = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         tripRepositoryProvider.overrideWithValue(repo),
-        tripDaysProvider(
-          't1',
-        ).overrideWith((ref) => Stream.value(const <TripDay>[])),
+        tripDaysProvider('t1').overrideWith((ref) => Stream.value(days)),
         entryDetailProvider((
           tripId: 't1',
           entryId: args.entry.id,
@@ -74,6 +76,12 @@ Future<void> _open(
   );
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
+}
+
+void _useTallPhone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
 }
 
 void main() {
@@ -226,7 +234,9 @@ void main() {
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('entry-edit-desc')),
     );
-    expect(field.decoration?.labelText, '行程備註（選填）');
+    expect(field.decoration?.hintText, '想記下的事');
+    expect(find.text('說明'), findsOneWidget);
+    expect(find.textContaining('行程備註'), findsNothing);
     expect(field.minLines, greaterThanOrEqualTo(4));
     expect(field.maxLines, greaterThan(field.minLines!));
     expect(field.keyboardType, TextInputType.multiline);
@@ -267,7 +277,7 @@ void main() {
     expect(field.controller!.text.split('\n'), hasLength(12));
   });
 
-  testWidgets('行程備註編輯 description，不覆蓋唯讀的地點 POI note', (tester) async {
+  testWidgets('說明編輯 description，不覆蓋唯讀的地點 POI note', (tester) async {
     final repo = _MockTripRepository();
     const entry = TimelineEntry(
       id: 11,
@@ -474,20 +484,26 @@ void main() {
       ),
       findsOneWidget,
     );
+    final error = find.byKey(const ValueKey('entry-edit-end-error'));
+    expect(tester.widget<Text>(error).data, '結束時間要晚於開始時間。');
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('entry-edit-end-group')),
-        matching: find.byKey(const ValueKey('entry-edit-end-error')),
+      tester.getTopLeft(error).dy,
+      greaterThan(
+        tester
+            .getBottomLeft(find.byKey(const ValueKey('entry-edit-end-group')))
+            .dy,
       ),
-      findsOneWidget,
     );
     expect(
       tester
-          .widget<TextButton>(
-            find.descendant(
-              of: find.byKey(const ValueKey('entry-edit-submit')),
-              matching: find.byType(TextButton),
-            ),
+          .widget<TpFormRow>(find.byKey(const ValueKey('entry-edit-stay')))
+          .value,
+      '—',
+    );
+    expect(
+      tester
+          .widget<TpToolbarConfirmButton>(
+            find.byKey(const ValueKey('entry-edit-submit')),
           )
           .onPressed,
       isNull,
@@ -560,7 +576,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pumpAndSettle();
     expect(find.text('保留你的版本？'), findsOneWidget);
-    expect(find.text('協作者也修改了行程備註。\n繼續會以你的版本覆蓋對方的版本。'), findsOneWidget);
+    expect(find.text('協作者也修改了說明。\n繼續會以你的版本覆蓋對方的版本。'), findsOneWidget);
     await tester.tap(find.text('保留我的版本'));
     await tester.pumpAndSettle();
 
@@ -757,11 +773,8 @@ void main() {
       findsOneWidget,
       reason: '重新觸發載入不代表已取得可安全重送的新版',
     );
-    final blockedSubmit = tester.widget<TextButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey('entry-edit-submit')),
-        matching: find.byType(TextButton),
-      ),
+    final blockedSubmit = tester.widget<TpToolbarConfirmButton>(
+      find.byKey(const ValueKey('entry-edit-submit')),
     );
     expect(blockedSubmit.onPressed, isNull);
 
@@ -788,6 +801,7 @@ void main() {
   });
 
   testWidgets('STALE 重新載入失敗會持續顯示錯誤並保留草稿', (tester) async {
+    _useTallPhone(tester);
     final repo = _MockTripRepository();
     final entries = StreamController<TimelineEntry>.broadcast();
     addTearDown(entries.close);
@@ -831,6 +845,7 @@ void main() {
   });
 
   testWidgets('sheet 刷新失敗後重試取得新版，確認後保留草稿儲存', (tester) async {
+    _useTallPhone(tester);
     final repo = _MockTripRepository();
     final freshEntry = Completer<TimelineEntry>();
     final submittedVersions = <int>[];
@@ -996,11 +1011,8 @@ void main() {
     expect(find.text('此停留點已被刪除，無法再儲存；你的修改仍保留。'), findsOneWidget);
     expect(find.text('重試載入'), findsNothing);
     expect(find.widgetWithText(TextField, '停留點刪除後仍可複製的草稿'), findsOneWidget);
-    final submitButton = tester.widget<TextButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey('entry-edit-submit')),
-        matching: find.byType(TextButton),
-      ),
+    final submitButton = tester.widget<TpToolbarConfirmButton>(
+      find.byKey(const ValueKey('entry-edit-submit')),
     );
     expect(submitButton.onPressed, isNull);
   });
@@ -1022,11 +1034,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('此停留點已被刪除，無法再儲存；你的修改仍保留。'), findsOneWidget);
-    final submitButton = tester.widget<TextButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey('entry-edit-submit')),
-        matching: find.byType(TextButton),
-      ),
+    final submitButton = tester.widget<TpToolbarConfirmButton>(
+      find.byKey(const ValueKey('entry-edit-submit')),
     );
     expect(submitButton.onPressed, isNull);
   });
@@ -1226,7 +1235,7 @@ void main() {
     final banner = find.byKey(const ValueKey('entry-edit-conflict-banner'));
     expect(banner, findsOneWidget);
     expect(
-      find.descendant(of: banner, matching: find.textContaining('行程備註')),
+      find.descendant(of: banner, matching: find.textContaining('說明')),
       findsOneWidget,
     );
 
@@ -1237,5 +1246,190 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(banner, findsNothing);
+  });
+
+  group('欄位與 Web 一致（#756）', () {
+    const entry = TimelineEntry(
+      id: 11,
+      sortOrder: 0,
+      startTime: '11:30',
+      endTime: '13:00',
+      title: '首里城',
+      description: '先看正殿',
+      version: 2,
+      master: EntryPoiInfo(
+        poiId: 501,
+        name: '首里城公園',
+        type: 'attraction',
+        rating: 4.5,
+      ),
+      alternates: [
+        EntryPoiInfo(poiId: 502, name: '玉陵'),
+        EntryPoiInfo(poiId: 503, name: '識名園'),
+      ],
+    );
+    const days = [
+      TripDay(
+        id: 1,
+        dayNum: 1,
+        date: '2026-07-01',
+        version: 1,
+        timeline: [entry],
+      ),
+    ];
+
+    testWidgets('依序是正選、時間、說明、地點、刪除，停留由起訖算出', (tester) async {
+      _useTallPhone(tester);
+      await _open(
+        tester,
+        _MockTripRepository(),
+        const EntryEditExisting(entry),
+        days: days,
+      );
+
+      final tops = [
+        for (final finder in [
+          find.text('Day 1 · 7/1（三）'),
+          find.byKey(const ValueKey('entry-edit-start')),
+          find.byKey(const ValueKey('entry-edit-end')),
+          find.text('1 小時 30 分'),
+          find.byKey(const ValueKey('entry-edit-desc')),
+          find.text('景點 · ★ 4.5'),
+          find.text('管理地點'),
+          find.text('刪除停留點'),
+        ])
+          tester.getTopLeft(finder).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect(tops.toSet(), hasLength(tops.length));
+      expect(find.text('首里城公園'), findsNWidgets(2));
+      expect(find.text('備選 2'), findsOneWidget);
+      expect(find.text('停留時間會自動算出。'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget, reason: '停留分鐘不能輸入');
+    });
+
+    testWidgets('清掉一端時停留是「—」，沒有備選不寫數量', (tester) async {
+      await _open(
+        tester,
+        _MockTripRepository(),
+        const EntryEditExisting(_entry),
+      );
+      expect(find.text('1 小時'), findsOneWidget);
+      expect(find.text(_entry.title), findsOneWidget);
+      expect(find.text('還沒有選地點'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('entry-edit-end'))).dx -
+            tester
+                .getTopRight(find.byKey(const ValueKey('entry-edit-end-clear')))
+                .dx,
+        lessThan(12),
+        reason: '清除鈕貼著時間',
+      );
+      expect(find.textContaining('備選'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('entry-edit-end-clear')));
+      await tester.pumpAndSettle();
+      expect(find.text('—'), findsOneWidget);
+    });
+
+    testWidgets('超過 2000 字的既有說明完整保留', (tester) async {
+      final long = '記' * 2100;
+      await _open(
+        tester,
+        _MockTripRepository(),
+        EntryEditExisting(
+          TimelineEntry(
+            id: 11,
+            sortOrder: 0,
+            title: '首里城',
+            description: long,
+            version: 2,
+          ),
+        ),
+      );
+      final desc = find.byKey(const ValueKey('entry-edit-desc'));
+      await tester.enterText(desc, '好$long'.substring(0, 2100));
+      expect(tester.widget<TextField>(desc).controller!.text, hasLength(2100));
+    });
+
+    testWidgets('刪除要先確認，完成後重算當天並關閉', (tester) async {
+      _useTallPhone(tester);
+      final repo = _MockTripRepository();
+      when(
+        () => repo.deleteEntry(tripId: 't1', entryId: 11),
+      ).thenAnswer((_) async {});
+      when(
+        () => repo.recomputeTravel(tripId: 't1', day: '1'),
+      ).thenAnswer((_) async => const RecomputeTravelStats());
+      await _open(tester, repo, const EntryEditExisting(entry), days: days);
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-edit-desc')),
+        '還沒存的說明',
+      );
+
+      await tester.tap(find.byKey(const ValueKey('entry-edit-delete')));
+      await tester.pumpAndSettle();
+      expect(find.text('刪除停留點？'), findsOneWidget);
+      verifyNever(() => repo.deleteEntry(tripId: 't1', entryId: 11));
+
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除停留點'));
+      await tester.pumpAndSettle();
+      verify(() => repo.deleteEntry(tripId: 't1', entryId: 11)).called(1);
+      verify(() => repo.recomputeTravel(tripId: 't1', day: '1')).called(1);
+      expect(find.text('編輯停留點'), findsNothing);
+      expect(find.text('捨棄變更'), findsNothing);
+    });
+
+    testWidgets('改過才詢問捨棄，沒改過直接關閉', (tester) async {
+      await _open(
+        tester,
+        _MockTripRepository(),
+        const EntryEditExisting(entry),
+        days: days,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-edit-desc')),
+        '改過',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄變更'), findsOneWidget);
+      await tester.tap(find.text('捨棄變更'));
+      await tester.pumpAndSettle();
+      expect(find.text('編輯停留點'), findsNothing);
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('編輯停留點'), findsNothing);
+    });
+
+    testWidgets('按「管理地點」在同一個視窗推入，回來時未儲存的內容還在', (tester) async {
+      _useTallPhone(tester);
+      await _open(
+        tester,
+        _MockTripRepository(),
+        const EntryEditExisting(entry),
+        days: days,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-edit-desc')),
+        '還沒存的說明',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('entry-edit-manage-pois')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('entry-edit-desc')), findsNothing);
+      expect(find.text('時間軸與地圖會顯示這個地點'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '還沒存的說明'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄變更'), findsOneWidget);
+    });
   });
 }

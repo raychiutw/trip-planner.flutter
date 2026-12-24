@@ -91,16 +91,19 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'PublicShareScreen': _HeaderContract.publicException,
   },
   'lib/features/trip_detail/entry_action_route_screen.dart': {
-    'EntryActionRouteScreen': _HeaderContract.modalForm,
+    'EntryActionRouteScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/entry_add_route_screen.dart': {
     'EntryAddRouteScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/entry_edit_route_screen.dart': {
-    'EntryEditRouteScreen': _HeaderContract.modalForm,
+    'EntryEditRouteScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/entry_poi_screen.dart': {
-    'EntryPoiScreen': _HeaderContract.authenticatedDetail,
+    'EntryPoiScreen': _HeaderContract.taskForm,
+  },
+  'lib/features/trip_detail/entry_place_picker_screen.dart': {
+    'EntryPlacePickerScreen': _HeaderContract.taskForm,
   },
   'lib/features/trip_detail/trip_map_screen.dart': {
     'TripMapScreen': _HeaderContract.root,
@@ -246,7 +249,8 @@ void main() {
       }
       if (contracts.contains(_HeaderContract.taskForm) &&
           !(source.contains('AppFormPage(') &&
-              source.contains('AppFormAction('))) {
+              (source.contains('AppFormAction(') ||
+                  source.contains('AppFormAction.text(')))) {
         violations.add('${entry.key}: 填完才送出的頁缺少 AppFormPage');
       }
       if (contracts.contains(_HeaderContract.taskAutoSave) &&

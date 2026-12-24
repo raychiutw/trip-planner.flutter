@@ -2,7 +2,7 @@
 library;
 
 /// 解析 `"HH:MM"` 為當日分鐘數;格式不符回 null。
-int? _parseMinutes(String? time) {
+int? parseClockMinutes(String? time) {
   if (time == null) return null;
   final parts = time.split(':');
   if (parts.length != 2) return null;
@@ -18,8 +18,8 @@ int? _parseMinutes(String? time) {
 /// 其他間隔保留精確分鐘，避免顯示時長與起訖時間不一致。
 /// 任一為 null、解析失敗或 end <= start → 回 null。
 String? formatEntryDuration(String? startTime, String? endTime) {
-  final start = _parseMinutes(startTime);
-  final end = _parseMinutes(endTime);
+  final start = parseClockMinutes(startTime);
+  final end = parseClockMinutes(endTime);
   if (start == null || end == null) return null;
   final diff = end - start;
   if (diff <= 0) return null;
@@ -30,4 +30,14 @@ String? formatEntryDuration(String? startTime, String? endTime) {
   if (minutes == 30) return '$hours.5 hr';
   if (hours == 0) return '$minutes min';
   return '$hours hr $minutes min';
+}
+
+String formatStayLength(int? startMinutes, int? endMinutes) {
+  if (startMinutes == null || endMinutes == null) return '—';
+  final minutes = endMinutes - startMinutes;
+  if (minutes <= 0) return '—';
+  return [
+    if (minutes >= 60) '${minutes ~/ 60} 小時',
+    if (minutes % 60 > 0) '${minutes % 60} 分',
+  ].join(' ');
 }

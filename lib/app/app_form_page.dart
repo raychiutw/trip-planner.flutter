@@ -25,7 +25,8 @@ class AppFormAction {
     required this.onPressed,
     this.key,
     this.busyLabel,
-  }) : isText = false;
+  }) : isText = false,
+       icon = null;
 
   /// 沒有清楚符號的動作（「移動」「複製」）用文字膠囊。
   const AppFormAction.text({
@@ -33,7 +34,16 @@ class AppFormAction {
     required this.onPressed,
     this.key,
     this.busyLabel,
-  }) : isText = true;
+  }) : isText = true,
+       icon = null;
+
+  const AppFormAction.icon({
+    required this.label,
+    required IconData this.icon,
+    required this.onPressed,
+    this.key,
+  }) : isText = false,
+       busyLabel = null;
 
   final String label;
   final VoidCallback? onPressed;
@@ -42,6 +52,7 @@ class AppFormAction {
   /// 送出中由讀屏宣告的名稱。
   final String? busyLabel;
   final bool isText;
+  final IconData? icon;
 }
 
 enum _Leading { cancel, back, none }
@@ -183,9 +194,12 @@ class _AppFormPageState extends State<AppFormPage> {
   }
 
   Widget _leaveButton() {
-    final back = widget._leading == _Leading.back;
+    final step = widget._leading == _Leading.back;
+    final back = step && !(ModalRoute.of(context)?.isFirst ?? false);
     final label = back
         ? MaterialLocalizations.of(context).backButtonTooltip
+        : step
+        ? '關閉'
         : '取消';
     final icon = Icon(
       back ? CupertinoIcons.back : CupertinoIcons.xmark,
@@ -231,6 +245,14 @@ class _AppFormPageState extends State<AppFormPage> {
     }
     final action = widget.action;
     if (action == null) return null;
+    if (action.icon case final icon?) {
+      return TpToolbarGlassButton(
+        key: action.key,
+        tooltip: action.label,
+        onPressed: action.onPressed,
+        child: Icon(icon, size: 22),
+      );
+    }
     return action.isText
         ? TpToolbarTextButton(
             key: action.key,

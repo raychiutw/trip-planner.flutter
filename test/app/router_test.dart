@@ -29,6 +29,7 @@ import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/root_tabs.dart';
+import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/app/router.dart';
 import 'package:tripline/features/auth/account_flow_screens.dart';
@@ -495,7 +496,7 @@ void main() {
     );
   });
 
-  testWidgets('停留點新增／編輯／複製／移動是 shell 外整頁 modal,沒有分頁列', (tester) async {
+  testWidgets('停留點的各個工作蓋住分頁列，關閉後回到行程頁', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
@@ -516,6 +517,8 @@ void main() {
       '/trip/trip-1/add-stop': EntryAddRouteScreen,
       '/trips/trip-1/entries/11/edit': EntryEditRouteScreen,
       '/trip/trip-1/stop/11/edit': EntryEditRouteScreen,
+      '/trips/trip-1/entries/11/pois': EntryPoiScreen,
+      '/trip/trip-1/stop/11/change-poi': EntryPoiScreen,
       '/trips/trip-1/entries/11/copy': EntryActionRouteScreen,
       '/trip/trip-1/stop/11/copy': EntryActionRouteScreen,
       '/trips/trip-1/entries/11/move': EntryActionRouteScreen,
@@ -524,7 +527,11 @@ void main() {
       router.go(entry.key);
       await tester.pumpAndSettle();
       expect(find.byType(entry.value), findsOneWidget, reason: entry.key);
-      expect(find.byType(AppleRootTabBar), findsNothing, reason: entry.key);
+      expect(
+        find.byType(AppleRootTabBar).hitTestable(),
+        findsNothing,
+        reason: entry.key,
+      );
     }
     // 返回堆疊:push 進來,pop 回到進入前的行程頁(分頁列回來)。
     router.go('/trips/trip-1');
