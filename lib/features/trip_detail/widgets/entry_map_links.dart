@@ -99,23 +99,20 @@ class _MapLinkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
-      child: Semantics(
-        label: semanticLabel,
-        button: true,
-        onTap: onPressed,
-        excludeSemantics: true,
-        child: OutlinedButton.icon(
-          style: tpButtonStyle(
-            Theme.of(context),
-            size: TpButtonSize.inline,
-            role: TpButtonRole.secondary,
-          ),
-          onPressed: onPressed,
-          icon: const Icon(CupertinoIcons.location_solid, size: 15),
-          label: Text(label),
+    return Semantics(
+      label: semanticLabel,
+      button: true,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: OutlinedButton.icon(
+        style: tpButtonStyle(
+          Theme.of(context),
+          size: TpButtonSize.inline,
+          role: TpButtonRole.secondary,
         ),
+        onPressed: onPressed,
+        icon: const Icon(CupertinoIcons.location_solid, size: 15),
+        label: Text(label),
       ),
     );
   }

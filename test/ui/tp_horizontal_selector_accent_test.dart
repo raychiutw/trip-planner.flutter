@@ -1,6 +1,9 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
@@ -76,7 +79,50 @@ Future<void> _pump(WidgetTester tester, _Case c) async {
   await tester.pumpAndSettle();
 }
 
+Future<Uint8List> _pixelsAt(WidgetTester tester, double textScale) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light(),
+      home: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+        child: Scaffold(
+          body: RepaintBoundary(
+            key: const ValueKey('selector'),
+            child: TpHorizontalSelector<int>(
+              value: 1,
+              options: const [
+                TpScopeOption(value: 0, label: '總覽'),
+                TpScopeOption(value: 1, label: 'Day 1'),
+                TpScopeOption(value: 2, label: 'Day 2'),
+              ],
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const ValueKey('selector')),
+  );
+  return (await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final bytes = await image.toByteData();
+    image.dispose();
+    return bytes!.buffer.asUint8List();
+  }))!;
+}
+
 void main() {
+  testWidgets('開著時改字級，選取底仍對準選中的 Day', (tester) async {
+    await _pixelsAt(tester, 1);
+    final changed = await _pixelsAt(tester, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final fresh = await _pixelsAt(tester, 2);
+    expect(listEquals(changed, fresh), isTrue);
+  });
+
   for (final c in _cases) {
     testWidgets('選中 Day 是淡柔褐底＋柔褐前景，文字對比 ≥4.5（${c.name}）', (tester) async {
       await _pump(tester, c);

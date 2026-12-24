@@ -82,7 +82,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策**：Account sheet 本身、登入／註冊流程與系統 modal 不重複顯示帳號 icon。
 - **HIG 必須**：帳號 icon 的可點區至少 44×44pt，VoiceOver label 為「帳號」。
 - **Tripline 決策**：帳號左側最多直接顯示一個當頁主要動作，與 system `…` menu 收在同一顆膠囊；其他動作進入 `…` menu。
-- **Tripline 決策（2026-12-21 #1877，推翻 #1559 的「完成顯示文字」）**：表單／sheet 頂列語意是「完成」的確認動作畫成主色打勾圖示（`TpToolbarDoneButton`，44pt、讀作「完成」、停用時語意停用）；`取消`、`儲存`、`加入`、`建立`改用 ✕ 與 ✓（2026-12-24，§4.3）；`移動`、`複製`等沒有通用符號的動作維持文字。鍵盤上方工具列的「完成」是收鍵盤，維持文字。日標籤一律 `Day N`（首字大寫，不轉全大寫、不加寬字距、不補零）。（[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)，2025-12-16："Prefer simple, recognizable symbols for items instead of text, except for actions like edit that aren't well-represented by symbols."）
+- **Tripline 決策**：表單與 sheet 頂列用 ✕、✓ 或文字膠囊，規則見 §4.3「標題列按鈕」。鍵盤上方工具列的「完成」是收鍵盤，維持文字。日標籤一律 `Day N`（首字大寫，不轉全大寫、不加寬字距、不補零）。
 - **Tripline 決策（#692）**：標題列的文字按鈕與底部分頁共用字級封頂 1.35 倍（T3，`TpCappedLabel`）；字級被封頂時，長按標題列按鈕出現同一個放大提示（`TpLargeContentViewer`），在按鈕範圍內放開才執行。sheet 標題夾在兩側按鈕之間，放不下時以省略號截斷，不得與按鈕重疊。
 - **HIG 必須**：disabled action 保留位置並降低強調，不造成 toolbar 跳動。
 - **Tripline 決策**：固定 bar 由 `GlassAppBar` 量測 leading／actions 與標題避讓；相關動作採 `GlassButtonGroup(showDividers: false)`，群組內按鈕用透明樣式，不再自算 slot、文字寬度或左右補償。
@@ -120,7 +120,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 
 ### 4.3 對齊 Apple 內建 App（iOS 27）
 
-**Tripline 決策（2026-12-24）**：依 [raychiutw/trip-planner#1908](https://github.com/raychiutw/trip-planner/issues/1908) 實作，與 Web 同一套規則；與其他段落衝突時以本段為準，尚未改到的畫面不因此算錯。取捨見 [ADR-0023](docs/adr/0023-shared-look-with-web.md)、[Web ADR-0022](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0022-app-and-web-share-one-look.md) 與 [Web ADR-0021](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0021-form-chrome-follows-apple-built-in-apps.md)，參考畫面與尺寸見[研究](https://github.com/raychiutw/trip-planner/blob/master/docs/research/2026-12-24-apple-app-conventions-iphone-ipad.md)。
+**Tripline 決策（2026-12-24）**：依 [raychiutw/trip-planner#1908](https://github.com/raychiutw/trip-planner/issues/1908) 實作，與 Web 同一套規則；與其他段落衝突時以本段為準。取捨見 [ADR-0023](docs/adr/0023-shared-look-with-web.md)、[Web ADR-0022](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0022-app-and-web-share-one-look.md) 與 [Web ADR-0021](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0021-form-chrome-follows-apple-built-in-apps.md)，參考畫面與尺寸見[研究](https://github.com/raychiutw/trip-planner/blob/master/docs/research/2026-12-24-apple-app-conventions-iphone-ipad.md)。
 
 **色彩（App 與 Web 相同）**
 
@@ -379,11 +379,11 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 
 ## 11. 表單與 sheet
 
-- **Tripline 決策**：compact Account、編輯與選擇 sheet 採 Liquid Glass 1.29.0 公開 `GlassModalSheetScaffold` 的材質、圓角、margin 與捲動交接；fixed 僅提供 `{large}`，resizable 提供 `{medium, large}`。面板底色由 `tpSheetGlassSettings` 統一為不透明的頁面色（§5）；畫面程式仍只取 `colorScheme`。不再固定 93%／62% 高度或手動 28／0 圓角。large 停留高度不用套件寫死的 90pt 頂部 inset，改以公開 `fullSize` 由狀態列 safe area 加 8pt 溝槽推導（`appSheetLargeHeight`），旋轉後依新尺寸重取；medium 仍是套件預設。
+- **Tripline 決策**：compact Account、編輯與選擇 sheet 採 Liquid Glass 1.29.0 公開 `GlassModalSheetScaffold` 的材質、圓角、margin 與捲動交接，只提供 `{large}` 一個停留高度。面板底色由 `tpSheetGlassSettings` 統一為不透明的頁面色（§5）；畫面程式仍只取 `colorScheme`。不再固定 93%／62% 高度或手動 28／0 圓角。large 停留高度不用套件寫死的 90pt 頂部 inset，改以公開 `fullSize` 由狀態列 safe area 加 8pt 溝槽推導（`appSheetLargeHeight`），旋轉後依新尺寸重取。
 - **Tripline 決策**：regular Account 保留置中、最多 560×720 的 form sheet 與同一個 Navigator，底色與手機相同，用主題頁面色，不是中性灰（#764）。這是 App 的版面契約，不套用手機的底部 detent，也不反推套件內部留白。
 - **HIG 必須**：材質與拖曳交給套件，關閉權限留在 App。外點、拖曳與系統返回都不得繞過送出中鎖定或子頁的未儲存保護；拒絕後 sheet 復位。降低動態效果時取消 route 進出位移、放手後的吸附彈性、裝飾縮放與伸縮；旋轉後依新尺寸定位，保留草稿與關閉保護。提高對比與降低透明度各自保留不透明降級。
 - **HIG 建議**：短而單一任務的新增／編輯使用 system sheet；較長、多步驟或需要完整上下文的流程使用 push navigation。
-- **Tripline 決策（2026-12-24，取代 #1877 的文字部分）**：表單 sheet 左側 ✕（讀作「取消」）、右側 ✓（讀作實際動作）；自動儲存與只供檢視的 sheet 只留一顆，見 §4.3。
+- **Tripline 決策（2026-12-24）**：表單 sheet 左側 ✕（讀作「取消」）、右側 ✓（讀作實際動作）；自動儲存與只供檢視的 sheet 只留一顆，見 §4.3。
 - **HIG 必須**：沒有變更時可直接關閉；有未儲存內容時，返回、取消或拖曳關閉都先詢問是否捨棄。
 - **HIG 必須**：儲存期間阻止重複提交並顯示 progress；成功後才關閉。
 - **HIG 必須**：儲存失敗時保留全部輸入，錯誤顯示在相關欄位或持續性頁面狀態。
@@ -405,7 +405,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 
 - **HIG 必須**：確認畫面顯示對象名稱、影響與「無法復原」。
 - **HIG 必須**：安全選項為預設焦點；破壞性按鈕明確寫「刪除」，不用「確定」。
-- **HIG 必須**：刪除按鈕使用 system red；不得只靠顏色表達危險。
+- **HIG 必須**：刪除按鈕用 §4.3 的紅字；不得只靠顏色表達危險。
 - **HIG 必須**：刪除帳號等高影響操作需重新驗證身分。
 - **Tripline 決策**：移除其他裝置的登入（單一裝置或其他所有裝置）前需驗證身分：App 用 Face ID／生物辨識或輸入密碼，Web 輸入密碼。驗證取消或失敗時不登出任何裝置。App 先確認影響，再用 Face ID／生物辨識（不接受裝置密碼）；裝置不支援、未設定或沒通過才改輸入帳號密碼，使用者取消就停止。密碼不正確留在輸入畫面，試太多次說明何時再試，帳號沒有密碼時提供「設定密碼」。密碼不保存、請求不自動重送；離線時不能按並說明原因（#769）。
 
@@ -455,14 +455,11 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 
 ### 16.1 Color
 
-- **HIG 必須**：背景、surface、文字、separator、disabled 與語意狀態使用 dynamic system colors，不維護暖白／暖褐完整自訂 palette。
-- **Tripline 決策（2026-12-24，取代上一條的底色與文字部分，[ADR-0023](docs/adr/0023-shared-look-with-web.md)）**：改用與 Web 相同的暖色，隨 #1908 實作；色值見 §4.3「色彩」。
-- **Tripline 決策**：保留一個可適應 Light、Dark 與 Increased Contrast 的暖褐 app tint，只用於選取、link 與主要動作。
-- **Tripline 決策**：品牌棕分「前景」與「底色」兩個用途（取代 #550 的單一 tint）：淺色所有前景文字與圖示（`colorScheme.primary`）一律用深棕 `#6F4C2C`（tintDeep，對白 7.65:1、對選中底 6.2:1、對 `#E5E5EA` 6.09:1），選中與否靠底色與字重區分；`#8A6038`（tint）只留給底色、邊線、填色等非文字用途，程式取 `colorScheme.tintFill`（`lib/theme/tokens.dart`）。深色不變（`#D0A576` 同時是前景與底色）。守門在 `test/theme/foreground_tint_test.dart`。
-- **已知例外（#550，已由上條解除）**：原 root tab bar 選中標籤 4.39:1、對話框品牌色動作 4.0～4.4:1 的例外，隨前景改用 tintDeep 不再存在。
+- **Tripline 決策（2026-12-24，[ADR-0023](docs/adr/0023-shared-look-with-web.md)）**：頁面、卡片、文字與分隔線用與 Web 相同的暖色，不用系統動態底色；色值見 §4.3「色彩」。
+- **Tripline 決策**：品牌棕分「前景」與「底色」兩個用途：淺色前景文字與圖示（`colorScheme.primary`）用深棕 `#6A4826`（tintDeep），選中與否靠底色與字重區分；`#8A6038`（tint）只留給底色、邊線、填色等非文字用途，程式取 `colorScheme.tintFill`（`lib/theme/tokens.dart`）。深色的填色是 `#D0A576`，選中文字見 §4.3。守門在 `test/theme/foreground_tint_test.dart`。
 - **Tripline 決策（#765）**：確認框、提示與動作表用 `TpAlertDialog`／`TpActionSheet`（`lib/ui/tp_dialog.dart`），不用 Cupertino 內建的灰底：底色 `surfaceContainerLow`、分隔線 `outlineVariant`、按下 `surfaceContainerHigh`、一般動作 `primary`。排列照 iOS：兩個短動作並排、放不下改直排，動作表的取消自成一塊，按住後可滑到另一個動作再放開。破壞性動作用 Tripline 破壞性紅（淺 `#B3261E`、深 `#FF8A7A`），以 `tpDestructiveActionStyle` 覆寫並保留 `isDestructiveAction` 語意；停用時淡化同一個紅（WCAG 不要求對比）（#551）。
-- **Tripline 決策**：淺色次要文字（`secondaryLabel`）不採 iOS 系統值（#3C3C43 @60%，對白底 3.44:1、對 #F2F2F7 3.29:1），改為 @75%，在白、secondary、tertiary 三層底色上都達 WCAG AA 4.5:1；深色維持系統值。由 `app_theme_test` 守門。destructive 紅字（對白底 3.55:1）維持系統值，未調整。
-- **HIG 必須**：destructive、warning、success 使用系統語意色，不套品牌 tint。
+- **Tripline 決策**：次要文字在頁面、卡片與灰底三層底色上都達 WCAG AA 4.5:1，由 `app_theme_test` 守門。
+- **Tripline 決策**：刪除與錯誤用 §4.3 的紅；成功與提醒用柔褐色階加圖示，不用綠、橘。
 - **Tripline 決策**：地圖 Day marker／route 可使用資料編碼色，但必須搭配編號或線型。
 - **Tripline 決策**：App Icon 保留現有座標圖釘識別。
 - **HIG 必須**：不使用顏色作為唯一資訊來源。
@@ -563,6 +560,7 @@ Android adaptive 的前景與 monochrome 圖層用 `tool/gen_android_adaptive_ic
 - `flutter analyze --no-fatal-infos` 零 error／warning（`:59`）
 - `flutter test` 全綠 —— 跑**整個** `test/`，不挑檔（`:67`）
 - HIG 十態矩陣：`test/flows/hig_regression_matrix_test.dart` 的 Light／Dark ×（一般字級、2× 字級、Reduce Motion、Increased Contrast、Reduce Transparency），於 390×844 驗證幾何與行為。**新增 chrome 元件要進這支測試。**
+- 共用外觀：`test/flows/hig_scene_look*_test.dart` 對所有 mock 場景（手機，以及 iPad 834 與 1194 寬）逐一檢查色彩、按鈕尺寸、標題列、搜尋欄與紅字，每個場景都跑淺色、深色、提高對比、降低透明度與最大字級；44pt 點擊區由 `test/flows/hig_scene_guidelines_test.dart` 檢查。**新增畫面要加進 `higScenes()` 或 `higPadScenes()`。**
 - 畫面證據集：`test/flows/app_owned_release_flow_artifacts_test.dart` 產出 14 畫面 × 10 態 = 140 張 PNG 到 `build/test-artifacts/app-owned`，供人眼比對。**repo 裡沒有 golden 基準檔**（無 `matchesGoldenFile`），所以 golden regression 不是必過項；新增 root 畫面要進 `expected` 集合。
 - 新畫面的 widget test 至少覆蓋 320×568 與 `TextScaler.linear(2)` 以上（範圍分散在各畫面測試，不集中於單一支）
 
@@ -575,6 +573,7 @@ Android adaptive 的前景與 monochrome 圖層用 `tool/gen_android_adaptive_ic
 - 鍵盤、safe area、旋轉、sheet、tab state restoration、edge-back。
 - 聊天、切換行程、Day、日期／時間 picker、拖拉排序、地圖、POI、收藏、Account 與全部不可復原刪除流程。
 - 一般動作選單逐入口對照使用者參考圖：清單見 [1.4.1 遷移紀錄的選單入口覆蓋清單](docs/liquid-glass-1.4.1-migration.md#選單入口覆蓋清單314316)。
+- iOS 27 實機檢查清單：[`docs/qa/2026-12-25-ios27-device-checklist.md`](docs/qa/2026-12-25-ios27-device-checklist.md)。
 - Liquid Glass 材質、PlatformView 共存、效能與 raster jank 必須以真機驗證；widget test 與 simulator 只能作幾何、內容及操作證據，不能代替材質驗收（ADR-0001／#303）。
 
 ## 20. 來源階層與實作落差

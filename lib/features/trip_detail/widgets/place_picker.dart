@@ -323,10 +323,14 @@ class PlaceSearchList extends StatelessWidget {
             selected: option == controller._region,
           ),
       ],
-      triggerBuilder: (context, onPressed) => TextButton.icon(
-        onPressed: enabled ? onPressed : null,
-        icon: const Icon(CupertinoIcons.location_solid, size: 16),
-        label: Text(controller._region),
+      triggerBuilder: (context, onPressed) => Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: TextButton.icon(
+          onPressed: enabled ? onPressed : null,
+          icon: const Icon(CupertinoIcons.location_solid, size: 16),
+          label: Text(controller._region),
+        ),
       ),
     ),
   );

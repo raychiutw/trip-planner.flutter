@@ -176,7 +176,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 柔褐是唯一品牌色相，色票與用途以 `DESIGN.md` §4.3 為準。`colorScheme.primary` 是文字與圖示用的深一階，`colorScheme.tintFill` 是主要按鈕、開關與選中框線的實底；選中底一律 `primaryContainer`、字 `primary`。
 - 分類色只用 `colorScheme.tone(TpTone…)`（`lib/theme/tokens.dart`）：柔褐、焦糖、深可可；地點類型走 `TpTone.forPoiType`，另要有圖示或文字。每日色卡、行程色帶與 `TpBrandHero` 用實色 `heroSurface`，標題列、tab bar、列表列不得比照。行程時間軸連接線用 `primaryContainer`、節點空心；卡片不加左邊框或左側色條。
 - sheet 與頁面同一組色票：底色 `surface`、卡片 `surfaceContainerLow`。面板材質由 `lib/app/adaptive.dart` 的兩個共用 host 套 `tpSheetGlassSettings`，畫面不得自己再換色。
-- 不用純白與純黑。紅色（`error`／`errorContainer`）只用於錯誤、刪除類動作與緊急聯絡；成功與提醒用柔褐色階加圖示，不用綠、橘。由 `test/flows/hig_scene_look_test.dart` 逐畫面守門。
+- 不用純白與純黑。紅色（`error`／`errorContainer`）只用於錯誤、刪除類動作與緊急聯絡；成功與提醒用柔褐色階加圖示，不用綠、橘。由 `test/flows/hig_scene_look*_test.dart` 逐畫面守門。
 - 唯一的 rainbow 例外是地圖逐日 pin／route 的 `kDayPinPalette`（`lib/features/map/map_style.dart:16`），取色一律經 `dayPinColor(dayNum)`（同檔 `:34`），不得自行 index。這是資料視覺化，不是 UI 分類色 —— 停留點卡片、收藏、設定列都不得靠彩色分類。
 - 顏色不得是唯一資訊來源。階層用字重、留白與 separator 建立。
 - 無 gradient 裝飾、無 emoji icon。

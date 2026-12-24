@@ -1237,7 +1237,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
         placeholder: widget.placeholder,
         padding: const EdgeInsets.symmetric(
           horizontal: TpSpacing.s2,
-          vertical: TpSpacing.s2,
+          vertical: 7,
         ),
         prefixInsets: const EdgeInsetsDirectional.only(start: TpSpacing.s3),
         suffixInsets: EdgeInsets.zero,

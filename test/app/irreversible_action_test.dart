@@ -94,6 +94,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('正在撤銷…'), findsOneWidget);
+    expect(
+      tester.widget(find.byKey(const ValueKey('irreversible-action-progress'))),
+      isA<TpAlertDialog>(),
+    );
     expect(succeeded, isFalse);
 
     completed.complete(true);
