@@ -279,6 +279,39 @@ class HigFakes {
       ],
     );
     when(
+      () => poi.searchPoiPage(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer(
+      (_) async => (
+        results: [
+          PoiSearchResult.fromJson({
+            'place_id': 'p1',
+            'name': '淺草寺',
+            'address': '東京都台東區淺草 2-3-1',
+            'category': 'attraction',
+            'rating': 4.5,
+            'lat': 35.71,
+            'lng': 139.79,
+          }),
+          PoiSearchResult.fromJson({
+            'place_id': 'p2',
+            'name': '一蘭拉麵 新宿中央東口店',
+            'address': '東京都新宿區新宿 3-34-11',
+            'category': 'restaurant',
+            'rating': 4.2,
+            'lat': 35.69,
+            'lng': 139.70,
+          }),
+        ],
+        nextPageToken: null,
+      ),
+    );
+    when(
       fixture.favorites.fetchFavorites,
     ).thenAnswer((_) async => releaseSmokeFavorites);
     when(() => fixture.collab.fetchInvitation(any())).thenAnswer(
@@ -1809,6 +1842,81 @@ Future<void> _submitResetPassword(WidgetTester tester, HigFakes f) async {
 
 final _failure = ApiError(status: 500, code: 'SERVER_ERROR', message: 'boom');
 
+void _stubExplore(
+  HigFakes f,
+  Future<List<PoiSearchResult>> Function() reply, {
+  String? q,
+}) => when(
+  () => f.poi.searchPoiPage(
+    q: q ?? any(named: 'q'),
+    limit: any(named: 'limit'),
+    region: any(named: 'region'),
+    pageToken: any(named: 'pageToken'),
+    cancelToken: any(named: 'cancelToken'),
+  ),
+).thenAnswer((_) async => (results: await reply(), nextPageToken: null));
+
+/// 還有下一頁，但下一頁載入失敗。
+void _stubExplorePages(HigFakes f, {required int firstPage}) =>
+    when(
+      () => f.poi.searchPoiPage(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((invocation) async {
+      if (invocation.namedArguments[#pageToken] != null) throw _failure;
+      return (
+        results: [
+          for (final (index, name) in const [
+            '淺草寺',
+            '上野恩賜公園',
+            '東京鐵塔',
+            '明治神宮',
+            '國立新美術館',
+            '築地場外市場',
+            '六本木之丘展望台',
+            '井之頭公園',
+            '根津神社',
+            '東京車站',
+          ].take(firstPage).indexed)
+            PoiSearchResult(
+              placeId: 'p$index',
+              name: name,
+              category: 'tourist_attraction',
+              rating: 4.3,
+            ),
+        ],
+        nextPageToken: 't2',
+      );
+    });
+
+Future<void> _scrollExploreToEnd(WidgetTester tester) async {
+  final position = tester
+      .state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('explore-results-list')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      )
+      .position;
+  position.jumpTo(position.maxScrollExtent);
+  await higSettle(tester);
+}
+
+Future<void> _searchExplore(WidgetTester tester, String text) async {
+  await tester.enterText(
+    find.byKey(const ValueKey('explore-search-field')),
+    text,
+  );
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await higSettle(tester);
+}
+
 /// 全部情境（依使用者清單排列）。
 List<HigScene> higScenes() => [
   // ── auth ──
@@ -2480,32 +2588,83 @@ List<HigScene> higScenes() => [
       f.favoritesStream.addError(StateError('fixture'));
     },
   ),
-  const HigScene('explore', '#418 #426', location: '/favorites/explore'),
+  HigScene(
+    'explore',
+    '#418 #426 flutter#771',
+    location: '/favorites/explore',
+    proof: () => find.text('推薦景點'),
+  ),
+  HigScene(
+    'explore-search-results',
+    'flutter#771',
+    location: '/favorites/explore',
+    act: (tester, f) => _searchExplore(tester, '拉麵'),
+    proof: () => find.text('搜尋結果'),
+  ),
+  HigScene(
+    'explore-load-more',
+    'flutter#772',
+    location: '/favorites/explore',
+    stub: (f) => _stubExplorePages(f, firstPage: 4),
+    proof: () => find.text('載入更多'),
+  ),
+  HigScene(
+    'explore-load-more-failed',
+    'flutter#772',
+    location: '/favorites/explore',
+    stub: (f) => _stubExplorePages(f, firstPage: 10),
+    act: (tester, f) async {
+      await _scrollExploreToEnd(tester);
+      await _scrollExploreToEnd(tester);
+    },
+    proof: () => find.text('重試載入更多'),
+  ),
+  HigScene(
+    'explore-search-no-results',
+    'flutter#771',
+    location: '/favorites/explore',
+    stub: (f) => _stubExplore(f, q: '拉麵', () async => const []),
+    act: (tester, f) => _searchExplore(tester, '拉麵'),
+    proof: () => find.text('沒有找到「拉麵」的結果'),
+  ),
+  HigScene(
+    'explore-search-failed-keeps-results',
+    'flutter#771',
+    location: '/favorites/explore',
+    stub: (f) => _stubExplore(f, q: '拉麵', () async => throw _failure),
+    act: (tester, f) => _searchExplore(tester, '拉麵'),
+    proof: () => find.textContaining('仍顯示先前結果'),
+  ),
+  HigScene(
+    'explore-quota-exhausted',
+    'flutter#771',
+    location: '/favorites/explore',
+    stub: (f) => _stubExplore(
+      f,
+      () async => throw const ApiError(
+        status: 429,
+        code: 'MAPS_QUOTA_EXHAUSTED',
+        message: '本月查詢額度已用完',
+        payload: {
+          'error': {'reason': 'monthly_limit', 'resumeDate': '2027-01-01'},
+        },
+      ),
+    ),
+    proof: () => find.text('本月查詢額度已用完，1 月 1 日恢復'),
+  ),
   HigScene(
     'explore-empty-results',
-    '#418',
+    '#418 flutter#771',
     location: '/favorites/explore',
-    stub: (f) => when(
-      () => f.poi.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer((_) async => const <PoiSearchResult>[]),
+    stub: (f) => _stubExplore(f, () async => const []),
+    proof: () => find.text('試試這些'),
   ),
   HigScene(
     'explore-search-failed',
-    '#418',
+    '#418 flutter#771',
     location: '/favorites/explore',
-    stub: (f) => when(
-      () => f.poi.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer((_) async => throw _failure),
+    stub: (f) => _stubExplore(f, () async => throw _failure),
+    proof: () => find.text('搜尋暫時失敗'),
   ),
 
   // ── 帳號 ──
@@ -3802,7 +3961,7 @@ List<HigScene> higScenes() => [
     '#531',
     location: '/favorites/explore',
     act: (tester, f) async {
-      await _tapText(tester, '全部地區 ▾');
+      await _tapKey(tester, 'explore-region');
       await _tapText(tester, '自訂地區…');
     },
     proof: () => find.byKey(const ValueKey('explore-custom-region-field')),

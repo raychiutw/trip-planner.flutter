@@ -47,7 +47,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `:tripId/members` | ExpenseMembersScreen | 已有場景 | `expense-members` `expense-member-edit` |
 | `:tripId/settlement` | ExpenseSettlementScreen | 已有場景 | `expense-settlement` `expense-settlement-combined` `expense-settlement-missing-rates` `expense-settlement-settled` `expense-repayment-edit` `expense-rates` `ax-settlement-2x` |
 | `/favorites` | FavoritesScreen | 已有場景 | `favorites` `favorites-load-failed` `ax-favorites-2x` |
-| `explore` | ExploreScreen | 已有場景 | `explore` `explore-empty-results` `explore-search-failed` `ax-explore-2x` |
+| `explore` | ExploreScreen | 已有場景 | `explore` `explore-empty-results` `explore-search-failed` `explore-search-results` `explore-search-no-results` `explore-search-failed-keeps-results` `explore-quota-exhausted` `explore-load-more` `explore-load-more-failed` `ax-explore-2x` |
 | `:favoriteId/add-to-trip` | AddToTripRouteScreen | 部分 | `add-to-trip-invalid-favorite`（只有無效 ID 狀態；正常載入狀態沒有場景） |
 | `add-to-trip` | AddToTripRouteScreen | 已有場景 | `add-to-trip-direct` `add-to-trip-missing-data` |
 | `/bot` | BotScreen | 已有場景 | `bot-logged-out` `bot-my-bots` `bot-my-bots-empty` `bot-my-bots-expiring` |

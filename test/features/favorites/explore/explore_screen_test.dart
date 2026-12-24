@@ -8,6 +8,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/ui/tp_chip.dart';
+import 'package:tripline/ui/tp_settings_group.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
@@ -25,6 +26,15 @@ class _MockFavoritesRepository extends Mock implements FavoritesRepository {}
 PoiSearchResult _poi(String id, String name, String category) =>
     PoiSearchResult(placeId: id, name: name, category: category);
 
+PoiSearchPage _page(List<PoiSearchResult> results, [String? next]) =>
+    (results: results, nextPageToken: next);
+
+/// 地區按鈕；選單展開時選項裡也有同樣的文字。
+Finder regionButton(String region) => find.descendant(
+  of: find.byKey(const ValueKey('explore-region')),
+  matching: find.text(region),
+);
+
 void main() {
   late _MockPoiRepository poi;
   late _MockFavoritesRepository fav;
@@ -34,17 +44,18 @@ void main() {
     fav = _MockFavoritesRepository();
     when(() => fav.fetchFavorites()).thenAnswer((_) async => const []);
     when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: any(named: 'q'),
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     ).thenAnswer(
-      (_) async => [
+      (_) async => _page([
         _poi('p1', '拉麵店', 'ramen_restaurant'),
         _poi('p2', '首里城', 'tourist_attraction'),
-      ],
+      ]),
     );
   });
 
@@ -76,7 +87,7 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     final field = find.byKey(const ValueKey('explore-search-field'));
-    final region = find.text('全部地區 ▾');
+    final region = regionButton('全部地區');
     expect(tester.getRect(field).bottom, lessThan(tester.getRect(region).top));
     expect(
       tester.getRect(region).bottom,
@@ -94,7 +105,7 @@ void main() {
     await tester.tap(find.byTooltip('結束搜尋'));
     await tester.pumpAndSettle();
     expect(tester.widget<CupertinoSearchTextField>(field).controller!.text, '');
-    expect(find.text('沖繩 ▾'), findsOneWidget);
+    expect(regionButton('沖繩'), findsOneWidget);
   });
 
   testWidgets('AX 字級分類 chip 列高度跟著字級放大,文字不被裁切', (tester) async {
@@ -131,19 +142,26 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await tester.longPress(find.text('全部地區 ▾'));
+    await tester.longPress(regionButton('全部地區'));
     await tester.pump();
     expect(find.text('切換搜尋地區'), findsOneWidget);
     // 讀屏聽到的是合併後的資料：按鈕、名稱與展開狀態同在一個節點。
-    final trigger = tester.getSemantics(find.text('全部地區 ▾')).getSemanticsData();
+    final trigger = tester
+        .getSemantics(regionButton('全部地區'))
+        .getSemanticsData();
     expect(trigger.flagsCollection.isButton, isTrue);
     expect(trigger.label, contains('全部地區'));
     expect(trigger.flagsCollection.isExpanded, Tristate.isFalse);
-    await tester.tap(find.text('全部地區 ▾'));
+    await tester.tap(regionButton('全部地區'));
     await tester.pumpAndSettle();
     expect(
       tester
-          .getSemantics(find.text('全部地區'))
+          .getSemantics(
+            find.descendant(
+              of: find.byType(GlassMenuItem),
+              matching: find.text('全部地區'),
+            ),
+          )
           .getSemanticsData()
           .flagsCollection
           .isSelected,
@@ -178,7 +196,7 @@ void main() {
     );
     await tester.tap(find.text('沖繩'));
     await tester.pumpAndSettle();
-    expect(find.text('沖繩 ▾'), findsOneWidget);
+    expect(regionButton('沖繩'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('explore-search-field')),
       '水族館',
@@ -186,10 +204,11 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     verify(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: '水族館',
         limit: any(named: 'limit'),
         region: '沖繩',
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     ).called(1);
@@ -199,26 +218,26 @@ void main() {
   testWidgets('自訂地區直接取消可正常返回探索', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('全部地區 ▾'));
+    await tester.tap(regionButton('全部地區'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自訂地區…'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
-    expect(find.text('全部地區 ▾'), findsOneWidget);
+    expect(regionButton('全部地區'), findsOneWidget);
   });
 
   testWidgets('自訂地區取消保留篩選，拒絕捨棄後可儲存，空白切回全部', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('全部地區 ▾'));
+    await tester.tap(regionButton('全部地區'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('沖繩'));
     await tester.pumpAndSettle();
 
     Future<void> openCustomRegion(String region) async {
-      await tester.tap(find.text('$region ▾'));
+      await tester.tap(regionButton(region));
       await tester.pumpAndSettle();
       await tester.tap(find.text('自訂地區…'));
       await tester.pumpAndSettle();
@@ -234,10 +253,11 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       verify(
-        () => poi.searchPois(
+        () => poi.searchPoiPage(
           q: '水族館',
           limit: any(named: 'limit'),
           region: region,
+          pageToken: any(named: 'pageToken'),
           cancelToken: any(named: 'cancelToken'),
         ),
       ).called(1);
@@ -247,7 +267,7 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
-    expect(find.text('沖繩 ▾'), findsOneWidget);
+    expect(regionButton('沖繩'), findsOneWidget);
     await searchWithRegion('沖繩');
 
     await openCustomRegion('沖繩');
@@ -263,7 +283,7 @@ void main() {
     await tester.tap(find.text('切換'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
-    expect(find.text('大阪 ▾'), findsOneWidget);
+    expect(regionButton('大阪'), findsOneWidget);
     await searchWithRegion('大阪');
 
     await openCustomRegion('大阪');
@@ -271,14 +291,14 @@ void main() {
     await tester.tap(find.text('切換'));
     await tester.pumpAndSettle();
     expect(find.text('自訂地區'), findsNothing);
-    expect(find.text('全部地區 ▾'), findsOneWidget);
+    expect(regionButton('全部地區'), findsOneWidget);
     await searchWithRegion('全部地區');
   });
 
   testWidgets('自訂地區的鍵盤 Done 與下拉關閉遵守提交及捨棄 guard', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('全部地區 ▾'));
+    await tester.tap(regionButton('全部地區'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自訂地區…'));
     await tester.pumpAndSettle();
@@ -287,10 +307,10 @@ void main() {
     await tester.enterText(field, '  大阪  ');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.text('大阪 ▾'), findsOneWidget);
+    expect(regionButton('大阪'), findsOneWidget);
     expect(find.text('自訂地區'), findsNothing);
 
-    await tester.tap(find.text('大阪 ▾'));
+    await tester.tap(regionButton('大阪'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自訂地區…'));
     await tester.pumpAndSettle();
@@ -305,7 +325,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    expect(find.text('大阪 ▾'), findsOneWidget);
+    expect(regionButton('大阪'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
     await tester.pumpAndSettle();
@@ -320,10 +340,11 @@ void main() {
     expect(find.text('探索'), findsOneWidget); // AppBar
     expect(find.byType(PoiSearchCard), findsNWidgets(2));
     verify(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: '東京',
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     ).called(1);
@@ -343,20 +364,21 @@ void main() {
 
   testWidgets('更多分類可取消，選取後顯示選中狀態並精確篩選', (tester) async {
     when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: any(named: 'q'),
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     ).thenAnswer(
-      (_) async => [
+      (_) async => _page([
         _poi('p1', '拉麵店', 'ramen_restaurant'),
         _poi('p2', '壽司店', 'sushi_restaurant'),
         _poi('p3', '神社', 'shinto_shrine'),
         _poi('p4', '百貨', 'department_store'),
         _poi('p5', '車站', 'subway_station'),
-      ],
+      ]),
     );
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
@@ -425,10 +447,27 @@ void main() {
     expect(find.byType(PoiSearchCard), findsOneWidget, reason: '關閉不改篩選');
   });
 
-  testWidgets('輸入即時搜尋：少於 2 字不送 request，300ms 後只送最新 query', (tester) async {
+  int searchCount() => verify(
+    () => poi.searchPoiPage(
+      q: any(named: 'q'),
+      limit: any(named: 'limit'),
+      region: any(named: 'region'),
+      pageToken: any(named: 'pageToken'),
+      cancelToken: any(named: 'cancelToken'),
+    ),
+  ).callCount;
+
+  final searchField = find.byKey(const ValueKey('explore-search-field'));
+  Future<void> submit(WidgetTester tester, String text) async {
+    await tester.enterText(searchField, text);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('打字不查詢，按鍵盤的搜尋才查；不到 2 個字說明原因', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    clearInteractions(poi);
+    expect(searchCount(), 1);
     expect(
       tester
           .widget<SingleChildScrollView>(
@@ -438,47 +477,77 @@ void main() {
       ScrollViewKeyboardDismissBehavior.onDrag,
     );
 
-    await tester.enterText(
-      find.byKey(const ValueKey('explore-search-field')),
-      'a',
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(PoiSearchCard), findsNothing);
-    verifyNever(
-      () => poi.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    );
+    for (final text in ['水', '水族', '水族館']) {
+      await tester.enterText(searchField, text);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('推薦景點'), findsOneWidget);
+
+    await submit(tester, '水');
+    expect(find.text('至少輸入 2 個字'), findsOneWidget);
+    expect(find.byType(PoiSearchCard), findsNWidgets(2));
+    await tester.enterText(searchField, '水族館');
+    await tester.pumpAndSettle();
     expect(find.text('至少輸入 2 個字'), findsNothing);
-    expect(find.byKey(const ValueKey('explore-search-button')), findsNothing);
-
-    await tester.enterText(
-      find.byKey(const ValueKey('explore-search-field')),
-      '東京',
-    );
-    await tester.pump(const Duration(milliseconds: 299));
     verifyNever(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: any(named: 'q'),
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 1));
-    await tester.pump();
 
-    verify(
-      () => poi.searchPois(
-        q: '東京',
+    await submit(tester, '水族館');
+    expect(searchCount(), 1);
+    expect(find.text('搜尋結果'), findsOneWidget);
+    expect(find.text('推薦景點'), findsNothing);
+  });
+
+  testWidgets('清除文字回到推薦景點，不重查', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await submit(tester, '水族館');
+    expect(searchCount(), 2);
+
+    await tester.tap(searchField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('結束搜尋'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('推薦景點'), findsOneWidget);
+    expect(find.byType(PoiSearchCard), findsNWidgets(2));
+    verifyNever(
+      () => poi.searchPoiPage(
+        q: any(named: 'q'),
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
-    ).called(1);
+    );
+  });
+
+  testWidgets('地區按鈕的箭頭是圖示；結果放在同一張共用圓角卡片', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('▾'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('explore-region')),
+        matching: find.byIcon(CupertinoIcons.chevron_down),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(TpGroupedSurface),
+        matching: find.byType(PoiSearchCard),
+      ),
+      findsNWidgets(2),
+    );
+    expect(find.byType(TpGroupedSurface), findsOneWidget);
   });
 
   testWidgets('離開再返回探索頁會保留搜尋文字與結果', (tester) async {
@@ -501,7 +570,7 @@ void main() {
       find.byKey(const ValueKey('explore-search-field')),
       '大阪景點',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(app(const Scaffold(body: Text('OTHER'))));
@@ -515,10 +584,11 @@ void main() {
     expect(searchField.controller?.text, '大阪景點');
     expect(find.byType(PoiSearchCard), findsNWidgets(2));
     verify(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: '大阪景點',
         limit: any(named: 'limit'),
         region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
     ).called(1);
@@ -547,54 +617,91 @@ void main() {
     verify(() => fav.addFavorite(501)).called(1);
   });
 
-  testWidgets('搜尋無結果（query ≥2）→ 顯示「沒有找到」空狀態', (tester) async {
-    when(
-      () => poi.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer((_) async => const []);
-
+  testWidgets('搜尋沒有結果時說明並可回到推薦', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    when(
+      () => poi.searchPoiPage(
+        q: '不存在',
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((_) async => _page(const []));
+    await submit(tester, '不存在');
 
     expect(find.byType(PoiSearchCard), findsNothing);
-    expect(find.textContaining('沒有找到'), findsOneWidget);
+    expect(find.text('沒有找到「不存在」的結果'), findsOneWidget);
+    expect(find.text('換個關鍵字試試？'), findsOneWidget);
+
+    await tester.tap(find.text('回到推薦'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PoiSearchCard), findsNWidgets(2));
+    expect(
+      tester.widget<CupertinoSearchTextField>(searchField).controller!.text,
+      '',
+    );
   });
 
-  testWidgets('搜尋失敗保留錯誤與重試，不誤報無結果；重試成功後才顯示空結果', (tester) async {
+  testWidgets('這個地區沒有推薦時說明，並可點建議直接搜尋', (tester) async {
     when(
-      () => poi.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenThrow(Exception('搜尋連線失敗'));
-
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 10));
-
-    expect(find.text('搜尋失敗，請稍後再試'), findsOneWidget);
-    expect(find.text('重試'), findsOneWidget);
-    expect(find.textContaining('沒有找到'), findsNothing);
-
-    when(
-      () => poi.searchPois(
+      () => poi.searchPoiPage(
         q: '東京',
         limit: any(named: 'limit'),
-        region: '全部地區',
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
         cancelToken: any(named: 'cancelToken'),
       ),
-    ).thenAnswer((_) async => const []);
-    await tester.tap(find.text('重試'));
+    ).thenAnswer((_) async => _page(const []));
+    await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
-    expect(find.text('沒有找到「東京」的結果。換個關鍵字試試?'), findsOneWidget);
+    expect(find.text('試試這些'), findsOneWidget);
+    expect(find.text('看起來這個地區暫時沒結果，點下方建議或自行搜尋。'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('首里城'));
+    await tester.tap(find.text('首里城'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CupertinoSearchTextField>(searchField).controller!.text,
+      '首里城',
+    );
+    expect(find.text('搜尋結果'), findsOneWidget);
+    expect(find.byType(PoiSearchCard), findsNWidgets(2));
+  });
+
+  testWidgets('搜尋失敗保留先前結果並說明，重新搜尋後換成新結果', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    when(
+      () => poi.searchPoiPage(
+        q: '水族館',
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenThrow(Exception('x'));
+    await submit(tester, '水族館');
+
+    expect(find.textContaining('搜尋失敗，仍顯示先前結果。'), findsOneWidget);
+    expect(find.text('推薦景點'), findsOneWidget);
+    expect(find.byType(PoiSearchCard), findsNWidgets(2));
+
+    when(
+      () => poi.searchPoiPage(
+        q: '水族館',
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        pageToken: any(named: 'pageToken'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((_) async => _page([_poi('p9', '美麗海水族館', 'aquarium')]));
+    await tester.tap(find.text('重新搜尋'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('仍顯示先前結果'), findsNothing);
+    expect(find.text('美麗海水族館'), findsOneWidget);
   });
 
   for (final c in <(String, Object, String)>[
@@ -616,30 +723,157 @@ void main() {
       const ApiError(status: 503, code: 'HTTP_503', message: 'HTTP 503'),
       '伺服器暫時無法處理，請稍後再試',
     ),
+    (
+      '額度用完',
+      const ApiError(
+        status: 429,
+        code: 'MAPS_QUOTA_EXHAUSTED',
+        message: '本月查詢額度已用完',
+        payload: {
+          'error': {'reason': 'monthly_limit', 'resumeDate': '2027-01-01'},
+        },
+      ),
+      '本月查詢額度已用完，1 月 1 日恢復',
+    ),
   ]) {
-    testWidgets('搜尋失敗依原因說明：${c.$1}', (tester) async {
+    testWidgets('推薦載入失敗依原因說明：${c.$1}', (tester) async {
       when(
-        () => poi.searchPois(
+        () => poi.searchPoiPage(
           q: any(named: 'q'),
           limit: any(named: 'limit'),
           region: any(named: 'region'),
+          pageToken: any(named: 'pageToken'),
           cancelToken: any(named: 'cancelToken'),
         ),
       ).thenThrow(c.$2);
 
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 10));
 
       expect(find.text(c.$3), findsOneWidget);
-      expect(find.text('重試'), findsOneWidget);
+      expect(find.text('重新搜尋'), findsOneWidget);
+      expect(find.text('推薦景點'), findsNothing);
     });
   }
 
-  testWidgets('進頁自動搜尋預設地區時,搜尋框同步回填關鍵字', (tester) async {
+  testWidgets('打開就有推薦景點，搜尋欄留空', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    final field = tester.widget<EditableText>(find.byType(EditableText).first);
-    expect(field.controller.text, '東京');
+    expect(find.text('推薦景點'), findsOneWidget);
+    expect(
+      tester.widget<CupertinoSearchTextField>(searchField).controller!.text,
+      '',
+    );
+  });
+
+  group('載入更多（#772）', () {
+    late List<String?> tokens;
+    late Object second;
+    final more = find.byKey(const ValueKey('explore-load-more'));
+    final scrollable = find.descendant(
+      of: find.byKey(const ValueKey('explore-results-list')),
+      matching: find.byType(Scrollable),
+    );
+    double offset(WidgetTester tester) =>
+        tester.state<ScrollableState>(scrollable.first).position.pixels;
+
+    void stubPages({int firstPage = 20}) {
+      tokens = [];
+      second = _page([
+        for (var i = 19; i < 40; i++) _poi('p$i', '景點 $i', 'park'),
+      ]);
+      when(
+        () => poi.searchPoiPage(
+          q: any(named: 'q'),
+          limit: any(named: 'limit'),
+          region: any(named: 'region'),
+          pageToken: any(named: 'pageToken'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer((invocation) async {
+        final token = invocation.namedArguments[#pageToken] as String?;
+        tokens.add(token);
+        if (token == null) {
+          return _page([
+            for (var i = 0; i < firstPage; i++) _poi('p$i', '景點 $i', 'park'),
+          ], 't2');
+        }
+        final reply = second;
+        if (reply is PoiSearchPage) return reply;
+        throw reply;
+      });
+    }
+
+    testWidgets('不捲動不多查；捲到底接上下一頁並保留位置，沒有更多時說明', (tester) async {
+      stubPages();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      expect(tokens, [null]);
+
+      await tester.drag(scrollable.first, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tokens, [null], reason: '離底部還遠');
+
+      final position = tester.state<ScrollableState>(scrollable.first).position;
+      final bottom = position.maxScrollExtent;
+      await tester.drag(scrollable.first, Offset(0, -(bottom - 300)));
+      await tester.pumpAndSettle();
+      expect(tokens, [null, 't2']);
+      expect(find.byType(PoiSearchCard), findsNWidgets(40));
+      expect(offset(tester), closeTo(bottom, 60));
+      expect(position.maxScrollExtent, greaterThan(bottom + 500));
+      expect(more, findsNothing);
+      expect(find.text('已顯示全部 40 筆結果'), findsOneWidget);
+    });
+
+    testWidgets('結果不滿一頁時不自動查，按「載入更多」才查', (tester) async {
+      stubPages(firstPage: 1);
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      expect(tokens, [null]);
+      expect(find.text('載入更多'), findsOneWidget);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(tokens, [null, 't2']);
+    });
+
+    testWidgets('載入失敗保留結果與位置，捲動不自動重查，按重試才查', (tester) async {
+      stubPages();
+      final next = second;
+      second = const ApiError(
+        status: 429,
+        code: 'MAPS_QUOTA_EXHAUSTED',
+        message: '查詢額度暫時用完，請稍後再試',
+      );
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(more, 400, scrollable: scrollable.first);
+      await tester.pumpAndSettle();
+      expect(tokens, [null, 't2']);
+      expect(find.byType(PoiSearchCard), findsNWidgets(20));
+      expect(find.text('載入更多失敗。查詢額度暫時用完，請稍後再試'), findsOneWidget);
+
+      await tester.drag(scrollable.first, const Offset(0, 80));
+      await tester.drag(scrollable.first, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tokens, [null, 't2']);
+
+      second = next;
+      await tester.tap(find.text('重試載入更多'));
+      await tester.pumpAndSettle();
+      expect(tokens, [null, 't2', 't2']);
+      expect(find.byType(PoiSearchCard), findsNWidgets(40));
+    });
+
+    testWidgets('換成新的搜尋時從最上面開始', (tester) async {
+      stubPages();
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await tester.drag(scrollable.first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(offset(tester), greaterThan(0));
+      await submit(tester, '公園');
+      expect(offset(tester), 0);
+    });
   });
 }

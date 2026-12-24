@@ -165,3 +165,11 @@ iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測�
 ## 行程筆記（flutter#763）
 
 新增 `trip-notes-flights`、`trip-notes-lodgings`、`trip-notes-reservations`、`trip-notes-pretrip`、`trip-notes-emergency`、`trip-notes-empty`、`trip-notes-viewer`、`note-edit-lodgings`、`note-edit-reservations`、`note-edit-pretrip`、`note-edit-emergency`、`note-edit-discard-menu`、`note-edit-failed`、`ax-note-edit-2x`，並重拍 `trip-notes`、`note-edit-sheet`、`note-edit-date-picker`、`note-edit-time-picker`、`note-delete-confirm`、`note-edit-overwrite-confirm`、`ax-trip-notes-2x`，淺深共 42 張，以主機渲染（393×852 pt @2x），縮到寬 603，逐張看過。
+
+## 探索的推薦景點（flutter#771）
+
+新增 `explore-search-results`、`explore-search-no-results`、`explore-search-failed-keeps-results`、`explore-quota-exhausted`，並重拍 `explore`、`explore-empty-results`、`explore-search-failed`、`explore-custom-region-sheet`、`ax-explore-2x`，淺深共 18 張，做法同 flutter#756，逐張看過。
+
+## 探索載入更多（flutter#772）
+
+新增 `explore-load-more`、`explore-load-more-failed`，並重拍 `explore`、`explore-search-results`、`explore-search-failed-keeps-results`、`ax-explore-2x`，淺深共 12 張，做法同 flutter#756，逐張看過。
