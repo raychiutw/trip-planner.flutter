@@ -966,6 +966,7 @@ class TripMapCanvasEvidence {
         onMapStyleApplied: config.onMapStyleApplied,
         onTap: config.onTap,
         onGooglePoiSelected: config.onGooglePoiSelected,
+        claimsGestures: config.claimsGestures,
         mapKey: config.mapKey,
       ),
     ),

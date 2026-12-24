@@ -251,6 +251,7 @@ class TripMapCanvasConfig {
     this.onMapStyleApplied,
     this.onTap,
     this.onGooglePoiSelected,
+    this.claimsGestures = false,
     this.mapKey = const ValueKey('google-trip-map-canvas'),
   });
 
@@ -269,6 +270,9 @@ class TripMapCanvasConfig {
   final ValueChanged<Brightness>? onMapStyleApplied;
   final TripMapTapCallback? onTap;
   final ValueChanged<GoogleMapPoiSelection>? onGooglePoiSelected;
+
+  /// 地圖放在可捲動的內容裡時設為 true：手勢一律給地圖，不讓外層捲動或下拉搶走。
+  final bool claimsGestures;
   final Key mapKey;
 }
 

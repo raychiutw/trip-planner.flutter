@@ -2,35 +2,39 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
+import '../../app/app_form_page.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../app/error_message.dart';
-import '../../app/pop_or_go.dart';
-import '../../models/poi_favorite.dart';
 import '../../models/day.dart';
+import '../../models/display_format.dart';
+import '../../models/entry.dart';
+import '../../models/poi_favorite.dart';
 import '../../models/poi_note.dart';
 import '../../models/poi_search_result.dart';
 import '../../models/poi_type.dart';
+import '../../models/trip.dart';
 import '../../theme/tokens.dart';
-import '../../ui/tp_progress_bar.dart';
-import '../../ui/tp_chip.dart';
 import '../../ui/dynamic_type.dart';
-import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_action_item.dart';
+import '../../ui/tp_app_bar.dart' show TpMoreMenuButton, closeAppRouteOrSheet;
+import '../../ui/tp_chip.dart';
+import '../../ui/tp_form.dart';
+import '../../ui/tp_inline_picker_field.dart';
 import '../../ui/tp_picker_field.dart';
+import '../../ui/tp_progress_bar.dart';
 import '../../ui/tp_segmented_control.dart';
-import '../../ui/tp_selection_circle.dart';
-import '../favorites/favorites_providers.dart';
 import '../favorites/explore/explore_controller.dart'
     show poiRepositoryProvider;
+import '../favorites/favorites_providers.dart';
+import '../map/map_adapter.dart';
+import 'entry_mutations.dart';
 import 'trip_providers.dart';
-import 'widgets/entry_edit_sheet.dart';
-import '../../models/display_format.dart';
-import '../../theme/button_styles.dart';
-import '../../ui/tp_settings_group.dart';
+import 'widgets/custom_stop_form.dart';
 
 /// 新增停留點頁的初始模式。
 enum EntryAddMode { search, favorites, custom }
@@ -46,7 +50,7 @@ const _entryAddCategoryChips = [
   (_EntryAddCategory.shopping, '購物'),
 ];
 
-/// Web 相容的停留點新增頁，支援搜尋 POI 或新增自訂停留點。
+/// 新增停留點：搜尋、收藏或自訂。搜尋與收藏可以多選，一次加入同一天。
 class EntryAddRouteScreen extends ConsumerStatefulWidget {
   const EntryAddRouteScreen({
     super.key,
@@ -54,6 +58,7 @@ class EntryAddRouteScreen extends ConsumerStatefulWidget {
     this.initialDayNum,
     this.initialMode = EntryAddMode.custom,
     this.initialRegion,
+    this.mapBuilder,
   });
 
   final String tripId;
@@ -62,6 +67,7 @@ class EntryAddRouteScreen extends ConsumerStatefulWidget {
 
   /// 搜尋 POI 的初始地區；`null` 或空字串代表全部地區。
   final String? initialRegion;
+  final TripMapCanvasBuilder? mapBuilder;
 
   @override
   ConsumerState<EntryAddRouteScreen> createState() =>
@@ -69,38 +75,39 @@ class EntryAddRouteScreen extends ConsumerStatefulWidget {
 }
 
 class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
-  final _dismissController = AppUnsavedChangesController();
-  final _customFormController = AppSheetFormController();
+  late final _custom = CustomStopController(
+    repository: () => ref.read(poiRepositoryProvider),
+  );
   late EntryAddMode _mode;
   final _searchController = TextEditingController();
+  final _favoriteSearchController = TextEditingController();
   int? _selectedDayNum;
   List<PoiSearchResult> _results = const [];
   bool _searching = false;
   int _searchRequest = 0;
   String? _searchError;
-  final Set<String> _selectedPlaceIds = <String>{};
+  final _selectedPois = <String, PoiSearchResult>{};
   final Map<String, String> _searchPoiTypeOverrides = <String, String>{};
   List<PoiFavorite> _favorites = const [];
   bool _favoritesLoaded = false;
   bool _favoritesLoading = false;
   String? _favoritesError;
   final Set<int> _selectedFavoriteIds = <int>{};
-  bool _submittingSelected = false;
-  // 批次加入進度：已寫入筆數／總筆數（只在 _submittingSelected 期間有意義）。
+  bool _submitting = false;
+  bool _saved = false;
+  String? _submitError;
+  // 批次加入進度：已寫入筆數／總筆數（送出期間才有意義）。
   int _submitDone = 0;
   int _submitTotal = 0;
-  bool _dirty = false;
   late String _region;
   _EntryAddCategory _category = _EntryAddCategory.all;
-
-  bool get _isSubmitting =>
-      _submittingSelected || _customFormController.isSubmitting;
 
   @override
   void initState() {
     super.initState();
     _mode = widget.initialMode;
     _region = _normaliseRegion(widget.initialRegion);
+    _custom.addListener(_customChanged);
     if (_mode == EntryAddMode.favorites) {
       unawaited(_loadFavorites());
     }
@@ -109,9 +116,12 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
   @override
   void dispose() {
     _searchController.dispose();
-    _customFormController.dispose();
+    _favoriteSearchController.dispose();
+    _custom.dispose();
     super.dispose();
   }
+
+  void _customChanged() => setState(() {});
 
   int _dayNumFor(List<TripDay> days) {
     final selected = _selectedDayNum ?? widget.initialDayNum;
@@ -144,7 +154,7 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
       setState(() {
         _results = results;
         _searching = false;
-        _searchError = results.isEmpty ? '找不到符合的景點' : null;
+        _searchError = results.isEmpty ? '找不到符合的地點，可以改用「自訂」。' : null;
       });
     } on Exception catch (error) {
       if (!mounted || request != _searchRequest) return;
@@ -181,142 +191,140 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
     }
   }
 
-  void _togglePoiSelection(PoiSearchResult poi) {
-    setState(() {
-      _dirty = true;
-      if (_selectedPlaceIds.contains(poi.placeId)) {
-        _selectedPlaceIds.remove(poi.placeId);
-        _searchPoiTypeOverrides.remove(poi.placeId);
-      } else {
-        _selectedPlaceIds.add(poi.placeId);
-      }
-    });
-  }
-
-  void _toggleFavoriteSelection(PoiFavorite favorite) {
-    setState(() {
-      _dirty = true;
-      if (_selectedFavoriteIds.contains(favorite.id)) {
-        _selectedFavoriteIds.remove(favorite.id);
-      } else {
-        _selectedFavoriteIds.add(favorite.id);
-      }
-    });
-  }
-
-  int get _selectedCount => switch (_mode) {
-    EntryAddMode.search => _selectedPlaceIds.length,
-    EntryAddMode.favorites => _selectedFavoriteIds.length,
-    EntryAddMode.custom => 0,
-  };
-
-  Future<void> _submitSelected(int dayNum) async {
-    if (_submittingSelected) return;
-    final selectedPois = _mode == EntryAddMode.search
-        ? _results
-              .where((poi) => _selectedPlaceIds.contains(poi.placeId))
-              .toList(growable: false)
-        : const <PoiSearchResult>[];
-    final selectedFavorites = _mode == EntryAddMode.favorites
-        ? _favorites
-              .where((favorite) => _selectedFavoriteIds.contains(favorite.id))
-              .toList(growable: false)
-        : const <PoiFavorite>[];
-
-    if (_mode == EntryAddMode.search && selectedPois.isEmpty) {
-      setState(() => _searchError = '請先選擇要加入的景點');
-      return;
+  void _togglePoiSelection(PoiSearchResult poi) => setState(() {
+    if (_selectedPois.remove(poi.placeId) == null) {
+      _selectedPois[poi.placeId] = poi;
+    } else {
+      _searchPoiTypeOverrides.remove(poi.placeId);
     }
-    if (_mode == EntryAddMode.favorites && selectedFavorites.isEmpty) {
-      setState(() => _favoritesError = '請先選擇要加入的收藏');
-      return;
-    }
+  });
 
-    final total = _mode == EntryAddMode.search
-        ? selectedPois.length
-        : selectedFavorites.length;
+  void _toggleFavoriteSelection(PoiFavorite favorite) => setState(() {
+    if (!_selectedFavoriteIds.remove(favorite.id)) {
+      _selectedFavoriteIds.add(favorite.id);
+    }
+  });
+
+  /// 搜尋與收藏選到的一起加入。
+  int get _selectedCount => _selectedPois.length + _selectedFavoriteIds.length;
+
+  bool get _hasChanges => !_saved && (_selectedCount > 0 || _custom.isDirty);
+
+  Future<void> _submit(int dayNum) async {
+    if (_submitting) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _submittingSelected = true;
+      _submitting = true;
+      _submitError = null;
       _submitDone = 0;
-      _submitTotal = total;
-      _searchError = null;
-      _favoritesError = null;
+      _submitTotal = 0;
     });
+    final saved = _mode == EntryAddMode.custom
+        ? await _submitCustom(dayNum)
+        : await _submitSelected(dayNum);
+    if (!mounted) return;
+    setState(() {
+      _submitting = false;
+      _saved = saved;
+    });
+    if (!saved) return;
+    HapticFeedback.lightImpact();
+    // 等離開保護依最新狀態重建，再真的離開。
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) unawaited(closeAppRouteOrSheet(context));
+  }
+
+  Future<bool> _submitCustom(int dayNum) async {
+    final position = _custom.position!;
+    final note = _custom.note.text.trim();
+    final mutations = ref.read(entryMutationsProvider(widget.tripId).notifier);
     try {
-      final repo = ref.read(tripRepositoryProvider);
-      if (_mode == EntryAddMode.search) {
-        for (final poi in selectedPois) {
-          final note = await _buildSearchPoiNote(poi);
-          await repo.addEntryToDay(
+      await ref
+          .read(tripRepositoryProvider)
+          .addEntryToDay(
             tripId: widget.tripId,
             dayNum: dayNum,
-            title: poi.name,
-            note: note,
-            poiType:
-                _searchPoiTypeOverrides[poi.placeId] ??
-                mapGooglePrimaryTypeToPoiType(poi.category),
-            lat: poi.lat,
-            lng: poi.lng,
-            source: 'google',
+            title: _custom.name.text.trim(),
+            note: note.isEmpty ? null : note,
+            poiType: _custom.poiType,
+            lat: position.latitude,
+            lng: position.longitude,
+            startTime: _formatTime(_custom.start),
+            endTime: _formatTime(_custom.end),
+            source: 'custom',
           );
-          if (!mounted) return;
-          setState(() {
-            _selectedPlaceIds.remove(poi.placeId);
-            _searchPoiTypeOverrides.remove(poi.placeId);
-            _submitDone++;
-          });
-        }
-      } else {
-        for (final favorite in selectedFavorites) {
-          await repo.addEntryToDay(
-            tripId: widget.tripId,
-            dayNum: dayNum,
-            title: favorite.displayName,
-            note: favorite.poiAddress,
-            poiType: mapGooglePrimaryTypeToPoiType(favorite.poiType),
-            lat: favorite.poiLat,
-            lng: favorite.poiLng,
-            source: 'favorite',
-          );
-          if (!mounted) return;
-          setState(() {
-            _selectedFavoriteIds.remove(favorite.id);
-            _submitDone++;
-          });
-        }
+      await mutations.record(EntryMutation.added, dayNum: dayNum);
+      return true;
+    } on Exception {
+      _submitError = '加入失敗，請稍後再試。你填的內容都還在。';
+      return false;
+    }
+  }
+
+  Future<bool> _submitSelected(int dayNum) async {
+    final repo = ref.read(tripRepositoryProvider);
+    final pois = _selectedPois.values.toList(growable: false);
+    final favorites = _favorites
+        .where((favorite) => _selectedFavoriteIds.contains(favorite.id))
+        .toList(growable: false);
+    setState(() => _submitTotal = pois.length + favorites.length);
+    var current = '';
+    try {
+      for (final poi in pois) {
+        current = poi.name;
+        await repo.addEntryToDay(
+          tripId: widget.tripId,
+          dayNum: dayNum,
+          title: poi.name,
+          note: await _buildSearchPoiNote(poi),
+          poiType: _poiTypeOf(poi),
+          lat: poi.lat,
+          lng: poi.lng,
+          source: 'google',
+        );
+        if (!mounted) return false;
+        setState(() {
+          _selectedPois.remove(poi.placeId);
+          _searchPoiTypeOverrides.remove(poi.placeId);
+          _submitDone++;
+        });
+      }
+      for (final favorite in favorites) {
+        current = favorite.displayName;
+        await repo.addEntryToDay(
+          tripId: widget.tripId,
+          dayNum: dayNum,
+          title: favorite.displayName,
+          note: favorite.poiAddress,
+          poiType: mapGooglePrimaryTypeToPoiType(favorite.poiType),
+          lat: favorite.poiLat,
+          lng: favorite.poiLng,
+          source: 'favorite',
+        );
+        if (!mounted) return false;
+        setState(() {
+          _selectedFavoriteIds.remove(favorite.id);
+          _submitDone++;
+        });
       }
       ref.invalidate(tripDaysProvider(widget.tripId));
-      if (!mounted) return;
-      context.popOrGoTrip(widget.tripId);
+      return true;
     } on Exception {
       // 部分已寫入：時間軸必須重抓，否則看不到已成功的項目。
       if (_submitDone > 0) ref.invalidate(tripDaysProvider(widget.tripId));
-      if (!mounted) return;
-      setState(
-        () => _setSubmitError(
-          _submitDone > 0
-              ? '已加入 $_submitDone／$_submitTotal 筆，其餘未加入，請稍後再試'
-              : '加入行程失敗，請稍後再試',
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _submittingSelected = false);
-      }
+      final left = _submitTotal - _submitDone;
+      _submitError = _submitDone == 0
+          ? '加入失敗，請稍後再試。你選的地點都還在。'
+          : left == 1
+          ? '已加入 $_submitDone 個，「$current」沒有加入。'
+          : '已加入 $_submitDone 個，還有 $left 個沒有加入。';
+      return false;
     }
   }
 
-  Future<void> _submitCurrent(int dayNum) async {
-    if (_isSubmitting) return;
-    if (_mode == EntryAddMode.custom) {
-      if (await _customFormController.submit() && mounted) {
-        _customFormController.update(dirty: false);
-        context.popOrGoTrip(widget.tripId);
-      }
-      return;
-    }
-    await _submitSelected(dayNum);
-  }
+  String _poiTypeOf(PoiSearchResult poi) =>
+      _searchPoiTypeOverrides[poi.placeId] ??
+      mapGooglePrimaryTypeToPoiType(poi.category);
 
   Future<String?> _buildSearchPoiNote(PoiSearchResult poi) async {
     try {
@@ -333,18 +341,11 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
     }
   }
 
-  void _setSubmitError(String message) {
-    if (_mode == EntryAddMode.search) {
-      _searchError = message;
-    } else if (_mode == EntryAddMode.favorites) {
-      _favoritesError = message;
-    }
-  }
-
   void _setMode(EntryAddMode mode) {
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      if (_mode != mode) _dirty = true;
       _mode = mode;
+      _submitError = null;
     });
     if (mode == EntryAddMode.favorites) {
       unawaited(_loadFavorites());
@@ -358,203 +359,381 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
         ? daysAsync.requireValue
         : const <TripDay>[];
     final dayNum = days.isEmpty ? null : _dayNumFor(days);
-    final primaryKey = _mode == EntryAddMode.custom
-        ? const ValueKey('entry-edit-submit')
-        : const ValueKey('entry-add-confirm');
+    final ready = _mode == EntryAddMode.custom
+        ? _custom.canSubmit
+        : _selectedCount > 0;
+    final submit = dayNum == null || !ready || _submitting
+        ? null
+        : () => unawaited(_submit(dayNum));
 
-    return AnimatedBuilder(
-      animation: _customFormController,
-      builder: (context, _) {
-        final primaryEnabled =
-            dayNum != null &&
-            !_isSubmitting &&
-            switch (_mode) {
-              EntryAddMode.search ||
-              EntryAddMode.favorites => _selectedCount > 0,
-              EntryAddMode.custom => _customFormController.canSubmit,
-            };
-        return AppUnsavedChangesGuard(
-          controller: _dismissController,
-          hasChanges: _dirty || _customFormController.isDirty,
-          dismissalEnabled: !_isSubmitting,
-          child: Scaffold(
-            appBar: TpAppBar(
-              role: TpAppBarRole.modalForm,
-              title: const Text('新增停留點'),
-              onCancel: _dismissController.requestPop,
-              primaryActionLabel: '加入',
-              primaryActionKey: primaryKey,
-              primaryActionEnabled: primaryEnabled,
-              onPrimaryAction: () {
-                if (dayNum != null) unawaited(_submitCurrent(dayNum));
-              },
+    return AppFormPage(
+      title: _mode == EntryAddMode.custom || _selectedCount == 0
+          ? '新增停留點'
+          : '新增 $_selectedCount 個停留點',
+      action: AppFormAction(
+        key: const ValueKey('entry-add-submit'),
+        label: '加入',
+        busyLabel: '加入中',
+        onPressed: submit,
+      ),
+      hasChanges: _hasChanges,
+      busy: _submitting,
+      error: _submitError,
+      onRetry: submit,
+      body: dayNum != null ? null : _emptyBody(daysAsync),
+      children: dayNum == null
+          ? const []
+          : _form(daysAsync, days: days, dayNum: dayNum),
+    );
+  }
+
+  Widget _emptyBody(AsyncValue<List<TripDay>> daysAsync) => SafeArea(
+    child: daysAsync.isLoading && !daysAsync.hasError
+        ? const AppListLoadingSkeleton(key: ValueKey('entry-add-loading'))
+        : Center(
+            child: daysAsync.hasError
+                ? _DayLoadError(onRetry: _retryDays)
+                : const Padding(
+                    padding: EdgeInsets.all(TpSpacing.s6),
+                    child: Text('此行程尚無日期，請先回行程頁建立日期。'),
+                  ),
+          ),
+  );
+
+  void _retryDays() =>
+      unawaited(ref.read(tripDaysRetryProvider(widget.tripId)).retry());
+
+  List<Widget> _form(
+    AsyncValue<List<TripDay>> daysAsync, {
+    required List<TripDay> days,
+    required int dayNum,
+  }) => [
+    if (daysAsync.hasError) _DayLoadError(onRetry: _retryDays),
+    if (daysAsync.isLoading) const TpProgressBar(),
+    if (_submitting && _submitTotal > 0)
+      _BatchProgress(done: _submitDone, total: _submitTotal),
+    _DayPicker(
+      days: days,
+      selectedDayNum: dayNum,
+      enabled: !_submitting,
+      onSelected: (next) => setState(() => _selectedDayNum = next),
+    ),
+    TpSegmentedControl<EntryAddMode>(
+      value: _mode,
+      options: const {
+        EntryAddMode.search: '搜尋',
+        EntryAddMode.favorites: '收藏',
+        EntryAddMode.custom: '自訂',
+      },
+      onChanged: _submitting ? null : _setMode,
+    ),
+    const SizedBox(height: TpSpacing.s4),
+    ...switch (_mode) {
+      EntryAddMode.search => _searchForm(),
+      EntryAddMode.favorites => _favoritesForm(),
+      EntryAddMode.custom => [
+        CustomStopForm(
+          controller: _custom,
+          initialCenter: _initialCenter(days, dayNum),
+          enabled: !_submitting,
+          mapBuilder: widget.mapBuilder,
+        ),
+      ],
+    },
+  ];
+
+  /// 這天最後一個停留點 → 行程目的地 → 東京車站，與 Web 相同。
+  TripMapPoint _initialCenter(List<TripDay> days, int dayNum) {
+    final day = days.firstWhere((day) => day.dayNum == dayNum);
+    for (final entry in day.timeline.reversed) {
+      if (entry.master case EntryPoiInfo(:final lat?, :final lng?)) {
+        return TripMapPoint(lat, lng);
+      }
+    }
+    final trip = ref.watch(tripDetailProvider(widget.tripId)).value;
+    for (final destination in trip?.destinations ?? const <TripDestination>[]) {
+      if (destination case TripDestination(:final lat?, :final lng?)) {
+        return TripMapPoint(lat, lng);
+      }
+    }
+    return const TripMapPoint(35.6812, 139.7671);
+  }
+
+  List<Widget> _searchForm() {
+    final visible = _results
+        .where((poi) => _matchesCategory(poi.category, _category))
+        .toList(growable: false);
+    final visibleIds = {for (final poi in visible) poi.placeId};
+    final earlier = _selectedPois.values
+        .where((poi) => !visibleIds.contains(poi.placeId))
+        .toList(growable: false);
+    final selectedHere = visible
+        .where((poi) => _selectedPois.containsKey(poi.placeId))
+        .length;
+    return [
+      AppSearchField(
+        fieldKey: const ValueKey('entry-add-search-field'),
+        controller: _searchController,
+        placeholder: '搜尋地點',
+        enabled: !_submitting,
+        debounce: const Duration(milliseconds: 300),
+        onChanged: (_) => _searchPois(),
+        onSubmitted: (_) => _searchPois(),
+      ),
+      if (_searching) ...[
+        const SizedBox(height: TpSpacing.s1),
+        const TpProgressBar(height: 2, semanticLabel: '搜尋中'),
+      ],
+      const SizedBox(height: TpSpacing.s2),
+      _regionMenu(),
+      _categoryFilter(),
+      const SizedBox(height: TpSpacing.s3),
+      if (_searchError case final error?)
+        _ListMessage(error)
+      else if (_results.isEmpty && !_searching)
+        const _ListMessage('輸入至少 2 個字開始搜尋，可以一次選好幾個。')
+      else if (visible.isEmpty && !_searching)
+        const _ListMessage('沒有符合分類的搜尋結果'),
+      if (visible.isNotEmpty)
+        TpFormSection(
+          title: selectedHere == 0 ? '搜尋結果' : '已選 $selectedHere 個',
+          children: [for (final poi in visible) _poiRow(poi)],
+        ),
+      if (earlier.isNotEmpty)
+        TpFormSection(
+          title: '其他已選的地點',
+          children: [for (final poi in earlier) _poiRow(poi)],
+        ),
+    ];
+  }
+
+  Widget _poiRow(PoiSearchResult poi) {
+    final selected = _selectedPois.containsKey(poi.placeId);
+    final type = _poiTypeOf(poi);
+    return _PlaceRow(
+      key: ValueKey('entry-add-poi-${poi.placeId}'),
+      name: poi.name,
+      address: poi.address,
+      typeLabel: kPoiTypeLabels[type] ?? type,
+      selected: selected,
+      onToggle: _submitting ? null : () => _togglePoiSelection(poi),
+      typePicker: selected
+          ? TpPickerField<String>(
+              key: ValueKey('entry-add-poi-type-${poi.placeId}'),
+              label: '類型',
+              compact: true,
+              value: type,
+              options: kPoiTypeLabels,
+              onChanged: _submitting
+                  ? null
+                  : (next) => setState(
+                      () => _searchPoiTypeOverrides[poi.placeId] = next,
+                    ),
+            )
+          : null,
+    );
+  }
+
+  List<Widget> _favoritesForm() {
+    final query = _favoriteSearchController.text.trim().toLowerCase();
+    final visible = _favorites
+        .where(
+          (favorite) =>
+              _matchesCategory(favorite.poiType, _category) &&
+              '${favorite.displayName} ${favorite.poiAddress ?? ''}'
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList(growable: false);
+    final loading = _favoritesLoading && !_favoritesLoaded;
+    return [
+      AppSearchField(
+        fieldKey: const ValueKey('entry-add-favorite-search'),
+        controller: _favoriteSearchController,
+        placeholder: '搜尋收藏',
+        enabled: !_submitting,
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: TpSpacing.s2),
+      _categoryFilter(),
+      const SizedBox(height: TpSpacing.s3),
+      if (loading)
+        const SizedBox(
+          height: 180,
+          child: AppListLoadingSkeleton(
+            key: ValueKey('entry-favorites-loading'),
+            itemCount: 1,
+          ),
+        )
+      else if (_favoritesError case final error?)
+        _ListMessage(error, onRetry: () => _loadFavorites(force: true))
+      else if (visible.isEmpty)
+        _ListMessage(
+          _favorites.isEmpty
+              ? '還沒有收藏的地點'
+              : query.isEmpty
+              ? '沒有符合分類的收藏'
+              : '找不到符合的收藏',
+        ),
+      if (visible.isNotEmpty)
+        TpFormSection(
+          title: _selectedFavoriteIds.isEmpty
+              ? '收藏的地點'
+              : '已選 ${_selectedFavoriteIds.length} 個',
+          children: [
+            for (final favorite in visible)
+              _PlaceRow(
+                key: ValueKey('entry-add-favorite-${favorite.id}'),
+                name: favorite.displayName,
+                address: favorite.poiAddress,
+                typeLabel:
+                    kPoiTypeLabels[mapGooglePrimaryTypeToPoiType(
+                      favorite.poiType,
+                    )] ??
+                    '',
+                selected: _selectedFavoriteIds.contains(favorite.id),
+                onToggle: _submitting
+                    ? null
+                    : () => _toggleFavoriteSelection(favorite),
+              ),
+          ],
+        ),
+    ];
+  }
+
+  Widget _regionMenu() => Align(
+    alignment: Alignment.centerLeft,
+    child: TpMoreMenuButton<String>(
+      tooltip: '切換搜尋地區',
+      onSelected: (region) => setState(() => _region = region),
+      // 地區是值選項：只以勾選標示目前地區，不配圖示。
+      items: [
+        for (final option in _regionOptionsFor(_region))
+          TpActionItem(
+            value: option,
+            label: option,
+            selected: option == _region,
+          ),
+      ],
+      triggerBuilder: (context, onPressed) => TextButton.icon(
+        onPressed: _submitting ? null : onPressed,
+        icon: const Icon(CupertinoIcons.location_solid, size: 16),
+        label: Text(_region),
+      ),
+    ),
+  );
+
+  Widget _categoryFilter() => _EntryAddCategoryFilter(
+    selected: _category,
+    onSelected: (category) => setState(() => _category = category),
+  );
+}
+
+String? _formatTime(TimeOfDay? time) => time == null
+    ? null
+    : '${time.hour.toString().padLeft(2, '0')}:'
+          '${time.minute.toString().padLeft(2, '0')}';
+
+/// 清單位置的說明：開始搜尋的提示、沒有結果、載入失敗。
+class _ListMessage extends StatelessWidget {
+  const _ListMessage(this.message, {this.onRetry});
+
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      TpSpacing.s4,
+      TpSpacing.s2,
+      TpSpacing.s4,
+      TpSpacing.s5,
+    ),
+    child: Column(
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            body: daysAsync.when(
-              loading: () => const AppListLoadingSkeleton(
-                key: ValueKey('entry-add-loading'),
-              ),
-              skipError: true,
-              skipLoadingOnReload: true,
-              error: (error, _) => Center(
-                child: _DayLoadError(
-                  onRetry: () => unawaited(
-                    ref.read(tripDaysRetryProvider(widget.tripId)).retry(),
-                  ),
-                ),
-              ),
-              data: (days) {
-                if (days.isEmpty && daysAsync.hasError) {
-                  return Center(
-                    child: _DayLoadError(
-                      onRetry: () => unawaited(
-                        ref.read(tripDaysRetryProvider(widget.tripId)).retry(),
-                      ),
-                    ),
-                  );
-                }
-                if (days.isEmpty) {
-                  return const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(TpSpacing.s6),
-                      child: Text('此行程尚無日期，請先回行程頁建立日期。'),
-                    ),
-                  );
-                }
-                final dayNum = _dayNumFor(days);
-                final filteredResults = _results
-                    .where((poi) => _matchesCategory(poi.category, _category))
-                    .toList(growable: false);
-                final filteredFavorites = _favorites
-                    .where(
-                      (favorite) =>
-                          _matchesCategory(favorite.poiType, _category),
-                    )
-                    .toList(growable: false);
-                return ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(
-                    TpSpacing.s4,
-                    TpSpacing.s4,
-                    TpSpacing.s4,
-                    TpSpacing.s8,
-                  ),
-                  children: [
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (daysAsync.hasError)
-                              _DayLoadError(
-                                onRetry: () => unawaited(
-                                  ref
-                                      .read(
-                                        tripDaysRetryProvider(widget.tripId),
-                                      )
-                                      .retry(),
-                                ),
-                              ),
-                            if (daysAsync.isLoading) const TpProgressBar(),
-                            if (_submittingSelected && _submitTotal > 0)
-                              _BatchProgress(
-                                done: _submitDone,
-                                total: _submitTotal,
-                              ),
-                            _DayPicker(
-                              days: days,
-                              selectedDayNum: dayNum,
-                              onSelected: (nextDayNum) => setState(() {
-                                _selectedDayNum = nextDayNum;
-                                _dirty = true;
-                              }),
-                            ),
-                            const SizedBox(height: TpSpacing.s3),
-                            TpSegmentedControl<EntryAddMode>(
-                              value: _mode,
-                              options: const {
-                                EntryAddMode.search: '搜尋',
-                                EntryAddMode.favorites: '收藏',
-                                EntryAddMode.custom: '自訂',
-                              },
-                              onChanged: _setMode,
-                            ),
-                            const SizedBox(height: TpSpacing.s2),
-                            if (_mode == EntryAddMode.search ||
-                                _mode == EntryAddMode.favorites) ...[
-                              _EntryAddCategoryFilter(
-                                selected: _category,
-                                onSelected: (category) =>
-                                    setState(() => _category = category),
-                              ),
-                              const SizedBox(height: TpSpacing.s2),
-                            ],
-                            if (_mode == EntryAddMode.search)
-                              _SearchPoiPanel(
-                                controller: _searchController,
-                                results: filteredResults,
-                                searching: _searching,
-                                selectedPlaceIds: _selectedPlaceIds,
-                                poiTypeOverrides: _searchPoiTypeOverrides,
-                                submitting: _submittingSelected,
-                                selectedCount: _selectedCount,
-                                error: _searchError,
-                                emptyMessage:
-                                    _results.isNotEmpty &&
-                                        filteredResults.isEmpty
-                                    ? '沒有符合分類的搜尋結果'
-                                    : null,
-                                region: _region,
-                                onRegionChanged: (region) => setState(() {
-                                  _region = region;
-                                }),
-                                onSearch: () => _searchPois(),
-                                onToggle: _togglePoiSelection,
-                                onPoiTypeChanged: (poi, poiType) =>
-                                    setState(() {
-                                      _searchPoiTypeOverrides[poi.placeId] =
-                                          poiType;
-                                      _dirty = true;
-                                    }),
-                              )
-                            else if (_mode == EntryAddMode.favorites)
-                              _FavoritePoiPanel(
-                                favorites: filteredFavorites,
-                                loading: _favoritesLoading && !_favoritesLoaded,
-                                selectedFavoriteIds: _selectedFavoriteIds,
-                                submitting: _submittingSelected,
-                                selectedCount: _selectedCount,
-                                error: _favoritesError,
-                                emptyMessage:
-                                    _favorites.isNotEmpty &&
-                                        filteredFavorites.isEmpty
-                                    ? '沒有符合分類的收藏'
-                                    : '還沒有收藏的地點',
-                                onRetry: () => _loadFavorites(force: true),
-                                onToggle: _toggleFavoriteSelection,
-                              ),
-                            Visibility(
-                              key: const ValueKey('entry-add-custom-form'),
-                              visible: _mode == EntryAddMode.custom,
-                              maintainState: true,
-                              child: EntryEditSheet(
-                                tripId: widget.tripId,
-                                args: EntryEditNew(dayNum),
-                                formController: _customFormController,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+          ),
+        ),
+        if (onRetry != null) ...[
+          const SizedBox(height: TpSpacing.s3),
+          TextButton(onPressed: onRetry, child: const Text('重試')),
+        ],
+      ],
+    ),
+  );
+}
+
+/// 多選清單的一列：圓形勾選、名稱與地址在左，分類在右；選取後可改分類。
+class _PlaceRow extends StatelessWidget {
+  const _PlaceRow({
+    super.key,
+    required this.name,
+    required this.address,
+    required this.typeLabel,
+    required this.selected,
+    required this.onToggle,
+    this.typePicker,
+  });
+
+  final String name;
+  final String? address;
+  final String typeLabel;
+  final bool selected;
+  final VoidCallback? onToggle;
+  final Widget? typePicker;
+
+  @override
+  Widget build(BuildContext context) {
+    final address = this.address?.trim();
+    final subtitle = address == null || address.isEmpty ? null : address;
+    final type =
+        typePicker ??
+        ExcludeSemantics(
+          child: Text(
+            typeLabel,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         );
-      },
+    final row = TpFormCheckRow(
+      label: name,
+      subtitle: subtitle,
+      checked: selected,
+      onChanged: onToggle == null ? null : (_) => onToggle!(),
+    );
+    if (isLargeTextScale(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              TpSpacing.s10,
+              0,
+              TpSpacing.s4,
+              TpSpacing.s2,
+            ),
+            child: type,
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: row),
+        Padding(
+          padding: const EdgeInsets.only(right: TpSpacing.s4),
+          child: type,
+        ),
+      ],
     );
   }
 }
@@ -614,290 +793,6 @@ class _DayLoadError extends StatelessWidget {
   );
 }
 
-class _FavoritePoiPanel extends StatelessWidget {
-  const _FavoritePoiPanel({
-    required this.favorites,
-    required this.loading,
-    required this.selectedFavoriteIds,
-    required this.submitting,
-    required this.selectedCount,
-    required this.error,
-    required this.emptyMessage,
-    required this.onRetry,
-    required this.onToggle,
-  });
-
-  final List<PoiFavorite> favorites;
-  final bool loading;
-  final Set<int> selectedFavoriteIds;
-  final bool submitting;
-  final int selectedCount;
-  final String? error;
-  final String emptyMessage;
-  final VoidCallback onRetry;
-  final ValueChanged<PoiFavorite> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    if (loading) {
-      return const SizedBox(
-        height: 180,
-        child: AppListLoadingSkeleton(
-          key: ValueKey('entry-favorites-loading'),
-          itemCount: 1,
-        ),
-      );
-    }
-
-    if (favorites.isEmpty && error == null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: TpSpacing.s6),
-        child: Text(
-          emptyMessage,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: TpSpacing.s2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    error!,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-                TextButton(onPressed: onRetry, child: const Text('重試')),
-              ],
-            ),
-          ),
-        for (final favorite in favorites)
-          Card(
-            margin: const EdgeInsets.only(bottom: TpSpacing.s2),
-            child: ListTile(
-              key: ValueKey('entry-add-favorite-${favorite.id}'),
-              title: Text(favorite.displayName),
-              subtitle: favorite.poiAddress == null
-                  ? null
-                  : Text(favorite.poiAddress!),
-              trailing: TpSelectionCircle(
-                selected: selectedFavoriteIds.contains(favorite.id),
-                semanticLabel: '選取 ${favorite.displayName}',
-                onChanged: submitting ? null : (_) => onToggle(favorite),
-              ),
-              onTap: submitting ? null : () => onToggle(favorite),
-            ),
-          ),
-        if (selectedCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s3),
-            child: Text('已選 $selectedCount 個'),
-          ),
-      ],
-    );
-  }
-}
-
-class _SearchPoiPanel extends StatelessWidget {
-  const _SearchPoiPanel({
-    required this.controller,
-    required this.results,
-    required this.searching,
-    required this.selectedPlaceIds,
-    required this.poiTypeOverrides,
-    required this.submitting,
-    required this.selectedCount,
-    required this.error,
-    required this.emptyMessage,
-    required this.region,
-    required this.onRegionChanged,
-    required this.onSearch,
-    required this.onToggle,
-    required this.onPoiTypeChanged,
-  });
-
-  final TextEditingController controller;
-  final List<PoiSearchResult> results;
-  final bool searching;
-  final Set<String> selectedPlaceIds;
-  final Map<String, String> poiTypeOverrides;
-  final bool submitting;
-  final int selectedCount;
-  final String? error;
-  final String? emptyMessage;
-  final String region;
-  final ValueChanged<String> onRegionChanged;
-  final VoidCallback onSearch;
-  final ValueChanged<PoiSearchResult> onToggle;
-  final void Function(PoiSearchResult poi, String poiType) onPoiTypeChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TpMoreMenuButton<String>(
-            tooltip: '切換搜尋地區',
-            onSelected: onRegionChanged,
-            // 地區是值選項：只以勾選標示目前地區，不配圖示。
-            items: [
-              for (final option in _regionOptionsFor(region))
-                TpActionItem(
-                  value: option,
-                  label: option,
-                  selected: option == region,
-                ),
-            ],
-            triggerBuilder: (context, onPressed) => TextButton.icon(
-              onPressed: onPressed,
-              icon: const Icon(CupertinoIcons.location_solid, size: 16),
-              label: Text(region),
-            ),
-          ),
-        ),
-        const SizedBox(height: TpSpacing.s2),
-        AppSearchField(
-          fieldKey: const ValueKey('entry-add-search-field'),
-          controller: controller,
-          placeholder: '搜尋景點',
-          debounce: const Duration(milliseconds: 300),
-          onChanged: (_) => onSearch(),
-          onSubmitted: (_) => onSearch(),
-        ),
-        if (searching) ...[
-          const SizedBox(height: TpSpacing.s1),
-          const TpProgressBar(height: 2, semanticLabel: '搜尋中'),
-        ],
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s2),
-            child: Text(
-              error!,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ),
-        if (error == null && emptyMessage != null)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s2),
-            child: Text(
-              emptyMessage!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        const SizedBox(height: TpSpacing.s3),
-        for (final poi in results) ...[
-          Builder(
-            builder: (context) {
-              final selected = selectedPlaceIds.contains(poi.placeId);
-              final poiType =
-                  poiTypeOverrides[poi.placeId] ??
-                  mapGooglePrimaryTypeToPoiType(poi.category);
-              return Card(
-                margin: const EdgeInsets.only(bottom: TpSpacing.s2),
-                child: ListTile(
-                  key: ValueKey('entry-add-poi-${poi.placeId}'),
-                  title: Text(poi.name),
-                  subtitle: _SearchPoiSubtitle(
-                    poi: poi,
-                    selected: selected,
-                    poiType: poiType,
-                    enabled: !submitting,
-                    onPoiTypeChanged: (nextType) =>
-                        onPoiTypeChanged(poi, nextType),
-                  ),
-                  trailing: TpSelectionCircle(
-                    selected: selected,
-                    semanticLabel: '選取 ${poi.name}',
-                    onChanged: submitting ? null : (_) => onToggle(poi),
-                  ),
-                  onTap: submitting ? null : () => onToggle(poi),
-                ),
-              );
-            },
-          ),
-        ],
-        if (selectedCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s3),
-            child: Text('已選 $selectedCount 個'),
-          ),
-      ],
-    );
-  }
-}
-
-class _SearchPoiSubtitle extends StatelessWidget {
-  const _SearchPoiSubtitle({
-    required this.poi,
-    required this.selected,
-    required this.poiType,
-    required this.enabled,
-    required this.onPoiTypeChanged,
-  });
-
-  final PoiSearchResult poi;
-  final bool selected;
-  final String poiType;
-  final bool enabled;
-  final ValueChanged<String> onPoiTypeChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final address = poi.address?.trim();
-    final children = <Widget>[
-      if (address != null && address.isNotEmpty) Text(address),
-      if (selected)
-        Padding(
-          padding: const EdgeInsets.only(top: TpSpacing.s1),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '分類',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: TpSpacing.s2),
-              TpPickerField<String>(
-                key: ValueKey('entry-add-poi-type-${poi.placeId}'),
-                label: '類型',
-                compact: true,
-                value: poiType,
-                options: kPoiTypeLabels,
-                onChanged: enabled ? onPoiTypeChanged : null,
-              ),
-            ],
-          ),
-        ),
-    ];
-    if (children.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: children,
-    );
-  }
-}
-
 class _EntryAddCategoryFilter extends StatelessWidget {
   const _EntryAddCategoryFilter({
     required this.selected,
@@ -930,56 +825,77 @@ class _EntryAddCategoryFilter extends StatelessWidget {
   }
 }
 
-class _DayPicker extends StatelessWidget {
+class _DayPicker extends StatefulWidget {
   const _DayPicker({
     required this.days,
     required this.selectedDayNum,
+    required this.enabled,
     required this.onSelected,
   });
 
   final List<TripDay> days;
   final int selectedDayNum;
+  final bool enabled;
   final ValueChanged<int> onSelected;
 
   @override
+  State<_DayPicker> createState() => _DayPickerState();
+}
+
+class _DayPickerState extends State<_DayPicker> {
+  final _group = TpTimeFieldGroup();
+
+  @override
+  void dispose() {
+    _group.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final selectedDay = days.firstWhere(
-      (day) => day.dayNum == selectedDayNum,
-      orElse: () => days.first,
+    final scheme = Theme.of(context).colorScheme;
+    final selected = widget.days.firstWhere(
+      (day) => day.dayNum == widget.selectedDayNum,
+      orElse: () => widget.days.first,
     );
-    return TpGroupedSurface(
+    return TpFormSection(
       children: [
-        TextButton(
-          key: const ValueKey('entry-add-day-picker'),
-          style: tpButtonStyle(
-            Theme.of(context),
-            size: TpButtonSize.capsule,
-            role: TpButtonRole.plain,
-          ).copyWith(alignment: Alignment.centerLeft),
-          onPressed: () async {
-            final selected = await showAppSelectionSheet<int>(
-              context,
-              title: '選擇日期',
-              builder: (sheetContext, select) => ListView(
-                children: [
-                  for (final day in days)
-                    ListTile(
-                      key: ValueKey('entry-add-day-${day.dayNum}'),
-                      title: Text(_dayLabel(day)),
-                      trailing: day.dayNum == selectedDayNum
-                          ? const Icon(CupertinoIcons.check_mark)
-                          : null,
-                      onTap: () => select(day.dayNum),
-                    ),
-                ],
-              ),
-            );
-            if (selected != null && context.mounted) onSelected(selected);
-          },
-          child: Row(
+        TpInlinePickerField(
+          label: '加到',
+          display: _dayLabel(selected),
+          pickerName: '日期',
+          buttonKey: const ValueKey('entry-add-day-picker'),
+          group: _group,
+          enabled: widget.enabled,
+          rowPadding: const EdgeInsets.symmetric(
+            horizontal: TpSpacing.s4,
+            vertical: TpSpacing.s1,
+          ),
+          pickerBuilder: (context) => Column(
             children: [
-              Expanded(child: Text(_dayLabel(selectedDay))),
-              const Icon(CupertinoIcons.chevron_up_chevron_down, size: 16),
+              for (final day in widget.days)
+                Semantics(
+                  container: true,
+                  button: true,
+                  selected: day == selected,
+                  child: InkWell(
+                    key: ValueKey('entry-add-day-${day.dayNum}'),
+                    onTap: () {
+                      _group.value = null;
+                      widget.onSelected(day.dayNum);
+                    },
+                    child: TpFormRowLayout(
+                      label: _dayLabel(day),
+                      trailing: day == selected
+                          ? Icon(
+                              CupertinoIcons.check_mark,
+                              size: 18,
+                              color: scheme.primary,
+                            )
+                          : null,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

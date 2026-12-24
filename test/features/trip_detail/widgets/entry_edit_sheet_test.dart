@@ -30,13 +30,10 @@ const _entry = TimelineEntry(
   version: 2,
 );
 
-TripDay _day(int dayNum, String date) =>
-    TripDay(id: dayNum, dayNum: dayNum, date: date, version: 0);
-
 Future<void> _open(
   WidgetTester tester,
   _MockTripRepository repo,
-  EntryEditArgs args, {
+  EntryEditExisting args, {
   TargetPlatform platform = TargetPlatform.android,
   Stream<TimelineEntry>? entryStream,
   bool alwaysUse24HourFormat = false,
@@ -49,11 +46,10 @@ Future<void> _open(
         tripDaysProvider(
           't1',
         ).overrideWith((ref) => Stream.value(const <TripDay>[])),
-        if (args case EntryEditExisting(:final entry))
-          entryDetailProvider((
-            tripId: 't1',
-            entryId: entry.id,
-          )).overrideWith((ref) => entryStream ?? Stream.value(entry)),
+        entryDetailProvider((
+          tripId: 't1',
+          entryId: args.entry.id,
+        )).overrideWith((ref) => entryStream ?? Stream.value(args.entry)),
       ],
       child: MaterialApp(
         theme: AppTheme.light().copyWith(platform: platform),
@@ -496,230 +492,6 @@ void main() {
           .onPressed,
       isNull,
     );
-  });
-
-  testWidgets('新增模式：送出呼叫 addEntryToDay(source custom)', (tester) async {
-    final repo = _MockTripRepository();
-    when(
-      () => repo.addEntryToDay(
-        tripId: any(named: 'tripId'),
-        dayNum: any(named: 'dayNum'),
-        title: any(named: 'title'),
-        description: any(named: 'description'),
-        poiType: any(named: 'poiType'),
-        lat: any(named: 'lat'),
-        lng: any(named: 'lng'),
-        startTime: any(named: 'startTime'),
-        endTime: any(named: 'endTime'),
-        source: any(named: 'source'),
-      ),
-    ).thenAnswer((_) async {});
-    when(
-      () => repo.recomputeTravel(
-        tripId: any(named: 'tripId'),
-        day: any(named: 'day'),
-      ),
-    ).thenAnswer((_) async => const RecomputeTravelStats());
-
-    await _open(tester, repo, const EntryEditNew(2));
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
-      '自由活動',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lat')),
-      '26.21',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lng')),
-      '127.68',
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
-    await tester.pumpAndSettle();
-
-    verify(
-      () => repo.addEntryToDay(
-        tripId: 't1',
-        dayNum: 2,
-        title: '自由活動',
-        description: any(named: 'description'),
-        poiType: 'attraction',
-        lat: 26.21,
-        lng: 127.68,
-        startTime: any(named: 'startTime'),
-        endTime: any(named: 'endTime'),
-        source: 'custom',
-      ),
-    ).called(1);
-  });
-
-  testWidgets('新增模式：未填座標不能送出自訂停留點', (tester) async {
-    final repo = _MockTripRepository();
-
-    await _open(tester, repo, const EntryEditNew(2));
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
-      '自由活動',
-    );
-    await tester.pump();
-
-    expect(find.text('請填入緯度與經度'), findsOneWidget);
-    final button = tester.widget<TextButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey('entry-edit-submit')),
-        matching: find.byType(TextButton),
-      ),
-    );
-    expect(button.onPressed, isNull);
-    verifyNever(
-      () => repo.addEntryToDay(
-        tripId: any(named: 'tripId'),
-        dayNum: any(named: 'dayNum'),
-        title: any(named: 'title'),
-        description: any(named: 'description'),
-        poiType: any(named: 'poiType'),
-        lat: any(named: 'lat'),
-        lng: any(named: 'lng'),
-        startTime: any(named: 'startTime'),
-        endTime: any(named: 'endTime'),
-        source: any(named: 'source'),
-      ),
-    );
-  });
-
-  testWidgets('新增模式：可帶 POI 分類與座標建立自訂停留點', (tester) async {
-    final repo = _MockTripRepository();
-    when(
-      () => repo.recomputeTravel(tripId: 't1', day: '2'),
-    ).thenAnswer((_) async => const RecomputeTravelStats());
-    when(
-      () => repo.addEntryToDay(
-        tripId: any(named: 'tripId'),
-        dayNum: any(named: 'dayNum'),
-        title: any(named: 'title'),
-        description: any(named: 'description'),
-        poiType: any(named: 'poiType'),
-        lat: any(named: 'lat'),
-        lng: any(named: 'lng'),
-        startTime: any(named: 'startTime'),
-        endTime: any(named: 'endTime'),
-        source: any(named: 'source'),
-      ),
-    ).thenAnswer((_) async {});
-
-    await _open(tester, repo, const EntryEditNew(2));
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
-      '日落觀景點',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lat')),
-      '26.21',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lng')),
-      '127.68',
-    );
-    await tester.tap(find.byKey(const ValueKey('entry-edit-poi-type')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('活動').last);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
-    await tester.pumpAndSettle();
-
-    verify(
-      () => repo.addEntryToDay(
-        tripId: 't1',
-        dayNum: 2,
-        title: '日落觀景點',
-        description: any(named: 'description'),
-        poiType: 'activity',
-        lat: 26.21,
-        lng: 127.68,
-        startTime: any(named: 'startTime'),
-        endTime: any(named: 'endTime'),
-        source: 'custom',
-      ),
-    ).called(1);
-    verify(() => repo.recomputeTravel(tripId: 't1', day: '2')).called(1);
-  });
-
-  testWidgets('新增模式：可切換加入日期', (tester) async {
-    final repo = _MockTripRepository();
-    when(
-      () => repo.addEntryToDay(
-        tripId: any(named: 'tripId'),
-        dayNum: any(named: 'dayNum'),
-        title: any(named: 'title'),
-        description: any(named: 'description'),
-        poiType: any(named: 'poiType'),
-        lat: any(named: 'lat'),
-        lng: any(named: 'lng'),
-        startTime: any(named: 'startTime'),
-        endTime: any(named: 'endTime'),
-        source: any(named: 'source'),
-      ),
-    ).thenAnswer((_) async {});
-    when(
-      () => repo.recomputeTravel(
-        tripId: any(named: 'tripId'),
-        day: any(named: 'day'),
-      ),
-    ).thenAnswer((_) async => const RecomputeTravelStats());
-
-    await _open(
-      tester,
-      repo,
-      EntryEditNew(1, days: [_day(1, '2026-07-01'), _day(3, '2026-07-03')]),
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
-      '自由活動',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lat')),
-      '26.21',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lng')),
-      '127.68',
-    );
-    await tester.tap(find.byKey(const ValueKey('entry-edit-day')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Day 3 · 2026-07-03').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
-    await tester.pumpAndSettle();
-
-    verify(
-      () => repo.addEntryToDay(
-        tripId: 't1',
-        dayNum: 3,
-        title: '自由活動',
-        description: any(named: 'description'),
-        poiType: 'attraction',
-        lat: 26.21,
-        lng: 127.68,
-        startTime: any(named: 'startTime'),
-        endTime: any(named: 'endTime'),
-        source: 'custom',
-      ),
-    ).called(1);
-    verify(() => repo.recomputeTravel(tripId: 't1', day: '3')).called(1);
-  });
-
-  testWidgets('標題清空 → 送出鈕 disabled', (tester) async {
-    final repo = _MockTripRepository();
-    await _open(tester, repo, const EntryEditNew(1));
-    final button = tester.widget<TextButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey('entry-edit-submit')),
-        matching: find.byType(TextButton),
-      ),
-    );
-    expect(button.onPressed, isNull);
   });
 
   testWidgets('bottom sheet 遇到 409 後保留草稿並用最新 version 重試', (tester) async {

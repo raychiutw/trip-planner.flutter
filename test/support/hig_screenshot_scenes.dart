@@ -42,6 +42,8 @@ import 'package:tripline/features/trips/edit/edit_trip_screen.dart';
 import 'package:tripline/main.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/segment.dart';
+import 'package:tripline/models/place_details.dart';
+import 'package:tripline/models/place_prediction.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/day.dart' show TripDay;
 import 'package:tripline/models/entry.dart'
@@ -656,6 +658,23 @@ List<HigScene> higPadScenes() => [
     proof: () => find.byKey(const ValueKey('edit-done')),
   ),
   HigScene(
+    'pad-entry-add',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1&mode=search',
+    over: true,
+    act: _pickSearchedPlaces,
+    proof: () => find.text('新增 2 個停留點'),
+  ),
+  HigScene(
+    'pad-entry-add-custom',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1',
+    over: true,
+    stub: _addressFound,
+    act: _pickAddress,
+    proof: () => find.textContaining('已選定：首里城公園'),
+  ),
+  HigScene(
     'pad-pane-edit',
     '#768',
     location: '/trips/okinawa',
@@ -817,6 +836,79 @@ Future<void> _searchTrips(WidgetTester tester, String query) async {
     query,
   );
   await higSettle(tester);
+}
+
+void _stubAddress(HigFakes f, List<PlacePrediction> predictions) => when(
+  () => f.poi.autocompletePlaces(
+    q: any(named: 'q'),
+    sessionToken: any(named: 'sessionToken'),
+    regionCode: any(named: 'regionCode'),
+  ),
+).thenAnswer((_) async => predictions);
+
+void _addressFound(HigFakes f) {
+  _stubAddress(f, const [
+    PlacePrediction(
+      placeId: 'shuri',
+      primaryText: '首里城公園',
+      secondaryText: '那霸市首里金城町 1-2',
+    ),
+    PlacePrediction(
+      placeId: 'station',
+      primaryText: '首里站',
+      secondaryText: '那霸市首里汀良町 3 丁目',
+    ),
+  ]);
+  when(
+    () => f.poi.resolvePlace(any(), sessionToken: any(named: 'sessionToken')),
+  ).thenAnswer(
+    (_) async =>
+        const PlaceDetails(placeId: 'shuri', lat: 26.217, lng: 127.719),
+  );
+}
+
+void _addFailsAfterFirst(HigFakes f) {
+  var added = 0;
+  when(() => f.poi.resolvePlace(any())).thenAnswer((_) async => throw _failure);
+  when(
+    () => f.trips.addEntryToDay(
+      tripId: any(named: 'tripId'),
+      dayNum: any(named: 'dayNum'),
+      title: any(named: 'title'),
+      note: any(named: 'note'),
+      poiType: any(named: 'poiType'),
+      lat: any(named: 'lat'),
+      lng: any(named: 'lng'),
+      source: any(named: 'source'),
+    ),
+  ).thenAnswer((_) async {
+    if (added++ > 0) throw _failure;
+  });
+}
+
+Future<void> _pickSearchedPlaces(WidgetTester tester, HigFakes f) async {
+  await tester.enterText(
+    find.byKey(const ValueKey('entry-add-search-field')),
+    '東京',
+  );
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await higSettle(tester);
+  await _tapKey(tester, 'entry-add-poi-p1');
+  await _tapKey(tester, 'entry-add-poi-p2');
+}
+
+Future<void> _lookUpAddress(WidgetTester tester, String address) async {
+  await tester.enterText(find.byKey(const ValueKey('custom-stop-name')), '集合點');
+  final field = find.byKey(const ValueKey('custom-stop-address'));
+  await tester.ensureVisible(field);
+  await tester.enterText(field, address);
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await higSettle(tester);
+}
+
+Future<void> _pickAddress(WidgetTester tester, HigFakes f) async {
+  await _lookUpAddress(tester, '首里');
+  await _tapKey(tester, 'custom-stop-place-shuri');
 }
 
 Future<void> _tapKey(WidgetTester tester, String key) async {
@@ -2052,9 +2144,50 @@ List<HigScene> higScenes() => [
   ),
   HigScene(
     'entry-add',
-    '#536',
+    '#536 flutter#758',
+    location: '/trips/okinawa/entries/new?day=1&mode=search',
+    over: true,
+    act: _pickSearchedPlaces,
+    proof: () => find.text('新增 2 個停留點'),
+  ),
+  HigScene(
+    'entry-add-partly-failed',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1&mode=search',
+    over: true,
+    stub: _addFailsAfterFirst,
+    act: (tester, f) async {
+      await _pickSearchedPlaces(tester, f);
+      await _tapKey(tester, 'entry-add-submit');
+    },
+    proof: () => find.text('已加入 1 個，「一蘭拉麵 新宿中央東口店」沒有加入。'),
+  ),
+  HigScene(
+    'entry-add-custom',
+    'flutter#758',
     location: '/trips/okinawa/entries/new?day=1',
-    proof: () => find.text('新增停留點'),
+    over: true,
+    stub: _addressFound,
+    act: _pickAddress,
+    proof: () => find.textContaining('已選定：首里城公園'),
+  ),
+  HigScene(
+    'entry-add-address-candidates',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1',
+    over: true,
+    stub: _addressFound,
+    act: (tester, f) => _lookUpAddress(tester, '首里'),
+    proof: () => find.text('選擇地址'),
+  ),
+  HigScene(
+    'entry-add-address-missing',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1',
+    over: true,
+    stub: (f) => _stubAddress(f, const []),
+    act: (tester, f) => _lookUpAddress(tester, '不存在的路 1 號'),
+    proof: () => find.textContaining('找不到「不存在的路 1 號」'),
   ),
   HigScene(
     'entry-edit',
@@ -3002,6 +3135,16 @@ List<HigScene> higScenes() => [
     location: '/new-trip',
     over: true,
     textScale: 2.0,
+  ),
+  HigScene(
+    'ax-entry-add-custom-2x',
+    'flutter#758',
+    location: '/trips/okinawa/entries/new?day=1',
+    over: true,
+    stub: _addressFound,
+    act: _pickAddress,
+    textScale: 2.0,
+    proof: () => find.textContaining('已選定：首里城公園'),
   ),
   const HigScene(
     'ax-account-appearance-2x',
