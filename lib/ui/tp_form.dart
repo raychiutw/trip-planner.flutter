@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../theme/tokens.dart';
 import 'dynamic_type.dart';
@@ -120,6 +121,7 @@ class TpFormRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.role = TpFormRowRole.value,
+    this.enabled = true,
     this.emphasized = false,
   });
 
@@ -133,6 +135,7 @@ class TpFormRow extends StatelessWidget {
   final VoidCallback? onTap;
   final TpFormRowRole role;
 
+  final bool enabled;
   final bool emphasized;
 
   @override
@@ -143,7 +146,9 @@ class TpFormRow extends StatelessWidget {
       subtitle: subtitle,
       value: value,
       leading: leading,
+      enabled: enabled,
       labelColor: switch (role) {
+        _ when !enabled => null,
         TpFormRowRole.value => null,
         TpFormRowRole.action => scheme.primary,
         TpFormRowRole.destructive => scheme.error,
@@ -160,14 +165,16 @@ class TpFormRow extends StatelessWidget {
               : null),
     );
     if (onTap == null) return layout;
+    final tap = enabled ? onTap : null;
     return Semantics(
       container: true,
       button: true,
+      enabled: enabled,
       label: label,
       value: [?subtitle, ?value].join('，'),
-      onTap: onTap,
+      onTap: tap,
       excludeSemantics: true,
-      child: InkWell(onTap: onTap, child: layout),
+      child: InkWell(onTap: tap, child: layout),
     );
   }
 }
@@ -228,6 +235,7 @@ class TpFormChoiceRow extends StatelessWidget {
   const TpFormChoiceRow({
     super.key,
     this.lead,
+    this.leading,
     required this.label,
     this.subtitle,
     this.value,
@@ -236,6 +244,7 @@ class TpFormChoiceRow extends StatelessWidget {
   });
 
   final String? lead;
+  final Widget? leading;
   final String label;
   final String? subtitle;
   final String? value;
@@ -262,6 +271,7 @@ class TpFormChoiceRow extends StatelessWidget {
         onTap: onSelected,
         child: TpFormRowLayout(
           lead: lead,
+          leading: leading,
           label: label,
           subtitle: subtitle,
           value: value,
@@ -271,6 +281,129 @@ class TpFormChoiceRow extends StatelessWidget {
               : null,
         ),
       ),
+    );
+  }
+}
+
+const _inputLabelWidth = 88.0;
+
+class TpFormInputRow extends StatelessWidget {
+  const TpFormInputRow({
+    super.key,
+    this.fieldKey,
+    required this.controller,
+    required this.label,
+    this.semanticLabel,
+    this.hint = '選填',
+    this.focusNode,
+    this.maxLength,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.autocorrect = true,
+    this.autofillHints,
+    this.inputFormatters,
+    this.onChanged,
+  });
+
+  final Key? fieldKey;
+  final TextEditingController controller;
+  final String label;
+
+  final String? semanticLabel;
+  final String hint;
+  final FocusNode? focusNode;
+  final int? maxLength;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final bool autocorrect;
+  final Iterable<String>? autofillHints;
+  final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge;
+    final large = isLargeTextScale(context);
+    final name = ExcludeSemantics(child: Text(label, style: style));
+    final field = MergeSemantics(
+      child: Semantics(
+        label: semanticLabel ?? label,
+        child: TextField(
+          key: fieldKey,
+          controller: controller,
+          focusNode: focusNode,
+          maxLength: maxLength,
+          keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          textCapitalization: textCapitalization,
+          autocorrect: autocorrect,
+          enableSuggestions: autocorrect,
+          autofillHints: autofillHints,
+          inputFormatters: inputFormatters,
+          onChanged: onChanged,
+          style: style,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintMaxLines: large ? 3 : 1,
+            hintStyle: style?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            counterText: '',
+            prefixIcon: large
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(
+                      left: TpSpacing.s4,
+                      right: TpSpacing.s3,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: _inputLabelWidth,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: name,
+                      ),
+                    ),
+                  ),
+            prefixIconConstraints: const BoxConstraints(
+              minHeight: _rowMinHeight,
+            ),
+            contentPadding: EdgeInsets.fromLTRB(
+              large ? TpSpacing.s4 : 0,
+              large ? TpSpacing.s1 : 14,
+              TpSpacing.s4,
+              14,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!large) return field;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            TpSpacing.s4,
+            TpSpacing.s3,
+            TpSpacing.s4,
+            0,
+          ),
+          child: name,
+        ),
+        field,
+      ],
     );
   }
 }

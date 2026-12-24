@@ -31,6 +31,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `:tripId` | TripTimelineScreen | 已有場景 | `trip-timeline` `trip-stop-expanded` `trip-stop-time-edit` `trip-stop-note-failed` `trip-stop-viewer` `trip-menu` `trip-menu-viewer` `trip-stop-menu` `trip-stop-hold` `trip-sort` `ax-trip-stop-menu-2x` `ax-trip-stop-expanded-2x` `timeline-delete-entry-confirm` `ax-trip-timeline-2x` |
 | `map` | 行程地圖（TripMap） | 已有場景 | `trip-map` `trip-map-type-menu` `trip-map-route-failed` `ax-trip-map-2x` |
 | `notes` | TripNotesScreen | 已有場景 | `trip-notes` `ax-trip-notes-2x` |
+| `:section` | TripNotesScreen（單類清單） | 已有場景 | `trip-notes-empty` `trip-notes-flights` `trip-notes-lodgings` `trip-notes-reservations` `trip-notes-pretrip` `trip-notes-emergency` `trip-notes-viewer` |
 | `print` | TripPrintScreen | 已有場景 | `trip-print` `ax-trip-print-2x` |
 | `health` | TripHealthScreen | 已有場景 | `trip-health-not-run` `trip-health-findings` `trip-health-load-failed` |
 | `audit` | TripAuditScreen | 已有場景 | `trip-audit` `trip-audit-empty` `trip-audit-load-failed` |
@@ -80,9 +81,9 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 
 | helper | 呼叫畫面 | 狀態 | 場景 |
 |---|---|---|---|
-| `showAppDatePicker` | 分享、筆記編輯 | 部分 | `note-edit-date-picker`（筆記；分享仍無場景） |
-| `showAppTaskSheet` | 編輯行程、編輯停留點、移動與複製停留點、換景點、記支出、記還款、幣別與匯率、同步衝突；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `expense-add` `expense-repayment-add` `expense-rates` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
-| `showAppTimePicker` | 筆記編輯 | 已有場景 | `note-edit-time-picker` |
+| `showAppDatePicker` | 分享、接上 Bot | 尚無場景 | 無（筆記改在欄位下方展開） |
+| `showAppTaskSheet` | 編輯行程、編輯停留點、移動與複製停留點、換景點、交通方式、筆記編輯、記支出、記還款、幣別與匯率、同步衝突；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `travel-edit-sheet` `travel-edit-manual` `travel-edit-other` `travel-edit-discard-menu` `travel-edit-failed` `ax-travel-edit-2x` `note-edit-sheet` `note-edit-date-picker` `note-edit-time-picker` `note-edit-lodgings` `note-edit-reservations` `note-edit-pretrip` `note-edit-emergency` `note-edit-discard-menu` `note-edit-failed` `ax-note-edit-2x` `expense-add` `expense-repayment-add` `expense-rates` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
+| `showAppTimePicker` | 畫面沒有直接呼叫（筆記改在欄位下方展開） | 已排除（沒有使用） | 無 |
 | `showAppConfirm` | 帳號、通知設定、停留點異動、編輯行程的公開 | 部分 | `trip-edit-publish-confirm`；帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
 | `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、我的 Bot、登入裝置 | 部分 | `account-logout-confirm` `bot-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `account-sessions-revoke-others-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選的批次移除）|
 | `showAppAlert` | 加入行程、帳號 | 已有場景（兩處呼叫端都有） | `account-delete-preview-failed` `add-to-trip-time-conflict-alert`（帳號與加入行程時段衝突） |
@@ -90,7 +91,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `showAppSelectionSheet` | 切換行程（地圖、分帳、時間軸） | 已有場景 | `trip-switcher` |
 | `showAppContentSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
 | `showAppScreenSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |
-| `showAppFormSheet` | 收藏、探索、筆記編輯、交通編輯、分帳成員、分享 | 已有場景（六處呼叫端都有） | `note-edit-sheet` `favorites-filter-sheet` `explore-custom-region-sheet` `travel-edit-sheet` `share-edit-sheet` `expense-member-edit` |
+| `showAppFormSheet` | 收藏、探索、分帳成員、分享 | 已有場景（四處呼叫端都有） | `favorites-filter-sheet` `explore-custom-region-sheet` `share-edit-sheet` `expense-member-edit` |
 | `showAppNotice` | 幾乎所有可操作的畫面（Snackbar／提示） | 部分 | `favorites-removed-notice`（只覆蓋收藏移除成功；其餘畫面的通知仍無場景） |
 | `confirmAndRunIrreversibleAction` | 協作、分享、編輯停留點的刪除 | 部分 | `entry-edit-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `collab-revoke-invite-confirm`（重新產生、刪除分享連結同一支元件，未各拍一張） |
 | `confirmAndDelete` | 停留點 POI、時間軸、筆記 | 已有場景 | `timeline-delete-entry-confirm` `note-delete-confirm` `entry-alternate-remove-confirm` |

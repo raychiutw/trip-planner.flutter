@@ -41,6 +41,7 @@ class TpCompactTimeField extends StatefulWidget {
   const TpCompactTimeField({
     super.key,
     required this.label,
+    this.semanticLabel,
     required this.value,
     required this.onChanged,
     this.group,
@@ -56,6 +57,8 @@ class TpCompactTimeField extends StatefulWidget {
 
   /// 列首的欄位名（「開始」「結束」）。
   final String label;
+
+  final String? semanticLabel;
 
   /// 目前的值;`null` 顯示 [emptyLabel]。
   final TimeOfDay? value;
@@ -110,6 +113,7 @@ class _TpCompactTimeFieldState extends State<TpCompactTimeField> {
   @override
   Widget build(BuildContext context) => TpInlinePickerField(
     label: widget.label,
+    semanticLabel: widget.semanticLabel,
     display: switch (widget.value) {
       final value? => formatClock(value.hour, value.minute),
       null => widget.emptyLabel,

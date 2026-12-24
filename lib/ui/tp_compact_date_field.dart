@@ -14,12 +14,16 @@ class TpCompactDateField extends StatefulWidget {
   const TpCompactDateField({
     super.key,
     required this.label,
+    this.semanticLabel,
     required this.value,
     required this.firstDate,
     required this.lastDate,
     required this.onChanged,
     this.group,
     this.buttonKey,
+    this.clearKey,
+    this.onCleared,
+    this.initialMonth,
     this.enabled = true,
     this.emptyLabel = '選擇',
     this.errorKey,
@@ -27,12 +31,19 @@ class TpCompactDateField extends StatefulWidget {
   });
 
   final String label;
+
+  final String? semanticLabel;
   final DateTime? value;
   final DateTime firstDate;
   final DateTime lastDate;
   final ValueChanged<DateTime> onChanged;
   final TpTimeFieldGroup? group;
   final Key? buttonKey;
+  final Key? clearKey;
+
+  final VoidCallback? onCleared;
+
+  final DateTime? initialMonth;
   final bool enabled;
   final String emptyLabel;
   final Key? errorKey;
@@ -69,24 +80,53 @@ class _TpCompactDateFieldState extends State<TpCompactDateField> {
         vertical: TpSpacing.s1,
       ),
       label: widget.label,
+      semanticLabel: widget.semanticLabel,
       display: value == null ? widget.emptyLabel : formatFormDate(value),
       pickerName: '日期',
       group: widget.group,
       enabled: widget.enabled,
       buttonKey: widget.buttonKey,
+      clearKey: widget.clearKey,
+      onCleared: value == null ? null : widget.onCleared,
       errorKey: widget.errorKey,
       errorText: widget.errorText,
       pickerBuilder: (context) {
         final today = DateUtils.dateOnly(DateTime.now());
-        return CalendarDatePicker(
-          initialDate: value != null && _inRange(value) ? value : null,
-          currentDate: _inRange(today) ? today : widget.firstDate,
-          firstDate: widget.firstDate,
-          lastDate: widget.lastDate,
-          onDateChanged: _changed,
-          onDisplayedMonthChanged: _paged,
+        final month = value == null ? widget.initialMonth : null;
+        final opensAt = month != null && _inRange(month) ? month : null;
+        final size = MediaQuery.sizeOf(context);
+        return MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(size: Size(size.shortestSide, size.longestSide)),
+          child: CalendarDatePicker(
+            initialDate: value != null && _inRange(value) ? value : null,
+            currentDate:
+                opensAt ?? (_inRange(today) ? today : widget.firstDate),
+            calendarDelegate: opensAt == null
+                ? const GregorianCalendarDelegate()
+                : _OpensAtDelegate(opensAt),
+            firstDate: widget.firstDate,
+            lastDate: widget.lastDate,
+            onDateChanged: _changed,
+            onDisplayedMonthChanged: _paged,
+          ),
         );
       },
     );
   }
+}
+
+class _OpensAtDelegate extends GregorianCalendarDelegate {
+  const _OpensAtDelegate(this.opensAt);
+
+  final DateTime opensAt;
+
+  @override
+  DateTime dateOnly(DateTime date) =>
+      identical(date, opensAt) ? date : super.dateOnly(date);
+
+  @override
+  bool isSameDay(DateTime? dateA, DateTime? dateB) =>
+      !identical(dateA, opensAt) && super.isSameDay(dateA, dateB);
 }

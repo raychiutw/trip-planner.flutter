@@ -277,7 +277,11 @@ void main() {
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final source = entity.readAsStringSync();
-      for (final pattern in ['alwaysUse24HourFormat', 'formatTimeOfDay(']) {
+      for (final pattern in [
+        'alwaysUse24HourFormat',
+        'formatTimeOfDay(',
+        '.format(context)',
+      ]) {
         if (source.contains(pattern)) {
           violations.add('${entity.path}: $pattern');
         }

@@ -90,6 +90,7 @@ Future<void> confirmAndDelete(
   required String title,
   required String message,
   required Future<void> Function() delete,
+  String actionLabel = '刪除',
   VoidCallback? onSuccess,
 }) {
   return confirmAndRunIrreversibleAction(
@@ -97,7 +98,7 @@ Future<void> confirmAndDelete(
     source: source,
     title: title,
     message: message,
-    actionLabel: '刪除',
+    actionLabel: actionLabel,
     progressLabel: '正在刪除…',
     successMessage: '已刪除',
     failureMessage: '刪除失敗，原資料已保留',
