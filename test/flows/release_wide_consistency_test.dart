@@ -124,7 +124,10 @@ void main() {
     expect(source, isNot(contains('0xC7FFFBF5')));
     expect(source, isNot(contains('0xF2FFFBF5')));
     expect(source, isNot(contains('0xFFFFFBF5')));
-    expect(source, contains('CalendarDatePicker('));
+    expect(
+      File('lib/ui/tp_compact_date_field.dart').readAsStringSync(),
+      contains('CalendarDatePicker('),
+    );
     expect(source, isNot(contains('CupertinoDatePickerMode.date')));
   });
 

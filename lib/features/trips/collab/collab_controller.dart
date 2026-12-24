@@ -11,7 +11,6 @@ import '../../../api/collab_repository.dart';
 import '../../../api/providers.dart';
 import '../../../models/trip_member.dart';
 
-/// 變更角色失敗；顯示在成員那一組，其餘動作的錯誤顯示在邀請那一組。
 const kRoleChangeFailed = '變更失敗，請稍後再試';
 
 class CollabState {

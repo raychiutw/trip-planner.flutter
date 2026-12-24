@@ -68,8 +68,8 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'ExpenseSettlementScreen': _HeaderContract.authenticatedDetail,
   },
   'lib/features/favorites/add_to_trip/add_to_trip_screen.dart': {
-    'AddToTripRouteScreen': _HeaderContract.modalForm,
-    'AddToTripScreen': _HeaderContract.modalForm,
+    'AddToTripRouteScreen': _HeaderContract.taskForm,
+    'AddToTripScreen': _HeaderContract.taskForm,
   },
   'lib/features/favorites/explore/explore_screen.dart': {
     'ExploreScreen': _HeaderContract.authenticatedDetail,
@@ -239,7 +239,7 @@ void main() {
       }
       if (contracts.contains(_HeaderContract.authenticatedDetail) &&
           !RegExp(
-            r'TpAppBar\([\s\S]{0,240}role:\s*(TpAppBarRole\.detail|AppRightPane\.detailRole\(context\))',
+            r'TpAppBar\([\s\S]{0,240}role:\s*(?:compact \|\| widget\.fromFavorites\s*\?\s*)?(TpAppBarRole\.detail|AppRightPane\.detailRole\(context\))',
           ).hasMatch(source)) {
         violations.add('${entry.key}: authenticated detail 缺少 detail TpAppBar');
       }
@@ -346,7 +346,6 @@ void main() {
       contains('const TpAccountAvatarButton()'),
     );
 
-    // 共編與分享連結在行程分頁內，有分頁列或側欄，不再自己帶帳號入口。
     for (final path in const [
       'lib/features/trips/collab/collab_screen.dart',
       'lib/features/trips/share/share_screen.dart',

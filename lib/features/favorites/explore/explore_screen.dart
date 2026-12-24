@@ -40,7 +40,6 @@ const String _kCustomRegion = '__custom__';
 /// 離清單底部不到這個距離就載入下一頁，與 Web 相同。
 const _loadMoreDistance = 200.0;
 
-/// 從收藏開探索時放進路由的 extra。
 const exploreFromFavorites = 'from-favorites';
 
 const _suggestions = ['沖繩美麗海水族館', '首里城', '國際通', '古宇利大橋', '美國村'];
@@ -49,7 +48,6 @@ const _suggestions = ['沖繩美麗海水族館', '首里城', '國際通', '古
 class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key, this.fromFavorites = false});
 
-  /// 從收藏推入；iPad 從側欄直接開時沒有上一頁，不顯示 ‹。
   final bool fromFavorites;
 
   @override

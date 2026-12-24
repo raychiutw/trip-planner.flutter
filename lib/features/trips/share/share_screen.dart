@@ -51,7 +51,6 @@ const _expiries = <String, (String, Duration?)>{
   'custom': ('自訂', null),
 };
 
-/// 伺服器只收一年內的到期時間，超過會變成永久。
 const _maxExpiryDays = 364;
 
 /// 分享公開行程連結的 callback；[origin] 是按鈕位置，iPad 的分享面板從那裡展開。
@@ -182,7 +181,6 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(shareControllerProvider(widget.tripId));
-    // 載入失敗時清單內容未知，不顯示空狀態。
     final ready = !state.loading && state.canManage && !state.loadFailed;
     final inPane = AppRightPane.contentOf(context) != null;
 
@@ -389,7 +387,6 @@ typedef _ShareDraft = ({
   bool anonymous,
 });
 
-/// 建立與編輯分享連結；建立成功後同一個視窗換成只顯示一次的完整連結。
 class _ShareFormPage extends ConsumerStatefulWidget {
   const _ShareFormPage({
     required this.tripId,
@@ -529,7 +526,6 @@ class _ShareFormPageState extends ConsumerState<_ShareFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    // 視窗開著時保留清單狀態，送出後的結果才讀得到。
     ref.watch(shareControllerProvider(widget.tripId));
     if (_created case final link?) {
       return _ShareLinkReadyPage(
@@ -638,7 +634,6 @@ class _ShareFormPageState extends ConsumerState<_ShareFormPage> {
   }
 }
 
-/// 完整連結只顯示這一次。
 class _ShareLinkReadyPage extends StatefulWidget {
   const _ShareLinkReadyPage({
     required this.title,

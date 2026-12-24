@@ -807,10 +807,8 @@ class _AuthScaffold extends StatelessWidget {
   /// 返回時沒有可 pop 的 route 才去的位置(例如從邀請頁進來要回邀請頁)。
   final String backFallback;
 
-  /// 主要按鈕下方的次要動作。
   final Widget? footer;
 
-  /// 從信件連結開啟、沒有上一頁的頁面用 ✕。
   final bool closes;
   final String? primaryActionLabel;
   final Key? primaryActionKey;

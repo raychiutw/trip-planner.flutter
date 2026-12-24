@@ -2574,7 +2574,7 @@ void main() {
       find.byType(GlassModalSheetScaffold),
     );
     expect(find.text('切換行程'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.text('完成'), findsNothing);
     expect(find.byType(TabBar), findsNothing);
     expect(sheet.initialState, GlassSheetState.full);

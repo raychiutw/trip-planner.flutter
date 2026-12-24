@@ -512,7 +512,6 @@ Future<void> _enableTimelineEditing(WidgetTester tester) async {
   await _pumpMenuClose(tester);
 }
 
-/// 手機從右推入行程的子頁（有網址），返回回到時間軸。
 Future<void> _expectTripActionPushes(
   WidgetTester tester,
   String action,

@@ -625,7 +625,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.tap(find.byKey(const ValueKey('trip-action-notes')));
   await tester.pumpAndSettle();
   expect(find.text('行程筆記'), findsOneWidget);
-  await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+  await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
   await tester.pumpAndSettle();
 
   await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
@@ -680,7 +680,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsOneWidget);
   await captureState('trip-picker');
-  await tester.tap(find.text('取消'));
+  await tester.tap(find.byTooltip('取消'));
   await tester.pumpAndSettle();
 
   await tester.tap(find.byKey(const ValueKey('account-avatar-button')));
@@ -1089,7 +1089,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
     await tester.pumpAndSettle();
     expect(find.text('行程筆記'), findsOneWidget);
     await scene('$appearance/notes-after-map');
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+    await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
     await tester.pumpAndSettle();
     _expectSelectedDaySemantics('第 2 天，共 2 天');
     expect(find.text('首里城'), findsOneWidget);
@@ -1208,7 +1208,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsOneWidget);
   await scene('light/map-trip-picker');
-  await tester.tap(find.text('取消'));
+  await tester.tap(find.byTooltip('取消'));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsNothing);
 

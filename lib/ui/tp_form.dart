@@ -34,7 +34,6 @@ class TpFormSection extends StatelessWidget {
   /// 這一組的錯誤（紅字，會宣告），顯示在卡片下方。
   final String? error;
 
-  /// 下方說明的 key；有錯誤時給錯誤。
   final Key? noteKey;
 
   /// 分隔線不縮排（表格）。
@@ -139,7 +138,6 @@ class TpFormRow extends StatelessWidget {
   final VoidCallback? onTap;
   final TpFormRowRole role;
 
-  /// 暫時不能用的動作：變淡，讀屏讀成停用。
   final bool enabled;
   final bool emphasized;
 
@@ -455,11 +453,9 @@ class TpFormTextField extends StatelessWidget {
   final bool obscureText;
   final bool autofocus;
 
-  /// 信箱、網址與密碼設為 false：不自動修正，也不給輸入建議。
   final bool autocorrect;
   final Iterable<String>? autofillHints;
 
-  /// 輸入框右側的按鈕（顯示密碼）。
   final Widget? trailing;
 
   @override

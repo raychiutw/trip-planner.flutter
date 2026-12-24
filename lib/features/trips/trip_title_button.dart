@@ -189,7 +189,6 @@ class _TripPickerSheetState extends State<_TripPickerSheet> {
     super.dispose();
   }
 
-  /// 目前的行程在最前，其餘依最後編輯的時間。
   List<TripSummary> get _recent => [...widget.trips]
     ..sort((a, b) {
       final current = widget.currentTripId;

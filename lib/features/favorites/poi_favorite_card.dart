@@ -10,7 +10,6 @@ import 'poi_rating_label.dart';
 import 'poi_type_badge.dart';
 
 /// 收藏清單的一列：類型色塊、名稱、地址、分類與評分、備註，右側是「⋯」。
-/// 多選時換成圓形勾選，整列都能點。
 class PoiFavoriteCard extends StatelessWidget {
   const PoiFavoriteCard({
     super.key,

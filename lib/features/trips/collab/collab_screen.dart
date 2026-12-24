@@ -353,7 +353,6 @@ class _CollabScreenState extends ConsumerState<CollabScreen> {
     absorbing: state.adding,
     child: ExcludeFocus(
       excluding: state.adding,
-      // Email 有沒有內容決定說明與「送出邀請」，只重建這一組。
       child: ValueListenableBuilder<TextEditingValue>(
         valueListenable: _email,
         builder: (_, value, _) {

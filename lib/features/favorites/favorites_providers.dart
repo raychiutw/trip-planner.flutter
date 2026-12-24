@@ -16,7 +16,6 @@ final favoritesProvider = StreamProvider<List<PoiFavorite>>(
   (ref) => ref.watch(favoritesRepositoryProvider).watchFavorites(),
 );
 
-/// 收藏的多選模式；進行中時手機的分頁列讓位給底部的移除列。
 final favoritesSelectingProvider =
     NotifierProvider.autoDispose<FavoritesSelecting, bool>(
       FavoritesSelecting.new,

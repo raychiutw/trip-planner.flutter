@@ -108,7 +108,6 @@ class AddToTripScreen extends ConsumerStatefulWidget {
 
   final AddToTripArgs args;
 
-  /// 收藏的分類；直接加入時用地點自己的分類。
   final String? poiType;
 
   @override

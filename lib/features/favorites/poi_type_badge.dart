@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
 
-/// 地點列左側的類型色塊；[poiType] 是 `mapGooglePrimaryTypeToPoiType` 的結果。
 class PoiTypeBadge extends StatelessWidget {
   const PoiTypeBadge({super.key, required this.poiType});
 

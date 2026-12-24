@@ -1,4 +1,3 @@
-/// 異動紀錄的文字：資料表、欄位與值一律換成中文，用詞與 Web 相同。
 library;
 
 import '../../../models/display_format.dart';
@@ -219,7 +218,6 @@ const _values = <String, Map<String, String>>{
   'template': _templates,
 };
 
-/// 「更新 · 停留點」；沒收錄的資料表寫「其他資料」。
 String auditTitle(TripAuditRow row) {
   final action = switch (row.action) {
     TripAuditAction.insert => '新增',
@@ -238,7 +236,6 @@ String auditActor(String? changedBy) {
   return RegExp('^(pat|mcp):').hasMatch(changedBy) ? '第三方工具' : changedBy;
 }
 
-/// 差異；沒有差異就寫快照，再沒有就寫失敗原因。
 List<String> auditLines(TripAuditRow row) {
   final diff = _readFields(() => row.diff);
   if (diff.isNotEmpty) return [for (final e in diff.take(4)) _line(e, _change)];
@@ -252,7 +249,6 @@ List<String> auditLines(TripAuditRow row) {
 
 typedef AuditDay = ({String title, List<(TripAuditRow, String)> rows});
 
-/// 依裝置時區的日期分組，順序照 API（最新在前）。
 List<AuditDay> groupAuditByDay(List<TripAuditRow> rows, {DateTime? now}) {
   final today = now ?? DateTime.now();
   final days = <AuditDay>[];
