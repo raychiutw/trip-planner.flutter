@@ -14,11 +14,12 @@ void main() {
     );
   });
 
-  test('map presets preserve road, terrain, and satellite choices', () {
-    expect(
-      kTripMapTilePresets.map((preset) => preset.style),
-      TripMapTileStyle.values,
-    );
+  test('底圖選項依序是路線圖、衛星、混合', () {
+    expect(kTripMapTilePresets.map((preset) => preset.label), [
+      '路線圖',
+      '衛星',
+      '混合',
+    ]);
   });
 
   test('plugin POI is converted to the app-owned selection DTO', () {

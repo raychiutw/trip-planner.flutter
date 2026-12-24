@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart'
     show
+        CupertinoIcons,
         CupertinoActionSheet,
         CupertinoAlertDialog,
         CupertinoDatePicker,
@@ -1220,6 +1221,20 @@ List<HigScene> higScenes() => [
   // ── 行程詳情 ──
   const HigScene('trip-timeline', '#421 #423', location: '/trips/okinawa'),
   const HigScene('trip-map', '#418', location: '/trips/okinawa/map'),
+  HigScene(
+    'trip-map-type-menu',
+    '#762',
+    location: '/trips/okinawa/map',
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-map-type-button');
+      await _tapKey(tester, 'trip-map-type-satellite');
+      await _tapKey(tester, 'trip-map-type-button');
+    },
+    proof: () => find.descendant(
+      of: find.byKey(const ValueKey('trip-map-type-satellite')),
+      matching: find.byIcon(CupertinoIcons.check_mark),
+    ),
+  ),
   HigScene(
     'trip-map-route-failed',
     '#418',

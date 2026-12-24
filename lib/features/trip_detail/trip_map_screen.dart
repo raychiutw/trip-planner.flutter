@@ -23,6 +23,7 @@ import '../map/map_adapter.dart';
 import '../map/google_maps_external_launcher.dart';
 import '../map/map_location.dart';
 import '../map/map_style.dart';
+import '../map/map_type_button.dart';
 import '../trips/trip_title_button.dart';
 import '../../app/my_trips.dart';
 import 'google_poi_accessory_card.dart';
@@ -381,6 +382,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
 
   final TripMapController _mapController = TripMapController();
   late final PageController _pageController;
+  TripMapTilePreset _tilePreset = kTripMapTilePresets.first;
   TripMapPoint? _userLocation;
   bool _locating = false;
   int? _activeEntryId;
@@ -403,18 +405,39 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
   double get _daySelectorHeight =>
       TpHorizontalSelector.preferredHeight(context);
 
+  double get _controlsTop =>
+      TpRootGeometry.headerBottom(context) +
+      TpSpacing.s2 +
+      _daySelectorHeight +
+      TpSpacing.s2;
+
+  double _mapBottomPadding({required bool hasAccessory}) =>
+      (hasAccessory ? _poiAccessoryHeight : 0) +
+      TpRootTabGeometry.clearance(context) +
+      TpSpacing.s6;
+
+  static const _controlsLength = TpSpacing.tapMin * 2 + TpSpacing.s2;
+
+  Axis _controlsAxis({required bool hasAccessory}) =>
+      _controlsTop + _controlsLength <=
+          MediaQuery.sizeOf(context).height -
+              _mapBottomPadding(hasAccessory: hasAccessory)
+      ? Axis.vertical
+      : Axis.horizontal;
+
+  Size _controlsSize({required bool hasAccessory}) =>
+      switch (_controlsAxis(hasAccessory: hasAccessory)) {
+        Axis.vertical => const Size(TpSpacing.tapMin, _controlsLength),
+        Axis.horizontal => const Size(_controlsLength, TpSpacing.tapMin),
+      };
+
   EdgeInsets _mapPadding({required bool hasAccessory}) => EdgeInsets.fromLTRB(
     TpSpacing.s10,
-    TpRootGeometry.headerBottom(context) +
-        TpSpacing.s2 +
-        _daySelectorHeight +
-        TpSpacing.s2 +
-        TpSpacing.tapMin +
+    _controlsTop +
+        _controlsSize(hasAccessory: hasAccessory).height +
         TpSpacing.s4,
     TpSpacing.s10,
-    (hasAccessory ? _poiAccessoryHeight : 0) +
-        TpRootTabGeometry.clearance(context) +
-        TpSpacing.s6,
+    _mapBottomPadding(hasAccessory: hasAccessory),
   );
 
   /// 0 = 全部；i = 第 i 日（widget.index.days[i - 1]）。
@@ -871,18 +894,15 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
     final initialCenter =
         _centerForPins(visiblePins) ?? allPins.firstOrNull?.point;
     final hasAccessory = visibleStops.isNotEmpty || _selectedGooglePoi != null;
-    final noticeTop =
-        TpRootGeometry.headerBottom(context) +
-        TpSpacing.s2 +
-        _daySelectorHeight +
-        TpSpacing.s2;
+    final noticeTop = _controlsTop;
+    final controlsSize = _controlsSize(hasAccessory: hasAccessory);
     return Stack(
       children: [
         Positioned.fill(
           child: buildTripMapCanvas(
             TripMapCanvasConfig(
               controller: _mapController,
-              tilePreset: kTripMapTilePresets.first,
+              tilePreset: _tilePreset,
               initialFitPoints: const [],
               initialCenter: initialCenter,
               initialZoom: _focusZoom,
@@ -922,7 +942,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
           Positioned(
             top: noticeTop,
             left: TpSpacing.s4,
-            right: TpSpacing.s4 + TpSpacing.tapMin + TpSpacing.s2,
+            right: TpSpacing.s4 + controlsSize.width + TpSpacing.s2,
             child: Semantics(
               key: const ValueKey('trip-map-route-error'),
               liveRegion: true,
@@ -972,15 +992,27 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
         Positioned(
           top: noticeTop,
           right: TpSpacing.s4,
-          child: TripMapLocateButton(
-            key: const ValueKey('trip-map-locate-button'),
-            locating: _locating,
-            onPressed: _locateMe,
+          child: Flex(
+            direction: _controlsAxis(hasAccessory: hasAccessory),
+            mainAxisSize: MainAxisSize.min,
+            spacing: TpSpacing.s2,
+            children: [
+              TripMapTypeButton(
+                key: const ValueKey('trip-map-type-button'),
+                selected: _tilePreset,
+                onSelected: (preset) => setState(() => _tilePreset = preset),
+              ),
+              TripMapLocateButton(
+                key: const ValueKey('trip-map-locate-button'),
+                locating: _locating,
+                onPressed: _locateMe,
+              ),
+            ],
           ),
         ),
         if (visiblePins.isEmpty)
           Positioned(
-            top: noticeTop + TpSpacing.tapMin + TpSpacing.s4,
+            top: noticeTop + controlsSize.height + TpSpacing.s4,
             left: TpSpacing.s4,
             right: TpSpacing.s4,
             child: IgnorePointer(

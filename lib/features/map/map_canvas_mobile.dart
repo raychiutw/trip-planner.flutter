@@ -72,11 +72,7 @@ class _TripMapMobileCanvasState extends State<_TripMapMobileCanvas> {
     final controller = _nativeController;
     if (controller != null) {
       if (oldWidget.config.tilePreset.style != widget.config.tilePreset.style) {
-        unawaited(
-          controller
-              .setMapType(mapType: _mapType(widget.config.tilePreset.style))
-              .catchError(_reportPlatformError),
-        );
+        unawaited(_applyMapType(controller));
       }
       if (oldWidget.config.initialPadding != widget.config.initialPadding) {
         unawaited(
@@ -106,7 +102,7 @@ class _TripMapMobileCanvasState extends State<_TripMapMobileCanvas> {
         target: _toNative(initialTarget),
         zoom: widget.config.initialZoom,
       ),
-      initialMapType: _mapType(widget.config.tilePreset.style),
+      initialMapType: tripMapNativeType(widget.config.tilePreset.style),
       initialMapColorScheme: tripMapColorScheme(Theme.of(context).brightness),
       initialCompassEnabled: true,
       initialMapToolbarEnabled: false,
@@ -141,6 +137,8 @@ class _TripMapMobileCanvasState extends State<_TripMapMobileCanvas> {
     widget.config.controller.attach(cameraPlatform);
 
     await _applyColorScheme(controller, _brightness ?? Brightness.light);
+    if (_disposed) return;
+    await _applyMapType(controller);
     if (_disposed) return;
     await _syncOverlays();
     if (_disposed) return;
@@ -215,6 +213,16 @@ class _TripMapMobileCanvasState extends State<_TripMapMobileCanvas> {
     );
     if (widget.config.clusterMarkers && _zoom.floor() != previousBucket) {
       _scheduleOverlaySync();
+    }
+  }
+
+  Future<void> _applyMapType(nav.GoogleMapViewController controller) async {
+    try {
+      await controller.setMapType(
+        mapType: tripMapNativeType(widget.config.tilePreset.style),
+      );
+    } catch (error, stackTrace) {
+      _reportPlatformError(error, stackTrace);
     }
   }
 
@@ -449,10 +457,10 @@ nav.LatLng _toNative(TripMapPoint point) =>
 TripMapPoint _fromNative(nav.LatLng point) =>
     TripMapPoint(point.latitude, point.longitude);
 
-nav.MapType _mapType(TripMapTileStyle style) => switch (style) {
+nav.MapType tripMapNativeType(TripMapTileStyle style) => switch (style) {
   TripMapTileStyle.roadmap => nav.MapType.normal,
-  TripMapTileStyle.terrain => nav.MapType.terrain,
-  TripMapTileStyle.satellite => nav.MapType.hybrid,
+  TripMapTileStyle.satellite => nav.MapType.satellite,
+  TripMapTileStyle.hybrid => nav.MapType.hybrid,
 };
 
 /// 行程地圖固定使用日間底圖，App 深淺色只影響疊在地圖上的介面。
