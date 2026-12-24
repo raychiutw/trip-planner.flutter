@@ -62,6 +62,7 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
   bool _titleHintHidden = false;
   bool _shiftedLast = false;
   DateTime? _pendingStart;
+  final _startFieldKey = GlobalKey();
   final _dates = TpTimeFieldGroup();
 
   EditTripController get _ctrl =>
@@ -260,6 +261,17 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
   void _pickStart(DateTime date) {
     _dates.value = null;
     setState(() => _pendingStart = date);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final field = _startFieldKey.currentContext;
+      if (field == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          field,
+          duration: TpMotion.resolve(field, TpMotion.normal),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+    });
   }
 
   Future<void> _applyShift(String startDate) async {
@@ -467,6 +479,7 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
       error: _shiftedLast ? state.error : null,
       children: [
         TpCompactDateField(
+          key: _startFieldKey,
           label: '開始',
           buttonKey: const ValueKey('edit-shift-days'),
           value: shift?.start ?? firstDay,
@@ -791,10 +804,10 @@ class _DayManagementSection extends StatelessWidget {
       leading: _DayBadge(day.dayNum),
       label: name.isNotEmpty ? name : date ?? dayLabel(day.dayNum),
       subtitle: [
-        if (name.isNotEmpty) ?date,
+        if (name.isNotEmpty && date != null) '$date· ',
         day.timeline.isEmpty ? '沒有停留點' : '${day.timeline.length} 個停留點',
-        if (km > 0) '$km km',
-      ].join(' · '),
+        if (km > 0) ' · $km\u00a0km',
+      ].join(),
       trailing: days.length < 2
           ? null
           : TpMoreMenuButton<int>(

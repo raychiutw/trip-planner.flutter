@@ -20,8 +20,8 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/login/forgot` | ForgotPasswordScreen | 已有場景 | `auth-forgot-password` |
 | `/auth/password/reset` | ResetPasswordScreen | 已有場景 | `auth-reset-password` `auth-reset-password-success` `auth-reset-password-expired` |
 | `/auth/verify-email` | VerifyEmailScreen | 已有場景 | `auth-verify-email` `auth-verify-email-success` `auth-verify-email-incomplete` |
-| `/new-trip` | CreateTripScreen | 已有場景 | `trip-create` `trip-create-destinations` `trip-create-currencies` `trip-create-discard-menu` `trip-create-submitting` `ax-trip-create-2x` |
-| `/edit-trip/:tripId` | EditTripScreen | 已有場景 | `trip-edit` `trip-edit-save-failed` `trip-edit-finish-blocked-confirm` `trip-edit-load-failed` |
+| `/new-trip` | CreateTripScreen | 已有場景 | `trip-create` `trip-create-destinations` `trip-create-currencies` `trip-create-discard-menu` `trip-create-submitting` `trip-create-flexible` `ax-trip-create-2x` |
+| `/edit-trip/:tripId` | EditTripScreen | 已有場景 | `trip-edit` `trip-edit-days` `trip-edit-shift-preview` `trip-edit-publish-confirm` `trip-edit-save-failed` `trip-edit-finish-blocked-confirm` `trip-edit-load-failed` |
 | `/collab/:tripId` | CollabScreen | 已有場景 | `collab` `collab-load-failed` `collab-remove-member-confirm` `collab-revoke-invite-confirm` |
 | `/share-trip/:tripId` | ShareScreen | 已有場景 | `share-manage` `share-custom-expiry-missing` `share-created-card` `share-create-failed` `share-list-load-failed` `share-revoke-confirm` `ax-share-manage-2x` |
 | `/oauth/consent` | InvalidLinkScreen（固定提示文字） | 已有場景 | `oauth-consent-invalid` |
@@ -82,7 +82,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `showAppDatePicker` | 分享、筆記編輯 | 部分 | `note-edit-date-picker`（筆記；分享仍無場景） |
 | `showAppTaskSheet` | 編輯行程；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` |
 | `showAppTimePicker` | 筆記編輯 | 已有場景 | `note-edit-time-picker` |
-| `showAppConfirm` | 帳號、通知設定、停留點異動 | 缺口 | 帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
+| `showAppConfirm` | 帳號、通知設定、停留點異動、編輯行程的公開 | 部分 | `trip-edit-publish-confirm`；帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
 | `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、我的 Bot、登入裝置 | 部分 | `account-logout-confirm` `bot-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選的批次移除）|
 | `showAppAlert` | 加入行程、帳號 | 已有場景（兩處呼叫端都有） | `account-delete-preview-failed` `add-to-trip-time-conflict-alert`（帳號與加入行程時段衝突） |
 | `showAppActionSheet` | 畫面沒有直接呼叫（只有 helper 之間互相使用） | 已排除（沒有使用） | 無 |

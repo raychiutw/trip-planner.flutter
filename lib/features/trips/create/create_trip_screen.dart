@@ -337,6 +337,7 @@ class _StepperRow extends StatelessWidget {
         padding: EdgeInsets.zero,
         iconSize: 16,
         tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: const VisualDensity(horizontal: -1, vertical: -1),
         backgroundColor: scheme.surfaceContainerHigh,
         disabledBackgroundColor: scheme.surfaceContainerHigh,
         foregroundColor: scheme.onSurface,

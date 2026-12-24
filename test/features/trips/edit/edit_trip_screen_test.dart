@@ -782,7 +782,7 @@ void main() {
     TpFormRow day(int n) =>
         tester.widget<TpFormRow>(find.byKey(ValueKey('edit-day-$n')));
     expect(day(1).label, '那霸市區');
-    expect(day(1).subtitle, '7/1（三） · 3 個停留點 · 17 km');
+    expect(day(1).subtitle, '7/1（三）· 3 個停留點 · 17\u00a0km');
     expect(day(2).label, '7/2（四）');
     expect(day(2).subtitle, '2 個停留點');
     expect(day(3).subtitle, '沒有停留點');
@@ -913,6 +913,9 @@ void main() {
     );
 
     testWidgets('選了先列出每天的新舊日期，按「套用新日期」才平移', (tester) async {
+      tester.view.physicalSize = const Size(390, 560);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       var days = _days;
       when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => days);
       when(
@@ -938,6 +941,12 @@ void main() {
 
       verifyNoShift();
       expect(find.byType(CalendarDatePicker), findsNothing);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('edit-shift-days'))).top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.byKey(const ValueKey('app-form-header'))).bottom,
+        ),
+      );
       expect(find.textContaining('4 月 30 日（四）'), findsOneWidget);
       expect(tester.widget<TpFormRow>(preview).label, '4/30（四）–5/1（五）');
       expect(
@@ -1768,7 +1777,13 @@ void main() {
         findsOneWidget,
       );
       expect(usableRow(tester, 'JPY').checked, isTrue);
-      expect(usableRow(tester, 'JPY').subtitle, '日圓，依國家建議');
+      expect(usableRow(tester, 'JPY').label, '日圓 JPY');
+      expect(usableRow(tester, 'JPY').subtitle, '依國家建議');
+      final tops = [
+        for (final title in ['預設幣別', '本國幣別', '可以使用的幣別'])
+          tester.getTopLeft(inCurrencySection(find.text(title))).dy,
+      ];
+      expect(tops, [...tops]..sort());
       verifyNever(() => expenseRepo.updateSettings(any(), any()));
 
       await tapInSection(tester, find.text('確認幣別'));
@@ -1780,7 +1795,7 @@ void main() {
         }),
       ).called(1);
       expect(inCurrencySection(find.text('確認幣別')), findsNothing);
-      expect(usableRow(tester, 'JPY').subtitle, '日圓');
+      expect(usableRow(tester, 'JPY').subtitle, isNull);
     });
 
     testWidgets('取消勾選就移除，立即帶 version 寫入', (tester) async {

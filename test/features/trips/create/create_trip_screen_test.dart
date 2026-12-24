@@ -983,7 +983,7 @@ void main() {
         find.byKey(const ValueKey('trip-currency-row-JPY')),
       );
       expect(jpy.checked, isTrue);
-      expect(jpy.subtitle, '日圓，依國家建議');
+      expect(jpy.subtitle, '依國家建議');
       await back(tester);
 
       await submit(tester);
