@@ -57,6 +57,7 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 ### 3.2 iPad 與 regular width
 
 - **HIG 必須**：iPad／regular width 使用頂部 tab bar，並可轉換為 sidebar。
+- **Tripline 決策（2026-12-24，[ADR-0023](docs/adr/0023-shared-look-with-web.md)）**：regular width 改用側欄、主區、右欄，隨 #1908 實作；規則見 §4.3「版面」。
 - **HIG 必須**：深層行程結構使用 split view；sidebar、內容清單與 detail 各自保留選取狀態。
 - **Tripline 決策**：Android tablet 依相同 width 規則呈現 iPad 型態，而不是 Android navigation rail。
 - **HIG 必須**：compact resize 時回到 iPhone tab bar，內容與選取不得遺失。
@@ -119,7 +120,55 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 
 ### 4.3 對齊 Apple 內建 App（iOS 27）
 
-**Tripline 決策（2026-12-24）**：依 [raychiutw/trip-planner#1908](https://github.com/raychiutw/trip-planner/issues/1908) 實作，與 Web 同一套規則。取捨見 [Web ADR-0021](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0021-form-chrome-follows-apple-built-in-apps.md)，參考畫面與尺寸見[研究](https://github.com/raychiutw/trip-planner/blob/master/docs/research/2026-12-24-apple-app-conventions-iphone-ipad.md)。
+**Tripline 決策（2026-12-24）**：依 [raychiutw/trip-planner#1908](https://github.com/raychiutw/trip-planner/issues/1908) 實作，與 Web 同一套規則；與其他段落衝突時以本段為準，尚未改到的畫面不因此算錯。取捨見 [ADR-0023](docs/adr/0023-shared-look-with-web.md)、[Web ADR-0022](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0022-app-and-web-share-one-look.md) 與 [Web ADR-0021](https://github.com/raychiutw/trip-planner/blob/master/docs/adr/0021-form-chrome-follows-apple-built-in-apps.md)，參考畫面與尺寸見[研究](https://github.com/raychiutw/trip-planner/blob/master/docs/research/2026-12-24-apple-app-conventions-iphone-ipad.md)。
+
+**色彩（App 與 Web 相同）**
+
+| 角色 | 淺色 | 深色 |
+|---|---|---|
+| 頁面 | `#F4EDE3` | `#1E1712` |
+| 卡片、側欄 | `#FDF9F2` | `#2D231B` |
+| 主要文字 | `#2A1F18` | `#F3E9DC` |
+| 次要文字 | `#655241` | `#C3B19E` |
+| 分隔線 | `#DCCFBD` | `#4A3C30` |
+| 主要按鈕底／字 | `#8A6038`／`#FDF9F2` | `#D0A576`／`#21170F` |
+| 選中底／字 | `#EBDDCB`／`#6A4826` | `#4A3A2A`／`#E8CAA6` |
+| hero 底 | `#E9D8C1` | `#3F2F20` |
+| 刪除與錯誤的字 | `#B3261E` | `#FF8A7A` |
+
+次要色和主色同一個色相，只分深淺：
+
+| 色階 | 用在 | 圖示底 淺／深 | 淡底 淺／深 | 文字 淺／深 |
+|---|---|---|---|---|
+| 柔褐 | 景點、購物、活動與其餘 | `#8A6038`／`#D0A576` | `#EBDDCB`／`#4A3A2A` | `#6A4826`／`#E8CAA6` |
+| 焦糖 | 住宿、交通、Bot | `#C99A63`／`#E9C897` | `#F7E8D3`／`#4D3D27` | `#7D5226`／`#F2DBB4` |
+| 深可可 | 餐飲、收藏 | `#5A3A22`／`#B07D4B` | `#E8D8C7`／`#3D2A1A` | `#4F3119`／`#E3BD92` |
+
+- 不用純白、純黑與漸層。列印與 PDF 例外，底維持白色。
+- 紅色只用於錯誤、刪除與緊急聯絡。分類一律另有圖示或文字，不只靠顏色。
+- 卡片不加左邊框。hero 是實色，保留右上角同心圓。
+- 地圖圖磚固定淺色；標記與路線維持日別色，地圖上的控制項跟著深淺色。
+- 文字對比至少 4.5:1。
+
+**按鈕（與 Web 相同，單位 pt）**
+
+| 種類 | 尺寸 | 用在 |
+|---|---|---|
+| 圓鈕 | 44 × 44 | 標題列、地圖控制項 |
+| 獨立膠囊 | 高 44、字 17 | 移動、複製、空白頁的主要動作 |
+| 內容裡的膠囊 | 高 36、字 15，點擊區 44 | 列內動作、篩選標籤、加減、分段切換 |
+| 日期與時間 | 高 36、字 17、灰底 | 在欄位下方展開 |
+| 選單欄位 | 字 17、不加底、上下箭頭 | 分類、付款人、角色 |
+| 整寬 | 高 50、字 17；iPad 與桌機最寬 360 並置中 | 頁面下方的動作 |
+
+- 主要按鈕一律柔褐實底，不跟著次要色變；每側最多一顆。
+- 刪除、撤銷、登出、停用只用紅字，不做成主要按鈕。
+- 同一組按鈕大小相同，只用樣式分主次。停用時原位變灰。
+
+**版面**
+
+- iPad 與桌機相同：左側欄（主導覽與行程清單）、中間主區、右欄。
+- 720 到 1023 寬時收起側欄，留主區與右欄。720 以下是手機版面。
 
 **標題列按鈕**
 
@@ -156,12 +205,16 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 
 **點選後怎麼開**
 
+看內容從右推入，左上是 ‹。建立與編輯由下往上開視窗，左 ✕ 右 ✓，可往下滑關閉；下一步在同一個視窗裡推入，不疊第二個。
+
 | 工作 | 手機 | iPad |
 |---|---|---|
-| 編輯停留點、移動、複製 | 接近全高的底部視窗 | 置中視窗 |
-| 交通方式、筆記項目、記支出 | 底部視窗 | 置中視窗 |
-| 新增行程、新增停留點 | 由下而上的整頁，✕ 與 ✓ | 整頁 |
-| 編輯行程（自動儲存） | 由下而上的整頁，只有 ✓ | 整頁 |
+| 編輯停留點、移動、複製 | 接近全高的底部視窗 | 右欄 |
+| 分享連結、異動紀錄 | 從右推入 | 右欄 |
+| 新增行程、編輯行程、新增停留點 | 底部視窗 | 置中視窗 |
+| 交通方式、筆記項目、記支出、記還款 | 底部視窗 | 置中視窗 |
+| 管理地點、換景點、編輯地點資訊 | 在編輯停留點的視窗內推入 | 在右欄內推入 |
+| 行程筆記、健檢、共編、探索 | 從右推入 | 在主區推入 |
 | 地點卡 | 可拉高的面板 | 側邊浮動面板 |
 
 - 編輯停留點的儲存方式由 [#1909](https://github.com/raychiutw/trip-planner/issues/1909) 決定。在那之前，App 按 ✓ 才儲存，用 ✕ 與 ✓；Web 自動儲存，只放 ✓。
@@ -395,6 +448,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 ### 16.1 Color
 
 - **HIG 必須**：背景、surface、文字、separator、disabled 與語意狀態使用 dynamic system colors，不維護暖白／暖褐完整自訂 palette。
+- **Tripline 決策（2026-12-24，取代上一條的底色與文字部分，[ADR-0023](docs/adr/0023-shared-look-with-web.md)）**：改用與 Web 相同的暖色，隨 #1908 實作；色值見 §4.3「色彩」。
 - **Tripline 決策**：保留一個可適應 Light、Dark 與 Increased Contrast 的暖褐 app tint，只用於選取、link 與主要動作。
 - **Tripline 決策**：品牌棕分「前景」與「底色」兩個用途（取代 #550 的單一 tint）：淺色所有前景文字與圖示（`colorScheme.primary`）一律用深棕 `#6F4C2C`（tintDeep，對白 7.65:1、對選中底 6.2:1、對 `#E5E5EA` 6.09:1），選中與否靠底色與字重區分；`#8A6038`（tint）只留給底色、邊線、填色等非文字用途，程式取 `colorScheme.tintFill`（`lib/theme/tokens.dart`）。深色不變（`#D0A576` 同時是前景與底色）。守門在 `test/theme/foreground_tint_test.dart`。
 - **已知例外（#550，已由上條解除）**：原 root tab bar 選中標籤 4.39:1、對話框品牌色動作 4.0～4.4:1 的例外，隨前景改用 tintDeep 不再存在。
