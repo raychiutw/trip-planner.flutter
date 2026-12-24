@@ -119,11 +119,11 @@ void main() {
   });
 
   group('選單', () {
-    testWidgets('擁有者：未歸檔看到「歸檔行程」，已歸檔看到「取消歸檔」', (tester) async {
+    testWidgets('擁有者：未歸檔看到「歸檔」，已歸檔看到「取消歸檔」', (tester) async {
       await pumpList(tester);
 
       await openMenu(tester, 'mine-active');
-      expect(find.text('歸檔行程'), findsOneWidget);
+      expect(find.text('歸檔'), findsOneWidget);
       expect(find.text('取消歸檔'), findsNothing);
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
@@ -131,20 +131,20 @@ void main() {
       await selectFilter(tester, '已歸檔');
       await openMenu(tester, 'mine-archived');
       expect(find.text('取消歸檔'), findsOneWidget);
-      expect(find.text('歸檔行程'), findsNothing);
+      expect(find.text('歸檔'), findsNothing);
     });
 
     testWidgets('旅伴：選單沒有歸檔也沒有取消歸檔', (tester) async {
       await pumpList(tester);
       await openMenu(tester, 'shared-active');
-      expect(find.text('歸檔行程'), findsNothing);
+      expect(find.text('歸檔'), findsNothing);
       expect(find.text('取消歸檔'), findsNothing);
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
 
       await selectFilter(tester, '已歸檔');
       await openMenu(tester, 'shared-archived');
-      expect(find.text('歸檔行程'), findsNothing);
+      expect(find.text('歸檔'), findsNothing);
       expect(find.text('取消歸檔'), findsNothing);
     });
 
@@ -152,7 +152,7 @@ void main() {
       await pumpList(tester, size: const Size(390, 844));
 
       await openMenu(tester, 'mine-active');
-      expect(find.text('歸檔行程'), findsOneWidget);
+      expect(find.text('歸檔'), findsOneWidget);
     });
   });
 
@@ -170,7 +170,7 @@ void main() {
       await pumpList(tester);
 
       await openMenu(tester, 'mine-active');
-      await tester.tap(find.text('歸檔行程'));
+      await tester.tap(find.text('歸檔'));
       await tester.pumpAndSettle();
 
       expect(find.text('歸檔行程？'), findsOneWidget);
@@ -197,7 +197,7 @@ void main() {
       await pumpList(tester);
 
       await openMenu(tester, 'mine-active');
-      await tester.tap(find.text('歸檔行程'));
+      await tester.tap(find.text('歸檔'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
       await tester.pumpAndSettle();
@@ -247,7 +247,7 @@ void main() {
     ) async {
       await pumpList(tester);
       await openMenu(tester, 'mine-active');
-      await tester.tap(find.text('歸檔行程'));
+      await tester.tap(find.text('歸檔'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '歸檔'));
       await tester.pumpAndSettle();

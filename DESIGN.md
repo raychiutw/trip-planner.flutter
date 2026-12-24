@@ -89,11 +89,11 @@ iPhone 固定五個 root tabs（[ADR-0022](docs/adr/0022-five-root-tabs-with-exp
 - **Tripline 決策**：上下帶狀遮蔽採 `ProgressiveBlur` 與 `GlassScrollEdgeEffect` 的公開預設，取代六層 filter 與手調淡出遮罩。遮蔽位於內容與控制項之間並穿透觸控；地圖上的遮蔽帶用頁面色半透明，提高對比／降低透明度各自使用不透明區及套件羽化，不以 blur 歸零冒充降級。
 - **HIG 必須**：destructive action 使用 system destructive role，放在 menu 尾端或確認流程。
 - **Tripline 決策**：選單採 `GlassMenu` 公開面板、螢幕邊界調整與動畫；App 只轉接共同入口、立即且去重的業務回呼、Esc／系統 Back／焦點、展開狀態、停用原因與選取語意。觸發鈕是唯一具名節點，開啟時宣告 expanded、關閉即復原；系統 Back 先關選單不離頁。root host 以公開錨點連結隔離套件 route listener 的 build 階段錯誤；離頁或影響呈現的顯示設定改變時移除，鍵盤收起不移除。長標籤可換行，項目高度隨文字與粗體設定成長，不以固定大面板高度規避可及性問題（#308）。
-- **Tripline 決策**：一般動作選單可在清單上方放一排快捷動作（字符在上、短文字在下，最多三格並排，對應 HIG medium 選單）；下方清單以分隔線分組，破壞性項目獨立成組置於尾端。每格短文字要單行放得下才並排；任一格放不下（放大文字或極窄寬度）整排改為同順序直列，文字與動作一個不少。快捷格的焦點／按壓底色取 `onSurface` 透明度，不寫死白色；短文字的完整名稱由可及性 label 補齊（「共編」讀作「共編設定」）。行程卡的三格固定為分享／共編／AI 健檢，其他選單不為湊滿三格加入無權限的動作（#315）。
+- **Tripline 決策**：一般動作選單可在清單上方放一排快捷動作（字符在上、短文字在下，最多三格並排，對應 HIG medium 選單）；下方清單以分隔線分組，破壞性項目獨立成組置於尾端。每格短文字要單行放得下才並排；任一格放不下（放大文字或極窄寬度）整排改為同順序直列，文字與動作一個不少。快捷格的焦點／按壓底色取 `onSurface` 透明度，不寫死白色；短文字的完整名稱由可及性 label 補齊（「共編」讀作「共編設定」）。行程卡與行程詳情的三格是分享／共編／健檢；沒有權限的那格不出現，不補別的動作（#315、#761）。
 - **Tripline 決策**：內容卡上的「⋯」入口不套玻璃、一般態無可見外框（`TpMoreMenuButton(plain: true)`），保留 44×44pt、tooltip 與可及性名稱；提高對比才補實心邊界。點擊「⋯」與長按都開錨定選單（項目範圍見 §4.3），不再使用底部純文字動作表；破壞性動作選取後仍進入既有確認流程。#319 真機已確認一般態無白框；選單面板材質見 §16.2 的 #319 決策。
 - **Tripline 決策**：全 App 一般動作選單只有一套呈現（#316）。入口分三類：內容卡／內容列上的「⋯」一律 plain（行程卡、收藏卡、停留點卡、共編成員列、分享連結列、可交還 Bot 的筆記列）；浮動 header 與固定 bar 上的 bar button 走玻璃（行程清單、收藏排序篩選、時間軸、列印）；內容裡的文字入口（探索地區、新增停留點地區、探索「更多」分類 chip）沿內容自然寬度，選單仍從觸發點附近展開。長按是「⋯」的常用子集（2026-12-24，§4.3）；沒有動作的對象（純人工建立的筆記列）不留可聚焦的空按鈕。
-- **Tripline 決策**：行程清單分段篩選為「全部／我的／共編／已歸檔」（GLOSSARY「行程歸檔」）。前三者只算未歸檔，「已歸檔」列出所有角色的已歸檔行程；分段標籤不顯示數量。選單的「歸檔行程／取消歸檔」只給擁有者（行程卡「⋯」與時間軸詳情選單），旅伴不出現；項目與刪除同組、置於刪除之前。歸檔不是破壞性動作：確認用一般 alert、確認鈕不用 destructive 紅；從詳情歸檔後詳情保持開啟、不導航。歸檔線上限定、不進離線佇列，離線與其他錯誤顯示「更新歸檔狀態失敗，請再試一次。」（403 為「只有行程擁有者能變更歸檔狀態。」）。
-- **Tripline 決策**：值選項（地區、分類、排序、成員角色這類互斥的「目前值」）只以勾選標示目前值，不為每個值配圖示；一般動作以組為單位配 SF Symbol（整組有或整組沒有，§4.3），且同一動作全 App 同一字符：分享 `share`、共編 `person_2`、AI 相關 `sparkles`、匯出 `square_arrow_down`、異動紀錄 `clock`、刪除 `delete`、移除 `person_badge_minus`。刪除／移除獨立成組置於尾端。標籤不重複字符已表達的意思（「自訂地區…」不再前綴「+」）。不強迫每個選單湊三個快捷動作。
+- **Tripline 決策**：行程清單分段篩選為「全部／我的／共編／已歸檔」（GLOSSARY「行程歸檔」）。前三者只算未歸檔，「已歸檔」列出所有角色的已歸檔行程；分段標籤不顯示數量。選單的「歸檔／取消歸檔」只給擁有者（行程卡「⋯」與行程詳情「⋯」），旅伴不出現；自成一組、置於刪除之前。歸檔不是破壞性動作：確認用一般 alert、確認鈕不用 destructive 紅；從詳情歸檔後詳情保持開啟、不導航。歸檔線上限定、不進離線佇列，離線與其他錯誤顯示「更新歸檔狀態失敗，請再試一次。」（403 為「只有行程擁有者能變更歸檔狀態。」）。
+- **Tripline 決策**：值選項（地區、分類、排序、成員角色這類互斥的「目前值」）只以勾選標示目前值，不為每個值配圖示；一般動作以組為單位配 SF Symbol（整組有或整組沒有，§4.3），且同一動作全 App 同一字符：分享 `share`、共編 `person_2`、健檢 `waveform_path_ecg`、AI 相關 `sparkles`、下載 PDF `square_arrow_down`、匯出 JSON `chevron_left_slash_chevron_right`、異動紀錄 `clock`、刪除 `delete`、移除 `person_badge_minus`。刪除／移除獨立成組置於尾端。標籤不重複字符已表達的意思（「自訂地區…」不再前綴「+」）。不強迫每個選單湊三個快捷動作。
 
 參考：[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)、[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)、[Menus](https://developer.apple.com/design/human-interface-guidelines/menus)。
 
@@ -419,7 +419,7 @@ Apple 建議 iPhone segmented control 約不超過五項；Tripline 為了長行
 - **Tripline 決策**：行程項目可在同 Day 排序或拖到另一 Day；drop 成功後一次同步來源與目的 Day，失敗則完整還原。
 - **HIG 建議**：拿起、跨越有效 drop target 與放下時使用克制的 haptic，並支援邊緣自動捲動。
 - **HIG 必須**：拖曳中的 preview、插入位置與不可放置狀態必須可見，不能只靠顏色。
-- **HIG 必須**：VoiceOver、Switch Control 與 Full Keyboard Access 提供「上移／下移／移至其他 Day」替代 action。
+- **HIG 必須**：VoiceOver、Switch Control 與 Full Keyboard Access 提供「上移／下移／移至其他天」替代 action。
 - **HIG 必須**：列表 swipe 只揭露動作；不可復原刪除必須再確認。
 - **Tripline 決策**：Day selector 與 POI carousel 使用水平滑動；bottom sheet 使用垂直拖拉切換 detent；兩者的 hit region 不重疊。
 - **HIG 必須**：Reduce Motion 開啟時，拖曳後的重新排列不用彈性或長距離動畫。

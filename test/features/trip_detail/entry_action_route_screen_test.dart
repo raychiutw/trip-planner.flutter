@@ -293,7 +293,7 @@ void main() {
     final repo = _MockTripRepository();
     await tester.pumpWidget(_buildScreen(repo, EntryRouteAction.move));
     await tester.pumpAndSettle();
-    expect(find.text('移到其他 Day'), findsOneWidget);
+    expect(find.text('移到其他天'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
     expect(find.text('移動'), findsOneWidget);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);

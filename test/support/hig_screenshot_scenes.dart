@@ -66,6 +66,7 @@ import 'package:tripline/ui/tp_segmented_control.dart';
 import 'package:tripline/ui/tp_button.dart';
 
 import 'app_flow_fixture.dart';
+import 'menu_probe.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -585,6 +586,28 @@ List<HigScene> higPadScenes() => [
     act: _expandStop,
     proof: () => find.byKey(const ValueKey('entry-note-11')),
   ),
+  HigScene(
+    'pad-trip-menu',
+    'flutter#761',
+    location: '/trips/okinawa',
+    act: _openTripMenu,
+    proof: () => find.byKey(const ValueKey('trip-action-archive')),
+  ),
+  HigScene(
+    'pad-trip-card-menu',
+    'flutter#761',
+    location: '/trips',
+    act: _openTripCardMenu,
+    proof: () => find.byKey(const ValueKey('trip-menu-delete-okinawa')),
+  ),
+  HigScene(
+    'pad-stop-menu',
+    'flutter#761',
+    location: '/trips/okinawa',
+    stub: _stopWithDetails,
+    act: _openStopMenu,
+    proof: () => find.byKey(const ValueKey('entry-delete-11')),
+  ),
   const HigScene(
     'pad-trip-create',
     'flutter#753',
@@ -671,10 +694,10 @@ List<HigScene> higPadScenes() => [
     '#768',
     location: '/trips/okinawa',
     act: (tester, f) async {
-      await _tapKeyPrefix(tester, 'entry-more-');
-      await _tapKeyPrefix(tester, 'entry-move-');
+      await _tapKey(tester, 'entry-more-11');
+      await _tapKey(tester, 'entry-move-11');
     },
-    proof: () => _inRightPane(find.text('移到其他 Day')),
+    proof: () => _inRightPane(find.text('移到其他天')),
   ),
   HigScene(
     'pad-pane-share',
@@ -1107,6 +1130,66 @@ void _stopWithDetails(HigFakes f) {
   when(
     () => f.trips.watchDays('okinawa'),
   ).thenAnswer((_) => Stream.value([day, ...releaseSmokeDays.skip(1)]));
+}
+
+void _asViewer(HigFakes f) => when(f.trips.watchMyTrips).thenAnswer(
+  (_) => Stream.value([
+    for (final trip in releaseSmokeTrips)
+      TripSummary(
+        tripId: trip.tripId,
+        name: trip.name,
+        title: trip.title,
+        role: 'viewer',
+      ),
+  ]),
+);
+
+const _tripMenuOutput = ['列印', '下載 PDF', '匯出 JSON'];
+
+/// 行程詳情「⋯」的完整內容；行程卡多最後一組刪除。
+const _ownerTripMenu = [
+  '分享',
+  '共編',
+  '健檢',
+  '｜',
+  '編輯行程',
+  '調整順序',
+  '行程筆記',
+  '｜',
+  ..._tripMenuOutput,
+  '異動紀錄',
+  '｜',
+  '歸檔',
+];
+
+Future<void> _openTripMenu(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'trip-actions-menu');
+  expect(openMenuEntries(tester), _ownerTripMenu);
+}
+
+Future<void> _openTripCardMenu(WidgetTester tester, HigFakes f) async {
+  await _tapKey(tester, 'trip-card-more-okinawa');
+  expect(openMenuEntries(tester), [..._ownerTripMenu, '｜', '刪除行程']);
+}
+
+Future<void> _openStopMenu(WidgetTester tester, HigFakes f) async {
+  await _scrollTimelineTo(tester, 'entry-card-11');
+  await _tapKey(tester, 'entry-more-11');
+  expect(openMenuEntries(tester), [
+    '在地圖開啟',
+    '｜',
+    '編輯停留點',
+    '編輯備註',
+    '換景點',
+    '｜',
+    '調整順序',
+    '×上移一格',
+    '下移一格',
+    '移到其他天',
+    '複製到其他天',
+    '｜',
+    '刪除停留點',
+  ]);
 }
 
 Future<void> _expandStop(WidgetTester tester, HigFakes f) async {
@@ -1770,20 +1853,101 @@ List<HigScene> higScenes() => [
     location: '/trips/okinawa',
     stub: (f) {
       _stopWithDetails(f);
-      when(f.trips.watchMyTrips).thenAnswer(
-        (_) => Stream.value([
-          for (final trip in releaseSmokeTrips)
-            TripSummary(
-              tripId: trip.tripId,
-              name: trip.name,
-              title: trip.title,
-              role: 'viewer',
-            ),
-        ]),
-      );
+      _asViewer(f);
     },
     act: _expandStop,
     proof: () => find.byKey(const ValueKey('entry-reservation-11')),
+  ),
+  HigScene(
+    'trip-menu',
+    'flutter#761',
+    location: '/trips/okinawa',
+    act: _openTripMenu,
+    proof: () => find.byKey(const ValueKey('trip-action-archive')),
+  ),
+  HigScene(
+    'trip-menu-viewer',
+    'flutter#761',
+    location: '/trips/okinawa',
+    stub: _asViewer,
+    act: (tester, f) async {
+      await _tapKey(tester, 'trip-actions-menu');
+      expect(openMenuEntries(tester), [
+        '共編',
+        '健檢',
+        '｜',
+        '行程筆記',
+        '｜',
+        ..._tripMenuOutput,
+      ]);
+    },
+    proof: () => find.byKey(const ValueKey('trip-action-notes')),
+  ),
+  HigScene(
+    'trip-card-menu',
+    'flutter#761',
+    location: '/trips',
+    act: _openTripCardMenu,
+    proof: () => find.byKey(const ValueKey('trip-menu-delete-okinawa')),
+  ),
+  HigScene(
+    'trip-card-hold',
+    'flutter#761',
+    location: '/trips',
+    act: (tester, f) async {
+      await tester.longPress(find.text('沖繩家族之旅').first);
+      await higSettle(tester);
+      expect(openMenuEntries(tester), [
+        '分享',
+        '共編',
+        '健檢',
+        '｜',
+        '編輯行程',
+        '行程筆記',
+        '｜',
+        '刪除行程',
+      ]);
+    },
+    proof: () => find.byKey(const ValueKey('trip-menu-delete-okinawa')),
+  ),
+  HigScene(
+    'trip-stop-menu',
+    'flutter#761',
+    location: '/trips/okinawa',
+    stub: _stopWithDetails,
+    act: _openStopMenu,
+    proof: () => find.byKey(const ValueKey('entry-delete-11')),
+  ),
+  HigScene(
+    'trip-stop-hold',
+    'flutter#761',
+    location: '/trips/okinawa',
+    stub: _stopWithDetails,
+    act: (tester, f) async {
+      await _scrollTimelineTo(tester, 'entry-card-11');
+      await tester.longPress(find.text('首里城').first);
+      await higSettle(tester);
+      expect(openMenuEntries(tester), [
+        '在地圖開啟',
+        '｜',
+        '編輯停留點',
+        '移到其他天',
+        '｜',
+        '刪除停留點',
+      ]);
+    },
+    proof: () => find.byKey(const ValueKey('entry-delete-11')),
+  ),
+  HigScene(
+    'trip-sort',
+    'flutter#761',
+    location: '/trips/okinawa?sort=1',
+    stub: _stopWithDetails,
+    act: (tester, f) async {
+      expect(find.byKey(const ValueKey('entry-more-11')), findsNothing);
+      await _scrollTimelineTo(tester, 'entry-card-11');
+    },
+    proof: () => find.byKey(const ValueKey('entry-drag-21')),
   ),
   const HigScene('trip-map', '#418', location: '/trips/okinawa/map'),
   HigScene(
@@ -2882,6 +3046,23 @@ List<HigScene> higScenes() => [
     '#422 #423',
     location: '/trips/okinawa',
     textScale: 2.0,
+  ),
+  HigScene(
+    'ax-trip-card-menu-2x',
+    'flutter#761',
+    location: '/trips',
+    textScale: 2.0,
+    act: _openTripCardMenu,
+    proof: () => find.byKey(const ValueKey('trip-menu-share-okinawa')),
+  ),
+  HigScene(
+    'ax-trip-stop-menu-2x',
+    'flutter#761',
+    location: '/trips/okinawa',
+    textScale: 2.0,
+    stub: _stopWithDetails,
+    act: _openStopMenu,
+    proof: () => find.byKey(const ValueKey('entry-open-map-11')),
   ),
   HigScene(
     'ax-trip-stop-expanded-2x',

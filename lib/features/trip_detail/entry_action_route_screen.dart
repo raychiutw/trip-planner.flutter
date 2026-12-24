@@ -19,7 +19,7 @@ enum EntryRouteAction { copy, move }
 extension _EntryRouteActionX on EntryRouteAction {
   String get title => switch (this) {
     EntryRouteAction.copy => '複製停留點',
-    EntryRouteAction.move => '移到其他 Day',
+    EntryRouteAction.move => '移到其他天',
   };
 
   String get submitLabel => switch (this) {

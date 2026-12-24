@@ -43,8 +43,19 @@ TripPaneRequest? tripPaneFromQuery(Uri uri) {
   return (task: task, entryId: entryId);
 }
 
+/// 開啟行程頁就進入調整順序：`/trips/:tripId?sort=1`。
+String tripSortLocation(String tripId) => Uri(
+  path: '/trips/${Uri.encodeComponent(tripId)}',
+  queryParameters: const {'sort': '1'},
+).toString();
+
+bool tripSortFromQuery(Uri uri) => uri.queryParameters['sort'] == '1';
+
+/// 拿掉只在開啟時用一次的參數。
 String withoutTripPane(Uri uri) {
-  final query = Map<String, String>.from(uri.queryParameters)..remove('pane');
+  final query = Map<String, String>.from(uri.queryParameters)
+    ..remove('pane')
+    ..remove('sort');
   return Uri(
     path: uri.path,
     queryParameters: query.isEmpty ? null : query,
