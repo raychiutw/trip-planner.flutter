@@ -16,6 +16,7 @@ import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_app_bar.dart';
 import 'invite_controller.dart';
+import '../../ui/tp_button.dart';
 
 class InviteScreen extends ConsumerStatefulWidget {
   const InviteScreen({super.key, required this.token});
@@ -196,11 +197,13 @@ class _InviteBody extends StatelessWidget {
             message: state.acceptError!,
           ),
         ],
-        const SizedBox(height: TpSpacing.s2),
-        TextButton(
+        const SizedBox(height: TpSpacing.s3),
+        TpButton(
           key: const ValueKey('invite-dismiss'),
+          label: '暫不加入',
           onPressed: onDismiss,
-          child: const Text('暫不加入'),
+          size: TpButtonSize.wide,
+          role: TpButtonRole.secondary,
         ),
       ],
     );
@@ -403,7 +406,7 @@ class _AccountStatusBlock extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: TpSpacing.s3),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: colors.surfaceContainerLow,
           border: Border.all(color: colors.outlineVariant),
           borderRadius: const BorderRadius.all(Radius.circular(TpRadius.md)),
         ),
@@ -553,45 +556,45 @@ class _PrimaryAction extends StatelessWidget {
       InviteAccountStatus.anonymous => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          FilledButton.icon(
+          TpButton(
             key: const ValueKey('invite-signup'),
+            label: '註冊並加入',
             onPressed: onSignup,
-            icon: const Icon(CupertinoIcons.person_add),
-            label: const Text('註冊並加入'),
+            icon: CupertinoIcons.person_add,
+            size: TpButtonSize.wide,
           ),
           const SizedBox(height: TpSpacing.s2),
-          OutlinedButton.icon(
+          TpButton(
             key: const ValueKey('invite-login'),
+            label: '登入並加入',
             onPressed: onLogin,
-            icon: const Icon(CupertinoIcons.arrow_right_square),
-            label: const Text('登入並加入'),
+            icon: CupertinoIcons.arrow_right_square,
+            size: TpButtonSize.wide,
+            role: TpButtonRole.secondary,
           ),
         ],
       ),
-      InviteAccountStatus.matching => FilledButton.icon(
+      InviteAccountStatus.matching => TpButton(
         key: const ValueKey('invite-accept'),
+        label: accepting ? '接受中…' : '接受邀請',
         onPressed: accepting ? null : onAccept,
-        icon: accepting
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              )
-            : const Icon(CupertinoIcons.check_mark_circled),
-        label: Text(accepting ? '接受中…' : '接受邀請'),
+        icon: CupertinoIcons.check_mark_circled,
+        size: TpButtonSize.wide,
+        busy: accepting,
       ),
-      InviteAccountStatus.mismatch => FilledButton.icon(
+      InviteAccountStatus.mismatch => TpButton(
         key: const ValueKey('invite-switch-account'),
+        label: '切換帳號',
         onPressed: onSwitchAccount,
-        icon: const Icon(CupertinoIcons.person_2),
-        label: const Text('切換帳號'),
+        icon: CupertinoIcons.person_2,
+        size: TpButtonSize.wide,
       ),
-      InviteAccountStatus.checking => OutlinedButton.icon(
+      InviteAccountStatus.checking => TpButton(
+        label: '確認帳號中…',
         onPressed: null,
-        icon: const SizedBox.square(
-          dimension: 18,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-        label: const Text('確認帳號中…'),
+        size: TpButtonSize.wide,
+        role: TpButtonRole.secondary,
+        busy: true,
       ),
     };
   }
@@ -613,7 +616,7 @@ class _ProblemPanel extends StatelessWidget {
       liveRegion: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.errorContainer.withValues(alpha: 0.58),
+          color: colors.errorContainer,
           border: Border.all(color: colors.error.withValues(alpha: 0.28)),
           borderRadius: const BorderRadius.all(Radius.circular(TpRadius.md)),
         ),
@@ -695,20 +698,26 @@ class _ErrorView extends StatelessWidget {
         ),
         const SizedBox(height: TpSpacing.s3),
         retryable
-            ? FilledButton(
+            ? TpButton(
                 key: const ValueKey('invite-retry'),
+                label: '重試',
                 onPressed: onRetry,
-                child: const Text('重試'),
+                size: TpButtonSize.wide,
               )
-            : OutlinedButton(
+            : TpButton(
                 key: const ValueKey('invite-back-to-login'),
+                label: '回到登入',
                 onPressed: onBackToLogin,
-                child: const Text('回到登入'),
+                size: TpButtonSize.wide,
+                role: TpButtonRole.secondary,
               ),
-        TextButton(
+        const SizedBox(height: TpSpacing.s3),
+        TpButton(
           key: const ValueKey('invite-dismiss'),
+          label: '暫不加入',
           onPressed: onDismiss,
-          child: const Text('暫不加入'),
+          size: TpButtonSize.wide,
+          role: TpButtonRole.secondary,
         ),
       ],
     );
@@ -719,11 +728,8 @@ enum _SummaryTone { success, pending, error, muted }
 
 Color _toneColor(BuildContext context, _SummaryTone tone) {
   final theme = Theme.of(context);
-  final successColor = theme.brightness == Brightness.dark
-      ? TpSystemColorsDark.success
-      : TpSystemColorsLight.success;
   return switch (tone) {
-    _SummaryTone.success => successColor,
+    _SummaryTone.success => theme.colorScheme.primary,
     _SummaryTone.pending => theme.colorScheme.primary,
     _SummaryTone.error => theme.colorScheme.error,
     _SummaryTone.muted => theme.colorScheme.onSurfaceVariant,

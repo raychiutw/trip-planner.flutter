@@ -36,6 +36,22 @@ class TripDay {
     return weekday == null || weekday.isEmpty ? value : '$value（$weekday）';
   }
 
+  TripDay shifted(int days) {
+    final from = DateTime.tryParse(date ?? '');
+    if (from == null) return this;
+    final to = DateTime.utc(from.year, from.month, from.day + days);
+    return TripDay(
+      id: id,
+      dayNum: dayNum,
+      date: to.toIso8601String().substring(0, 10),
+      dayOfWeek: weekdayLabel(to),
+      label: label,
+      title: title,
+      version: version,
+      timeline: timeline,
+    );
+  }
+
   factory TripDay.fromJson(Map<String, dynamic> json) {
     return TripDay(
       id: (json['id'] as num).toInt(),

@@ -28,14 +28,16 @@ bool isPublicShellOutsideRoute(Uri uri) {
       segments.first == 's';
 }
 
-/// root tabs 與行程 / 收藏子頁;`/trips/new` 是 shell 外表單。
+/// root tabs 與行程 / 收藏子頁、共編與分享連結;`/trips/new` 是 shell 外表單。
 bool isShellContentLocation(String path) =>
     path != '/trips/new' &&
-    RootTab.values.any(
-      (tab) =>
-          path == tab.path ||
-          (tab.hasSubpages && path.startsWith('${tab.path}/')),
-    );
+    (path.startsWith('/collab/') ||
+        path.startsWith('/share-trip/') ||
+        RootTab.values.any(
+          (tab) =>
+              path == tab.path ||
+              (tab.hasSubpages && path.startsWith('${tab.path}/')),
+        ));
 
 /// GoRouter 全域 redirect 的唯一決策。
 String? authRedirect({

@@ -5,6 +5,7 @@ import '../../app/root_tabs.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_glass_surface.dart';
 import '../../ui/tp_large_content_viewer.dart';
+import '../../theme/button_styles.dart';
 
 /// root tabs；套件負責選取指示、點選與拖曳。
 /// App 只整合品牌前景、媒體背景、無障礙與佔位，不隨捲動縮小。
@@ -13,13 +14,11 @@ class AppleRootTabBar extends StatefulWidget {
     super.key,
     required this.selectedIndex,
     required this.onSelected,
-    this.inline = false,
     this.focusNodes,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool inline;
   final List<FocusNode>? focusNodes;
 
   @override
@@ -48,9 +47,7 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
           TpRootTabGeometry.horizontalMargin,
           0,
           TpRootTabGeometry.horizontalMargin,
-          widget.inline
-              ? TpSpacing.s2
-              : TpRootTabGeometry.bottomOffset(context),
+          TpRootTabGeometry.bottomOffset(context),
         ),
         child: _buildBar(context),
       ),
@@ -58,10 +55,8 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
   }
 
   Widget _buildBar(BuildContext context) {
-    final inline = widget.inline;
     final selectedIndex = widget.selectedIndex;
     final tabBar = TpNavigationGlassTabBar(
-      inline: inline,
       selectedIndex: selectedIndex,
       onSelected: _select,
       tabs: [
@@ -98,11 +93,7 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
                     icon: RootTab.values[index].activeIcon,
                     labelFontSize: TpRootTabGeometry.labelFontSize,
                     child: Semantics(
-                      key: ValueKey(
-                        inline
-                            ? 'regular-root-tab-${RootTab.values[index].label}'
-                            : 'root-tab-${RootTab.values[index].label}',
-                      ),
+                      key: ValueKey('root-tab-${RootTab.values[index].label}'),
                       label: RootTab.values[index].label,
                       selected: index == selectedIndex,
                       button: true,
@@ -110,10 +101,10 @@ class _AppleRootTabBarState extends State<AppleRootTabBar> {
                       child: IgnorePointer(
                         child: ExcludeSemantics(
                           child: TextButton(
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(44, 44),
-                              padding: EdgeInsets.zero,
-                              shape: const StadiumBorder(),
+                            style: tpButtonStyle(
+                              Theme.of(context),
+                              size: TpButtonSize.capsule,
+                              role: TpButtonRole.plain,
                             ),
                             focusNode: widget.focusNodes?[index],
                             onPressed: () => _select(index),

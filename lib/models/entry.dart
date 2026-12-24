@@ -71,6 +71,23 @@ class EntryPoiInfo {
   final String? description;
   final int? sortOrder;
 
+  EntryPoiInfo withNote(String? note) => EntryPoiInfo(
+    poiId: poiId,
+    name: name,
+    lat: lat,
+    lng: lng,
+    type: type,
+    category: category,
+    hours: hours,
+    rating: rating,
+    price: price,
+    note: note,
+    reservation: reservation,
+    reservationUrl: reservationUrl,
+    description: description,
+    sortOrder: sortOrder,
+  );
+
   factory EntryPoiInfo.fromJson(Map<String, dynamic> json) {
     return EntryPoiInfo(
       poiId: (json['poiId'] as num).toInt(),
@@ -128,6 +145,50 @@ class TimelineEntry {
   final Travel? travel;
   final EntryPoiInfo? master;
   final List<EntryPoiInfo> alternates;
+
+  /// 只換起訖時間；其餘照舊。[version] 是伺服器寫入後的版本。
+  TimelineEntry withTimes({
+    required String? startTime,
+    required String? endTime,
+    int? version,
+  }) => _with(
+    version: version,
+    time: startTime,
+    startTime: startTime,
+    endTime: endTime,
+    master: master,
+  );
+
+  /// 只換正選景點的備註；沒有正選時原樣回傳。
+  TimelineEntry withMasterNote(String? note) => _with(
+    time: time,
+    startTime: startTime,
+    endTime: endTime,
+    master: master?.withNote(note),
+  );
+
+  TimelineEntry _with({
+    required String? time,
+    required String? startTime,
+    required String? endTime,
+    required EntryPoiInfo? master,
+    int? version,
+  }) => TimelineEntry(
+    id: id,
+    dayId: dayId,
+    sortOrder: sortOrder,
+    time: time,
+    startTime: startTime,
+    endTime: endTime,
+    title: title,
+    description: description,
+    note: note,
+    version: version ?? this.version,
+    entryPoisVersion: entryPoisVersion,
+    travel: travel,
+    master: master,
+    alternates: alternates,
+  );
 
   factory TimelineEntry.fromJson(Map<String, dynamic> json) {
     final master = json['master'] == null

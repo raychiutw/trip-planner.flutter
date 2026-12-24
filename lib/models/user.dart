@@ -81,6 +81,27 @@ class AccountNotificationPreferences {
   }
 }
 
+/// `GET /account/stats` 回應。
+class AccountStats {
+  const AccountStats({
+    required this.tripCount,
+    required this.totalDays,
+    required this.collaboratorCount,
+  });
+
+  final int tripCount;
+  final int totalDays;
+  final int collaboratorCount;
+
+  factory AccountStats.fromJson(Map<String, dynamic> json) {
+    return AccountStats(
+      tripCount: (json['tripCount'] as num?)?.toInt() ?? 0,
+      totalDays: (json['totalDays'] as num?)?.toInt() ?? 0,
+      collaboratorCount: (json['collaboratorCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 /// `GET /account/sessions` 回應 wrapper。
 class AccountSessionsPage {
   const AccountSessionsPage({required this.currentSid, required this.sessions});

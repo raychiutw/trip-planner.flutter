@@ -5,14 +5,20 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../theme/button_styles.dart';
 import '../theme/tokens.dart';
+import 'tp_activity_indicator.dart';
 import 'tp_glass_surface.dart';
 import 'tp_large_content_viewer.dart';
 import 'tp_more_menu.dart';
 
 export 'tp_more_menu.dart';
 export 'tp_glass_surface.dart'
-    show TpHeaderTitle, TpToolbarActionGroup, TpToolbarGlassButton;
+    show
+        TpHeaderTitle,
+        TpToolbarActionGroup,
+        TpToolbarGlassButton,
+        tpBarForeground;
 
 enum TpAppBarRole {
   standalone,
@@ -47,6 +53,8 @@ class TpToolbarTextButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.prominent = false,
+    this.busy = false,
+    this.busyLabel,
   });
 
   final String label;
@@ -56,95 +64,116 @@ class TpToolbarTextButton extends StatelessWidget {
   /// 一列只能有一個，且置於尾端。
   final bool prominent;
 
+  /// 送出中：停用並換成進度圈，寬度不跳動。
+  final bool busy;
+
+  /// 進行中由讀屏宣告的名稱。
+  final String? busyLabel;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final action = busy ? null : onPressed;
     return TpLargeContentViewer(
       label: label,
-      onActivate: onPressed,
+      onActivate: action,
       child: ConstrainedBox(
         constraints: const BoxConstraints(
           minWidth: TpSpacing.tapMin,
           minHeight: TpSpacing.tapMin,
         ),
         child: TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            backgroundColor: prominent ? scheme.tintFill : null,
-            foregroundColor: prominent ? scheme.onPrimary : null,
-            disabledBackgroundColor: prominent
-                ? scheme.onSurface.withValues(alpha: 0.12)
-                : null,
-            shape: prominent ? const StadiumBorder() : null,
+          style: tpButtonStyle(
+            Theme.of(context),
+            size: TpButtonSize.capsule,
+            role: prominent ? TpButtonRole.primary : TpButtonRole.secondary,
           ),
-          onPressed: onPressed,
-          child: Text(label, maxLines: 1),
+          onPressed: action,
+          child: busy ? _busyLabel(context) : Text(label, maxLines: 1),
         ),
       ),
     );
   }
+
+  Widget _busyLabel(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: busyLabel ?? label,
+    excludeSemantics: true,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Opacity(opacity: 0, child: Text(label, maxLines: 1)),
+        TpActivityIndicator(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ],
+    ),
+  );
 }
 
-/// 「完成」確認動作的標準文字；頂列看到這個標籤時改畫成打勾圖示（#1877）。
-const kToolbarDoneLabel = '完成';
-
-/// 頂列「完成」：主色打勾圖示按鈕，輔助技術仍讀出「完成」，停用時語意也是停用。
+/// 頂列的 ✓：44pt 柔褐實底圓鈕，讀屏念 [label]（「完成」「儲存」「加入」「建立」）。
 ///
-/// iOS 26 起系統 App 的確認動作用打勾；沒有通用符號的動作（加入、儲存、建立）
-/// 仍維持文字，見 [TpToolbarPrimaryButton]。鍵盤上方工具列的「完成」是收鍵盤，不走這裡。
-class TpToolbarDoneButton extends StatelessWidget {
-  const TpToolbarDoneButton({super.key, required this.onPressed});
+/// [onPressed] 為 null 時原位變灰；[busy] 時換成進度圈並停用。
+class TpToolbarConfirmButton extends StatelessWidget {
+  const TpToolbarConfirmButton({
+    super.key,
+    this.label = '完成',
+    required this.onPressed,
+    this.busy = false,
+    this.busyLabel,
+  });
 
+  final String label;
   final VoidCallback? onPressed;
+  final bool busy;
+
+  /// 進行中由讀屏宣告的名稱；省略時維持 [label]。
+  final String? busyLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final action = busy ? null : onPressed;
+    final name = busy ? busyLabel ?? label : label;
     return TpLargeContentViewer(
-      label: kToolbarDoneLabel,
+      label: name,
       icon: CupertinoIcons.checkmark_alt,
-      onActivate: onPressed,
-      child: Semantics(
-        container: true,
-        label: kToolbarDoneLabel,
-        button: true,
-        enabled: onPressed != null,
-        excludeSemantics: true,
-        onTap: onPressed,
-        child: SizedBox(
-          width: TpSpacing.tapMin,
-          height: TpSpacing.tapMin,
-          child: IconButton(
-            style: IconButton.styleFrom(
-              minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-              backgroundColor: scheme.tintFill,
-              foregroundColor: scheme.onPrimary,
-              disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
-              shape: const CircleBorder(),
+      onActivate: action,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        triggerMode: TooltipTriggerMode.manual,
+        child: Semantics(
+          container: true,
+          label: name,
+          button: true,
+          enabled: action != null,
+          liveRegion: busy,
+          excludeSemantics: true,
+          onTap: action,
+          child: SizedBox.square(
+            dimension: TpSpacing.tapMin,
+            child: IconButton(
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(TpSpacing.tapMin),
+                backgroundColor: scheme.tintFill,
+                foregroundColor: scheme.onPrimary,
+                disabledBackgroundColor: busy
+                    ? scheme.tintFill
+                    : scheme.surfaceContainerHigh,
+                disabledForegroundColor: scheme.onSurfaceVariant,
+                shape: const CircleBorder(),
+              ),
+              onPressed: action,
+              icon: busy
+                  ? TpActivityIndicator(color: scheme.onPrimary)
+                  : const Icon(CupertinoIcons.checkmark_alt, size: 20),
             ),
-            onPressed: onPressed,
-            icon: const Icon(CupertinoIcons.checkmark_alt, size: 20),
           ),
         ),
       ),
     );
   }
 }
-
-/// 頂列主要動作：「完成」畫成打勾圖示，其餘維持文字。
-Widget tpToolbarPrimaryButton({
-  Key? key,
-  required String label,
-  required VoidCallback? onPressed,
-}) => label == kToolbarDoneLabel
-    ? TpToolbarDoneButton(key: key, onPressed: onPressed)
-    : TpToolbarTextButton(
-        key: key,
-        label: label,
-        onPressed: onPressed,
-        prominent: true,
-      );
 
 /// 群組容器把更多選單包起來後，`action is TpMoreMenuButton` 的直接型別判斷
 /// 就不成立了，改用這個會遞迴進群組的判斷。
@@ -339,7 +368,7 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
     final pageActions = <Widget>[
       ...actions,
       if (primaryActionLabel != null)
-        tpToolbarPrimaryButton(
+        TpToolbarConfirmButton(
           key: primaryActionKey ?? const ValueKey('tp-app-bar-primary-action'),
           label: primaryActionLabel!,
           onPressed: primaryActionEnabled ? onPrimaryAction : null,
@@ -362,21 +391,9 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
     final barActions = <Widget>[
       ...headerActions,
       if (largeSheetScope != null &&
-          role != TpAppBarRole.modalForm &&
-          role != TpAppBarRole.modalInstant)
-        KeyedSubtree(
-          key: const ValueKey('app-sheet-close'),
-          child: TpToolbarGlassButton(
-            key: const ValueKey('app-large-sheet-close'),
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: () => unawaited(largeSheetScope.requestClose(context)),
-            child: Icon(
-              CupertinoIcons.xmark,
-              size: 19,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-        ),
+          role == TpAppBarRole.modalContent &&
+          pageActions.isEmpty)
+        _sheetClose(context, largeSheetScope),
     ];
     // 公開 bar 會量測 leading 與 actions 的自然寬度，並替置中標題避讓。
     // App 只保留角色、sheet 導航和動作順序，不再反推兩側 slot 寬度。
@@ -386,7 +403,10 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: largeSheetScope != null
           ? Colors.transparent
           : Theme.of(context).scaffoldBackgroundColor,
-      centerTitle: largeSheetScope != null,
+      centerTitle:
+          largeSheetScope != null ||
+          (role != TpAppBarRole.standalone &&
+              MediaQuery.widthOf(context) < 720),
       leading: leadingAction == null
           ? null
           : KeyedSubtree(
@@ -435,21 +455,41 @@ class TpAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         );
       case TpAppBarRole.modalContent:
-        if (largeSheetScope != null) return null;
+        if (largeSheetScope != null) {
+          return actions.isEmpty && primaryActionLabel == null
+              ? null
+              : _sheetClose(context, largeSheetScope);
+        }
         return TpToolbarGlassButton(
           key: const ValueKey('tp-app-bar-close'),
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          onPressed: () => Navigator.of(context).maybePop(),
+          onPressed: onBack ?? () => Navigator.of(context).maybePop(),
           child: const Icon(CupertinoIcons.xmark, size: 19),
         );
       case TpAppBarRole.modalForm:
-        return TpToolbarTextButton(
+        return TpToolbarGlassButton(
           key: const ValueKey('tp-app-bar-cancel'),
-          label: '取消',
+          tooltip: '取消',
           onPressed: onCancel,
+          child: const Icon(CupertinoIcons.xmark, size: 19),
         );
     }
   }
+
+  Widget _sheetClose(BuildContext context, TpLargeSheetNavigationScope scope) =>
+      KeyedSubtree(
+        key: const ValueKey('app-sheet-close'),
+        child: TpToolbarGlassButton(
+          key: const ValueKey('app-large-sheet-close'),
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          onPressed: () => unawaited(scope.requestClose(context)),
+          child: Icon(
+            CupertinoIcons.xmark,
+            size: 19,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      );
 }
 
 class TpToolbarIconButton extends StatelessWidget {

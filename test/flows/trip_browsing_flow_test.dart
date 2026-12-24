@@ -192,6 +192,7 @@ void main() {
           message: 'stale',
         );
       }
+      return null;
     });
     when(
       () => mockTrips.recomputeTravel(tripId: 'okinawa'),

@@ -16,6 +16,7 @@ import '../../app/external_links.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_field_hint.dart';
+import '../../ui/tp_button.dart';
 
 /// Email/password signup page, including optional invitation token handoff.
 class SignupScreen extends ConsumerStatefulWidget {
@@ -146,6 +147,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       onPrimaryAction: _submit,
       // 必填未完成時主要動作停用（HIG F5），與 web 一致：沒勾同意就不能建立，原因由下方說明交代。
       primaryActionEnabled: !_submitting && _privacyConsent,
+      footer: TpButton(
+        label: '已有帳號，改用登入',
+        onPressed: _submitting ? null : () => context.go('/login'),
+        size: TpButtonSize.wide,
+        role: TpButtonRole.secondary,
+      ),
       child: Form(
         key: _formKey,
         child: AutofillGroup(
@@ -236,6 +243,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       key: const ValueKey('signup-privacy-consent-checkbox'),
                       contentPadding: EdgeInsets.zero,
                       controlAffinity: ListTileControlAffinity.leading,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
                       value: field.value ?? false,
                       onChanged: _submitting
                           ? null
@@ -270,11 +278,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       ),
                   ],
                 ),
-              ),
-              const SizedBox(height: TpSpacing.s3),
-              TextButton(
-                onPressed: _submitting ? null : () => context.go('/login'),
-                child: const Text('已有帳號，改用登入'),
               ),
             ],
           ),
@@ -334,10 +337,16 @@ class _EmailVerifyPendingScreenState
     return _AuthScaffold(
       title: '查看你的信箱',
       subtitle: widget.email.isEmpty ? '註冊已送出，請回信箱確認驗證信' : widget.email,
-      primaryActionLabel: _sending ? '寄送中…' : '重寄',
+      primaryActionLabel: _sending ? '寄送中…' : '重新寄送',
       primaryActionKey: const ValueKey('verify-pending-resend-button'),
       onPrimaryAction: _resend,
       primaryActionEnabled: !_sending && widget.email.trim().isNotEmpty,
+      footer: TpButton(
+        label: '回登入',
+        onPressed: () => context.go('/login'),
+        size: TpButtonSize.wide,
+        role: TpButtonRole.secondary,
+      ),
       child: Column(
         key: const ValueKey('verify-pending-page'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,11 +370,6 @@ class _EmailVerifyPendingScreenState
               child: Text(_message!),
             ),
           ],
-          const SizedBox(height: TpSpacing.s3),
-          TextButton(
-            onPressed: () => context.go('/login'),
-            child: const Text('回登入'),
-          ),
         ],
       ),
     );
@@ -431,9 +435,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           children: [
             const Text(key: ValueKey('forgot-password-success'), '連結 1 小時內有效。'),
             const SizedBox(height: TpSpacing.s6),
-            FilledButton(
+            TpButton(
+              label: '回登入',
+              size: TpButtonSize.wide,
               onPressed: () => context.go('/login'),
-              child: const Text('回登入'),
             ),
           ],
         ),
@@ -446,6 +451,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       primaryActionKey: const ValueKey('forgot-password-submit-button'),
       onPrimaryAction: _submit,
       primaryActionEnabled: !_submitting,
+      footer: TpButton(
+        label: '回登入',
+        onPressed: () => context.go('/login'),
+        size: TpButtonSize.wide,
+        role: TpButtonRole.secondary,
+      ),
       child: Form(
         key: _formKey,
         child: Column(
@@ -471,11 +482,6 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               decoration: const InputDecoration(labelText: 'Email'),
               validator: (value) =>
                   value == null || value.trim().isEmpty ? '請輸入 Email' : null,
-            ),
-            const SizedBox(height: TpSpacing.s3),
-            TextButton(
-              onPressed: () => context.go('/login'),
-              child: const Text('回登入'),
             ),
           ],
         ),
@@ -561,26 +567,31 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     if (widget.token.trim().isEmpty) {
       return _AuthScaffold(
         title: '重設連結無效',
+        closes: true,
         subtitle: '請重新申請密碼重設信',
-        child: FilledButton(
+        child: TpButton(
+          label: '重新申請',
           onPressed: () => context.go('/login/forgot'),
-          child: const Text('重新申請'),
+          size: TpButtonSize.wide,
         ),
       );
     }
     if (_success) {
       return _AuthScaffold(
         title: '密碼已更新',
+        closes: true,
         subtitle: '請使用新密碼登入',
-        child: FilledButton(
+        child: TpButton(
           key: const ValueKey('reset-password-success'),
+          label: '前往登入',
           onPressed: () => context.go('/login'),
-          child: const Text('前往登入'),
+          size: TpButtonSize.wide,
         ),
       );
     }
     return _AuthScaffold(
       title: '設定新密碼',
+      closes: true,
       subtitle: '請輸入至少 8 字元的新密碼',
       primaryActionLabel: _submitting ? '更新中…' : '更新',
       primaryActionKey: const ValueKey('reset-password-submit-button'),
@@ -599,9 +610,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                   message: _error!,
                 ),
                 if (_tokenInvalid)
-                  TextButton(
-                    onPressed: () => context.go('/login/forgot'),
-                    child: const Text('重新申請'),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () => context.go('/login/forgot'),
+                      child: const Text('重新申請'),
+                    ),
                   ),
                 const SizedBox(height: TpSpacing.s4),
               ],
@@ -736,6 +750,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   Widget build(BuildContext context) {
     return _AuthScaffold(
       title: _success ? '信箱已驗證' : '確認信箱驗證',
+      closes: true,
       subtitle: _success
           ? '可以回到登入頁繼續使用 Tripline'
           : _tokenInvalid
@@ -761,15 +776,17 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             const SizedBox(height: TpSpacing.s4),
           ],
           if (_tokenInvalid)
-            FilledButton(
+            TpButton(
+              label: '重新開始',
               onPressed: () => context.go('/login'),
-              child: const Text('重新開始'),
+              size: TpButtonSize.wide,
             ),
           if (_success)
-            FilledButton(
+            TpButton(
               key: const ValueKey('verify-email-success'),
+              label: '前往登入',
               onPressed: () => context.go('/login?verified=1'),
-              child: const Text('前往登入'),
+              size: TpButtonSize.wide,
             ),
         ],
       ),
@@ -787,6 +804,8 @@ class _AuthScaffold extends StatelessWidget {
     this.onPrimaryAction,
     this.primaryActionEnabled = true,
     this.backFallback = '/login',
+    this.footer,
+    this.closes = false,
   });
 
   final String title;
@@ -795,6 +814,10 @@ class _AuthScaffold extends StatelessWidget {
 
   /// 返回時沒有可 pop 的 route 才去的位置(例如從邀請頁進來要回邀請頁)。
   final String backFallback;
+
+  final Widget? footer;
+
+  final bool closes;
   final String? primaryActionLabel;
   final Key? primaryActionKey;
   final VoidCallback? onPrimaryAction;
@@ -806,15 +829,11 @@ class _AuthScaffold extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: TpAppBar(
-        role: TpAppBarRole.publicDetail,
+        role: closes ? TpAppBarRole.modalContent : TpAppBarRole.publicDetail,
         title: Text(title),
         // 優先 pop 保留原本的 route stack;沒有可 pop 的才走 fallback。
         onBack: () =>
             context.canPop() ? context.pop() : context.go(backFallback),
-        primaryActionLabel: primaryActionLabel,
-        primaryActionKey: primaryActionKey,
-        onPrimaryAction: onPrimaryAction,
-        primaryActionEnabled: primaryActionEnabled,
       ),
       body: SafeArea(
         child: Center(
@@ -852,6 +871,19 @@ class _AuthScaffold extends StatelessWidget {
                   ),
                   const SizedBox(height: TpSpacing.s6),
                   child,
+                  if (primaryActionLabel case final label?) ...[
+                    const SizedBox(height: TpSpacing.s5),
+                    TpButton(
+                      key: primaryActionKey,
+                      label: label,
+                      onPressed: primaryActionEnabled ? onPrimaryAction : null,
+                      size: TpButtonSize.wide,
+                    ),
+                  ],
+                  if (footer case final footer?) ...[
+                    const SizedBox(height: TpSpacing.s3),
+                    footer,
+                  ],
                 ],
               ),
             ),

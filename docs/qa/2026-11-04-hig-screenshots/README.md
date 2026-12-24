@@ -1,107 +1,27 @@
-# App HIG 截圖（#531：#534～#536 新補場景＋既有場景重拍）
+# App 截圖
 
-iOS 模擬器 iPhone 17（iOS 27，Debug build，393×852 pt @3x），整合測試 `integration_test/hig_screenshots_test.dart` 產生，全程走 mock repository，不碰 prod。
-現有 163 個場景 × 淺／深 = 326 張 PNG，另有 `trips-list-hc`、`trip-timeline-hc` 的提高對比變體各淺深 2 張（共 4 張，不算場景），資料夾內共 330 張（縮到 603×1311 以控制體積）。其中 `components`、`ax-components-2x` 由整合測試自己拍，不在 `higScenes()` 內（`higScenes()` 為 161 個）。`report.tsv` 是**第一輪 102 個場景**當時的深淺色比對（全部 bytes 不同、像素差異 ≥ 98%、深色亮度明顯較低），之後新增的場景沒有補進去。數字由 `test/docs/hig_report_totals_test.dart` 對帳。
+每個 mock 場景在手機與 iPad 上的淺色與深色畫面，用來對照[逐張檢查報告](../2026-11-04-hig-screenshot-review-app.md)與 [`DESIGN.md`](../../../DESIGN.md) §4.3。最近一次全部重拍是 #765，之前各輪的說明與舊圖在 git 歷史。
 
-**#664 的八個 `bot-*` 場景是主機渲染**：本機沒有 iOS 26 模擬器 runtime（Xcode SDK 23C57 只接受 26.x），整合測試建不起來。改在 `flutter test`（flutter_tester）以同一批 `higScenes()` 場景、393×852 pt @3x 渲染根圖層存成 PNG，中文字與系統字一律用 `test/fixtures/fonts/noto-sans-tc` 的 Noto Sans TC，圖示載入 CupertinoIcons 與 MaterialIcons 字型，再縮到寬 603。字型、陰影與玻璃 shader 的細節與模擬器不同；有模擬器時應以整合測試重拍。（已由 #731、#740 以模擬器重拍取代。）
+| 資料夾 | 內容 |
+|---|---|
+| `light/`、`dark/` | 手機 393×852 pt，縮到寬 603，檔名是場景名稱 |
+| `ipad-light/`、`ipad-dark/` | iPad 834×1194 與 1194×834 pt，檔名結尾是寬度 |
 
-截圖產生器（`integration_test/hig_screenshots_test.dart`）已隨整合測試移除（#673），這批截圖無法再以腳本重跑；之後的截圖改為手動拍攝。
+檔案與場景一一對應，由 `test/docs/hig_report_totals_test.dart` 守住。
 
-**前置條件（這次卡了 20 分鐘才發現）**：`ios/Flutter/Secrets.xcconfig`（gitignored）必須存在。沒有它，App 一啟動就 `fatalError("Missing GOOGLE_MAPS_IOS_API_KEY build setting")`，`flutter test` 等不到 VM service 而無限等待、沒有任何錯誤輸出。新的 git worktree 不會帶這個檔案。
+## 怎麼重拍
 
-## 接上新的 Bot（flutter#665）
+```sh
+flutter test --concurrency=2 test/flows/hig_scene_look*_test.dart \
+  --dart-define=HIG_SHOTS=<資料夾> --dart-define=HIG_MODES=淺色,深色
+```
 
-`bot-connect-*` 10 個場景不是模擬器拍的：本機 Xcode 26.3 缺 iOS 26.2 模擬器平台，建置不了。改用 `flutter test` 渲染同一組 `higScenes()`（字型以 `test/fixtures/fonts/noto-sans-tc` 代替系統字，393×852 pt @3x），再縮到 603×1311。版面與文字可對照，字型、玻璃材質與真機不同。已由 #740 以模擬器重拍取代。
+再縮到上表的寬度並轉成 128 色 PNG，控制 repo 體積。只拍幾個場景時加 `--dart-define=HIG_SCENES=trips-list,trip-map`。
 
-## 分帳 tab 外殼（trip-planner#1853）
+## 看圖時要知道的
 
-`expense`、`expense-empty`、`expense-load-failed`、`expense-viewer` 4 個場景同樣以 `flutter test` 主機渲染（Noto Sans TC 代替系統字，393×852 pt @3x），縮到寬 603。
-
-## 本機帳本、記支出、支出明細、分帳成員（trip-planner#1855）
-
-新增 `expense-ledger`、`expense-needs-online`、`expense-add`、`expense-detail`、`expense-members` 5 個場景，並重拍 `expense`、`expense-viewer`（標題列多了「＋」「⋯」、viewer 改看帳本的寫入權限）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）。當時標題列的文字按鈕有缺字方塊，已由 #715 重拍取代。
-
-## 結算、還款與分帳的衝突處理（trip-planner#1856）
-
-新增 `expense-summary`、`expense-settlement`、`expense-settlement-combined`、`expense-settlement-missing-rates`、`expense-settlement-settled`、`expense-repayment-add`、`sync-conflict-expense` 7 個場景，並重拍 `expense-ledger`（我的收支改成應收／應付）、`sync-conflict-sheet`、`sync-conflict-sheet-many`（右上改為「完成」）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；後兩張原本是模擬器拍的，當時改成主機渲染，已由 #715 重拍取代。
-
-## 分帳審查修正（trip-planner#1827）
-
-新增 `expense-member-edit`（編輯分帳成員：對應帳號、不能刪除時的說明）、`expense-add-currency-load-failed`（記支出時幣別清單載入失敗）2 個場景，並重拍 `expense-detail`（多了誰記錄與最後誰修改）。做法同上（主機渲染、Noto Sans TC、縮到寬 603）；當時標題列與橫幅裡的文字按鈕有缺字方塊，已由 #715 重拍取代。
-
-## 分帳場景改用模擬器重拍（#715）
-
-上面四節的 18 個分帳場景（17 個 `expense*` 與 `sync-conflict-expense`），加上同樣有缺字方塊的 `sync-conflict-sheet`、`sync-conflict-sheet-many`，共 20 個場景 × 淺／深 40 張，**全部改用 iOS 模擬器重拍**，取代先前的主機渲染：iPhone 17（iOS 26.3，Xcode 26.3，Debug build，402×874 pt @3x），縮到 603×1311，0.51.1 的程式碼。逐張看過，沒有缺字方塊。
-
-- 做法：在用完即刪的 worktree 暫時加回 #673 移除的 `hig_screenshots_test.dart` 與 `integration_test` 依賴，跑同一批 `higScenes()`；沒有提交回 repo。Google Maps 金鑰用假值，這些場景沒有地圖。
-- 截圖只含 App 畫面，沒有系統狀態列與鍵盤；`expense-add` 與 `expense-add-currency-load-failed` 下半部的空白是鍵盤的位置。
-- 缺字原因：標題列與橫幅的文字按鈕沒有指定 `fontFamily`，`flutter test` 會改用沒有中文字的內建測試字型，只替系統字族載入 Noto Sans TC 蓋不到它。日後截圖以模擬器為準；不得已用主機渲染時，要另外處理這些文字並逐張確認沒有缺字方塊。
-
-## 分帳版面修正（#719）
-
-重拍 `expense-member-edit`（「名稱」標籤不再被卡片裁切）、`expense-settlement-combined`、`expense-settlement-missing-rates`（「儲存匯率」留內距）3 個場景，淺深共 6 張，做法與裝置同 #715（iOS 26.3 模擬器），逐張看過。`expense-add` 與 `expense-add-currency-load-failed` 也重拍比對，與現有的圖逐像素相同，沒有替換。
-
-## 分帳版面細節（#721）
-
-重拍 `expense-settlement`、`expense-settlement-combined`（建議轉帳上方只剩一條分隔線）、`expense-settlement-missing-rates`（匯率欄與分隔線留間距）、`expense-repayment-add`（「金額」「備註」外框在卡片內留內距）4 個場景，淺深共 8 張，做法與裝置同 #715（iOS 26.3 模擬器），逐張看過。`expense-member-edit`、`expense-settlement-settled`、`expense-summary` 也重拍比對，與現有的圖逐像素相同，沒有替換。最大字級的靠左對齊另以臨時場景在同一台模擬器看過，圖沒有收錄。
-
-## 主分頁重拍與大字級金額（#731）
-
-全部場景在 iOS 26.3 模擬器（iPhone 17）重拍一次，和現有的圖逐像素比對。行程、地圖、分帳、收藏、Bot 五個主分頁與時間軸的圖都還是 #716 之前的標題列，因此替換 33 個場景，加上 `trips-list-hc`、`trip-timeline-hc` 兩張提高對比變體，淺深共 70 張，逐張看過。`ax-trip-timeline-2x` 另含 hero 統計格上下排（#731）。
-
-- 連續拍全部場景時，登入錯誤場景留下的錯誤橫幅狀態不會歸零，之後的頁面會少掉狀態列高度。替換用的圖是在每個場景前重設該狀態後另外拍的。
-- 主分頁以外的場景沒有替換。其中蓋在主分頁上的 sheet（例如帳號、記支出），背景標題列仍是舊的。
-- 分帳主頁與時間軸另以臨時場景用 3.2 倍字級分段捲動看過，圖沒有收錄。
-
-## 收藏清單大字級（#739）
-
-重拍 `ax-favorites-2x`，淺深共 2 張，做法與裝置同 #731（iOS 26.3 模擬器），逐張看過。`favorites` 也重拍比對，與現有的圖逐像素相同，沒有替換。3.2 倍字級的收藏清單與行程一覽「下一趟」hero 另以臨時場景在同一台模擬器分段捲動看過，圖沒有收錄。
-
-## 全部場景重拍（#740）
-
-先修截圖場景：`runHigScene` 與元件展示頁開始前都會清掉前一個場景留下的錯誤橫幅狀態，由 `test/flows/hig_scene_banner_state_test.dart` 守住，不必再逐場景另外拍。
-
-再用 0.52.2 的程式碼在 iOS 26.3 模擬器（iPhone 17，402×874 pt @3x）把 163 個場景與兩張 `-hc` 變體一次拍完，做法同 #715，縮到寬 603 後與現有的圖逐像素比對：
-
-- **替換 113 個場景**，淺深共 226 張，逐張看過。過期的原因是分頁列改為五個、標題列與玻璃鈕邊框、連結文字顏色、sheet 背後的標題列、帳號 hero、歡迎頁、行程表單與 Bot 連線流程改版。先前主機渲染的 `bot-*` 場景現在也都是模擬器拍的。
-- **逐像素相同，沒有替換**：38 個場景與兩張 `-hc`，都是五個主分頁、時間軸與分帳的場景。
-- **只有肉眼看不出的渲染差異，沒有替換**：`app-lock-locked`、`app-lock-locked-ax-2x`、`components`、`ax-components-2x`、`expense-add-currency-load-failed`、`sync-conflict-expense`、`sync-conflict-sheet`、`sync-conflict-sheet-many`。前四張仍是11 月 4 日那一輪的圖。
-- **只差當天日期，沒有替換**：`expense-add`、`expense-repayment-add`、`bot-my-bots`、`bot-my-bots-expiring`。
-
-## 重拍時發現的 App 問題（#744）
-
-修正 #740 重拍時看到的版面與文字問題後，用修正後的程式碼在同一台 iOS 26.3 模擬器把全部場景重拍一次，做法同 #740，逐像素比對後替換 24 個場景，淺深共 48 張，逐張看過：
-
-- **歡迎頁**：`auth-welcome`、`auth-login`、`auth-login-error`、`ax-login-2x`、`ax-welcome-2x`。對話泡泡的兩行字置中；登入失敗的橫幅下方不再多一段狀態列高度的空白。
-- **Bot 連線**：`bot-connect-trip-range` 列出行程標題；`bot-connect-name-expiry`、`bot-connect-limit-reached` 的名稱欄上下留 12pt。
-- **日期與時間選擇器**：`create-trip-date-picker`、`note-edit-date-picker`、`note-edit-time-picker`。星期列緊接月份列；「取消」與打勾鈕離左右緣都是 20pt。日期顯示拍攝當天所在的月份。
-- **行程標題與 Email**：`trip-audit-load-failed` 顯示行程標題；`ax-account-home-2x` 的 Email 從 @ 前換行。
-- **半形逗號改全形**：`ax-share-manage-2x`、`collab-load-failed`、`share-create-failed`、`share-created-card`、`share-custom-expiry-missing`、`share-list-load-failed`、`share-manage`、`share-revoke-confirm`、`trip-edit-delete-day-confirm`、`trip-edit-finish-blocked-confirm`、`trip-edit-save-failed`。
-
-其餘場景沒有替換：127 個場景逐像素相同；8 個只有肉眼看不出的渲染差異、4 個只差當天日期，名單與 #740 相同。
-
-## 第一輪我實際用眼睛看過的畫面（當時其餘 190+ 張沒有逐張檢視；之後各輪已逐張看完，見逐張檢查報告）
-
-淺色：`entry-edit`、`global-map`、`account-logout-confirm`、`auth-reset-password-success`、`collab`、`trip-health-findings`。
-（`chat-voice-consent`、`entry-add` 已縮圖但沒有開。）
-
-| 畫面 | 觀察 | 對照檢查表 |
-|---|---|---|
-| `account-logout-confirm` | 標準 alert：標題、一行說明、左「取消」右紅色「登出」。符合預期。 | 破壞性確認 |
-| `collab` | 角色選擇 chip「共編成員／檢視成員」畫面上高約 35pt，低於 44pt；但觸控量測回報 0 違規，因為量的是語意節點範圍，可能比畫出來的大。**畫面尺寸與量測結果不一致，需人確認實際可點區域。** | A1 |
-| `trip-health-findings` | 第二張建議卡（低風險）寬度只有第一張的約一半，兩張卡寬不一致，疑似版面缺陷。 | 版面一致性 |
-| `entry-edit` | （已於 #547 改為整頁 modal，重拍後沒有分頁列；原觀察：帶「取消／儲存」的 modal 表單底下仍顯示底部分頁列。） | modal 與 tab bar |
-| `global-map` | 地圖區域是測試用的「Google Map fixture」文字，不是真地圖，只能看疊在地圖上的控制項與底部卡片。 | — |
-| `auth-reset-password-success` | 成功頁頂端仍有返回鈕，頁面大片留白，主按鈕「前往登入」。 | — |
-
-上表的「觀察」是我看圖得出的判斷，沒有逐條對照 HIG 原文；「對照檢查表」欄只是指出可能相關的項目。
-
-## 沒做的
-
-- （第一輪當時）約 190 張沒有人或我逐張看過；之後已逐張看完，結論在逐張檢查報告。
-- 觸控目標以外的檢查（字級、對比、標籤、Dynamic Type）沒有量測。
-- 舊截圖（`docs/qa/2026-10-hig-screenshots/`）沒有刪，兩批並存；已登入場景在 widget test 框架曾被生物辨識詢問蓋住（見 #540），這批重拍的截圖來自整合測試，沒有逐張確認是否同樣被蓋住。
-
-## 提高對比（#550）
-
-`--dart-define=HIG_HC=true` 以「提高對比」拍攝，檔名加 `-hc` 後綴（目前只有 `trips-list-hc`、`trip-timeline-hc`，看分頁列選中標籤與日期條選中字）。
+- 這些圖由 `flutter test` 畫出，不是模擬器：全程假資料，不連線。
+- 字型以 Noto Sans TC 代替系統字；玻璃是套件的簡化畫法，材質以真機為準，見[實機檢查清單](../2026-12-25-ios27-device-checklist.md)。
+- 搜尋欄的字看起來偏低，是代替字型的基線較低；量到的欄位是置中的。
+- 沒有狀態列與鍵盤。地圖是純色底，標記與路線不在圖裡。
+- 歡迎頁插圖裡的對話文字畫成方塊，是測試環境沒有對應字型，App 裡正常。

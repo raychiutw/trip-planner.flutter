@@ -494,26 +494,17 @@ void main() {
           ),
         );
 
-        if (onMedia) {
-          // 清透玻璃加約 35% 暗化層 —— 地圖圖磚恆為亮色，深淺模式都要暗化。
-          expect(
-            glass.settings!.glassColor,
-            Colors.black.withValues(alpha: tpMediaScrimOpacity),
-            reason: reason,
-          );
-        } else {
-          expect(glass.settings!.glassColor.a, lessThan(1), reason: reason);
-        }
+        expect(
+          glass.settings!.glassColor,
+          theme.colorScheme.glass,
+          reason: reason,
+        );
 
-        // 字符走單色標籤語意色，媒體背景上改亮色 —— 不是依 app 的明暗模式。
+        // 字符走單色標籤語意色，地圖上也跟著 App 深淺。
         final iconColor = IconTheme.of(
           tester.element(find.byIcon(CupertinoIcons.share)),
         ).color;
-        expect(
-          iconColor,
-          onMedia ? Colors.white : theme.colorScheme.onSurface,
-          reason: reason,
-        );
+        expect(iconColor, theme.colorScheme.onSurface, reason: reason);
       }
     }
   });
@@ -548,11 +539,9 @@ void main() {
       await tester.pump();
 
       final reason = 'onMedia=$onMedia';
-      final expectedTitle = onMedia
-          ? Colors.white
-          : AppTheme.light().colorScheme.onSurface;
+      final expectedTitle = AppTheme.light().colorScheme.onSurface;
 
-      // 標題維持標籤色（媒體背景上是暗化後的亮色）。
+      // 標題維持標籤色，地圖上也一樣。
       final titleButton = tester.widget<TextButton>(
         find.ancestor(of: find.text('沖繩四日'), matching: find.byType(TextButton)),
       );
@@ -610,10 +599,7 @@ void main() {
       tester.widget<Text>(find.text('Day 1')).style?.color,
       scheme.primary,
     );
-    expect(
-      tester.widget<Text>(find.text('總覽')).style?.color,
-      scheme.onSurfaceVariant,
-    );
+    expect(tester.widget<Text>(find.text('總覽')).style?.color, scheme.onSurface);
   });
 
   testWidgets('日期選擇器長標籤不截斷且 Dynamic Type 只計一次', (tester) async {
@@ -671,35 +657,6 @@ void main() {
     final ratio = at2['w-long']! / at1['w-long']!;
     expect(ratio, greaterThan(1.5));
     expect(ratio, lessThan(3));
-  });
-
-  testWidgets('導覽玻璃的兩種配方同源，媒體背景保留暗化層', (tester) async {
-    // 日期選擇器已由公開 GlassSegmentedControl.scrollable 接手玻璃呈現。
-    // 這裡直接驗證頁首與 root tab bar 共用的兩種配方，不依賴選擇器組裝；
-    // 選擇器的材質整合另由上方公開控制項測試驗證。
-    late LiquidGlassSettings standard;
-    late LiquidGlassSettings map;
-    await tester.pumpWidget(
-      app(
-        Builder(
-          builder: (context) {
-            standard = tpNavigationGlassSettings(context);
-            map = tpNavigationGlassSettings(
-              context,
-              recipe: TpNavigationGlassRecipe.platformView,
-            );
-            return const SizedBox();
-          },
-        ),
-      ),
-    );
-
-    expect(standard.glassColor.a, lessThan(1));
-    expect(map.glassColor.a, closeTo(tpMediaScrimOpacity, 0.01));
-    // 兩種情境共用新版光學預設，媒體背景另外保留可讀暗化層。
-    expect(map.blur, standard.blur);
-    expect(map.chromaticAberration, standard.chromaticAberration);
-    expect(map.refractiveIndex, standard.refractiveIndex);
   });
 
   testWidgets('選擇器不因所在背景而改變外觀：地圖上與一般頁面同一塊玻璃軌', (tester) async {
@@ -1183,10 +1140,7 @@ void main() {
       find.descendant(of: accessory, matching: find.byType(GlassContainer)),
     );
     expect(glass.platformViewBackdrop, isTrue);
-    expect(
-      glass.settings?.glassColor,
-      TpSystemColorsDark.secondary.withValues(alpha: 0.7),
-    );
+    expect(glass.settings?.glassColor, AppTheme.light().colorScheme.glass);
     expect(find.byType(AnimatedContainer), findsNothing);
 
     // 對照組:沒有媒體背景時 accessory 要讀到 false,不是寫死 true。

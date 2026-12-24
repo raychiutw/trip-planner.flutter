@@ -7,16 +7,19 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/app/adaptive.dart';
+import 'package:tripline/app/app_form_page.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 
-const _cancelKey = ValueKey('cancel');
 const _submitKey = ValueKey('submit');
-const _titleKey = ValueKey('title');
 
-final _cancel = find.byKey(_cancelKey);
+final _header = find.byKey(const ValueKey('app-form-header'));
+final _cancel = find.byTooltip('取消');
 final _submit = find.byKey(_submitKey);
-final _title = find.byKey(_titleKey);
+final _title = find.descendant(
+  of: _header,
+  matching: find.byType(TpHeaderTitle),
+);
 final _viewer = find.byKey(const ValueKey('large-content-viewer'));
 
 Future<void> _loadFont(WidgetTester tester) => tester.runAsync(() async {
@@ -39,16 +42,14 @@ Future<void> _openFormSheet(
   Size size = const Size(320, 568),
   double textScale = 3.2,
   String title = '新增支出',
-  String submitLabel = '加入',
+  AppFormAction Function(VoidCallback? onPressed) action = _textAction,
   bool canSubmit = true,
-  Future<bool> Function()? onSubmit,
+  VoidCallback? onSubmit,
 }) async {
   await _loadFont(tester);
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final form = AppSheetFormController();
-  addTearDown(form.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light(),
@@ -61,15 +62,13 @@ Future<void> _openFormSheet(
       home: Builder(
         builder: (context) => TextButton(
           key: const ValueKey('open'),
-          onPressed: () => showAppFormSheet(
+          onPressed: () => showAppTaskSheet<void>(
             context,
-            title: title,
-            titleKey: _titleKey,
-            cancelKey: _cancelKey,
-            submitKey: _submitKey,
-            submitLabel: submitLabel,
-            controller: form,
-            builder: (_) => const SizedBox.expand(),
+            builder: (_) => AppFormPage(
+              title: title,
+              action: action(canSubmit ? onSubmit ?? () {} : null),
+              hasChanges: false,
+            ),
           ),
           child: const Text('開啟'),
         ),
@@ -78,19 +77,20 @@ Future<void> _openFormSheet(
   );
   await tester.tap(find.byKey(const ValueKey('open')));
   await tester.pumpAndSettle();
-  form.attach(onSubmit ?? () async => false);
-  form.update(canSubmit: canSubmit);
-  await tester.pumpAndSettle();
 }
 
-void main() {
-  for (final submitLabel in ['加入', '完成', '建立行程']) {
-    testWidgets('320pt 與最大字級時「取消」、標題、「$submitLabel」互不重疊且按鈕至少 44pt', (
-      tester,
-    ) async {
-      await _openFormSheet(tester, submitLabel: submitLabel);
+AppFormAction _textAction(VoidCallback? onPressed) =>
+    AppFormAction.text(key: _submitKey, label: '移動', onPressed: onPressed);
 
-      final header = tester.getRect(find.byType(TpSheetHeader));
+AppFormAction _confirmAction(VoidCallback? onPressed) =>
+    AppFormAction(key: _submitKey, label: '加入', onPressed: onPressed);
+
+void main() {
+  for (final (name, action) in [('✓', _confirmAction), ('「移動」', _textAction)]) {
+    testWidgets('320pt 與最大字級時 ✕、標題、$name互不重疊且按鈕至少 44pt', (tester) async {
+      await _openFormSheet(tester, action: action);
+
+      final header = tester.getRect(_header);
       final cancel = tester.getRect(_cancel);
       final title = tester.getRect(_title);
       final submit = tester.getRect(_submit);
@@ -107,17 +107,15 @@ void main() {
 
       await tester.tap(_cancel);
       await tester.pumpAndSettle();
-      expect(find.byType(TpSheetHeader), findsNothing);
+      expect(_header, findsNothing);
     });
   }
 
   testWidgets('最大字級時按鈕文字封頂 1.35 倍且完整顯示', (tester) async {
     await _openFormSheet(tester);
-    for (final label in ['取消', '加入']) {
-      final text = tester.renderObject<RenderParagraph>(find.text(label));
-      expect(text.textScaler.scale(10), closeTo(13.5, 0.001));
-      expect(text.didExceedMaxLines, isFalse);
-    }
+    final text = tester.renderObject<RenderParagraph>(find.text('移動'));
+    expect(text.textScaler.scale(10), closeTo(13.5, 0.001));
+    expect(text.didExceedMaxLines, isFalse);
   });
 
   testWidgets('標題放不下時以省略號截斷，不蓋到按鈕', (tester) async {
@@ -136,9 +134,56 @@ void main() {
     );
   });
 
+  testWidgets('帳號與切換行程的標題列放不下時同樣截斷，不蓋到 ✕', (tester) async {
+    await _loadFont(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(3.2)),
+          child: child!,
+        ),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showAppSelectionSheet<void>(
+              context,
+              title: '這是一個放不下標題列的很長標題',
+              builder: (_, _) => const SizedBox.expand(),
+            ),
+            child: const Text('開啟'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('開啟'));
+    await tester.pumpAndSettle();
+    final title = find.descendant(
+      of: find.byType(TpSheetHeader),
+      matching: find.byType(TpHeaderTitle),
+    );
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: title, matching: find.byType(RichText)),
+          )
+          .didExceedMaxLines,
+      isTrue,
+    );
+    expect(
+      tester.getRect(title).left,
+      greaterThanOrEqualTo(tester.getRect(_cancel).right),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (title, titleRect) in [
-    ('新增支出', const Rect.fromLTRB(155, 15.5, 235, 40.5)),
-    ('這是一個放不下標題列的很長標題', const Rect.fromLTRB(88, 15.5, 302, 40.5)),
+    ('新增支出', const Rect.fromLTRB(161, 23, 229, 45)),
+    ('這是一個放不下標題列的很長標題', const Rect.fromLTRB(68, 23, 300, 45)),
   ]) {
     testWidgets('一般字級的標題列位置與尺寸不變：$title', (tester) async {
       await _openFormSheet(
@@ -147,11 +192,11 @@ void main() {
         textScale: 1,
         title: title,
       );
-      final origin = tester.getTopLeft(find.byType(TpSheetHeader));
+      final origin = tester.getTopLeft(_header);
       for (final (finder, expected) in [
-        (_cancel, const Rect.fromLTRB(16, 4, 66, 52)),
+        (_cancel, const Rect.fromLTRB(16, 12, 60, 56)),
         (_title, titleRect),
-        (_submit, const Rect.fromLTRB(324, 4, 374, 52)),
+        (_submit, const Rect.fromLTRB(308, 12, 374, 56)),
       ]) {
         expect(
           tester.getRect(finder).shift(-origin),
@@ -161,20 +206,13 @@ void main() {
     });
   }
 
-  for (final (submitLabel, icon) in [
-    ('加入', null),
-    ('完成', CupertinoIcons.checkmark_alt),
+  for (final (submitLabel, action, icon) in [
+    ('移動', _textAction, null),
+    ('加入', _confirmAction, CupertinoIcons.checkmark_alt),
   ]) {
     testWidgets('字級被封頂時長按「$submitLabel」顯示放大提示，放開後消失並執行', (tester) async {
       var submitted = 0;
-      await _openFormSheet(
-        tester,
-        submitLabel: submitLabel,
-        onSubmit: () async {
-          submitted++;
-          return false;
-        },
-      );
+      await _openFormSheet(tester, action: action, onSubmit: () => submitted++);
       expect(_viewer, findsNothing);
 
       final gesture = await tester.startGesture(tester.getCenter(_submit));
@@ -204,31 +242,25 @@ void main() {
   }
 
   testWidgets('長按後移出按鈕再放開只收起提示，不執行', (tester) async {
-    await _openFormSheet(tester);
-    final gesture = await tester.startGesture(tester.getCenter(_cancel));
+    var submitted = 0;
+    await _openFormSheet(tester, onSubmit: () => submitted++);
+    final gesture = await tester.startGesture(tester.getCenter(_submit));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     expect(_viewer, findsOneWidget);
     await gesture.moveBy(const Offset(0, 200));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(_viewer, findsNothing);
-    expect(find.byType(TpSheetHeader), findsOneWidget);
+    expect(submitted, 0);
   });
 
   testWidgets('停用的按鈕仍可長按看放大提示，放開不執行', (tester) async {
     var submitted = 0;
-    await _openFormSheet(
-      tester,
-      canSubmit: false,
-      onSubmit: () async {
-        submitted++;
-        return false;
-      },
-    );
+    await _openFormSheet(tester, canSubmit: false, onSubmit: () => submitted++);
     final gesture = await tester.startGesture(tester.getCenter(_submit));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     expect(
-      find.descendant(of: _viewer, matching: find.text('加入')),
+      find.descendant(of: _viewer, matching: find.text('移動')),
       findsOneWidget,
     );
     await gesture.up();
@@ -238,7 +270,7 @@ void main() {
 
   testWidgets('字級未被封頂時長按不顯示放大提示', (tester) async {
     await _openFormSheet(tester, textScale: 1.2);
-    final gesture = await tester.startGesture(tester.getCenter(_cancel));
+    final gesture = await tester.startGesture(tester.getCenter(_submit));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     expect(_viewer, findsNothing);
     await gesture.up();

@@ -15,3 +15,16 @@ final favoritesRepositoryProvider = Provider<FavoritesRepository>(
 final favoritesProvider = StreamProvider<List<PoiFavorite>>(
   (ref) => ref.watch(favoritesRepositoryProvider).watchFavorites(),
 );
+
+final favoritesSelectingProvider =
+    NotifierProvider.autoDispose<FavoritesSelecting, bool>(
+      FavoritesSelecting.new,
+    );
+
+class FavoritesSelecting extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void start() => state = true;
+  void finish() => state = false;
+}

@@ -260,7 +260,7 @@ void main() {
   });
 
   group('色帶卡', () {
-    testWidgets('其他行程上方是目的地色帶：品牌漸層與國家名', (tester) async {
+    testWidgets('其他行程上方是目的地色帶：實色底與國家名', (tester) async {
       await _pump(tester, const [_okinawa, _seoul]);
 
       final band = find.byKey(const ValueKey('trip-card-band-seoul-food'));
@@ -273,10 +273,8 @@ void main() {
       final scheme = Theme.of(context).colorScheme;
       final decoration =
           tester.widget<DecoratedBox>(band).decoration as BoxDecoration;
-      expect(decoration.gradient?.colors, [
-        scheme.primaryContainer,
-        scheme.tintSubtle,
-      ]);
+      expect(decoration.gradient, isNull);
+      expect(decoration.color, scheme.heroSurface);
       expect(find.text('9/12（六）– 9/14（一）'), findsOneWidget);
     });
 

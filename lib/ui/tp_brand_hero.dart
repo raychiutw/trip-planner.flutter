@@ -3,16 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 import 'dynamic_type.dart';
 import 'tp_amount_text.dart';
-
-LinearGradient tpBrandGradient(
-  ColorScheme scheme, {
-  Alignment begin = const Alignment(-0.34, -0.94),
-  Alignment end = const Alignment(0.34, 0.94),
-}) => LinearGradient(
-  begin: begin,
-  end: end,
-  colors: [scheme.primaryContainer, scheme.tintSubtle],
-);
+import 'tp_root_scaffold.dart';
 
 class TpBrandHeroStat {
   const TpBrandHeroStat({
@@ -32,6 +23,7 @@ class TpBrandHero extends StatelessWidget {
     required this.title,
     this.eyebrow,
     this.eyebrowIcon,
+    this.titleDetail,
     this.subtitle,
     this.stats = const [],
     this.stackStatsAtLargeText = false,
@@ -42,6 +34,9 @@ class TpBrandHero extends StatelessWidget {
   final String title;
   final String? eyebrow;
   final IconData? eyebrowIcon;
+
+  /// 標題下方同樣大的第二行（例如支出金額）。
+  final String? titleDetail;
   final String? subtitle;
   final List<TpBrandHeroStat> stats;
   final bool stackStatsAtLargeText;
@@ -92,17 +87,24 @@ class TpBrandHero extends StatelessWidget {
                 ),
               ],
             ),
-          Padding(
-            padding: EdgeInsets.only(top: eyebrow == null ? 0 : 6, bottom: 2),
-            child: titleTrailing == null
-                ? titleText
-                : Row(
-                    children: [
-                      Flexible(child: titleText),
-                      titleTrailing,
-                    ],
-                  ),
+          TpRootTitleAnchor(
+            child: Padding(
+              padding: EdgeInsets.only(top: eyebrow == null ? 0 : 6, bottom: 2),
+              child: titleTrailing == null
+                  ? titleText
+                  : Row(
+                      children: [
+                        Flexible(child: titleText),
+                        titleTrailing,
+                      ],
+                    ),
+            ),
           ),
+          if (titleDetail case final titleDetail?)
+            TpAmountText(
+              titleDetail,
+              style: text.displaySmall?.copyWith(color: scheme.onSurface),
+            ),
           if (subtitle != null)
             Text(
               subtitle,
@@ -171,27 +173,21 @@ class TpBrandHeroSurface extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(TpRadius.hero),
       child: DecoratedBox(
-        decoration: BoxDecoration(color: scheme.surface),
-        child: DecoratedBox(
-          decoration: BoxDecoration(gradient: tpBrandGradient(scheme)),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -30,
-                top: -30,
-                child: const ExcludeSemantics(
-                  child: TpBrandRings(
-                    key: ValueKey('tp-brand-hero-decoration'),
-                    size: 160,
-                  ),
+        decoration: BoxDecoration(color: scheme.heroSurface),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -30,
+              top: -30,
+              child: const ExcludeSemantics(
+                child: TpBrandRings(
+                  key: ValueKey('tp-brand-hero-decoration'),
+                  size: 160,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(TpSpacing.s5),
-                child: child,
-              ),
-            ],
-          ),
+            ),
+            Padding(padding: const EdgeInsets.all(TpSpacing.s5), child: child),
+          ],
         ),
       ),
     );
@@ -209,11 +205,7 @@ class _StatCell extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final solid = stat.emphasized;
-    final background = solid
-        ? scheme.tintFill
-        : scheme.brightness == Brightness.light
-        ? scheme.surface
-        : scheme.surfaceContainerHigh;
+    final background = solid ? scheme.tintFill : scheme.surfaceContainerLow;
     final labelColor = solid ? scheme.onPrimary : scheme.onSurfaceVariant;
     final valueColor = solid ? scheme.onPrimary : scheme.onSurface;
     final label = Text(

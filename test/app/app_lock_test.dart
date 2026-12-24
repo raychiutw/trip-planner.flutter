@@ -1,7 +1,7 @@
-import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/app/app_lock.dart';
@@ -201,6 +201,8 @@ void main() {
     expect(_lockScreen, findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    await tester.ensureVisible(find.text('登出'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('登出'));
     await tester.pumpAndSettle();
     expect(
@@ -355,7 +357,7 @@ void main() {
       rig.auth.set(_user);
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       expect(rig.bio.authenticateCalls, 0);
       expect(await rig.store.read('app_lock_enabled'), isNull);
       expect(find.text('SECRET'), findsOneWidget);

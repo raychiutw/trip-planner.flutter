@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'map_canvas_mobile.dart'
     if (dart.library.js_interop) 'map_canvas_web.dart'
@@ -24,7 +25,7 @@ class TripMapPoint {
   int get hashCode => Object.hash(latitude, longitude);
 }
 
-enum TripMapTileStyle { roadmap, terrain, satellite }
+enum TripMapTileStyle { roadmap, satellite, hybrid }
 
 @immutable
 class TripMapTilePreset {
@@ -36,12 +37,16 @@ class TripMapTilePreset {
 
 const List<TripMapTilePreset> kTripMapTilePresets = [
   TripMapTilePreset(style: TripMapTileStyle.roadmap, label: '路線圖'),
-  TripMapTilePreset(style: TripMapTileStyle.terrain, label: '地形'),
   TripMapTilePreset(style: TripMapTileStyle.satellite, label: '衛星'),
+  TripMapTilePreset(style: TripMapTileStyle.hybrid, label: '混合'),
 ];
 
 typedef TripMapTapCallback = void Function(TripMapPoint point);
 typedef TripMapCanvasBuilder = Widget Function(TripMapCanvasConfig config);
+
+final tripMapCanvasBuilderProvider = Provider<TripMapCanvasBuilder?>((ref) {
+  return null;
+});
 
 @immutable
 class GoogleMapPoiSelection {
@@ -251,6 +256,7 @@ class TripMapCanvasConfig {
     this.onMapStyleApplied,
     this.onTap,
     this.onGooglePoiSelected,
+    this.claimsGestures = false,
     this.mapKey = const ValueKey('google-trip-map-canvas'),
   });
 
@@ -269,6 +275,9 @@ class TripMapCanvasConfig {
   final ValueChanged<Brightness>? onMapStyleApplied;
   final TripMapTapCallback? onTap;
   final ValueChanged<GoogleMapPoiSelection>? onGooglePoiSelected;
+
+  /// 地圖放在可捲動的內容裡時設為 true：手勢一律給地圖，不讓外層捲動或下拉搶走。
+  final bool claimsGestures;
   final Key mapKey;
 }
 

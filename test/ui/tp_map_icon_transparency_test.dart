@@ -42,7 +42,7 @@ void main() {
         expect(text.text.style!.color, scheme.onSurface);
         expect(
           raster.contrast(tester.getRect(finder)),
-          greaterThanOrEqualTo(3),
+          greaterThanOrEqualTo(4.5),
         );
       }
     }
@@ -87,7 +87,7 @@ void main() {
     (name: '帳號', icon: CupertinoIcons.person_crop_circle),
     (name: '定位', icon: CupertinoIcons.location),
   ]) {
-    testWidgets('${control.name}背景在亮暗圖磚間至少透出一半亮度差，圖示仍清楚', (tester) async {
+    testWidgets('${control.name}背景維持自己的深淺，只微微透出圖磚，圖示仍清楚', (tester) async {
       for (final brightness in Brightness.values) {
         final samples = <Color>[];
         for (final background in [Colors.white, Colors.black]) {
@@ -97,17 +97,17 @@ void main() {
           debugPrint(
             '${brightness.name} ${control.name} ${background == Colors.white ? 'white' : 'black'} 對比 ${raster.contrast(rect).toStringAsFixed(3)}',
           );
-          expect(raster.contrast(rect), greaterThanOrEqualTo(3));
+          expect(raster.contrast(rect), greaterThanOrEqualTo(4.5));
         }
         final transmission = samples.first.r - samples.last.r;
         debugPrint(
           '${brightness.name} ${control.name}透出 ${transmission.toStringAsFixed(3)}',
         );
-        expect(transmission, inInclusiveRange(.5, .7));
+        expect(transmission, inInclusiveRange(.02, .2));
       }
     });
   }
-  testWidgets('真行程地圖的帳號與定位保留一致透出和圖示對比', (tester) async {
+  testWidgets('真行程地圖的帳號、地圖樣式與定位維持自己的深淺和圖示對比', (tester) async {
     for (final brightness in Brightness.values) {
       final samples = <List<Color>>[];
       for (final background in [Colors.white, Colors.black]) {
@@ -119,17 +119,18 @@ void main() {
         );
         final rects = [
           tester.getRect(find.byIcon(CupertinoIcons.person_crop_circle)),
+          tester.getRect(find.byIcon(CupertinoIcons.layers_alt)),
           tester.getRect(find.byIcon(CupertinoIcons.location)),
         ];
         samples.add(rects.map(raster.backing).toList());
         for (final rect in rects) {
-          expect(raster.contrast(rect), greaterThanOrEqualTo(3));
+          expect(raster.contrast(rect), greaterThanOrEqualTo(4.5));
         }
       }
-      for (var index = 0; index < 2; index++) {
+      for (var index = 0; index < 3; index++) {
         expect(
           samples.first[index].r - samples.last[index].r,
-          inInclusiveRange(.5, .7),
+          inInclusiveRange(.02, .2),
         );
       }
     }
@@ -158,7 +159,7 @@ void main() {
             ];
             samples.add(rects.map(raster.backing).toList());
             for (final rect in rects) {
-              expect(raster.contrast(rect), greaterThanOrEqualTo(3));
+              expect(raster.contrast(rect), greaterThanOrEqualTo(4.5));
             }
             for (final label in ['帳號', '定位目前位置']) {
               final finder = find.bySemanticsLabel(label);

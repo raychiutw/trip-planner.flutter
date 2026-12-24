@@ -2,22 +2,31 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/swipe_to_delete.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/features/trip_detail/trip_pdf_service.dart';
+import 'package:tripline/features/trip_detail/trip_print_data.dart';
 import 'package:tripline/features/trips/trip_card.dart';
+import 'package:tripline/features/trips/trip_download.dart';
 import 'package:tripline/features/trips/trips_list_screen.dart';
+import 'package:tripline/models/notes.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
+
+import '../../support/menu_probe.dart';
 
 class MockTripRepository extends Mock implements TripRepository {}
 
@@ -55,12 +64,28 @@ class _FakeTripExportFileWriter implements TripExportFileWriter {
   Future<bool> save({
     required String suggestedName,
     required String content,
+    required Rect origin,
   }) async {
     saveCalls++;
     if (error case final failure?) throw failure;
     this.suggestedName = suggestedName;
     this.content = content;
     return saved;
+  }
+}
+
+class _FakePrintActions implements TripPrintActions {
+  final shared = <TripPrintData>[];
+  Exception? error;
+
+  @override
+  Future<bool> print(TripPrintData data) async => true;
+
+  @override
+  Future<bool> sharePdf(TripPrintData data) async {
+    if (error case final failure?) throw failure;
+    shared.add(data);
+    return true;
   }
 }
 
@@ -81,6 +106,7 @@ void main() {
       name: 'okinawa-trip-2026',
       title: '沖繩家族之旅',
       totalDays: 5,
+      role: 'owner',
     ),
     TripSummary(
       tripId: 'kyoto-trip-2025',
@@ -92,6 +118,7 @@ void main() {
       tripId: 'busan-trip-2024',
       name: 'busan-trip-2024',
       title: '釜山美食團',
+      role: 'owner',
       // totalDays 為 null → 不顯示 eyebrow
     ),
   ];
@@ -111,16 +138,23 @@ void main() {
         ),
         GoRoute(
           path: '/trips/:tripId',
-          builder: (context, state) =>
-              Scaffold(body: Text('detail:${state.pathParameters['tripId']}')),
+          builder: (context, state) => Scaffold(
+            body: Text('detail:${state.uri.toString().substring(7)}'),
+          ),
           routes: [
-            GoRoute(
-              path: 'health',
-              builder: (context, state) => Scaffold(
-                body: Text('health:${state.pathParameters['tripId']}'),
+            for (final page in ['health', 'notes', 'print', 'audit'])
+              GoRoute(
+                path: page,
+                builder: (context, state) => Scaffold(
+                  body: Text('$page:${state.pathParameters['tripId']}'),
+                ),
               ),
-            ),
           ],
+        ),
+        GoRoute(
+          path: '/edit-trip/:tripId',
+          builder: (context, state) =>
+              Scaffold(body: Text('edit:${state.pathParameters['tripId']}')),
         ),
         GoRoute(
           path: '/share-trip/:tripId',
@@ -176,8 +210,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -50000));
-      await tester.pumpAndSettle();
+      // 第一次只捲到估計的底；最後一張卡排版後清單會變長，要再捲一次。
+      for (var i = 0; i < 2; i++) {
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -50000),
+        );
+        await tester.pumpAndSettle();
+      }
 
       final lastCard = tester.getRect(find.byType(TripCard).last);
       expect(lastCard.bottom, lessThanOrEqualTo(800 - inset));
@@ -812,7 +852,7 @@ void main() {
     const menuLabels = {
       'trip-menu-share-okinawa-trip-2026': '分享',
       'trip-menu-collab-okinawa-trip-2026': '共編',
-      'trip-menu-health-okinawa-trip-2026': '行程健檢',
+      'trip-menu-health-okinawa-trip-2026': '健檢',
       'trip-menu-export-okinawa-trip-2026': '匯出 JSON',
       'trip-menu-delete-okinawa-trip-2026': '刪除行程',
     };
@@ -842,8 +882,11 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('點「⋯」在卡片旁展開玻璃選單：上排三個快捷動作、下方匯出與分組刪除', (tester) async {
+    testWidgets('點「⋯」在卡片旁展開玻璃選單：上排三個快捷動作、下方分組、刪除在最後', (tester) async {
       final semantics = tester.ensureSemantics();
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpList(tester);
 
       await tester.tap(find.byKey(moreKey));
@@ -851,7 +894,7 @@ void main() {
 
       expectMenuLabels();
       expect(find.text('取消'), findsNothing, reason: '不再是底部動作表');
-      expect(find.byType(CupertinoActionSheet), findsNothing);
+      expect(find.byType(TpActionSheet), findsNothing);
       expect(find.bySemanticsLabel('共編設定'), findsOneWidget);
 
       final share = tester.getRect(
@@ -878,8 +921,8 @@ void main() {
       for (final symbol in [
         CupertinoIcons.share,
         CupertinoIcons.person_2,
-        CupertinoIcons.sparkles,
-        CupertinoIcons.square_arrow_down,
+        CupertinoIcons.waveform_path_ecg,
+        CupertinoIcons.chevron_left_slash_chevron_right,
         CupertinoIcons.delete,
       ]) {
         expect(find.byIcon(symbol), findsOneWidget, reason: '$symbol');
@@ -917,16 +960,90 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('長按卡片與「⋯」取得同一組動作；共編走 /collab、分享走 /share-trip', (tester) async {
-      await pumpList(tester);
+    Future<void> pumpRole(WidgetTester tester, String? role) async {
+      await _useWideSurface(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            myTripsProvider.overrideWith(
+              (ref) => Stream.value([
+                TripSummary(
+                  tripId: 'okinawa-trip-2026',
+                  name: 'okinawa-trip-2026',
+                  title: '沖繩家族之旅',
+                  role: role,
+                ),
+              ]),
+            ),
+          ],
+          child: buildRouterApp(),
+        ),
+      );
+      await tester.pump();
+    }
 
-      await tester.longPress(find.text('沖繩家族之旅'));
-      await tester.pumpAndSettle();
-      expectMenuLabels();
-      await tester.tap(menuText('trip-menu-collab-okinawa-trip-2026'));
-      await tester.pumpAndSettle();
-      expect(find.text('collab:okinawa-trip-2026'), findsOneWidget);
+    for (final (role, full, hold) in [
+      (
+        'owner',
+        '分享 共編 健檢 ｜ 編輯行程 調整順序 行程筆記 ｜ '
+            '列印 下載PDF 匯出JSON 異動紀錄 ｜ 歸檔 ｜ 刪除行程',
+        '分享 共編 健檢 ｜ 編輯行程 行程筆記 ｜ 刪除行程',
+      ),
+      (
+        'member',
+        '分享 共編 健檢 ｜ 編輯行程 調整順序 行程筆記 ｜ '
+            '列印 下載PDF 匯出JSON 異動紀錄',
+        '分享 共編 健檢 ｜ 編輯行程 行程筆記',
+      ),
+      ('viewer', '共編 健檢 ｜ 行程筆記 ｜ 列印 下載PDF 匯出JSON', '共編 健檢 ｜ 行程筆記'),
+    ]) {
+      testWidgets('$role 的「⋯」與長按：項目、順序與分組', (tester) async {
+        await pumpRole(tester, role);
+
+        await tester.tap(find.byKey(moreKey));
+        await tester.pumpAndSettle();
+        final all = openMenuEntries(tester);
+        expect(all.map((e) => e.replaceAll(' ', '')).join(' '), full);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+
+        await tester.longPress(find.text('沖繩家族之旅'));
+        await tester.pumpAndSettle();
+        final held = openMenuEntries(tester);
+        expect(held.map((e) => e.replaceAll(' ', '')).join(' '), hold);
+        expect(all, containsAll(held), reason: '長按的每一項都在「⋯」找得到');
+      });
+    }
+
+    testWidgets('不是擁有者不能左滑刪除', (tester) async {
+      await pumpRole(tester, 'member');
+      expect(find.byType(TripCard), findsOneWidget);
+      expect(find.byType(SwipeToDelete), findsNothing);
+      await pumpRole(tester, 'owner');
+      await tester.pump();
+      expect(find.byType(SwipeToDelete), findsOneWidget);
     });
+
+    for (final (name, target) in [
+      ('edit-info', 'edit:okinawa-trip-2026'),
+      ('notes', 'notes:okinawa-trip-2026'),
+      ('print', 'print:okinawa-trip-2026'),
+      ('audit', 'audit:okinawa-trip-2026'),
+      ('reorder', 'detail:okinawa-trip-2026?sort=1'),
+      ('collab', 'collab:okinawa-trip-2026'),
+    ]) {
+      testWidgets('「⋯」的 $name 開到 $target', (tester) async {
+        await pumpList(tester);
+        await tester.tap(find.byKey(moreKey));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(ValueKey('trip-menu-$name-okinawa-trip-2026')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(target), findsOneWidget);
+      });
+    }
 
     testWidgets('「⋯」→ 分享 → 導航到 share route 且只執行一次', (tester) async {
       await pumpList(tester);
@@ -939,7 +1056,7 @@ void main() {
       expect(find.text('share:okinawa-trip-2026'), findsOneWidget);
     });
 
-    testWidgets('匯出進行中再開選單：匯出 JSON 暫不提供，其餘動作沿用', (tester) async {
+    testWidgets('匯出進行中再開選單：下載類的項目變淡，其餘動作沿用', (tester) async {
       await _useWideSurface(tester);
       final mockTripRepository = MockTripRepository();
       final exportCompleter = Completer<TripJsonExport>();
@@ -966,11 +1083,14 @@ void main() {
       await tester.tap(menuText('trip-menu-export-okinawa-trip-2026'));
       await tester.pumpAndSettle();
 
-      // 匯出尚未完成：同一張與另一張卡的選單都不再提供匯出，快捷動作照舊。
+      // 匯出尚未完成：同一張與另一張卡的下載類項目都變淡，快捷動作照舊。
       for (final tripId in ['okinawa-trip-2026', 'busan-trip-2024']) {
         await tester.tap(find.byKey(ValueKey('trip-card-more-$tripId')));
         await tester.pumpAndSettle();
-        expect(find.byKey(ValueKey('trip-menu-export-$tripId')), findsNothing);
+        expect(
+          openMenuEntries(tester),
+          containsAll(['×下載 PDF', '×匯出 JSON', '列印']),
+        );
         for (final action in ['share', 'collab', 'health', 'delete']) {
           expect(
             find.byKey(ValueKey('trip-menu-$action-$tripId')),
@@ -993,6 +1113,99 @@ void main() {
       verify(
         () => mockTripRepository.exportTripJson('okinawa-trip-2026'),
       ).called(1);
+    });
+
+    testWidgets('下載 PDF：直接建立並開啟分享選單；沒有網路時說明原因並可重試', (tester) async {
+      await _useWideSurface(tester);
+      final repository = MockTripRepository();
+      final actions = _FakePrintActions()
+        ..error = const TripPdfOfflineException();
+      when(
+        () => repository.watchMyTrips(),
+      ).thenAnswer((_) => Stream.value(fakeTrips));
+      when(() => repository.fetchTrip('okinawa-trip-2026')).thenAnswer(
+        (_) async => const Trip(id: 'okinawa-trip-2026', name: '沖繩'),
+      );
+      when(
+        () => repository.fetchDays('okinawa-trip-2026'),
+      ).thenAnswer((_) async => const []);
+      when(
+        () => repository.fetchNotes('okinawa-trip-2026'),
+      ).thenAnswer((_) async => const TripNotes());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tripRepositoryProvider.overrideWithValue(repository),
+            tripPrintActionsProvider.overrideWithValue(actions),
+          ],
+          child: buildRouterApp(),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(moreKey));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('trip-menu-pdf-okinawa-trip-2026')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('需要網路連線才能下載中文字型，請連線後再試'), findsOneWidget);
+
+      actions.error = null;
+      await tester.tap(find.text('重試'));
+      await tester.pumpAndSettle();
+      expect(actions.shared.single.trip.id, 'okinawa-trip-2026');
+      expect(find.text('已開啟分享選單'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+    });
+
+    testWidgets('下載 PDF：筆記讀不到仍建立，並說明缺了筆記；再按一次會重新讀取', (tester) async {
+      await _useWideSurface(tester);
+      final repository = MockTripRepository();
+      final actions = _FakePrintActions();
+      when(
+        () => repository.watchMyTrips(),
+      ).thenAnswer((_) => Stream.value(fakeTrips));
+      when(() => repository.fetchTrip('okinawa-trip-2026')).thenAnswer(
+        (_) async => const Trip(id: 'okinawa-trip-2026', name: '沖繩'),
+      );
+      when(
+        () => repository.fetchDays('okinawa-trip-2026'),
+      ).thenAnswer((_) async => const []);
+      when(
+        () => repository.fetchNotes('okinawa-trip-2026'),
+      ).thenAnswer((_) async => throw Exception('筆記讀取失敗'));
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            tripRepositoryProvider.overrideWithValue(repository),
+            tripPrintActionsProvider.overrideWithValue(actions),
+          ],
+          child: buildRouterApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(moreKey));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('trip-menu-pdf-okinawa-trip-2026')),
+      );
+      await tester.pumpAndSettle();
+      expect(actions.shared.single.trip.id, 'okinawa-trip-2026');
+      expect(find.text('筆記讀取失敗，這份 PDF 沒有筆記'), findsOneWidget);
+
+      const notes = TripNotes(
+        lodgings: [TripLodging(id: 1, sortOrder: 0, version: 1, name: '海邊旅館')],
+      );
+      when(
+        () => repository.fetchNotes('okinawa-trip-2026'),
+      ).thenAnswer((_) async => notes);
+      await tester.tap(find.text('重試'));
+      await tester.pumpAndSettle();
+      expect(actions.shared.last.notes, notes);
+      expect(find.text('已開啟分享選單'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 4));
     });
 
     testWidgets('點選單外面關閉且不觸發背景卡片導航', (tester) async {
@@ -1284,7 +1497,9 @@ void main() {
       );
       await tester.pump();
 
-      await tester.longPress(find.text('沖繩家族之旅'));
+      await tester.tap(
+        find.byKey(const ValueKey('trip-card-more-okinawa-trip-2026')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('匯出 JSON'));
       await tester.pumpAndSettle();
@@ -1322,7 +1537,9 @@ void main() {
       );
       await tester.pump();
 
-      await tester.longPress(find.text('沖繩家族之旅'));
+      await tester.tap(
+        find.byKey(const ValueKey('trip-card-more-okinawa-trip-2026')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('匯出 JSON'));
       await tester.pumpAndSettle();
@@ -1357,7 +1574,9 @@ void main() {
       );
       await tester.pump();
 
-      await tester.longPress(find.text('沖繩家族之旅'));
+      await tester.tap(
+        find.byKey(const ValueKey('trip-card-more-okinawa-trip-2026')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('匯出 JSON'));
       await tester.pump(const Duration(seconds: 3));
@@ -1378,7 +1597,7 @@ void main() {
       expect(find.text('匯出成功'), findsOneWidget);
     });
 
-    testWidgets('長按 → 行程健檢 → 導航到 health route', (tester) async {
+    testWidgets('長按 → 健檢 → 導航到 health route', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -1391,7 +1610,7 @@ void main() {
 
       await tester.longPress(find.text('沖繩家族之旅'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('行程健檢'));
+      await tester.tap(find.text('健檢'));
       await tester.pumpAndSettle();
 
       expect(find.text('health:okinawa-trip-2026'), findsOneWidget);
@@ -1430,7 +1649,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
       expect(
         tester
             .widget<CupertinoDialogAction>(
@@ -1441,7 +1660,7 @@ void main() {
       );
       await tester.tap(
         find.descendant(
-          of: find.byType(CupertinoAlertDialog),
+          of: find.byType(TpAlertDialog),
           matching: find.text('刪除'),
         ),
       );
@@ -1479,7 +1698,7 @@ void main() {
       // 點「刪除行程」→ action sheet 確認
       await tester.tap(find.text('刪除行程'));
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
 
       // 確認刪除 → 呼叫 repository.deleteTrip + 清單 refresh
       await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '刪除'));
@@ -1510,7 +1729,7 @@ void main() {
       await tester.tap(find.text('刪除行程'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
       expect(
         tester
             .widget<CupertinoActionSheetAction>(
@@ -1639,7 +1858,7 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       verifyNever(() => mockTripRepository.deleteTrip(any()));
     });
   });

@@ -18,7 +18,7 @@ import 'tp_glass_surface.dart';
 class TpMoreMenuController {
   final _glassController = GlassMenuController();
   bool _selectionDispatched = false;
-  VoidCallback? _openHost;
+  void Function({required bool context})? _openHost;
   VoidCallback? _beforeClose;
 
   /// 目前綁定的選單 state。無 key 的列換序時新 state 先綁、舊 state 後 dispose，
@@ -27,12 +27,31 @@ class TpMoreMenuController {
 
   bool get isOpen => _glassController.isOpen;
 
-  void open() {
-    _selectionDispatched = false;
-    _openHost?.call();
+  bool _hostShown = false;
+
+  /// 等選單完全收起、交還焦點。選取後要立刻聚焦輸入欄位時先等它。
+  Future<void> closed() async {
+    while (_hostShown) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
   }
 
-  void _attach(Object owner, VoidCallback openHost, VoidCallback beforeClose) {
+  /// 完整選單。
+  void open() => _show(context: false);
+
+  /// 長按用的常用項目；沒有另外指定時與完整選單相同。
+  void openContext() => _show(context: true);
+
+  void _show({required bool context}) {
+    _selectionDispatched = false;
+    _openHost?.call(context: context);
+  }
+
+  void _attach(
+    Object owner,
+    void Function({required bool context}) openHost,
+    VoidCallback beforeClose,
+  ) {
     _owner = owner;
     _openHost = openHost;
     _beforeClose = beforeClose;
@@ -63,6 +82,7 @@ class TpMoreMenuButton<T> extends StatefulWidget {
     super.key,
     required this.items,
     required this.onSelected,
+    this.contextItems,
     this.quickActions = const [],
     this.enabled = true,
     this.busy = false,
@@ -75,6 +95,10 @@ class TpMoreMenuButton<T> extends StatefulWidget {
   }) : assert(!busy || (!plain && triggerBuilder == null));
 
   final List<TpActionItem<T>> items;
+
+  /// 長按（[TpMoreMenuController.openContext]）只列這些；省略時與 [items] 相同。
+  /// 上排快捷動作兩邊都有。
+  final List<TpActionItem<T>>? contextItems;
 
   /// 上排快捷動作：字符在上、短文字在下，最多三格並排（HIG medium 選單）。
   /// 空間不足時改為同順序直列。
@@ -112,6 +136,11 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
     }
   }
 
+  var _showsContext = false;
+
+  List<TpActionItem<T>> get _items =>
+      _showsContext ? widget.contextItems ?? widget.items : widget.items;
+
   final _anchorLink = LayerLink();
   OverlayEntry? _host;
 
@@ -136,6 +165,10 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
   void didUpdateWidget(TpMoreMenuButton<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_sameItems(oldWidget.items, widget.items) ||
+        !_sameItems(
+          oldWidget.contextItems ?? oldWidget.items,
+          widget.contextItems ?? widget.items,
+        ) ||
         !_sameItems(oldWidget.quickActions, widget.quickActions) ||
         oldWidget.enabled != widget.enabled ||
         oldWidget.busy != widget.busy) {
@@ -230,15 +263,22 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
     _routes.clear();
   }
 
-  void _open() {
+  void _open({required bool context}) {
     if (!mounted || !widget.enabled || widget.busy) return;
     _openGeneration++;
-    if (_host != null) {
+    final contentChanged = _showsContext != context;
+    _showsContext = context;
+    if (_host case final host?) {
+      if (contentChanged) host.markNeedsBuild();
       // 關閉中重開會重用 host；close() 已釋放 Back 攔截，這裡要重新掛回。
       _registerBackEntry();
       _menuController._glassController.open();
       return;
     }
+    _insertHost();
+  }
+
+  void _insertHost() {
     final themes = InheritedTheme.capture(
       from: context,
       to: Overlay.of(context, rootOverlay: true).context,
@@ -276,6 +316,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
       ),
     );
     setState(() => _host = entry);
+    _menuController._hostShown = true;
     Overlay.of(context, rootOverlay: true).insert(entry);
     _registerBackEntry();
     // Follower 完成 layout/paint 才有真實錨點 transform；不手算螢幕位置。
@@ -334,6 +375,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
     final entry = _host;
     if (entry == null) return;
     _host = null;
+    _menuController._hostShown = false;
     // OverlayEntry.remove 自行處理 build 階段的延後失效；不得呼叫套件的 route hide。
     entry.remove();
     entry.dispose();
@@ -430,12 +472,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
       busy: widget.busy,
       busyLabel: widget.busyLabel,
       child:
-          widget.triggerChild ??
-          Icon(
-            CupertinoIcons.ellipsis,
-            size: 22,
-            color: Theme.of(context).colorScheme.primary,
-          ),
+          widget.triggerChild ?? const Icon(CupertinoIcons.ellipsis, size: 22),
     );
   }
 
@@ -488,9 +525,9 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
           items: [
             if (widget.quickActions.isNotEmpty) ...[
               ..._quickActionRow(context, menuWidth),
-              if (widget.items.isNotEmpty) const GlassMenuDivider(),
+              if (_items.isNotEmpty) const GlassMenuDivider(),
             ],
-            for (final item in widget.items) ...[
+            for (final item in _items) ...[
               if (item.dividerBefore) const GlassMenuDivider(),
               _menuItem(context, item, menuWidth),
             ],
@@ -573,7 +610,7 @@ class _TpMoreMenuButtonState<T> extends State<TpMoreMenuButton<T>> {
   bool _isInitialFocus(TpActionItem<T> item) => identical(
     item,
     widget.quickActions.isEmpty
-        ? widget.items.firstOrNull
+        ? _items.firstOrNull
         : widget.quickActions.first,
   );
 

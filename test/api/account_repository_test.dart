@@ -4,9 +4,23 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/account_repository.dart';
+import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/oauth.dart';
 import 'package:tripline/models/user.dart';
+
+class _RefreshingSource implements BearerTokenSource {
+  int refreshCalls = 0;
+
+  @override
+  Future<String?> accessToken() async => 'token';
+
+  @override
+  Future<bool> refresh() async {
+    refreshCalls++;
+    return true;
+  }
+}
 
 void main() {
   late Dio dio;
@@ -100,6 +114,23 @@ void main() {
     },
   );
 
+  test('fetchAccountStats：GET /account/stats 解析行程數、旅程天數與旅伴數', () async {
+    dioAdapter.onGet(
+      '/account/stats',
+      (server) => server.reply(200, {
+        'tripCount': 3,
+        'totalDays': 10,
+        'collaboratorCount': 4,
+      }),
+    );
+
+    final stats = await accountRepository.fetchAccountStats();
+
+    expect(stats.tripCount, 3);
+    expect(stats.totalDays, 10);
+    expect(stats.collaboratorCount, 4);
+  });
+
   test('fetchAccountSessions：GET /account/sessions 解析登入裝置', () async {
     dioAdapter.onGet(
       '/account/sessions',
@@ -147,6 +178,96 @@ void main() {
       accountRepository.revokeAccountSession('sid-phone'),
       completes,
     );
+  });
+
+  group('移除登入帶密碼（#769）', () {
+    late List<RequestOptions> sent;
+    late AccountRepository repository;
+    late _RefreshingSource source;
+    late InMemoryCacheStore cache;
+
+    void respond(
+      int status,
+      Object body, {
+      Map<String, List<String>>? headers,
+    }) {
+      final dio = Dio();
+      sent = [];
+      cache = InMemoryCacheStore();
+      source = _RefreshingSource();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            sent.add(options);
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: status,
+                data: body,
+                headers: Headers.fromMap(headers ?? const {}),
+              ),
+            );
+          },
+        ),
+      );
+      repository = AccountRepository(
+        client: ApiClient(dio: dio, bearerSource: source, cacheStore: cache),
+      );
+    }
+
+    test('密碼放在 DELETE body；沒給就不帶 body', () async {
+      respond(200, {'ok': true, 'revoked': 2});
+
+      await repository.revokeAccountSession('sid/1', password: 'fake-password');
+      await repository.revokeOtherAccountSessions(password: 'fake-password');
+      await repository.revokeAccountSession('sid/1');
+      await repository.revokeOtherAccountSessions();
+
+      expect(sent.map((r) => '${r.method} ${r.path}'), [
+        'DELETE /account/sessions/sid%2F1',
+        'DELETE /account/sessions',
+        'DELETE /account/sessions/sid%2F1',
+        'DELETE /account/sessions',
+      ]);
+      expect(sent.map((r) => r.data), [
+        {'password': 'fake-password'},
+        {'password': 'fake-password'},
+        null,
+        null,
+      ]);
+    });
+
+    test('帶密碼遇到 401 只換 token、不自動重送，也不進離線佇列', () async {
+      respond(401, {
+        'error': {'code': 'AUTH', 'message': 'x'},
+      });
+
+      await expectLater(
+        repository.revokeOtherAccountSessions(password: 'fake-password'),
+        throwsA(isA<ApiError>().having((e) => e.status, 'status', 401)),
+      );
+      await expectLater(
+        repository.revokeAccountSession('sid-1', password: 'fake-password'),
+        throwsA(isA<ApiError>()),
+      );
+
+      expect(sent, hasLength(2));
+      expect(source.refreshCalls, 2);
+      expect(await cache.readQueue(), isEmpty);
+    });
+
+    test('沒帶密碼遇到 401 仍換 token 重送一次', () async {
+      respond(401, {
+        'error': {'code': 'AUTH', 'message': 'x'},
+      });
+
+      await expectLater(
+        repository.revokeOtherAccountSessions(),
+        throwsA(isA<ApiError>()),
+      );
+
+      expect(sent, hasLength(2));
+    });
   });
 
   test(

@@ -12,9 +12,11 @@ import '../features/bot/bot_screen.dart';
 import '../features/bot/connect/bot_connect_screen.dart';
 import '../features/expense/expense_detail_screen.dart';
 import '../features/expense/expense_members_screen.dart';
+import '../features/expense/expense_pane_link.dart';
 import '../features/expense/expense_screen.dart';
 import '../features/expense/expense_settlement_screen.dart';
 import '../features/favorites/add_to_trip/add_to_trip_screen.dart';
+import '../features/favorites/favorites_providers.dart';
 import '../features/favorites/favorites_screen.dart';
 import '../features/favorites/explore/explore_screen.dart';
 import '../features/invite/invite_screen.dart';
@@ -27,7 +29,9 @@ import '../features/trip_detail/entry_action_route_screen.dart';
 import '../features/trip_detail/entry_add_route_screen.dart';
 import '../features/trip_detail/entry_edit_route_screen.dart';
 import '../features/trip_detail/entry_poi_screen.dart';
+import '../features/trip_detail/trip_map_screen.dart';
 import '../features/trip_detail/trip_notes_screen.dart';
+import '../models/note_section.dart';
 import '../features/trip_detail/trip_print_screen.dart';
 import '../features/trip_detail/trip_timeline_screen.dart';
 import '../features/trips/audit/trip_audit_screen.dart';
@@ -38,13 +42,12 @@ import '../features/trips/health/trip_health_screen.dart';
 import '../features/trips/share/share_screen.dart';
 import '../features/trips/trips_list_screen.dart';
 import '../models/add_to_trip.dart';
+import 'adaptive.dart' show AppTaskSheetPage;
 import 'auth_redirect_policy.dart';
 import 'legacy_aliases.dart';
+import 'right_pane.dart';
 import 'root_tabs.dart';
-
-final tripMapCanvasBuilderProvider = Provider<TripMapCanvasBuilder?>((ref) {
-  return null;
-});
+import 'trip_pane_link.dart';
 
 /// app 路由（redirect 讀 authStateProvider；auth 變化經 refreshListenable 重算）。
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -56,7 +59,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     authChangeNotifier.value++;
   });
 
-  final router = GoRouter(
+  late final GoRouter router;
+  bool isOpen(GoRouterState state) {
+    bool contains(List<RouteMatchBase> matches) => matches.any(
+      (match) =>
+          match.matchedLocation == state.matchedLocation ||
+          match is ShellRouteMatch && contains(match.matches),
+    );
+    return contains(router.routerDelegate.currentConfiguration.matches);
+  }
+
+  GoRouterRedirect toRightPane(TripPaneTask task) =>
+      (context, state) => isOpen(state) || state.extra == tripPaneFullPage
+      ? null
+      : tripPaneRedirect(context, state.pathParameters, task);
+
+  String? toExpensePane(BuildContext context, GoRouterState state) =>
+      state.extra == tripPaneFullPage || isOpen(state)
+      ? null
+      : expensePaneRedirect(context, state.pathParameters);
+
+  router = GoRouter(
     initialLocation: '/trips',
     errorBuilder: (context, state) => const InvalidLinkScreen(),
     refreshListenable: authChangeNotifier,
@@ -116,15 +139,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // 建立/編輯行程:shell 外全螢幕表單(避開 /trips/:tripId 衝突)
       GoRoute(
         path: '/new-trip',
-        pageBuilder: (context, state) => const MaterialPage<void>(
-          fullscreenDialog: true,
-          child: CreateTripScreen(),
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          key: state.pageKey,
+          fallbackLocation: '/trips',
+          child: const CreateTripScreen(),
         ),
       ),
       GoRoute(
         path: '/edit-trip/:tripId',
-        pageBuilder: (context, state) => MaterialPage<void>(
-          fullscreenDialog: true,
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          key: state.pageKey,
+          fallbackLocation:
+              '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}',
           child: EditTripScreen(tripId: state.pathParameters['tripId']!),
         ),
       ),
@@ -136,16 +162,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             fromTokenId: state.uri.queryParameters['from'],
           ),
         ),
-      ),
-      GoRoute(
-        path: '/collab/:tripId',
-        builder: (context, state) =>
-            CollabScreen(tripId: state.pathParameters['tripId']!),
-      ),
-      GoRoute(
-        path: '/share-trip/:tripId',
-        builder: (context, state) =>
-            ShareScreen(tripId: state.pathParameters['tripId']!),
       ),
       GoRoute(
         path: '/oauth/consent',
@@ -162,53 +178,62 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             PublicShareScreen(token: state.pathParameters['token']!),
       ),
-      // 停留點新增/編輯/複製/移動:shell 外整頁 modal(沒有分頁列),網址不變。
+      // 停留點的新增/編輯/複製/移動與管理地點都是視窗,網址不變。
       GoRoute(
         path: '/trips/:tripId/entries/new',
-        pageBuilder: (context, state) => _modalPage(
-          EntryAddRouteScreen(
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          key: state.pageKey,
+          fallbackLocation:
+              '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}',
+          child: EntryAddRouteScreen(
             tripId: state.pathParameters['tripId']!,
             initialDayNum: int.tryParse(state.uri.queryParameters['day'] ?? ''),
             initialMode: _entryAddModeFromQuery(
               state.uri.queryParameters['mode'],
             ),
             initialRegion: state.uri.queryParameters['region'],
+            mapBuilder: mapBuilder,
           ),
         ),
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/edit',
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) =>
-                EntryEditRouteScreen(tripId: tripId, entryId: entryId),
-          ),
+        redirect: toRightPane(TripPaneTask.edit),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) =>
+              EntryEditRouteScreen(tripId: tripId, entryId: entryId),
+        ),
+      ),
+      GoRoute(
+        path: '/trips/:tripId/entries/:eid/pois',
+        redirect: toRightPane(TripPaneTask.pois),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryPoiScreen(tripId: tripId, entryId: entryId),
         ),
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/copy',
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) => EntryActionRouteScreen(
-              tripId: tripId,
-              entryId: entryId,
-              action: EntryRouteAction.copy,
-            ),
+        redirect: toRightPane(TripPaneTask.copy),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryActionRouteScreen(
+            tripId: tripId,
+            entryId: entryId,
+            action: EntryRouteAction.copy,
           ),
         ),
       ),
       GoRoute(
         path: '/trips/:tripId/entries/:eid/move',
-        pageBuilder: (context, state) => _modalPage(
-          _entryRoute(
-            state,
-            (tripId, entryId) => EntryActionRouteScreen(
-              tripId: tripId,
-              entryId: entryId,
-              action: EntryRouteAction.move,
-            ),
+        redirect: toRightPane(TripPaneTask.move),
+        pageBuilder: (context, state) => _entrySheetPage(
+          state,
+          (tripId, entryId) => EntryActionRouteScreen(
+            tripId: tripId,
+            entryId: entryId,
+            action: EntryRouteAction.move,
           ),
         ),
       ),
@@ -218,14 +243,35 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             navigationShell: navigationShell,
             showRootTab:
                 isShellContentLocation(state.uri.path) &&
-                ref.watch(authStateProvider).value != null,
+                ref.watch(authStateProvider).value != null &&
+                !(state.uri.path == RootTab.favorites.path &&
+                    ref.watch(favoritesSelectingProvider)),
+            showSidebar: ref.watch(authStateProvider).value != null,
+            exploreSelected: state.uri.path == AppShell.explorePath,
             accountPage: state.uri.queryParameters['account'],
             accountReturnLocation: withoutAccount(state.uri),
           ),
         ),
         branches: [
           for (final tab in RootTab.values)
-            StatefulShellBranch(routes: [_rootTabRoute(tab, mapBuilder)]),
+            StatefulShellBranch(
+              routes: [
+                _rootTabRoute(tab, mapBuilder, toExpensePane),
+                if (tab == RootTab.trips) ...[
+                  GoRoute(
+                    path: '/collab/:tripId',
+                    builder: (context, state) =>
+                        CollabScreen(tripId: state.pathParameters['tripId']!),
+                  ),
+                  GoRoute(
+                    path: '/share-trip/:tripId',
+                    redirect: toRightPane(TripPaneTask.share),
+                    builder: (context, state) =>
+                        ShareScreen(tripId: state.pathParameters['tripId']!),
+                  ),
+                ],
+              ],
+            ),
         ],
       ),
     ],
@@ -237,6 +283,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 GoRoute _rootTabRoute(
   RootTab tab,
   TripMapCanvasBuilder? mapBuilder,
+  GoRouterRedirect toExpensePane,
 ) => switch (tab) {
   RootTab.trips => GoRoute(
     path: tab.path,
@@ -245,12 +292,19 @@ GoRoute _rootTabRoute(
     routes: [
       GoRoute(
         path: ':tripId',
-        builder: (context, state) => AdaptiveTripDetail(
-          selectedTripId: state.pathParameters['tripId']!,
+        builder: (context, state) => AppRightPaneHost(
+          subject: state.pathParameters['tripId']!,
+          idlePane: (_) => TripMapScreen(
+            tripId: state.pathParameters['tripId']!,
+            mapBuilder: mapBuilder,
+            embedded: true,
+          ),
           child: TripTimelineScreen(
             tripId: state.pathParameters['tripId']!,
             initialEntryId: entryFocusFromQuery(state.uri),
             initialDayNum: dayFocusFromQuery(state.uri),
+            paneRequest: tripPaneFromQuery(state.uri),
+            startSorting: tripSortFromQuery(state.uri),
           ),
         ),
         routes: [
@@ -263,6 +317,18 @@ GoRoute _rootTabRoute(
             path: 'notes',
             builder: (context, state) =>
                 TripNotesScreen(tripId: state.pathParameters['tripId']!),
+            routes: [
+              GoRoute(
+                path: ':section',
+                redirect: (context, state) => _noteSectionOf(state) == null
+                    ? '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}/notes'
+                    : null,
+                builder: (context, state) => TripNotesScreen(
+                  tripId: state.pathParameters['tripId']!,
+                  section: _noteSectionOf(state),
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: 'print',
@@ -279,14 +345,6 @@ GoRoute _rootTabRoute(
             builder: (context, state) =>
                 TripAuditScreen(tripId: state.pathParameters['tripId']!),
           ),
-          GoRoute(
-            path: 'entries/:eid/pois',
-            builder: (context, state) => _entryRoute(
-              state,
-              (tripId, entryId) =>
-                  EntryPoiScreen(tripId: tripId, entryId: entryId),
-            ),
-          ),
         ],
       ),
     ],
@@ -302,8 +360,10 @@ GoRoute _rootTabRoute(
   ),
   RootTab.expense => GoRoute(
     path: tab.path,
-    builder: (context, state) =>
-        ExpenseScreen(initialTripId: state.uri.queryParameters['tripId']),
+    builder: (context, state) => ExpenseScreen(
+      initialTripId: state.uri.queryParameters['tripId'],
+      paneRequest: expensePaneFromQuery(state.uri),
+    ),
     routes: [
       GoRoute(
         path: ':tripId/members',
@@ -312,11 +372,13 @@ GoRoute _rootTabRoute(
       ),
       GoRoute(
         path: ':tripId/settlement',
+        redirect: toExpensePane,
         builder: (context, state) =>
             ExpenseSettlementScreen(tripId: state.pathParameters['tripId']!),
       ),
       GoRoute(
         path: ':tripId/expenses/:expenseId',
+        redirect: toExpensePane,
         builder: (context, state) => ExpenseDetailScreen(
           tripId: state.pathParameters['tripId']!,
           expenseId: state.pathParameters['expenseId']!,
@@ -330,7 +392,8 @@ GoRoute _rootTabRoute(
     routes: [
       GoRoute(
         path: 'explore',
-        builder: (context, state) => const ExploreScreen(),
+        builder: (context, state) =>
+            ExploreScreen(fromFavorites: state.extra == exploreFromFavorites),
       ),
       GoRoute(
         path: ':favoriteId/add-to-trip',
@@ -371,6 +434,20 @@ EntryAddMode _entryAddModeFromQuery(
 Page<void> _modalPage(Widget child) =>
     MaterialPage<void>(fullscreenDialog: true, child: child);
 
+Page<void> _entrySheetPage(
+  GoRouterState state,
+  Widget Function(String tripId, int entryId) build,
+) {
+  final child = _entryRoute(state, build);
+  if (child is InvalidLinkScreen) return _modalPage(child);
+  return AppTaskSheetPage<void>(
+    key: state.pageKey,
+    fallbackLocation:
+        '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}',
+    child: child,
+  );
+}
+
 /// 所有停留點操作共用的外部 ID 解析；無效值不進入資料畫面。
 Widget _entryRoute(
   GoRouterState state,
@@ -383,3 +460,6 @@ Widget _entryRoute(
   if (entryId == null || entryId <= 0) return const InvalidLinkScreen();
   return build(state.pathParameters['tripId']!, entryId);
 }
+
+NoteSection? _noteSectionOf(GoRouterState state) =>
+    NoteSection.values.asNameMap()[state.pathParameters['section']];

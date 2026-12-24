@@ -10,16 +10,18 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/adaptive_content.dart';
 import '../../app/app_loading_skeleton.dart';
+import '../../app/right_pane.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
+import '../../models/expense_settlement.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
-import '../../ui/tp_filled_button.dart';
-import '../../ui/tp_more_menu.dart';
+import '../../ui/tp_button.dart';
 import '../../ui/tp_root_scaffold.dart';
-import '../../ui/tp_settings_group.dart';
+import '../../ui/tp_form.dart';
+import '../../ui/tp_inline_banner.dart';
 import '../../ui/tp_state_view.dart';
 import '../trip_detail/trip_days_lookup.dart';
 import '../trips/current_trip_provider.dart';
@@ -27,15 +29,21 @@ import '../trips/current_trip_shell.dart';
 import '../trips/trip_title_button.dart';
 import '../../app/my_trips.dart';
 import 'expense_form_sheet.dart';
+import 'expense_ledger_table.dart';
+import 'expense_pane_link.dart';
 import 'expense_providers.dart';
+import 'expense_rates_sheet.dart';
 import 'expense_settlement_widgets.dart';
 import 'expense_widgets.dart';
 import 'repayment_form_sheet.dart';
 
 class ExpenseScreen extends StatelessWidget {
-  const ExpenseScreen({super.key, this.initialTripId});
+  const ExpenseScreen({super.key, this.initialTripId, this.paneRequest});
 
   final String? initialTripId;
+
+  /// 網址指定要開的明細或結算。
+  final ExpensePaneRequest? paneRequest;
 
   @override
   Widget build(BuildContext context) {
@@ -44,11 +52,15 @@ class ExpenseScreen extends StatelessWidget {
       title: '分帳',
       emptyIcon: CupertinoIcons.arrow_right_arrow_left_circle,
       emptyBody: '新增第一個行程後，就能在這裡記下旅伴先墊的錢，最後算出誰該付誰多少。',
-      locationFor: (tripId) =>
-          '/expense?tripId=${Uri.encodeQueryComponent(tripId)}',
-      builder: (context, trip) => _ExpenseTripView(
-        key: ValueKey('expense-trip-${trip.tripId}'),
-        trip: trip,
+      locationFor: expenseHomeLocation,
+      builder: (context, trip) => AppRightPaneHost(
+        subject: trip.tripId,
+        separate: true,
+        child: _ExpenseTripView(
+          key: ValueKey('expense-trip-${trip.tripId}'),
+          trip: trip,
+          paneRequest: trip.tripId == initialTripId ? paneRequest : null,
+        ),
       ),
     );
   }
@@ -56,13 +68,47 @@ class ExpenseScreen extends StatelessWidget {
 
 enum _MoreAction { repay, settle, members, currencies }
 
-class _ExpenseTripView extends ConsumerWidget {
-  const _ExpenseTripView({super.key, required this.trip});
+class _ExpenseTripView extends ConsumerStatefulWidget {
+  const _ExpenseTripView({
+    super.key,
+    required this.trip,
+    required this.paneRequest,
+  });
 
   final TripSummary trip;
+  final ExpensePaneRequest? paneRequest;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ExpenseTripView> createState() => _ExpenseTripViewState();
+}
+
+class _ExpenseTripViewState extends ConsumerState<_ExpenseTripView> {
+  @override
+  void initState() {
+    super.initState();
+    _openRequestedPane();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ExpenseTripView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.paneRequest != widget.paneRequest) _openRequestedPane();
+  }
+
+  void _openRequestedPane() {
+    final request = widget.paneRequest;
+    if (request == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final tripId = widget.trip.tripId;
+      GoRouter.of(context).go(expenseHomeLocation(tripId));
+      unawaited(openExpensePane(context, tripId, expenseId: request.expenseId));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trip = widget.trip;
     final trips = ref
         .watch(myTripsProvider)
         .when(
@@ -83,13 +129,13 @@ class _ExpenseTripView extends ConsumerWidget {
               _MoreAction.repay => unawaited(
                 showRepaymentFormSheet(context, ledger: ledger),
               ),
-              _MoreAction.settle => context.push(
-                expenseSettlementLocation(trip.tripId),
+              _MoreAction.settle => unawaited(
+                openExpensePane(context, trip.tripId),
               ),
               _MoreAction.members => context.push(
                 '/expense/$encodedTrip/members',
               ),
-              _MoreAction.currencies => context.push('/edit-trip/$encodedTrip'),
+              _MoreAction.currencies => openExpenseCurrencies(context, ledger),
             },
             items: [
               if (canWrite)
@@ -109,6 +155,7 @@ class _ExpenseTripView extends ConsumerWidget {
                 key: ValueKey('expense-menu-members'),
                 value: _MoreAction.members,
                 label: '分帳成員',
+                dividerBefore: true,
                 icon: CupertinoIcons.person_2,
               ),
               if (canWrite)
@@ -140,7 +187,7 @@ class _ExpenseTripView extends ConsumerWidget {
                 TpToolbarIconButton(
                   key: const ValueKey('expense-add'),
                   icon: CupertinoIcons.add,
-                  tooltip: '新增支出',
+                  tooltip: '記支出',
                   onPressed: () =>
                       unawaited(showExpenseFormSheet(context, ledger: ledger!)),
                 ),
@@ -223,81 +270,134 @@ class _LedgerBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canWrite = canWriteLedger(ledger);
-    final me = canWrite ? ledger.myMemberId : null;
     final currencies = ref.watch(expenseCurrenciesProvider);
     final expenses = ledger.expenses;
-    return Column(
+    final empty = expenses.isEmpty && ledger.repayments.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        TpSpacing.s2,
+        TpSpacing.s4,
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!canWrite) ...[
+            const TpInlineBanner.info(message: '你是檢視成員，只能看'),
+            const SizedBox(height: TpSpacing.s4),
+          ],
+          if (canWrite && !ledger.settings.confirmed && !empty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: TpSpacing.s4),
+              child: TpInlineBanner.info(
+                message: '先確認旅行幣別',
+                action: TpButton(
+                  key: const ValueKey('expense-confirm-currencies'),
+                  label: '確認幣別',
+                  size: TpButtonSize.inline,
+                  role: TpButtonRole.secondary,
+                  onPressed: () => openExpenseCurrencies(context, ledger),
+                ),
+              ),
+            ),
+          if (empty)
+            _emptyState(context, canWrite: canWrite)
+          else ...[
+            ExpenseHero(ledger: ledger, currencies: currencies),
+            const SizedBox(height: TpSpacing.s4),
+            ExpenseTransferSection(
+              title: ledger.myMemberId == null ? '建議轉帳' : '跟你有關的轉帳',
+              ledger: ledger,
+              me: ledger.myMemberId,
+              transfers: transfersFor(
+                ledgerSettlement(ledger, currencies),
+                ledger.myMemberId,
+              ),
+              currencies: currencies,
+              onRepay: canWrite
+                  ? (transfer) => unawaited(
+                      showRepaymentFormSheet(
+                        context,
+                        ledger: ledger,
+                        suggestion: transfer,
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+          if (expenses.isNotEmpty) _expenses(context, ref),
+        ],
+      ),
+    );
+  }
+
+  Widget _expenses(BuildContext context, WidgetRef ref) {
+    final groups = _byDate(ledger.expenses);
+    void open(LedgerExpense expense) => unawaited(
+      openExpensePane(context, ledger.tripId, expenseId: expense.id),
+    );
+    void edit(LedgerExpense expense) => unawaited(
+      showExpenseFormSheet(context, ledger: ledger, expense: expense),
+    );
+    void copy(LedgerExpense expense) => unawaited(
+      showExpenseFormSheet(context, ledger: ledger, copyFrom: expense),
+    );
+    Widget list({Set<String> conflicted = const {}}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            TpSpacing.s4,
-            TpSpacing.s2,
-            TpSpacing.s4,
-            0,
-          ),
-          child: ExpenseHero(ledger: ledger, currencies: currencies, me: me),
-        ),
-        if (canWrite && !ledger.settings.confirmed)
-          _ConfirmCurrenciesPrompt(tripId: ledger.tripId),
-        if (expenses.isEmpty && ledger.repayments.isEmpty)
-          TpSettingsGroup(
-            children: [
-              TpStateView(
-                kind: TpStateKind.empty,
-                title: '還沒有支出',
-                message: me != null
-                    ? '記下第一筆支出後，這裡會顯示你目前應收或應付的金額。'
-                    : '你可以查看這趟的花費與建議轉帳，但不能記帳。',
-              ),
-            ],
-          )
-        else
-          ExpenseSuggestedTransfers(
-            ledger: ledger,
-            currencies: currencies,
-            me: me,
-            onRepay: canWrite
-                ? (transfer) => unawaited(
-                    showRepaymentFormSheet(
-                      context,
-                      ledger: ledger,
-                      suggestion: transfer,
-                    ),
-                  )
-                : null,
-          ),
-        for (final (date, rows) in _byDate(expenses))
-          TpSettingsGroup(
+        for (final (date, rows) in groups)
+          TpFormSection(
             title: dateLabel(date),
             children: [
-              TpGroupedSurface(
-                children: [
-                  for (final expense in rows)
-                    ExpenseLedgerRow(
-                      key: ValueKey('expense-row-${expense.id}'),
-                      ledger: ledger,
-                      expense: expense,
-                      onEdit: () => unawaited(
-                        showExpenseFormSheet(
-                          context,
-                          ledger: ledger,
-                          expense: expense,
-                        ),
-                      ),
-                      onCopy: () => unawaited(
-                        showExpenseFormSheet(
-                          context,
-                          ledger: ledger,
-                          copyFrom: expense,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              for (final expense in rows)
+                ExpenseLedgerRow(
+                  key: ValueKey('expense-row-${expense.id}'),
+                  ledger: ledger,
+                  expense: expense,
+                  conflicted: conflicted.contains(expense.id),
+                  onOpen: () => open(expense),
+                  onEdit: () => edit(expense),
+                  onCopy: () => copy(expense),
+                ),
             ],
           ),
       ],
+    );
+    final layout = AppRightPaneScope.maybeOf(context)?.layout;
+    if (layout == null || layout == AppPaneLayout.compact) return list();
+    return ExpenseLedgerTable(
+      key: const ValueKey('expense-table'),
+      ledger: ledger,
+      expenses: [for (final (_, rows) in groups) ...rows],
+      onOpen: open,
+      onEdit: edit,
+      onCopy: copy,
+      fallback: (_) =>
+          list(conflicted: ref.watch(ledgerConflictIdsProvider(ledger.tripId))),
+    );
+  }
+
+  Widget _emptyState(BuildContext context, {required bool canWrite}) {
+    if (canWrite && !ledger.settings.confirmed) {
+      return TpStateView(
+        key: const ValueKey('expense-empty'),
+        kind: TpStateKind.empty,
+        title: '先確認旅行幣別',
+        message: '記支出時能選的幣別來自這裡，排第一的是預設幣別。',
+        actionLabel: '確認幣別',
+        onAction: () => openExpenseCurrencies(context, ledger),
+      );
+    }
+    return TpStateView(
+      key: const ValueKey('expense-empty'),
+      kind: TpStateKind.empty,
+      title: '還沒有支出',
+      message: canWrite ? '記下第一筆支出後，這裡會顯示你應收或應付的金額。' : '有人記下支出後，這裡會列出每一筆。',
+      actionLabel: canWrite ? '記支出' : null,
+      onAction: canWrite
+          ? () => unawaited(showExpenseFormSheet(context, ledger: ledger))
+          : null,
     );
   }
 
@@ -316,49 +416,5 @@ class _LedgerBody extends ConsumerWidget {
         return b.compareTo(a);
       });
     return [for (final d in dates) (d, groups[d]!.reversed.toList())];
-  }
-}
-
-class _ConfirmCurrenciesPrompt extends StatelessWidget {
-  const _ConfirmCurrenciesPrompt({required this.tripId});
-
-  final String tripId;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return TpSettingsGroup(
-      children: [
-        TpGroupedSurface(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(TpSpacing.s4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('先確認這趟的旅行幣別', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: TpSpacing.s1),
-                  Text(
-                    '記支出時能選的幣別來自行程的幣別設定。確認後，排第一的幣別會是預設幣別。',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: TpSpacing.s3),
-                  TpFilledButton(
-                    key: const ValueKey('expense-confirm-currencies'),
-                    label: '確認幣別',
-                    tonal: true,
-                    onPressed: () => context.push(
-                      '/edit-trip/${Uri.encodeComponent(tripId)}',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
   }
 }

@@ -47,6 +47,28 @@ void main() {
     expect(results.single.name, '首里城');
   });
 
+  test('searchPoiPage：回傳下一頁 token，帶 pageToken 載那一頁', () async {
+    dioAdapter.onGet(
+      '/poi-search',
+      (server) => server.reply(200, {'results': [], 'nextPageToken': 't3'}),
+      queryParameters: {
+        'q': '拉麵',
+        'limit': '20',
+        'region': '東京',
+        'pageToken': 't2',
+      },
+    );
+
+    final page = await poiRepository.searchPoiPage(
+      q: '拉麵',
+      region: '東京',
+      pageToken: 't2',
+    );
+
+    expect(page.results, isEmpty);
+    expect(page.nextPageToken, 't3');
+  });
+
   test('searchPois：region 為 null → query 不含 region', () async {
     dioAdapter.onGet(
       '/poi-search',

@@ -152,8 +152,8 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('regular root tab 可拖曳選取並顯示目的頁面', (tester) async {
-    await _pumpShell(tester, size: const Size(900, 1200));
+  testWidgets('root tab 可拖曳選取並顯示目的頁面', (tester) async {
+    await _pumpShell(tester, size: const Size(719, 1000));
     final start = tester.getCenter(find.bySemanticsLabel('Bot'));
     final end = tester.getCenter(find.bySemanticsLabel('行程'));
     await tester.dragFrom(start, end - start);
@@ -164,7 +164,7 @@ void main() {
   for (final size in [
     const Size(320, 568),
     const Size(390, 844),
-    const Size(900, 1200),
+    const Size(719, 1000),
   ]) {
     for (final scale in [1.0, 2.0, 3.0]) {
       testWidgets('五個tab在$size、文字$scale完整可讀且可操作', (tester) async {

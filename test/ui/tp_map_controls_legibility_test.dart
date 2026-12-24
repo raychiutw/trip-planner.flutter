@@ -27,15 +27,15 @@ import 'package:tripline/ui/tp_glass_surface.dart';
 import 'package:tripline/ui/tp_horizontal_selector.dart';
 
 void main() {
-  testWidgets('淺色真行程地圖的標題文字套用白色媒體前景', (tester) async {
+  testWidgets('淺色真行程地圖的標題文字用淺色的主文字色', (tester) async {
     await _pumpTripMapHeader(
       tester,
       theme: AppTheme.light(),
       trips: _switchableTrips,
     );
-    expect(_renderedTitleColor(tester), Colors.white);
+    expect(_renderedTitleColor(tester), AppTheme.light().colorScheme.onSurface);
   });
-  testWidgets('單一行程停用切換時媒體上的標題仍是完整白色前景', (tester) async {
+  testWidgets('單一行程停用切換時地圖上的標題仍是完整的主文字色', (tester) async {
     await _pumpTripMapHeader(
       tester,
       theme: AppTheme.light(),
@@ -53,19 +53,19 @@ void main() {
       isNull,
       reason: '單一行程只停用切換',
     );
-    expect(_renderedTitleColor(tester), Colors.white);
+    expect(_renderedTitleColor(tester), AppTheme.light().colorScheme.onSurface);
   });
-  testWidgets('深色真行程地圖的標題文字維持白色媒體前景', (tester) async {
+  testWidgets('深色真行程地圖的標題文字用深色的主文字色', (tester) async {
     await _pumpTripMapHeader(
       tester,
       theme: AppTheme.dark(),
       trips: _switchableTrips,
     );
-    expect(_renderedTitleColor(tester), Colors.white);
+    expect(_renderedTitleColor(tester), AppTheme.dark().colorScheme.onSurface);
   });
   for (final reduceTransparency in [false, true]) {
     testWidgets(
-      '淺色${reduceTransparency ? '降低透明度' : '提高對比'}不透明降級的標題文字改回 onSurface',
+      '淺色${reduceTransparency ? '降低透明度' : '提高對比'}不透明降級的標題文字仍是 onSurface',
       (tester) async {
         final theme = AppTheme.light();
         await _pumpTripMapHeader(
@@ -190,13 +190,15 @@ void main() {
     testWidgets('$brightness 媒體亮暗背景的日期與帳號均可讀，選中 Day 是淡柔褐底與 tint 前景', (
       tester,
     ) async {
+      final scheme =
+          (brightness == Brightness.dark ? AppTheme.dark() : AppTheme.light())
+              .colorScheme;
       for (final background in [Colors.white, Colors.black]) {
         final scene = await _pumpControls(
           tester,
           brightness: brightness,
           background: background,
-          // 媒體上一律用深色系統色（淺色模式也是）。
-          referenceColor: TpSystemColorsDark.secondary.withValues(alpha: .7),
+          referenceColor: scheme.glass,
         );
         final raster = await _capture(
           tester,
@@ -206,7 +208,7 @@ void main() {
         expect(raster.contrast(scene.date), greaterThanOrEqualTo(4.5));
         expect(raster.contrast(scene.account), greaterThanOrEqualTo(3));
         final selectedRect = tester.getRect(find.text('Day 1'));
-        // 與同一 raster 的 70% 色票比較，避免浮點公式和預乘像素的量化差異。
+        // 與同一 raster 的玻璃色票比較，避免浮點公式和預乘像素的量化差異。
         final expectedBacking = raster.pixel(24, 24);
         final actualBacking = raster.backing(scene.date);
         for (final channel in [
@@ -218,13 +220,10 @@ void main() {
         }
         expect(
           tester.widget<Text>(find.text('Day 1')).style!.color,
-          TpSystemColorsDark.tint,
+          scheme.primary,
         );
         final selectedBacking = raster.backing(selectedRect);
-        final expectedSelected = Color.alphaBlend(
-          TpSystemColorsDark.tintBackground,
-          TpSystemColorsDark.secondary,
-        );
+        final expectedSelected = scheme.primaryContainer;
         for (final channel in [
           (selectedBacking.r, expectedSelected.r),
           (selectedBacking.g, expectedSelected.g),
@@ -274,13 +273,13 @@ void main() {
         },
       );
     }
-    testWidgets('$brightness 非媒體保留原日期與帳號前景', (tester) async {
+    testWidgets('$brightness 非媒體的日期與帳號也用主文字色', (tester) async {
       await _pumpControls(tester, brightness: brightness, onMedia: false);
       final context = tester.element(find.text('Day 2'));
       final scheme = Theme.of(context).colorScheme;
       expect(
         tester.widget<Text>(find.text('Day 2')).style!.color,
-        scheme.onSurfaceVariant,
+        scheme.onSurface,
       );
       final icon = find.byIcon(CupertinoIcons.person_crop_circle);
       expect(tester.widget<Icon>(icon).color, isNull);

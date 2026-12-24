@@ -450,7 +450,7 @@ void main() {
 
     expect(find.text('10/1/2026 · 那霸 · 1 天'), findsOneWidget);
     expect(find.textContaining('10/1/2026'), findsNWidgets(2));
-    expect(find.text('9:00 AM - 10:30 AM'), findsOneWidget);
+    expect(find.text('09:00 - 10:30'), findsOneWidget);
   });
 
   for (final user in [

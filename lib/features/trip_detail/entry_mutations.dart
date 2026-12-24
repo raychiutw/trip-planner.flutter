@@ -15,8 +15,10 @@ import '../../api/api_error.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
+import '../../models/day.dart';
 import '../../models/entry.dart';
 import 'trip_providers.dart';
+import 'widgets/entry_duration.dart' show parseClockMinutes;
 
 /// mutation 宣告自己改了什麼;失效表由 [EntryMutations.refreshAfter] 決定。
 enum TripChange { detail, days, notes, segments, entry }
@@ -126,6 +128,17 @@ EntryReorderOutcome planEntryReorder(
   ));
 }
 
+int entryInsertPosition(List<TimelineEntry> timeline, String? startTime) {
+  final start = parseClockMinutes(startTime);
+  if (start == null) return timeline.length;
+  final later = timeline.indexWhere(
+    (entry) => (parseClockMinutes(entry.startTime) ?? -1) > start,
+  );
+  return later < 0 ? timeline.length : later;
+}
+
+enum EntryRelocation { done, orderNotUpdated }
+
 /// 交通重算的 per-trip 狀態。
 @immutable
 class TravelRecomputeState {
@@ -197,7 +210,7 @@ class EntryMutations extends Notifier<TravelRecomputeState> {
         changed: <TripChange>{TripChange.days, TripChange.segments},
         scopes: <int?>[...dayNums],
       ),
-      EntryMutation.deleted || EntryMutation.added => (
+      EntryMutation.deleted || EntryMutation.added || EntryMutation.copied => (
         changed: <TripChange>{TripChange.days, TripChange.segments},
         scopes: <int?>[dayNum],
       ),
@@ -207,11 +220,7 @@ class EntryMutations extends Notifier<TravelRecomputeState> {
           TripChange.entry,
           TripChange.segments,
         },
-        scopes: <int?>[null],
-      ),
-      EntryMutation.copied => (
-        changed: <TripChange>{TripChange.days},
-        scopes: <int?>[],
+        scopes: <int?>[dayNum],
       ),
       EntryMutation.poiUpdated => (
         changed: <TripChange>{TripChange.days, TripChange.entry},
@@ -222,10 +231,85 @@ class EntryMutations extends Notifier<TravelRecomputeState> {
         scopes: <int?>[],
       ),
     };
+    if (mutation == EntryMutation.updated) {
+      refreshAfter({TripChange.days, TripChange.entry}, entryId: entryId);
+    }
     for (final scope in effects.scopes) {
       await recomputeTravel(dayNum: scope);
     }
     refreshAfter(effects.changed, entryId: entryId);
+  }
+
+  Future<EntryRelocation> relocate({
+    required bool copy,
+    required List<TripDay> days,
+    required TimelineEntry entry,
+    required TripDay target,
+    ({String start, String end})? time,
+  }) async {
+    final repository = ref.read(tripRepositoryProvider);
+    final others = [
+      for (final other in target.timeline)
+        if (copy || other.id != entry.id) other,
+    ];
+    final position = entryInsertPosition(
+      others,
+      time?.start ?? entry.startTime,
+    );
+    if (!copy) {
+      final outcome = planEntryReorder(
+        {for (final day in days) day.id: day.timeline},
+        entryId: entry.id,
+        targetDayId: target.id,
+        targetPosition: position,
+      );
+      final EntryReorderPlan plan;
+      switch (outcome) {
+        case EntryReorderRejected(:final reason):
+          throw Exception('停留點位置已變動：${reason.name}');
+        case EntryReorderPlanned(plan: final planned):
+          plan = planned;
+      }
+      await repository.reorderEntries(
+        tripId: tripId,
+        updates: plan.updates,
+        time: time == null
+            ? null
+            : (entryId: entry.id, start: time.start, end: time.end),
+      );
+      await record(
+        EntryMutation.reordered,
+        dayNums: [
+          for (final day in days)
+            if (plan.affectedDayIds.contains(day.id)) day.dayNum,
+        ],
+      );
+      return EntryRelocation.done;
+    }
+    final copyId = await repository.copyEntry(
+      tripId: tripId,
+      entryId: entry.id,
+      targetDayId: target.id,
+      time: time == null ? null : '${time.start} - ${time.end}',
+    );
+    var result = EntryRelocation.done;
+    if (position < others.length) {
+      final ids = [for (final other in others) other.id]
+        ..insert(position, copyId);
+      try {
+        await repository.reorderEntries(
+          tripId: tripId,
+          updates: [
+            for (final (index, id) in ids.indexed)
+              (id: id, sortOrder: index, dayId: target.id),
+          ],
+        );
+      } on Exception {
+        result = EntryRelocation.orderNotUpdated;
+      }
+    }
+    await record(EntryMutation.copied, dayNum: target.dayNum);
+    return result;
   }
 
   /// 交通重算。**失敗可忽略** —— 主要 mutation 已經成功,交通資料會在下一次

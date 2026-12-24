@@ -27,7 +27,6 @@ import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/app_lock.dart';
-import 'package:tripline/app/router.dart';
 import 'package:tripline/app/app_version.dart';
 import 'package:tripline/features/account/settings/appearance_screen.dart';
 import 'package:tripline/features/account/settings/theme_mode_controller.dart';
@@ -106,6 +105,7 @@ const releaseSmokeTrips = [
     title: '沖繩家族之旅',
     totalDays: 2,
     countries: 'JP',
+    role: 'owner',
   ),
   TripSummary(
     tripId: 'tokyo',
@@ -113,6 +113,7 @@ const releaseSmokeTrips = [
     title: '東京週末旅行',
     totalDays: 1,
     countries: 'JP',
+    role: 'owner',
   ),
 ];
 
@@ -311,6 +312,9 @@ class AppFlowFixture {
         policy: CacheReadPolicy.noStore,
       ),
     ).thenAnswer((_) async => {'accessTokens': <Object>[]});
+    when(() => apiClient.get('/account/stats')).thenAnswer(
+      (_) async => {'tripCount': 2, 'totalDays': 8, 'collaboratorCount': 1},
+    );
     when(
       () => apiClient.get('/account/connected-apps'),
     ).thenAnswer((_) async => {'apps': <Object>[]});
@@ -334,7 +338,7 @@ class AppFlowFixture {
       () => trips.watchDays('okinawa'),
     ).thenAnswer((_) => Stream.value(releaseSmokeDays));
     when(
-      () => trips.fetchDaySummaries('okinawa'),
+      () => trips.fetchDays('okinawa'),
     ).thenAnswer((_) async => releaseSmokeDays);
     when(
       () => trips.watchNotes('okinawa'),
@@ -352,7 +356,7 @@ class AppFlowFixture {
       () => trips.watchDays('tokyo'),
     ).thenAnswer((_) => Stream.value(releaseSmokeTokyoDays));
     when(
-      () => trips.fetchDaySummaries('tokyo'),
+      () => trips.fetchDays('tokyo'),
     ).thenAnswer((_) async => releaseSmokeTokyoDays);
     when(
       () => trips.watchNotes('tokyo'),
@@ -388,8 +392,13 @@ class AppFlowFixture {
     );
     when(expense.fetchCurrencies).thenAnswer(
       (_) async => const [
-        CurrencyOption(code: 'JPY', name: '日圓', decimals: 0),
-        CurrencyOption(code: 'TWD', name: '新台幣', decimals: 0),
+        CurrencyOption(code: 'JPY', name: '日圓', decimals: 0, countries: ['JP']),
+        CurrencyOption(
+          code: 'TWD',
+          name: '新台幣',
+          decimals: 0,
+          countries: ['TW'],
+        ),
       ],
     );
 
@@ -519,20 +528,34 @@ class _FakeTripMapCanvasState extends State<_FakeTripMapCanvas> {
     ),
     child: ColoredBox(
       key: const ValueKey('fake-trip-map-canvas'),
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: const Center(child: Text('Google Map fixture')),
+      color: const Color(0xFFDDE8EC),
+      child: const Center(
+        child: Text(
+          'Google Map fixture',
+          style: TextStyle(color: Color(0xFF2A1F18)),
+        ),
+      ),
     ),
   );
 }
 
-Finder _rootTab(String label) {
-  if (find
-      .byKey(const ValueKey('apple-regular-root-tabs'))
-      .evaluate()
-      .isNotEmpty) {
-    return find.byKey(ValueKey('regular-root-tab-$label'));
+Finder _rootNavigation(String label) => find.byWidgetPredicate(
+  (widget) =>
+      widget.key == const ValueKey('app-sidebar-open') ||
+      widget.key == ValueKey('sidebar-tab-$label') ||
+      widget.key == ValueKey('root-tab-$label'),
+);
+
+Future<Finder> _rootTab(WidgetTester tester, String label) async {
+  final openSidebar = find.byKey(const ValueKey('app-sidebar-open'));
+  if (openSidebar.evaluate().isNotEmpty) {
+    await tester.tap(openSidebar);
+    await tester.pumpAndSettle();
   }
-  return find.byKey(ValueKey('root-tab-$label'));
+  final sidebarTab = find.byKey(ValueKey('sidebar-tab-$label'));
+  return sidebarTab.evaluate().isNotEmpty
+      ? sidebarTab
+      : find.byKey(ValueKey('root-tab-$label'));
 }
 
 typedef AppFlowCapture = Future<void> Function(String name);
@@ -602,7 +625,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.tap(find.byKey(const ValueKey('trip-action-notes')));
   await tester.pumpAndSettle();
   expect(find.text('行程筆記'), findsOneWidget);
-  await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+  await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
   await tester.pumpAndSettle();
 
   await tester.tap(find.byKey(const ValueKey('trip-actions-menu')));
@@ -615,12 +638,22 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
 
   // 行程與地圖之間改由 root tab 進出（兩顆重複的 bar button 已移除）。
-  await tester.tapAt(tester.getCenter(_rootTab('地圖')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '地圖')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('fake-trip-map-canvas')), findsOneWidget);
   expect(find.byKey(const ValueKey('trip-map-day-selector')), findsOneWidget);
   expect(find.text('全部'), findsOneWidget);
-  expect(tester.widget<PageView>(find.byType(PageView)).pageSnapping, isFalse);
+  final stopCards = find.byKey(const ValueKey('trip-map-stop-cards'));
+  if (tester.view.physicalSize.width / tester.view.devicePixelRatio >= 720) {
+    expect(stopCards, findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+  } else {
+    expect(stopCards, findsNothing);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).pageSnapping,
+      isFalse,
+    );
+  }
   await captureState('map-tripline-poi');
   tester
       .widget<GestureDetector>(
@@ -636,7 +669,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('trip-map-day-1')));
   await tester.pumpAndSettle();
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   expect(
     find.byKey(const ValueKey('trip-timeline-view-day-selector')),
@@ -647,7 +680,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsOneWidget);
   await captureState('trip-picker');
-  await tester.tap(find.text('取消'));
+  await tester.tap(find.byTooltip('取消'));
   await tester.pumpAndSettle();
 
   await tester.tap(find.byKey(const ValueKey('account-avatar-button')));
@@ -700,13 +733,13 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('首里城'), findsOneWidget);
 
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   expect(find.byKey(const ValueKey('my-bots-empty')), findsOneWidget);
   await captureState('bot');
 
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   await tester.tap(await _revealTripPicker(tester));
   await tester.pumpAndSettle();
@@ -753,7 +786,7 @@ Future<void> runAppOwnedReleaseFlow(
     Tristate.isTrue,
   );
 
-  await tester.tapAt(tester.getCenter(_rootTab('地圖')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '地圖')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('fake-trip-map-canvas')), findsOneWidget);
   expect(find.byKey(const ValueKey('global-trip-map-okinawa')), findsOneWidget);
@@ -764,7 +797,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('global-trip-map-tokyo')), findsOneWidget);
 
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   expect(find.text('東京週末旅行'), findsWidgets);
   expect(find.byKey(const ValueKey('day-pill-1')), findsOneWidget);
@@ -776,7 +809,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('東京車站'), findsOneWidget);
 
-  await tester.tapAt(tester.getCenter(_rootTab('收藏')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '收藏')));
   await tester.pump();
   fixture.favoritesStream.add(releaseSmokeFavorites);
   await tester.pumpAndSettle();
@@ -796,15 +829,15 @@ Future<void> runAppOwnedReleaseFlow(
   // 只等 Flutter 幀；鍵盤仍佔住 viewInsets 時 root tab bar 不在樹上。
   await _pumpUntil(
     tester,
-    () => _rootTab('收藏').evaluate().isNotEmpty,
+    () => _rootNavigation('收藏').evaluate().isNotEmpty,
     reason: '收鍵盤後 root tab bar 未回到畫面（IME 仍佔住 viewInsets）',
     timeout: const Duration(seconds: 10),
   );
   await tester.pumpAndSettle();
 
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
-  await tester.tapAt(tester.getCenter(_rootTab('收藏')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '收藏')));
   await tester.pumpAndSettle();
   await _revealFavoritesSearch(tester);
   final favoritesSearch = find.byKey(const ValueKey('favorites-search-input'));
@@ -850,7 +883,7 @@ Future<void> runAppOwnedReleaseFlow(
   fixture.pendingCountStream.add(1);
   await tester.pumpAndSettle();
   expect(find.text('1 筆變更待同步'), findsOneWidget);
-  expect(_rootTab('收藏'), findsOneWidget);
+  expect(_rootNavigation('收藏'), findsOneWidget);
   await captureState('offline');
 
   fixture.pendingCountStream.add(0);
@@ -858,7 +891,7 @@ Future<void> runAppOwnedReleaseFlow(
   await tester.pumpAndSettle();
   expect(find.text('載入失敗'), findsOneWidget);
   expect(find.text('無法取得收藏清單，請檢查網路後再試一次。'), findsOneWidget);
-  expect(_rootTab('收藏'), findsOneWidget);
+  expect(_rootNavigation('收藏'), findsOneWidget);
   await captureState('error');
 
   await tester.tap(find.text('重試'));
@@ -942,6 +975,7 @@ class TripMapCanvasEvidence {
         onMapStyleApplied: config.onMapStyleApplied,
         onTap: config.onTap,
         onGooglePoiSelected: config.onGooglePoiSelected,
+        claimsGestures: config.claimsGestures,
         mapKey: config.mapKey,
       ),
     ),
@@ -1039,7 +1073,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
   /// 從媒體回到文字內容，開筆記與帳號後再回地圖；Day 與 branch 狀態不能遺失。
   Future<void> notesAndAccountScenes(String appearance) async {
-    await tester.tapAt(tester.getCenter(_rootTab('行程')));
+    await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
     await tester.pumpAndSettle();
     if (find.byType(TripsListScreen).evaluate().isNotEmpty) {
       await tester.tap(find.text('沖繩家族之旅').first);
@@ -1055,7 +1089,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
     await tester.pumpAndSettle();
     expect(find.text('行程筆記'), findsOneWidget);
     await scene('$appearance/notes-after-map');
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+    await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
     await tester.pumpAndSettle();
     _expectSelectedDaySemantics('第 2 天，共 2 天');
     expect(find.text('首里城'), findsOneWidget);
@@ -1089,11 +1123,11 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await _signInFromWelcome(tester, fixture, captureState: (_) async {});
   await scene('light/trips-list');
 
-  // 行程卡「⋯」與長按開同一份錨定玻璃選單；選「共編」只推一個 route（一次 callback）。
+  // 行程卡「⋯」是完整選單，長按從同一個位置展開常用的幾項；選「共編」只推一個 route（一次 callback）。
   await tripCardMenuScene('light/trip-card-menu');
   await tester.longPress(find.text('沖繩家族之旅').first);
   await tester.pumpAndSettle();
-  _expectTripCardMenu(present: true);
+  _expectTripCardMenu(present: true, held: true);
   await scene('light/trip-card-long-press-menu');
   await tester.tap(find.byKey(const ValueKey('trip-menu-collab-okinawa')));
   await tester.pumpAndSettle();
@@ -1174,13 +1208,13 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsOneWidget);
   await scene('light/map-trip-picker');
-  await tester.tap(find.text('取消'));
+  await tester.tap(find.byTooltip('取消'));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('trip-picker-sheet')), findsNothing);
 
   await notesAndAccountScenes('light');
 
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   await scene('light/bot');
@@ -1225,7 +1259,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await _openMapTab(tester, mapEvidence);
   await scene('dark/map');
   await notesAndAccountScenes('dark');
-  await tester.tapAt(tester.getCenter(_rootTab('Bot')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, 'Bot')));
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('bot-connect-new')), findsOneWidget);
   await scene('dark/bot');
@@ -1237,7 +1271,7 @@ Future<void> runAppOwnedVisualEvidenceFlow(
 
 /// 回到行程列表：行程 branch 保留著時間軸時先按返回。
 Future<void> _openTripsList(WidgetTester tester) async {
-  await tester.tapAt(tester.getCenter(_rootTab('行程')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '行程')));
   await tester.pumpAndSettle();
   final timelineBack = find.byKey(const ValueKey('trip-timeline-back'));
   if (timelineBack.evaluate().isNotEmpty) {
@@ -1356,7 +1390,7 @@ Future<void> _openMapTab(
   WidgetTester tester,
   TripMapCanvasEvidence mapEvidence,
 ) async {
-  await tester.tapAt(tester.getCenter(_rootTab('地圖')));
+  await tester.tapAt(tester.getCenter(await _rootTab(tester, '地圖')));
   await tester.pumpAndSettle();
   await _pumpUntil(
     tester,
@@ -1370,7 +1404,7 @@ Future<void> _openMapTab(
   expect(find.byKey(const ValueKey('trip-map-day-selector')), findsOneWidget);
   expect(find.byKey(const ValueKey('tripline-poi-accessory')), findsOneWidget);
   expect(find.byKey(const ValueKey('trip-map-locate-button')), findsOneWidget);
-  expect(_rootTab('地圖'), findsOneWidget);
+  expect(_rootNavigation('地圖'), findsOneWidget);
 }
 
 Future<void> _openAccountSheet(WidgetTester tester) async {
@@ -1431,8 +1465,14 @@ Future<void> _pumpUntil(
   }
 }
 
-void _expectTripCardMenu({required bool present}) {
-  for (final action in ['share', 'collab', 'health', 'export', 'delete']) {
+void _expectTripCardMenu({required bool present, bool held = false}) {
+  for (final action in [
+    'share',
+    'collab',
+    'health',
+    if (!held) 'export',
+    'delete',
+  ]) {
     expect(
       find.byKey(ValueKey('trip-menu-$action-okinawa')),
       present ? findsOneWidget : findsNothing,

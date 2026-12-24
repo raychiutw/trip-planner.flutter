@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../app/adaptive.dart';
 import '../theme/tokens.dart';
 import 'tp_action_item.dart';
+import 'tp_form.dart' show TpFormRowLayout;
 import 'tp_tap_target.dart';
 
 const _compactChevronSize = 12.0;
@@ -23,6 +24,7 @@ class TpPickerField<T extends Object> extends StatelessWidget {
     required this.onChanged,
     this.sheetTitle,
     this.compact = false,
+    this.grouped = false,
     this.placeholder = '未選擇',
   });
 
@@ -36,6 +38,9 @@ class TpPickerField<T extends Object> extends StatelessWidget {
 
   /// true 時只畫「目前值 + 上下箭頭」(行內用,不畫標籤與外框);語意仍朗讀 [label]。
   final bool compact;
+
+  /// true 時是 `TpFormSection` 卡片裡的一列：不畫外框，整列可點。
+  final bool grouped;
 
   /// 沒有可顯示的目前值時的文字。
   final String placeholder;
@@ -53,7 +58,7 @@ class TpPickerField<T extends Object> extends StatelessWidget {
           ),
       ],
     );
-    if (picked != null) onChanged?.call(picked);
+    if (picked != null && context.mounted) onChanged?.call(picked);
   }
 
   @override
@@ -69,6 +74,17 @@ class TpPickerField<T extends Object> extends StatelessWidget {
       minWidth: TpSpacing.tapMin,
       child: compact
           ? _compactRow(theme, enabled, current)
+          : grouped
+          ? TpFormRowLayout(
+              label: label,
+              value: current ?? placeholder,
+              enabled: enabled,
+              trailing: Icon(
+                CupertinoIcons.chevron_up_chevron_down,
+                size: _fieldChevronSize,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            )
           : _fieldRow(theme, enabled, current),
     );
   }
@@ -82,9 +98,9 @@ class TpPickerField<T extends Object> extends StatelessWidget {
         children: [
           Text(
             current ?? placeholder,
-            style: theme.textTheme.bodyMedium?.copyWith(
+            style: theme.textTheme.bodyLarge?.copyWith(
               color: !enabled
-                  ? scheme.onSurface.withAlpha(TpDisabled.contentAlpha)
+                  ? scheme.onSurfaceVariant
                   : current == null
                   ? scheme.onSurfaceVariant
                   : scheme.primary,

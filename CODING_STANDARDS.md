@@ -98,6 +98,8 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 2. **edge block page** — 2xx（非 204）但 `Content-Type` 含 `text/html` 視為 CDN 攔截頁（`ApiClient._isEdgeBlockPage`），重試條件與 429 相同。重送後仍是 block page → 丟 `ApiError(code: 'SYS_UPSTREAM_UNAVAILABLE')`，`status` 是原本那個 2xx。
 3. **Bearer 401** — `auth.useBearer` 且 `_bearerSource.refresh()` 回 true 才重送，**不分 method**：一般 `POST`／`PATCH`／`DELETE` 一樣會被重送一次。`refresh()` 回 false → 直接丟 `ApiError(401)`。
 
+例外：`delete(..., resend: false)`（body 帶密碼的移除登入）換 token、校正時差後都不重送，由使用者再試一次。
+
 - SSE 串流版 `_getTextStream()` 走同一份決策；遇 429／攔截頁要先釋放回應串流再等待。改決策時驗證一般請求與 SSE 兩個站點。
 - `ApiClient` 統一將 429 轉 `ApiError` 並保留 `Retry-After`（註冊等不重送的 429 要告訴使用者等多久），將攔截頁轉 `SYS_UPSTREAM_UNAVAILABLE`。
 - 429／edge block **不重送 mutation**（`test/api/api_client_test.dart:228`、`:358`）；Bearer 401 refresh 則會。「mutation 絕不 retry」是錯的說法，不要寫進註解或文件。
@@ -171,12 +173,13 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 
 - Widget 取色只走 `Theme.of(context).colorScheme`。
 - **不得直接引用 `TpSystemColorsLight` / `TpSystemColorsDark`**（`lib/theme/tokens.dart:4`、`:37`）。這兩組常數只供 `AppTheme` 工廠建立 Light／Dark／High Contrast 三套主題（`lib/theme/app_theme.dart:14-16`）。
-- 柔褐 tint 是唯一品牌強調色，且**只上前景** —— 文字、字符、選取指示。除下列登記例外，不得把 tint 畫成框線或選取膠囊的底色；膠囊本身走中性語意層，tint 上在字符與標籤。
-  - **登記例外（僅此五項，不得擴大）**：① `TpChip`（`lib/ui/tp_chip.dart`）選中態用 `primaryContainer` 填色加 `primary` 邊框，這是使用者決定保留的設計，未選用中性 `surfaceContainerHigh` 加 `outlineVariant`；其他元件的選取膠囊仍須走中性層。② `TpTapTarget`（`lib/ui/tp_tap_target.dart`）的鍵盤焦點框用 `primary` 2pt 外框，只在鍵盤操作時出現，屬焦點指示而非選取表達。③ `TpBrandHero`（`lib/ui/tp_brand_hero.dart`）是內容層的品牌區塊（#1879，依 HIG Branding 2026-09：品牌色放在會捲動的內容層，不放控制項），底色用 `primaryContainer` → `tintSubtle` 漸層、狀態格用 `tintFill` 實心；#1879 的其他內容層品牌區塊（每日色卡、行程色帶卡）在此項下逐一補登：每日色卡（`lib/features/trip_detail/widgets/day_card.dart`，底色同一組漸層、Day 序號方塊用 `tintFill` 實心，#1883）、行程色帶卡（`lib/features/trips/trip_card.dart` 上半部色帶，已結束改中性 `surfaceContainerHigh`）、行程一覽空狀態卡（`lib/features/trips/trips_list_screen.dart`）用同一組漸層；標題列、tab bar、列表列不得比照。④ 日期選擇器（`TpHorizontalSelector`，行程頁 Day 列與地圖 Day 列共用，`lib/ui/tp_glass_surface.dart` 的 date selector 配對）選中底用淡柔褐：一般 `primaryContainer`、提高對比／降低透明度改為 `primaryContainer` 疊在軌道色上的不透明色、地圖媒體背景上為深色 `tintBackground` 疊 `secondary` 的不透明色，前景維持柔褐（owner 2026-12-22 決定，對齊原型 A2-map 與 Web）；root tab bar（`TpNavigationGlassTabBar`，同檔）選中膠囊同樣是淡柔褐：一般、提高對比與降低透明度都是 `primaryContainer` 疊 `surface` 的不透明色、地圖媒體背景上同日期選擇器，字符與標籤柔褐、選中標籤對底 ≥4.5（owner 2026-12-22）；其他選取膠囊仍走中性層。⑤ 行程時間軸 rail（`lib/features/trip_detail/widgets/timeline_entry_tile.dart`）：連接線用 `primaryContainer`、節點空心（`surface` 底＋`tintFill` 2pt 外框，序號 `onPrimaryContainer`），整條 rail 不讀出，屬內容層的品牌結構線（owner 確認併入 #1883）；停留點卡、列表列與其他卡片不得比照畫柔褐框線。
-- sheet 子樹的 `colorScheme` 由 `lib/app/adaptive.dart` 的兩個共用 host（compact `GlassModalSheetScaffold`、regular `GlassContainer`）各換成一次 `AppTheme.elevated(...)`（深色 palette 三階上移一階、淺色不變，`lib/theme/app_theme.dart`）。sheet 內的畫面照常取 `colorScheme.surface`／`surfaceContainerLow`，**不得**自己再算 elevated 色、再包一層 `AppTheme.elevated` 或寫死 `#1C1C1E`；sheet 以外的畫面不得引用 `AppTheme.elevated`。
+- 柔褐是唯一品牌色相，色票與用途以 `DESIGN.md` §4.3 為準。`colorScheme.primary` 是文字與圖示用的深一階，`colorScheme.tintFill` 是主要按鈕、開關與選中框線的實底；選中底一律 `primaryContainer`、字 `primary`。
+- 分類色只用 `colorScheme.tone(TpTone…)`（`lib/theme/tokens.dart`）：柔褐、焦糖、深可可；地點類型走 `TpTone.forPoiType`，另要有圖示或文字。每日色卡、行程色帶與 `TpBrandHero` 用實色 `heroSurface`，標題列、tab bar、列表列不得比照。行程時間軸連接線用 `primaryContainer`、節點空心；卡片不加左邊框或左側色條。
+- sheet 與頁面同一組色票：底色 `surface`、卡片 `surfaceContainerLow`。面板材質由 `lib/app/adaptive.dart` 的兩個共用 host 套 `tpSheetGlassSettings`，畫面不得自己再換色。
+- 不用純白與純黑。紅色（`error`／`errorContainer`）只用於錯誤、刪除類動作與緊急聯絡；成功與提醒用柔褐色階加圖示，不用綠、橘。由 `test/flows/hig_scene_look*_test.dart` 逐畫面守門。
 - 唯一的 rainbow 例外是地圖逐日 pin／route 的 `kDayPinPalette`（`lib/features/map/map_style.dart:16`），取色一律經 `dayPinColor(dayNum)`（同檔 `:34`），不得自行 index。這是資料視覺化，不是 UI 分類色 —— 停留點卡片、收藏、設定列都不得靠彩色分類。
 - 顏色不得是唯一資訊來源。階層用字重、留白與 separator 建立。
-- 無 gradient 裝飾（例外 ③ 的內容層品牌漸層除外，一律用 `tpBrandGradient`）、無 emoji icon。
+- 無 gradient 裝飾、無 emoji icon。
 
 ### 版面與寬度
 
@@ -194,8 +197,8 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 確認框、action sheet、搜尋列、日期／時間選擇、短暫通知一律重用 `lib/app/adaptive.dart`，不得在 feature 內重寫平台判斷。
 - 標題與動作幾何來自 `TpRootScaffold`（浮動 header）或 `TpAppBar`（固定 bar），不自己建。
 - **以下由 `test/ui/shared_ui_usage_test.dart` 機器強制，Standards 審查不必再看**：`lib/features/**` 不得出現平台 sheet API（`showModalBottomSheet` 等，只有 `lib/app/adaptive.dart` 能碰）、不得出現 `AppBar` 家族、不得讓 `TpRootScrollScaffold` 等已移除符號復活、地圖 SDK 只能從 `lib/features/map/map_canvas_mobile.dart` import。違反會直接紅燈。
-- **唯一例外：`lib/app/app_lock_host.dart`** 位於 Navigator 之上（沒有 Navigator 也沒有 Overlay），`adaptive.dart` 的確認框與 `showAppNotice` 都用不了，所以它自繪提示框與橫幅。其他地方出現自繪確認框一律退回。
-- 破壞性確認一律經 `showAppDestructiveConfirm`（`lib/app/adaptive.dart:249`），不得自己組 `showAppConfirm`；`test/app/destructive_confirm_audit_test.dart` 會阻止呼叫端直接設定 `isDestructive: true`。`source` 參數是必填且有語意：
+- **唯一例外：`lib/app/app_lock_host.dart`** 位於 Navigator 之上（沒有 Navigator 也沒有 Overlay），`adaptive.dart` 的確認框與 `showAppNotice` 都用不了，所以它直接用 `TpAlertDialog`（`lib/ui/tp_dialog.dart`）並自繪橫幅。其他地方出現自繪確認框一律退回。
+- 破壞性確認一律經 `showAppDestructiveConfirm`（`lib/app/adaptive.dart:262`），不得自己組 `showAppConfirm`；`test/app/destructive_confirm_audit_test.dart` 會阻止呼叫端直接設定 `isDestructive: true`。`source` 參數是必填且有語意：
   - `TpDestructiveConfirmSource.menu` —— 從 `TpMoreMenuButton`（`lib/ui/tp_more_menu.dart`）選單選中，確認走 action sheet
   - `TpDestructiveConfirmSource.direct` —— 左滑刪除、列上按鈕這類直接觸發，確認走 alert
   - 同一個動作同時掛在選單與左滑上時，`source` 由呼叫端各自傳，不得在 helper 內寫死（`lib/app/irreversible_action.dart:12`）
@@ -237,15 +240,13 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 
 ### 材質語意
 
-- 導覽材質只有兩種語意，由 `TpNavigationGlassRecipe`（`lib/ui/tp_glass_surface.dart:6`）表達：
-  - `regular` —— 底下是文字內容
-  - `platformView` —— 底下是平台視圖（地圖圖磚），走媒體暗化層
-- 一般態沿用 liquid_glass_widgets 1.29.0 `GlassThemeData.ios27()` 的公開 theme 與材質預設，不保留舊 shader 的光照、色散、折射率或 blur 校準；明文偏離只有 `DESIGN.md` §16.2 記錄的項目 —— 四項 #319 真機決策：導覽玻璃 `fresnelStrength` 上限 0.5（`tpNavigationFresnelStrength`，ios27 預設較低時沿用預設）、`lightIntensity` 取 theme 預設的 0.35 倍（`tpNavigationLightIntensityScale`）、深色 `edgeAbsorption` 0.3（`tpNavigationDarkEdgeAbsorption`，淺色維持預設）與選單面板的 `tpMenuGlassSettings`（veil 與 blur）；以及導覽玻璃 blur 10（`tpNavigationGlassBlur`，ios27 預設 0.6）。遮蔽帶的 `ProgressiveBlur` maxSigma／falloff 與淡出延伸只住在 `TpRootBandMaterial`（`lib/ui/tp_root_scaffold.dart`），帶狀遮蔽一律走 `TpRootScaffold` 與 `TpRootPinnedAccessoryBand`，feature 不自組 `ProgressiveBlur`／`GlassScrollEdgeEffect`。**媒體暗化 alpha、Fresnel、光照強度、rim 暗化與選單配方都只能住在共用 `tp_glass_surface.dart` 的設定函式**（`lib/ui/tp_glass_surface.dart`）。feature 與各 chrome 元件不得自己 `LiquidGlassSettings(...)` —— 由 `test/ui/shared_ui_usage_test.dart` 機器強制。
-- 選單面板（`GlassMenu.settings`）一律用 `tpMenuGlassSettings`，不得直接改用 `tpNavigationGlassSettings`。選單保留 blur 24 與獨立不透明容器降級；依 `DESIGN.md` §16.2 的參考圖決策，深色共用導覽玻璃底色，淺色保留白色 72%，不得在 feature 額外加白膜。
-- `platformViewBackdrop` 只表示「底下是平台視圖」的相容合成路徑（`lib/ui/tp_glass_surface.dart:241`、`:262`、`:282`），它決定 backdrop 怎麼合成與要不要上暗化層 —— **不代表「內容是不是文字」**，也不是可讀性的開關。判準是底層 widget，不是內容型別：由 `TpMediaBackdropScope`（`lib/ui/tp_glass_surface.dart`）宣告一次 —— root shell 依目前分支是不是 `/map`、行程地圖畫面自己宣告 `true`、root 地圖的空／載入／錯誤狀態蓋回 `false` —— header、帶狀遮蔽、bottom accessory、root tab bar 各自讀 scope，不手傳 bool、不用 tab 索引猜（守門測試在 `test/ui/shared_ui_usage_test.dart`）。
-- 玻璃上的字符與文字走 `tpBarForeground(context, onMedia:)`（`lib/ui/tp_glass_surface.dart:121`），**不得用 app 的明暗模式判斷** —— 地圖圖磚在深色模式下仍是亮的。
-  導覽玻璃語意組裝靠 `IconTheme`／`DefaultTextStyle` 往下傳前景，但 theme 的 `textTheme` 每個字階都自帶 `onSurface`：玻璃上的 `Text` 一旦指定 `textTheme.xxx` 作 style，就會蓋掉媒體前景（#319 淺色地圖標題黑字）。要用字階就明確帶回 bar 前景（`IconTheme.of(context).color`，`lib/features/trips/trip_title_button.dart`）。行程標題仍是目前行程資訊，單一行程停用的只是切換，不可讓它的資訊前景跟著按鈕停用態降淡；一般停用動作照常降階。可讀性回歸檢查最終渲染的文字色，不只讀 widget 或按鈕 style（現行手法是讀 `RenderParagraph` 的有效 style，`test/ui/tp_map_controls_legibility_test.dart`）。
-  媒體上的日期選擇器依 ADR-0004 可讀性更正，軌道維持 `tpMediaControlBackground` 的 70% 中性底配不透明 `onSurface`（選中 Day 的淡柔褐底見「取色」例外 ④）。帳號與定位依後續透明度更正，使用共用 `tpMediaIconGlassSettings` 的 45% 黑色填色配 `tpBarForeground`，圖示須對實際合成背景達 3:1。承載文字的膠囊（行程下拉、底部景點）用 `tpMediaTextGlassSettings`，底色與日期選擇器同為 `tpMediaControlBackground`，文字須對實際合成背景達 4.5:1（#716）。各項均保留獨立不透明降級。這些是產品色彩策略，不改其他媒體表面的 35% 暗化或 shader 光學參數。
+- 導覽材質只有一份 `tpNavigationGlassSettings`（`lib/ui/tp_glass_surface.dart`）：底色 `colorScheme.glass` 跟著 App 深淺，地圖上與其他頁面相同，不另外暗化。選單用 `tpMenuGlassSettings`、sheet 用 `tpSheetGlassSettings`。
+- 一般態沿用 liquid_glass_widgets 1.29.0 `GlassThemeData.ios27()` 的公開 theme 與材質預設，不保留舊 shader 的光照、色散、折射率或 blur 校準；明文偏離只有 `DESIGN.md` §16.2 記錄的項目 —— 四項 #319 真機決策：導覽玻璃 `fresnelStrength` 上限 0.5（`tpNavigationFresnelStrength`，ios27 預設較低時沿用預設）、`lightIntensity` 取 theme 預設的 0.35 倍（`tpNavigationLightIntensityScale`）、深色 `edgeAbsorption` 0.3（`tpNavigationDarkEdgeAbsorption`，淺色維持預設）與選單面板的 `tpMenuGlassSettings`（veil 與 blur）；以及導覽玻璃 blur 10（`tpNavigationGlassBlur`，ios27 預設 0.6）。遮蔽帶的 `ProgressiveBlur` maxSigma／falloff 與淡出延伸只住在 `TpRootBandMaterial`（`lib/ui/tp_root_scaffold.dart`），帶狀遮蔽一律走 `TpRootScaffold` 與 `TpRootPinnedAccessoryBand`，feature 不自組 `ProgressiveBlur`／`GlassScrollEdgeEffect`。**玻璃底色、Fresnel、光照強度、rim 暗化與選單配方都只能住在共用 `tp_glass_surface.dart` 的設定函式**（`lib/ui/tp_glass_surface.dart`）。feature 與各 chrome 元件不得自己 `LiquidGlassSettings(...)` —— 由 `test/ui/shared_ui_usage_test.dart` 機器強制。
+- 選單面板（`GlassMenu.settings`）一律用 `tpMenuGlassSettings`，不得直接改用 `tpNavigationGlassSettings`。選單保留 blur 24 與獨立不透明容器降級，底色與導覽玻璃同色系但更不透明，不得在 feature 額外加白膜。
+- `platformViewBackdrop` 只表示「底下是平台視圖」的相容合成路徑，它只決定 backdrop 怎麼合成 —— **不代表「內容是不是文字」**，也不是可讀性的開關。判準是底層 widget，不是內容型別：由 `TpMediaBackdropScope`（`lib/ui/tp_glass_surface.dart`）宣告一次 —— root shell 依目前分支是不是 `/map`、行程地圖畫面自己宣告 `true`、root 地圖的空／載入／錯誤狀態蓋回 `false` —— header、帶狀遮蔽、bottom accessory、root tab bar 各自讀 scope，不手傳 bool、不用 tab 索引猜（守門測試在 `test/ui/shared_ui_usage_test.dart`）。
+- 玻璃上的字符與文字走 `tpBarForeground(context)`／`tpBarSecondaryForeground(context)`（`lib/ui/tp_glass_surface.dart`）。
+  導覽玻璃語意組裝靠 `IconTheme`／`DefaultTextStyle` 往下傳前景，但 theme 的 `textTheme` 每個字階都自帶 `onSurface`：玻璃上的 `Text` 一旦指定 `textTheme.xxx` 作 style，就會蓋掉所在 bar 的前景。要用字階就明確帶回 bar 前景（`IconTheme.of(context).color`，`lib/features/trips/trip_title_button.dart`）。行程標題仍是目前行程資訊，單一行程停用的只是切換，不可讓它的資訊前景跟著按鈕停用態降淡；一般停用動作照常降階。可讀性回歸檢查最終渲染的文字色，不只讀 widget 或按鈕 style（現行手法是讀 `RenderParagraph` 的有效 style，`test/ui/tp_map_controls_legibility_test.dart`）。
+  地圖上承載文字與圖示的控制項，對白、黑圖磚的實際合成背景都須達 4.5:1，並保留獨立不透明降級。
 - 玻璃只用於功能層：root tab bar、浮動 header、bottom accessory、sheet、選單。內容層一律實色 grouped surface。停留點卡、備選 POI 卡、設定 group 不套 glass。不得 glass 內巢狀 glass。
 
 ### 鍵盤
@@ -286,21 +287,21 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 選單項目(`TpMoreMenuButton`)一律要 `icon`;action sheet 專用項目一律**不給** `icon`(給了也畫不出來,見 `lib/ui/tp_action_item.dart:22`)。
 - 快捷動作(`TpMoreMenuButton.quickActions`)同樣一律要 `icon`,短文字的完整名稱以 `semanticLabel` 補齊(「共編」→「共編設定」);顏色、停用、選取與去重都沿用清單項目的同一套規則,不另寫。
 - **值選項不給 `icon`**:地區、分類、排序、成員角色這類互斥的「目前值」只用 `selected` 勾選標示(`lib/features/favorites/explore/explore_screen.dart` 的 `_regionPill`、`lib/features/trips/trips_list_screen.dart` 的 `_buildSortMenuAction`)。同一組內要一致 —— 不能有的值有字符、有的沒有。動作才配 `icon`,且同一動作全 App 同一字符:分享 `share`、共編 `person_2`、AI 相關 `sparkles`、匯出 `square_arrow_down`、異動紀錄 `clock`。
-- 內容卡與內容列上的「⋯」用 `TpMoreMenuButton(plain: true)`(`lib/ui/tp_more_menu.dart`),長按同一張卡以 `TpMoreMenuController.open` 開同一份選單;適用行程卡、收藏卡、停留點卡、共編成員列、分享連結列與筆記列。feature 不得自組 `IconButton` 開 `showAppActionSheet` 當卡片選單;也不得為了有東西可錨定而放看不見但可聚焦的空按鈕 —— 沒有動作的對象就不放入口。
+- 內容卡與內容列上的「⋯」用 `TpMoreMenuButton(plain: true)`(`lib/ui/tp_more_menu.dart`),長按同一張卡以 `TpMoreMenuController.open` 開同一份選單;適用行程卡、收藏卡、停留點卡、共編成員列與分享連結列。feature 不得自組 `IconButton` 開 `showAppActionSheet` 當卡片選單;也不得為了有東西可錨定而放看不見但可聚焦的空按鈕 —— 沒有動作的對象就不放入口。
 - 自訂觸發器(`triggerBuilder`)可以是 chip 等需要 `Material` 的元件;overlay 內的複本由 `TpMoreMenuButton` 固定成頁面觸發器的尺寸並提供透明 `Material`,feature 不必自己包。
 - 破壞性項目放在 `actions` 陣列尾端,且 `dividerBefore: true`(`lib/features/trips/trips_list_screen.dart:666`、`lib/features/trips/collab/collab_screen.dart:230`、`lib/features/favorites/favorites_screen.dart:469`)。
-- 圖示走 `CupertinoIcons`。`Icons.*`(Material)只在沒有對應 Cupertino 符號時使用(現存例外:分享連結「撤銷」的 `Icons.link_off_outlined`,Cupertino 沒有 link-off;`travel_pill.dart` 的交通工具圖示〔步行、開車、計程車、公車、火車、電車、飛機、船、單車、路線〕,Cupertino 沒有成套對應,整組維持 Material 以免同一排風格混用;root tab bar 的 Bot 分頁用 `Icons.smart_toy_outlined`／`Icons.smart_toy`〔`root_tabs.dart`〕、筆記列「交還 Bot 維護」選單與「Bot 維護」標記用 `Icons.smart_toy_outlined`〔`trip_notes_screen.dart`〕,Cupertino 沒有機器人符號)。`test/ui/material_residue_guard_test.dart` 守住已收斂的檔案與例外清單。進度指示器一律 `CircularProgressIndicator.adaptive()`。**`CheckboxListTile` 登記為例外**（匿名分享建立與編輯、註冊隱私同意、開發者應用 scopes 共 4 處）：iOS 對應的 Switch 是即時生效的開／關，會把「我同意」或「勾選項目」變成設定開關，語意不同，故維持核取方塊；其餘多選列表改走圓形選取。
+- 圖示走 `CupertinoIcons`。`Icons.*`(Material)只在沒有對應 Cupertino 符號時使用(現存例外:分享連結「撤銷」的 `Icons.link_off_outlined`,Cupertino 沒有 link-off;`travel_pill.dart` 的交通工具圖示〔步行、開車、計程車、公車、火車、電車、飛機、船、單車、路線〕,Cupertino 沒有成套對應,整組維持 Material 以免同一排風格混用;root tab bar 的 Bot 分頁用 `Icons.smart_toy_outlined`／`Icons.smart_toy`〔`root_tabs.dart`〕,Cupertino 沒有機器人符號;地點類型圖示的餐飲用 `Icons.restaurant`〔`poi_type_badge.dart`〕,Cupertino 沒有餐具符號)。`test/ui/material_residue_guard_test.dart` 守住已收斂的檔案與例外清單。進度指示器一律 `CircularProgressIndicator.adaptive()`。**`CheckboxListTile` 登記為例外**（匿名分享建立與編輯、註冊隱私同意、開發者應用 scopes 共 4 處）：iOS 對應的 Switch 是即時生效的開／關，會把「我同意」或「勾選項目」變成設定開關，語意不同，故維持核取方塊；其餘多選列表改走圓形選取。
 - **Material 控制項改走 Tp 元件**(`lib/ui/`;`test/ui/material_residue_guard_test.dart` 守住全 `lib/` 不得再出現原生版本):
 
   | 不得使用 | 改用 | 備註 |
   | --- | --- | --- |
   | `Checkbox` | `TpSelectionCircle` | 選取模式的圓形勾選,語意 checked,點擊區 44pt |
-  | `FilterChip`／`ChoiceChip`／`ActionChip` | `TpChip` | 選中以 `primaryContainer` 填色加 `primary` 邊框(見「取色與視覺階層」登記例外),無勾選圖示 |
-  | 唯讀資訊標籤(狀態、數量、時間、分類)拿 `TpChip(onPressed: null)` 充數 | `TpTag` | 非互動:語意為純文字(非 button、無停用狀態)、文字不降透明度、可換行;`emphasized: true` 為重點(`primaryContainer` 底、無 `primary` 邊框)。可點或可選取才用 `TpChip` |
+  | `FilterChip`／`ChoiceChip`／`ActionChip` | `TpChip` | 高 36、點擊區 44;選中以 `primaryContainer` 填色加 1.5pt `tintFill` 邊框,無勾選圖示 |
+  | 唯讀資訊標籤(狀態、數量、時間、分類)拿 `TpChip(onPressed: null)` 充數 | `TpTag` | 非互動:語意為純文字(非 button、無停用狀態)、文字不降透明度、可換行;`emphasized: true` 為重點(`primaryContainer` 底、無 `primary` 邊框);分類標籤給 `tone`。可點或可選取才用 `TpChip` |
   | `SegmentedButton` | `TpSegmentedControl` | 自繪 sliding 樣式(軌道加滑動 thumb),每段 44pt、可聚焦、減少動態效果時 thumb 不滑動,僅限 2~4 項互斥選項 |
   | `DropdownButton`／`DropdownButtonFormField` | `TpPickerField` | 點擊開 action sheet,目前值打勾;行內用 `compact: true`;`value` 不在選項內時顯示 `placeholder` |
   | `LinearProgressIndicator` | `TpProgressBar` | Cupertino 沒有線性進度,以 `colorScheme` 自繪;外層已有標籤或緊鄰文字時 `semanticLabel: null` |
-  | `TpStateView`／衝突解決 sheet 的 `FilledButton` | `TpFilledButton` | 底層 `CupertinoButton`;`tonal: true` 為次要選項 |
+  | 自訂 `styleFrom` 的文字按鈕 | `TpButton` | `size`:`capsule` 44、`inline` 36、`value` 36(日期時間)、`wide` 50(iPad 最寬 360);`role`:`primary`、`secondary`、`destructive`(紅字)、`plain`。沒指定時 `FilledButton`／`OutlinedButton`／`TextButton` 由 theme 給主要膠囊／灰底膠囊／36 膠囊;自帶版面的按鈕才直接用 `tpButtonStyle` |
   | 設定／清單類頁面自組 `Card` | `TpGroupedSurface` | 登入裝置、已連結應用、開發者應用三頁已收斂;錯誤面板用 `color: errorContainer` |
 
   **Tp 控制項的共同契約**：`TpChip`／`TpSelectionCircle`／`TpPickerField`／`TpSegmentedControl` 的點擊、鍵盤焦點（Enter／Space 啟動）、selected／checked／enabled 語意與 44pt 最小點擊區一律走共用的 `TpTapTarget`，不得各自複製 `Semantics`＋`GestureDetector`。停用靠 `onTap == null` 讓語意回報 `enabled: false`，視覺變淡用 `TpDisabled`（`lib/theme/tokens.dart`）的 alpha，不得只靠 `Opacity`＋`IgnorePointer`。動畫在 `MediaQuery.disableAnimationsOf` 為 true 時必須關閉，`AnimationController` 的啟停放在 `didChangeDependencies`／`didUpdateWidget`，不在 `build` 內產生副作用。這些元件不得為測試額外開 key 參數，測試以文字或語意定位。
@@ -364,7 +365,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 - 改測試視窗尺寸必須成對還原，兩種寫法擇一，不要混：
   - `tester.view.physicalSize = ...` → 同時設 `tester.view.devicePixelRatio = 1`，並 `addTearDown(tester.view.resetPhysicalSize)` + `addTearDown(tester.view.resetDevicePixelRatio)`（`test/features/shell/app_shell_test.dart:255-258`）。
   - `tester.binding.setSurfaceSize(...)` → `addTearDown(() => tester.binding.setSurfaceSize(null))`（`test/features/trips/trips_list_screen_test.dart:61-64`）。
-- **有 size class 分支的畫面，測試必須覆蓋 compact 與 regular 兩種寬度。** 判定規則只有一條：`appIsRegularSizeClass`（`lib/app/adaptive.dart:802-805`，`width >= 720 && height >= 700`）。既有測試的標準尺寸是 compact `Size(390, 844)`、regular `Size(1024, 768)`（`test/features/shell/app_shell_test.dart:255,278`）。`Size(600, 820)` 仍是 compact（寬度未過 720），不要拿它當 regular。
+- **有 size class 分支的畫面，測試必須覆蓋 compact 與 regular 兩種寬度。** 外殼與右欄用 `AppPaneLayout.forWidth`（`lib/app/right_pane.dart`，只看可用寬度：720 以下、720–1023、1024 以上）；sheet 呈現用 `appIsRegularSizeClass`（`lib/app/adaptive.dart`，`width >= 720 && height >= 700`）。標準尺寸是 compact `Size(390, 844)`、iPad 直向 `Size(834, 1194)`、iPad 橫向 `Size(1194, 834)`。`Size(600, 820)` 仍是 compact（寬度未過 720），不要拿它當 regular。
 
 ### 新增程式碼的測試門檻
 

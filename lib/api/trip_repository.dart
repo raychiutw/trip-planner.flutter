@@ -205,20 +205,15 @@ class TripRepository {
       .map((b) => _one(b, Trip.fromJson));
 
   /// GET /trips/:id/days?all=1（完整 timeline）。
-  Future<List<TripDay>> fetchDays(String id) async => _list(
-    await _client.get(
-      '/trips/${Uri.encodeComponent(id)}/days',
-      query: {'all': '1'},
-    ),
-    TripDay.fromJson,
-  );
-
-  /// GET /trips/:id/days（僅 day 摘要，不含 timeline）。
-  Future<List<TripDay>> fetchDaySummaries(
+  Future<List<TripDay>> fetchDays(
     String id, {
     CacheReadPolicy policy = CacheReadPolicy.cached,
   }) async => _list(
-    await _client.get('/trips/${Uri.encodeComponent(id)}/days', policy: policy),
+    await _client.get(
+      '/trips/${Uri.encodeComponent(id)}/days',
+      query: {'all': '1'},
+      policy: policy,
+    ),
     TripDay.fromJson,
   );
 
@@ -544,16 +539,16 @@ class TripRepository {
   }
 
   /// PATCH /trips/:id/entries/:eid（meta 編輯;欄位 snake_case + OCC camelCase expectedVersion）。
-  /// 409 STALE_ENTRY 時 ApiClient 丟 ApiError(status 409)。
-  Future<void> updateEntry({
+  /// 409 STALE_ENTRY 時 ApiClient 丟 ApiError(status 409)。回傳寫入後的 version；離線排入佇列時為 null。
+  Future<int?> updateEntry({
     required String tripId,
     required int entryId,
     required int expectedVersion,
     String? description,
     String? startTime,
     String? endTime,
-  }) {
-    return _client.sendMutation(
+  }) async {
+    final body = await _client.sendMutation(
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/entries/$entryId',
       body: {
@@ -569,6 +564,7 @@ class TripRepository {
         'endTime': endTime,
       }),
     );
+    return body is Map ? (body['version'] as num?)?.toInt() : null;
   }
 
   /// POST /trips/:id/entries/:eid/copy（複製到指定 day id;回傳新 entry id）。
@@ -591,18 +587,6 @@ class TripRepository {
     return (map['id'] as num).toInt();
   }
 
-  /// PATCH /trips/:id/entries/:eid day_id（跨日移動;不帶 OCC,對齊 web EntryActionPage）。
-  Future<void> moveEntry({
-    required String tripId,
-    required int entryId,
-    required int targetDayId,
-  }) {
-    return _client.patch(
-      '/trips/${Uri.encodeComponent(tripId)}/entries/$entryId',
-      body: {'day_id': targetDayId},
-    );
-  }
-
   /// DELETE /trips/:id/entries/:eid（後端回 200 {ok:true},忽略 body）。
   Future<void> deleteEntry({required String tripId, required int entryId}) {
     return _client.delete(
@@ -615,13 +599,22 @@ class TripRepository {
   Future<void> reorderEntries({
     required String tripId,
     required List<({int id, int sortOrder, int? dayId})> updates,
+    ({int entryId, String start, String end})? time,
   }) {
     return _client.patch(
       '/trips/${Uri.encodeComponent(tripId)}/entries/batch',
       body: {
         'updates': [
           for (final u in updates)
-            {'id': u.id, 'sort_order': u.sortOrder, 'day_id': ?u.dayId},
+            {
+              'id': u.id,
+              'sort_order': u.sortOrder,
+              'day_id': ?u.dayId,
+              if (time != null && time.entryId == u.id) ...{
+                'start_time': time.start,
+                'end_time': time.end,
+              },
+            },
         ],
       },
     );

@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 
 double _contrast(Color a, Color b) {
@@ -49,7 +48,7 @@ const _cases = [
   _Case('地圖降低透明度', reduceTransparency: true, onMedia: true),
 ];
 
-Future<void> _pump(WidgetTester tester, _Case c, {bool inline = false}) async {
+Future<void> _pump(WidgetTester tester, _Case c) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: c.theme,
@@ -63,7 +62,6 @@ Future<void> _pump(WidgetTester tester, _Case c, {bool inline = false}) async {
               body: Align(
                 alignment: Alignment.bottomCenter,
                 child: TpNavigationGlassTabBar(
-                  inline: inline,
                   selectedIndex: 1,
                   onSelected: (_) {},
                   tabs: const [
@@ -82,53 +80,39 @@ Future<void> _pump(WidgetTester tester, _Case c, {bool inline = false}) async {
 }
 
 void main() {
-  for (final inline in [false, true]) {
-    for (final c in _cases) {
-      testWidgets(
-        'root tab 選中是淡柔褐底＋柔褐前景，文字對比 ≥4.5（${c.name}${inline ? '，上方 tab' : ''}）',
-        (tester) async {
-          await _pump(tester, c, inline: inline);
-          final scheme = c.theme.colorScheme;
-          final bar = tester.widget<GlassTabBar>(find.byType(GlassTabBar));
-          final darkOnMedia = c.onMedia && !c.opaque;
-          final indicator = bar.indicatorColor!;
-          final selected = bar.selectedLabelColor!;
+  for (final c in _cases) {
+    testWidgets('root tab 選中是淡柔褐底＋柔褐前景，文字對比 ≥4.5（${c.name}）', (tester) async {
+      await _pump(tester, c);
+      final scheme = c.theme.colorScheme;
+      final bar = tester.widget<GlassTabBar>(find.byType(GlassTabBar));
+      final indicator = bar.indicatorColor!;
+      final selected = bar.selectedLabelColor!;
 
-          final expectedIndicator = darkOnMedia
-              ? Color.alphaBlend(
-                  TpSystemColorsDark.tintBackground,
-                  TpSystemColorsDark.secondary,
-                )
-              : Color.alphaBlend(scheme.primaryContainer, scheme.surface);
-          expect(indicator, expectedIndicator);
-          expect(indicator.a, 1, reason: '選取底不透明，深色玻璃上選中標籤才有 4.5:1');
-          expect(
-            selected,
-            darkOnMedia ? TpSystemColorsDark.tint : scheme.primary,
-          );
-          expect(bar.selectedIconColor, selected);
+      final expectedIndicator = scheme.primaryContainer;
+      expect(indicator, expectedIndicator);
+      expect(indicator.a, 1, reason: '選取底不透明，深色玻璃上選中標籤才有 4.5:1');
+      expect(selected, scheme.primary);
+      expect(bar.selectedIconColor, selected);
 
-          final glass = bar.settings!.glassColor;
-          final backdrops = c.onMedia
-              ? const [Colors.white, Colors.black]
-              : [scheme.surface];
-          for (final backdrop in backdrops) {
-            final behind = Color.alphaBlend(glass, backdrop);
-            final fill = Color.alphaBlend(indicator, behind);
-            expect(
-              _contrast(selected, fill),
-              greaterThanOrEqualTo(4.5),
-              reason: '選中標籤對淡柔褐底（背景 $backdrop）',
-            );
-          }
-          final unselected = bar.unselectedLabelColor!;
-          expect(
-            (unselected.r, unselected.g, unselected.b),
-            isNot((selected.r, selected.g, selected.b)),
-            reason: '選中不只靠底色，前景也不同',
-          );
-        },
+      final glass = bar.settings!.glassColor;
+      final backdrops = c.onMedia
+          ? const [Colors.white, Colors.black]
+          : [scheme.surface];
+      for (final backdrop in backdrops) {
+        final behind = Color.alphaBlend(glass, backdrop);
+        final fill = Color.alphaBlend(indicator, behind);
+        expect(
+          _contrast(selected, fill),
+          greaterThanOrEqualTo(4.5),
+          reason: '選中標籤對淡柔褐底（背景 $backdrop）',
+        );
+      }
+      final unselected = bar.unselectedLabelColor!;
+      expect(
+        (unselected.r, unselected.g, unselected.b),
+        isNot((selected.r, selected.g, selected.b)),
+        reason: '選中不只靠底色，前景也不同',
       );
-    }
+    });
   }
 }

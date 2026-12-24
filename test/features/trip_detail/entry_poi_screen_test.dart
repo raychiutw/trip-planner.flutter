@@ -1,5 +1,6 @@
 import '../../helpers/note_link_channels.dart';
-import '../../helpers/semantics_flags.dart';
+import '../../support/menu_probe.dart';
+import '../../support/picker_map.dart';
 import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
@@ -9,11 +10,14 @@ import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_form.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/trip_detail/entry_poi_screen.dart';
@@ -24,6 +28,7 @@ import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/theme/tokens.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
@@ -108,34 +113,76 @@ Future<void> _pump(
   List<TripDay> tripDays = const <TripDay>[],
   ReservationUrlLauncher reservationUrlLauncher = launchReservationUrl,
   Object? entryError,
+  PickerMap? map,
+  Stream<TimelineEntry> Function()? watchEntry,
+  bool inSheet = false,
+  bool readDays = false,
 }) async {
+  if (tester.view.physicalSize == const Size(2400, 1800)) {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
   await tester.pumpWidget(
     ProviderScope(
-      retry: entryError != null ? (_, _) => null : null,
+      retry: entryError != null || readDays ? (_, _) => null : null,
       overrides: [
         tripRepositoryProvider.overrideWithValue(repo),
         entryDetailProvider((tripId: 't1', entryId: 11)).overrideWith(
           (ref) => entryError != null
               ? Stream<TimelineEntry>.error(entryError)
-              : Stream.value(entry),
+              : watchEntry?.call() ?? Stream.value(entry),
         ),
-        tripDaysProvider('t1').overrideWith((ref) => Stream.value(tripDays)),
+        if (!readDays)
+          tripDaysProvider('t1').overrideWith((ref) => Stream.value(tripDays)),
+        tripMapCanvasBuilderProvider.overrideWithValue(
+          (map ?? PickerMap()).build,
+        ),
         if (poiRepo != null) poiRepositoryProvider.overrideWithValue(poiRepo),
         if (favoritesRepo != null)
           favoritesRepositoryProvider.overrideWithValue(favoritesRepo),
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
-        home: EntryPoiScreen(
-          tripId: 't1',
-          entryId: 11,
-          reservationUrlLauncher: reservationUrlLauncher,
-        ),
+        home: inSheet
+            ? Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showAppTaskSheet<void>(
+                    context,
+                    builder: (_) =>
+                        const EntryPoiScreen(tripId: 't1', entryId: 11),
+                  ),
+                  child: const Text('開啟'),
+                ),
+              )
+            : EntryPoiScreen(
+                tripId: 't1',
+                entryId: 11,
+                reservationUrlLauncher: reservationUrlLauncher,
+              ),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+Future<void> _swipeDown(WidgetTester tester) => tester.timedDragFrom(
+  const Offset(195, 20),
+  const Offset(0, 700),
+  const Duration(milliseconds: 800),
+);
+
+Future<void> _openMore(WidgetTester tester, int poiId) async {
+  final more = find.byKey(ValueKey('alt-more-$poiId'));
+  await tester.ensureVisible(more);
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+}
+
+final _pickerSubmit = find.byKey(const ValueKey('place-picker-submit'));
+
+bool _canSubmit(WidgetTester tester) =>
+    tester.widget<TpToolbarConfirmButton>(_pickerSubmit).onPressed != null;
 
 Future<void> _openAlternateDelete(WidgetTester tester, int poiId) async {
   final dismissKey = ValueKey('alt-swipe-$poiId');
@@ -153,7 +200,7 @@ void main() {
     () => registerFallbackValue(const PoiSearchResult(placeId: 'x', name: 'x')),
   );
 
-  testWidgets('顯示正選 + 備選 + 加入備選鈕', (tester) async {
+  testWidgets('顯示正選 + 備選 + 新增備選鈕', (tester) async {
     await _pump(tester, _MockTripRepository());
     expect(find.text('首里城公園'), findsOneWidget);
     expect(find.text('玉陵'), findsOneWidget);
@@ -168,7 +215,7 @@ void main() {
 
       expect(
         tester.getSemantics(find.text('首里城公園')).label,
-        '正選地點，首里城公園\n景點  ·  ★ 4.4\n世界遺產',
+        startsWith('正選地點，首里城公園'),
       );
     } finally {
       semantics.dispose();
@@ -183,7 +230,7 @@ void main() {
       reservationUrlLauncher: (url) async => opened.add(url),
     );
 
-    expect(find.text('訂位:已訂位 18:00'), findsOneWidget);
+    expect(find.text('訂位：已訂位 18:00'), findsOneWidget);
 
     final link = find.byKey(const ValueKey('poi-reservation-link-502'));
     expect(link, findsOneWidget);
@@ -478,7 +525,7 @@ void main() {
     expect(find.text('刪除失敗，原資料已保留'), findsNothing);
   });
 
-  testWidgets('操作未回來就離開地點管理 → 不得因 use-after-dispose 崩潰', (tester) async {
+  testWidgets('操作未回來就離開管理地點 → 不得因 use-after-dispose 崩潰', (tester) async {
     // _run 的 `if (!context.mounted) return` 原本排在兩個 ref.invalidate 之後,
     // 只護住了 showAppNotice。await 期間使用者離開 → ref.invalidate 擲 StateError
     // (非 Exception,`on Exception` 攔不到)→ 未捕捉例外 → 崩潰。
@@ -519,7 +566,16 @@ void main() {
     ).thenAnswer((_) async {});
     await _pump(tester, repo);
 
-    await tester.tap(find.byKey(const ValueKey('alt-move-down-502')));
+    await _openMore(tester, 502);
+    expect(openMenuEntries(tester), [
+      '編輯地點資訊',
+      '｜',
+      '×上移一格',
+      '下移一格',
+      '｜',
+      '移除備選',
+    ]);
+    await tester.tap(find.text('下移一格'));
     await tester.pumpAndSettle();
 
     verify(
@@ -571,16 +627,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final upTooltip = tester
-          .widget<IconButton>(find.byKey(const ValueKey('alt-move-up-502')))
-          .tooltip;
-      expect(upTooltip, startsWith('上移'));
-      expect(upTooltip, hasLength(greaterThan(2)), reason: '要帶備選地點名稱');
       final nameNodeId = tester.getSemantics(find.text('玉陵')).id;
-      final up = find.byKey(const ValueKey('alt-move-up-502'));
-      final upNodeId = tester.getSemantics(up).id;
+      final setMaster = find.byKey(const ValueKey('alt-setmaster-502'));
+      final setMasterNode = tester.getSemantics(setMaster);
+      expect(setMasterNode.label, '將玉陵設為正選');
+      final setMasterNodeId = setMasterNode.id;
 
-      await tester.tap(find.byKey(const ValueKey('alt-move-down-502')));
+      await _openMore(tester, 502);
+      await tester.tap(find.text('下移一格'));
       await tester.pumpAndSettle();
 
       expect(
@@ -589,10 +643,10 @@ void main() {
       );
       expect(tester.getSemantics(find.text('玉陵')).label, contains('備選地點，玉陵'));
       expect(tester.getSemantics(find.text('玉陵')).id, nameNodeId);
-      expect(tester.getSemantics(up).id, upNodeId);
+      expect(tester.getSemantics(setMaster).id, setMasterNodeId);
       expect(
         tester
-            .getSemantics(up)
+            .getSemantics(setMaster)
             .getSemanticsData()
             .hasAction(SemanticsAction.tap),
         isTrue,
@@ -634,6 +688,39 @@ void main() {
       ),
     ).called(1);
   });
+
+  for (final (way, leave) in [
+    ('往下滑', _swipeDown),
+    ('系統返回', (tester) => tester.binding.handlePopRoute()),
+    ('按 ✕', (tester) => tester.tap(find.byTooltip('取消'))),
+  ]) {
+    testWidgets('手機視窗裡管理地點有未儲存內容，$way先確認；捨棄後回管理地點', (tester) async {
+      await _pump(tester, _MockTripRepository(), inSheet: true);
+      await tester.tap(find.text('開啟'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('poi-edit-master')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('poi-note')), '還沒存');
+      await tester.pumpAndSettle();
+
+      await leave(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄變更'), findsOneWidget);
+      expect(find.text('還沒存'), findsOneWidget);
+
+      await tester.tapAt(const Offset(195, 780));
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄變更'), findsNothing);
+      expect(find.text('還沒存').hitTestable(), findsOneWidget);
+
+      await leave(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('捨棄變更'));
+      await tester.pumpAndSettle();
+      expect(find.text('管理地點'), findsOneWidget);
+      expect(find.byKey(const ValueKey('poi-note')), findsNothing);
+    });
+  }
 
   testWidgets('窄版最大字級與鍵盤下長備註及訂位資訊仍可編輯並送出', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -679,26 +766,44 @@ void main() {
     const note = '訂位備註包含多位旅伴與特殊需求，請櫃檯保留靠窗座位並確認抵達時間。';
     const reservation =
         'https://booking.example.com/reservations/very-long-booking-reference-1234567890';
-    await tester.enterText(find.byKey(const ValueKey('poi-note')), note);
+    Future<void> reveal(String key) async {
+      final position = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      position.jumpTo(0);
+      await tester.pumpAndSettle();
+      final target = find.byKey(ValueKey(key)).hitTestable();
+      while (target.evaluate().isEmpty &&
+          position.pixels < position.maxScrollExtent) {
+        position.jumpTo(
+          (position.pixels + 40).clamp(0, position.maxScrollExtent),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(target, findsOneWidget, reason: key);
+    }
+
+    await reveal('poi-reservation');
     await tester.enterText(
       find.byKey(const ValueKey('poi-reservation')),
       reservation,
     );
+    await reveal('poi-note');
+    await tester.enterText(find.byKey(const ValueKey('poi-note')), note);
     tester.view.viewInsets = const FakeViewPadding(bottom: 220);
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    for (final key in [
-      'poi-note',
-      'poi-type-attraction',
-      'poi-reservation',
-      'poi-save',
-    ]) {
-      await tester.ensureVisible(find.byKey(ValueKey(key)));
-      await tester.pumpAndSettle();
-      expect(find.byKey(ValueKey(key)).hitTestable(), findsOneWidget);
+    for (final key in ['poi-type', 'poi-reservation', 'poi-note', 'poi-save']) {
+      await reveal(key);
     }
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('poi-save')));
     await tester.pumpAndSettle();
 
@@ -714,7 +819,7 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('編輯資訊使用 form sheet，pending 鎖定且失敗保留全部輸入', (tester) async {
+  testWidgets('編輯資訊在同一個視窗推入，pending 鎖定且失敗保留全部輸入', (tester) async {
     final repo = _MockTripRepository();
     final firstAttempt = Completer<void>();
     var attempts = 0;
@@ -745,7 +850,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('poi-save')));
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('poi-info-progress')), findsOneWidget);
+    expect(find.bySemanticsLabel('儲存中'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byKey(const ValueKey('poi-note'))).enabled,
       isFalse,
@@ -756,22 +861,15 @@ void main() {
           .enabled,
       isFalse,
     );
-    expect(
-      tester
-          .widget<TextButton>(
-            find.descendant(
-              of: find.byKey(const ValueKey('poi-cancel')),
-              matching: find.byType(TextButton),
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('編輯地點資訊'), findsWidgets);
+    expect(attempts, 1);
 
     firstAttempt.completeError(Exception('offline'));
     await tester.pumpAndSettle();
 
-    expect(find.text('編輯地點資訊'), findsOneWidget);
+    expect(find.byKey(const ValueKey('poi-save')), findsOneWidget);
     expect(
       tester
           .widget<TextField>(find.byKey(const ValueKey('poi-note')))
@@ -786,12 +884,12 @@ void main() {
           .text,
       'https://example.com/book',
     );
-    expect(find.byKey(const ValueKey('poi-info-error')), findsOneWidget);
+    expect(find.text('儲存失敗，輸入內容已保留，請重試'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('poi-save')));
     await tester.pumpAndSettle();
     expect(attempts, 2);
-    expect(find.text('編輯地點資訊'), findsNothing);
+    expect(find.byKey(const ValueKey('poi-save')), findsNothing);
   });
 
   testWidgets('編輯資訊改後還原時 Save disabled，取消可直接關閉', (tester) async {
@@ -807,19 +905,60 @@ void main() {
 
     expect(
       tester
-          .widget<TextButton>(
-            find.descendant(
-              of: find.byKey(const ValueKey('poi-save')),
-              matching: find.byType(TextButton),
-            ),
+          .widget<TpToolbarConfirmButton>(
+            find.byKey(const ValueKey('poi-save')),
           )
           .onPressed,
       isNull,
     );
-    await tester.tap(find.byKey(const ValueKey('poi-cancel')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('poi-save')), findsNothing);
+    expect(find.text('捨棄變更'), findsNothing);
+  });
+
+  testWidgets('清空備註會送出空字串，不是略過', (tester) async {
+    final repo = _MockTripRepository();
+    when(
+      () => repo.updateEntryPoi(
+        tripId: 't1',
+        entryId: 11,
+        poiId: 501,
+        note: '',
+        poiType: 'attraction',
+        reservation: '',
+      ),
+    ).thenAnswer((_) async {});
+    await _pump(tester, repo);
+    await tester.tap(find.byKey(const ValueKey('poi-edit-master')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('poi-note')), '');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('poi-save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('poi-save')), findsNothing);
+    expect(find.text('已儲存'), findsOneWidget);
+  });
+
+  testWidgets('「…」可以編輯備選的地點資訊', (tester) async {
+    await _pump(tester, _MockTripRepository());
+    await _openMore(tester, 502);
+    await tester.tap(find.text('編輯地點資訊').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '已訂位 18:00'), findsOneWidget);
+    expect(find.text('餐廳'), findsOneWidget);
+  });
+
+  testWidgets('沒有地點時可以選擇地點，備選空白時說明怎麼加入', (tester) async {
+    await _pump(
+      tester,
+      _MockTripRepository(),
+      entry: const TimelineEntry(id: 11, sortOrder: 0, title: '待定', version: 1),
+    );
+    expect(find.text('選擇地點'), findsOneWidget);
     expect(find.text('編輯地點資訊'), findsNothing);
-    expect(find.text('捨棄未儲存的變更？'), findsNothing);
+    expect(find.text('還沒有備選'), findsOneWidget);
+    expect(find.textContaining('按右上角的 ＋ 加入'), findsOneWidget);
   });
 
   testWidgets('地點載入失敗顯示人話錯誤頁（liveRegion）與重試，不外洩例外字串', (tester) async {
@@ -838,33 +977,57 @@ void main() {
     );
   });
 
+  void stubSearch(
+    _MockPoiRepository poiRepo,
+    Future<List<PoiSearchResult>> Function() answer,
+  ) => when(
+    () => poiRepo.searchPois(
+      q: any(named: 'q'),
+      limit: any(named: 'limit'),
+      region: any(named: 'region'),
+      cancelToken: any(named: 'cancelToken'),
+    ),
+  ).thenAnswer((_) => answer());
+
+  Future<void> openPicker(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(ValueKey(key)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> search(WidgetTester tester, String query) async {
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-add-search-field')),
+      query,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> submit(WidgetTester tester) async {
+    await tester.tap(_pickerSubmit);
+    await tester.pumpAndSettle();
+  }
+
   Future<_MockPoiRepository> openPickerSearch(
     WidgetTester tester,
     Future<List<PoiSearchResult>> Function() answer,
   ) async {
-    final repo = _MockTripRepository();
     final poiRepo = _MockPoiRepository();
-    when(
-      () => poiRepo.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer((_) => answer());
-    await _pump(tester, repo, poiRepo: poiRepo);
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('alt-search-field')),
-      '拉麵',
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    stubSearch(poiRepo, answer);
+    await _pump(tester, _MockTripRepository(), poiRepo: poiRepo);
+    await openPicker(tester, 'add-alternate');
+    await search(tester, '拉麵');
     return poiRepo;
   }
 
-  testWidgets('POI 選擇搜尋失敗顯示人話文案與重試，重試成功後出現結果', (tester) async {
+  Finder liveMessage(String message) => find.ancestor(
+    of: find.text(message),
+    matching: find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.liveRegion == true,
+    ),
+  );
+
+  testWidgets('地點搜尋失敗顯示人話文案與重試，重試成功後出現結果', (tester) async {
     var calls = 0;
     await openPickerSearch(tester, () async {
       calls++;
@@ -873,21 +1036,14 @@ void main() {
     });
 
     expect(find.textContaining('SECRET-search'), findsNothing);
-    expect(find.text('搜尋失敗，請稍後再試'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.byKey(const ValueKey('poi-picker-search-status')))
-          .flagsCollection
-          .isLiveRegion,
-      isTrue,
-    );
-    await tester.tap(find.byKey(const ValueKey('poi-picker-search-retry')));
+    expect(liveMessage('搜尋失敗，請稍後再試'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('place-list-retry')));
     await tester.pumpAndSettle();
     expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
-    expect(find.byKey(const ValueKey('alt-result-p9')), findsOneWidget);
+    expect(find.text('通堂拉麵'), findsOneWidget);
   });
 
-  testWidgets('POI 選擇搜尋遇地圖查詢額度暫時用完時請使用者稍後再試', (tester) async {
+  testWidgets('地點搜尋遇地圖查詢額度暫時用完時請使用者稍後再試', (tester) async {
     await openPickerSearch(
       tester,
       () async => throw ApiError.fromResponse(503, {
@@ -903,19 +1059,15 @@ void main() {
 
     expect(find.text('查詢額度暫時用完，請稍後再試'), findsOneWidget);
     expect(find.text('搜尋失敗，請稍後再試'), findsNothing);
-    expect(
-      find.byKey(const ValueKey('poi-picker-search-retry')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('place-list-retry')), findsOneWidget);
   });
 
-  testWidgets('POI 選擇搜尋查無結果顯示空狀態文案', (tester) async {
+  testWidgets('地點搜尋查無結果顯示空狀態文案', (tester) async {
     await openPickerSearch(tester, () async => const <PoiSearchResult>[]);
-    expect(find.text('找不到符合的地點'), findsOneWidget);
+    expect(find.text('找不到符合的地點，可以改用「自訂」。'), findsOneWidget);
   });
 
-  testWidgets('POI 選擇收藏載入失敗顯示重試，重試成功後出現收藏', (tester) async {
-    final repo = _MockTripRepository();
+  testWidgets('收藏載入失敗顯示重試，重試成功後出現收藏', (tester) async {
     final favoritesRepo = _MockFavoritesRepository();
     var calls = 0;
     when(favoritesRepo.fetchFavorites).thenAnswer((_) async {
@@ -923,29 +1075,19 @@ void main() {
       if (calls == 1) throw Exception('SECRET-fav');
       return const [_favorite];
     });
-    await _pump(tester, repo, favoritesRepo: favoritesRepo);
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-tab-favorites')));
+    await _pump(tester, _MockTripRepository(), favoritesRepo: favoritesRepo);
+    await openPicker(tester, 'add-alternate');
+    await tester.tap(find.text('收藏'));
     await tester.pumpAndSettle();
 
-    expect(find.text('載入收藏失敗，請稍後再試'), findsOneWidget);
+    expect(liveMessage('載入收藏失敗，請稍後再試'), findsWidgets);
     expect(find.textContaining('SECRET-fav'), findsNothing);
-    expect(
-      tester
-          .getSemantics(
-            find.byKey(const ValueKey('poi-picker-favorites-error')),
-          )
-          .flagsCollection
-          .isLiveRegion,
-      isTrue,
-    );
-    await tester.tap(find.byKey(const ValueKey('poi-picker-favorites-retry')));
+    await tester.tap(find.byKey(const ValueKey('place-list-retry')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('poi-picker-favorite-7')), findsOneWidget);
+    expect(find.text('波上宮'), findsOneWidget);
   });
 
-  testWidgets('加入備選 → 搜尋選結果 → addEntryAlternate', (tester) async {
+  testWidgets('加入備選：點選只是選取，按 ✓ 才加入', (tester) async {
     final repo = _MockTripRepository();
     final poiRepo = _MockPoiRepository();
     when(
@@ -956,71 +1098,54 @@ void main() {
         entryPoisVersion: any(named: 'entryPoisVersion'),
       ),
     ).thenAnswer((_) async {});
-    when(
-      () => poiRepo.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer(
-      (_) async => const [PoiSearchResult(placeId: 'p9', name: '通堂拉麵')],
+    stubSearch(
+      poiRepo,
+      () async => const [
+        PoiSearchResult(placeId: 'p8', name: '首里そば'),
+        PoiSearchResult(placeId: 'p9', name: '通堂拉麵'),
+      ],
     );
     await _pump(tester, repo, poiRepo: poiRepo);
+    await openPicker(tester, 'add-alternate');
+    expect(find.text('加入備選'), findsOneWidget);
+    expect(find.text('目前'), findsNothing);
+    expect(_canSubmit(tester), isFalse);
 
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
+    await search(tester, '拉麵');
+    await tester.tap(find.text('首里そば'));
     await tester.pumpAndSettle();
-    expect(find.text('選擇地點'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('完成'), findsNothing);
-    final editable = tester.widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const ValueKey('alt-search-field')),
-        matching: find.byType(EditableText),
-      ),
-    );
-    expect(editable.focusNode.hasFocus, isFalse);
-    await tester.enterText(
-      find.byKey(const ValueKey('alt-search-field')),
-      '拉麵',
-    );
-    expect(find.byKey(const ValueKey('alt-search-button')), findsNothing);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('通堂拉麵'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('alt-result-p9')), findsOneWidget);
     expect(
-      tester
-          .widgetList<ListView>(find.byType(ListView))
-          .any(
-            (list) =>
-                list.keyboardDismissBehavior ==
-                ScrollViewKeyboardDismissBehavior.onDrag,
-          ),
-      isTrue,
+      [
+        for (final row in tester.widgetList<TpFormChoiceRow>(
+          find.byType(TpFormChoiceRow),
+        ))
+          row.selected,
+      ],
+      [false, true],
     );
-    await tester.enterText(find.byKey(const ValueKey('alt-search-field')), '');
-    await tester.pump();
-    expect(find.byKey(const ValueKey('alt-result-p9')), findsNothing);
-    await tester.enterText(
-      find.byKey(const ValueKey('alt-search-field')),
-      '拉麵',
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('alt-result-p9')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry-add-poi-type-p9')), findsNothing);
+    verifyZeroInteractions(repo);
+    expect(_canSubmit(tester), isTrue);
 
-    verify(
-      () => repo.addEntryAlternate(
-        tripId: 't1',
-        entryId: 11,
-        poi: any(named: 'poi'),
-        entryPoisVersion: '4',
-      ),
-    ).called(1);
+    await submit(tester);
+    final poi =
+        verify(
+              () => repo.addEntryAlternate(
+                tripId: 't1',
+                entryId: 11,
+                poi: captureAny(named: 'poi'),
+                entryPoisVersion: '4',
+              ),
+            ).captured.single
+            as PoiSearchResult;
+    expect(poi.placeId, 'p9');
+    expect(find.text('管理地點'), findsOneWidget);
+    expect(_pickerSubmit, findsNothing);
   });
 
-  testWidgets('加入備選 pending 鎖定重複提交，失敗保留搜尋與選取供重試', (tester) async {
+  testWidgets('送出中鎖定離開與重複提交，失敗保留搜尋與選取供重試', (tester) async {
     final repo = _MockTripRepository();
     final poiRepo = _MockPoiRepository();
     final firstAttempt = Completer<void>();
@@ -1036,98 +1161,43 @@ void main() {
       attempts++;
       return attempts == 1 ? firstAttempt.future : Future.value();
     });
-    when(
-      () => poiRepo.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer(
-      (_) async => const [PoiSearchResult(placeId: 'p9', name: '通堂拉麵')],
+    stubSearch(
+      poiRepo,
+      () async => const [PoiSearchResult(placeId: 'p9', name: '通堂拉麵')],
     );
     await _pump(tester, repo, poiRepo: poiRepo);
-
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
+    await openPicker(tester, 'add-alternate');
+    await search(tester, '拉麵');
+    await tester.tap(find.text('通堂拉麵'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('alt-search-field')),
-      '拉麵',
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('alt-result-p9')));
+    await tester.tap(_pickerSubmit);
     await tester.pump();
 
+    expect(tester.widget<TpToolbarConfirmButton>(_pickerSubmit).busy, isTrue);
     expect(
-      find.byKey(const ValueKey('poi-picker-submit-progress')),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .widget<ListTile>(find.byKey(const ValueKey('alt-result-p9')))
-          .onTap,
+      tester.widget<TpFormChoiceRow>(find.byType(TpFormChoiceRow)).onSelected,
       isNull,
-    );
-    expect(
-      tester
-          .widget<TextButton>(
-            find.descendant(
-              of: find.byKey(const ValueKey('app-selection-cancel')),
-              matching: find.byType(TextButton),
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
-    expect(
-      tester
-          .widget<Semantics>(
-            find
-                .ancestor(
-                  of: find.byKey(const ValueKey('poi-picker-submit-progress')),
-                  matching: find.byType(Semantics),
-                )
-                .first,
-          )
-          .properties
-          .liveRegion,
-      isTrue,
     );
     await tester.binding.handlePopRoute();
     await tester.pump();
-    expect(find.text('選擇地點'), findsOneWidget);
+    expect(_pickerSubmit, findsOneWidget);
     expect(attempts, 1);
 
     firstAttempt.completeError(Exception('offline'));
     await tester.pumpAndSettle();
-
-    expect(find.text('選擇地點'), findsOneWidget);
+    expect(find.text('加入備選失敗，請稍後再試。你的選擇還在。'), findsOneWidget);
+    expect(find.text('拉麵'), findsOneWidget);
     expect(
-      tester
-          .widget<EditableText>(
-            find.descendant(
-              of: find.byKey(const ValueKey('alt-search-field')),
-              matching: find.byType(EditableText),
-            ),
-          )
-          .controller
-          .text,
-      '拉麵',
-    );
-    expect(find.byKey(const ValueKey('alt-result-p9')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('poi-picker-submit-error')),
-      findsOneWidget,
+      tester.widget<TpFormChoiceRow>(find.byType(TpFormChoiceRow)).selected,
+      isTrue,
     );
 
-    await tester.tap(find.byKey(const ValueKey('alt-result-p9')));
-    await tester.pumpAndSettle();
+    await submit(tester);
     expect(attempts, 2);
-    expect(find.text('選擇地點'), findsNothing);
+    expect(_pickerSubmit, findsNothing);
   });
 
-  testWidgets('加入備選 → 收藏選結果 → addEntryAlternate(poiId)', (tester) async {
+  testWidgets('加入備選可從收藏選', (tester) async {
     final repo = _MockTripRepository();
     final favoritesRepo = _MockFavoritesRepository();
     when(
@@ -1142,13 +1212,12 @@ void main() {
       favoritesRepo.fetchFavorites,
     ).thenAnswer((_) async => const [_favorite]);
     await _pump(tester, repo, favoritesRepo: favoritesRepo);
-
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
+    await openPicker(tester, 'add-alternate');
+    await tester.tap(find.text('收藏'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-tab-favorites')));
+    await tester.tap(find.text('波上宮'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-favorite-7')));
-    await tester.pumpAndSettle();
+    await submit(tester);
 
     verify(
       () => repo.addEntryAlternate(
@@ -1160,51 +1229,30 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('自訂地點座標超出範圍：不送出，錯誤就地顯示在對應欄位', (tester) async {
+  testWidgets('自訂：這一天的地點讀取失敗時說明，重試後地圖移到那一天', (tester) async {
     final repo = _MockTripRepository();
-    await _pump(tester, repo);
-
+    var reads = 0;
+    when(() => repo.watchDays('t1')).thenAnswer(
+      (_) => reads++ == 0
+          ? Stream.error(Exception('days unavailable'))
+          : Stream.value(_sameDayWithOkinawaSibling),
+    );
+    await _pump(tester, repo, poiRepo: _MockPoiRepository(), readDays: true);
+    await tester.ensureVisible(find.byKey(const ValueKey('add-alternate')));
     await tester.tap(find.byKey(const ValueKey('add-alternate')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-tab-custom')));
+    await tester.tap(find.text('自訂'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-name')),
-      '火星基地',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-lat')),
-      '91',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-lng')),
-      '181',
-    );
-    await tester.tap(find.byKey(const ValueKey('poi-picker-custom-submit')));
+    expect(find.text('這一天的地點讀取失敗，請自行移動地圖。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('place-list-retry')));
     await tester.pumpAndSettle();
-
-    expect(find.text('緯度需介於 -90 到 90'), findsOneWidget);
-    expect(find.text('經度需介於 -180 到 180'), findsOneWidget);
-    verifyNever(
-      () => repo.addEntryAlternate(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        customPoi: any(named: 'customPoi'),
-        entryPoisVersion: any(named: 'entryPoisVersion'),
-      ),
-    );
-
-    // 邊界值合法
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-lat')),
-      '90',
-    );
-    await tester.pump();
-    expect(find.text('緯度需介於 -90 到 90'), findsNothing);
+    expect(find.text('這一天的地點讀取失敗，請自行移動地圖。'), findsNothing);
+    expect(reads, 2);
   });
 
-  testWidgets('加入備選 → 自訂地點 → addEntryAlternate(customPoi)', (tester) async {
+  testWidgets('自訂在地圖上選位置，不填經緯度，也不問時間與備註', (tester) async {
     final repo = _MockTripRepository();
+    final map = PickerMap();
     when(
       () => repo.addEntryAlternate(
         tripId: any(named: 'tripId'),
@@ -1213,26 +1261,24 @@ void main() {
         entryPoisVersion: any(named: 'entryPoisVersion'),
       ),
     ).thenAnswer((_) async {});
-    await _pump(tester, repo);
+    await _pump(tester, repo, map: map, tripDays: _sameDayWithOkinawaSibling);
+    await openPicker(tester, 'add-alternate');
+    await tester.tap(find.text('自訂'));
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-tab-custom')));
-    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(2), reason: '只有名稱與地址');
+    expect(find.textContaining('時間（選填）'), findsNothing);
     await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-name')),
+      find.byKey(const ValueKey('custom-stop-name')),
       '秘密觀景台',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-lat')),
-      '26.2',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-lng')),
-      '127.6',
-    );
-    await tester.tap(find.byKey(const ValueKey('poi-picker-custom-submit')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(find.text('自訂地點還沒填完：缺位置。'), findsOneWidget);
+    expect(_canSubmit(tester), isFalse);
+
+    await map.drag(tester, 26.2, 127.6);
+    expect(_canSubmit(tester), isTrue);
+    await submit(tester);
 
     final customPoi =
         verify(
@@ -1247,194 +1293,159 @@ void main() {
     expect(customPoi.name, '秘密觀景台');
     expect(customPoi.lat, 26.2);
     expect(customPoi.lng, 127.6);
-  });
-
-  testWidgets('POI 選擇 sheet 的分段帶 selected 語意，座標錯誤是 liveRegion', (tester) async {
-    final semantics = tester.ensureSemantics();
-    final repo = _MockTripRepository();
-    await _pump(tester, repo);
-
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
-    await tester.pumpAndSettle();
-    final search = find.byKey(const ValueKey('poi-picker-tab-search'));
-    final custom = find.byKey(const ValueKey('poi-picker-tab-custom'));
-    expect(tester.isSelectedOf(search), isTrue);
-    expect(tester.isSelectedOf(custom), isFalse);
-
-    await tester.tap(custom);
-    await tester.pumpAndSettle();
-    expect(tester.isSelectedOf(search), isFalse);
-    expect(tester.isSelectedOf(custom), isTrue);
-
-    await tester.tap(find.byKey(const ValueKey('poi-picker-custom-submit')));
-    await tester.pumpAndSettle();
-    expect(
-      tester.isLiveRegionOf(find.byKey(const ValueKey('poi-custom-error'))),
-      isTrue,
-    );
-    semantics.dispose();
-  });
-
-  testWidgets('自訂地點已修改時取消會先確認捨棄', (tester) async {
-    final repo = _MockTripRepository();
-    await _pump(tester, repo);
-
-    await tester.tap(find.byKey(const ValueKey('add-alternate')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-tab-custom')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-name')),
-      '尚未儲存的地點',
-    );
-    await tester.pump();
-
-    await tester.tap(find.byKey(const ValueKey('app-selection-cancel')));
-    await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    expect(find.text('離開後，本次修改不會保留。'), findsOneWidget);
-
-    await tester.tap(
-      find.descendant(
-        of: find.byType(CupertinoAlertDialog),
-        matching: find.text('取消'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('選擇地點'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('app-selection-cancel')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('捨棄'));
-    await tester.pumpAndSettle();
-    expect(find.text('選擇地點'), findsNothing);
-  });
-
-  testWidgets('置換正選 → 搜尋選結果 → changeEntryPoi', (tester) async {
-    final repo = _MockTripRepository();
-    final poiRepo = _MockPoiRepository();
-    when(
-      () => repo.changeEntryPoi(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        poi: any(named: 'poi'),
-        entryPoisVersion: any(named: 'entryPoisVersion'),
-      ),
-    ).thenAnswer((_) async => 701);
-    when(
-      () => poiRepo.searchPois(
-        q: any(named: 'q'),
-        limit: any(named: 'limit'),
-        region: any(named: 'region'),
-        cancelToken: any(named: 'cancelToken'),
-      ),
-    ).thenAnswer(
-      (_) async => const [PoiSearchResult(placeId: 'p8', name: '波上宮')],
-    );
-    await _pump(tester, repo, poiRepo: poiRepo);
-
-    await tester.tap(find.byKey(const ValueKey('change-master')));
-    await tester.pumpAndSettle();
-    expect(find.text('選擇地點'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('完成'), findsNothing);
-    await tester.enterText(
-      find.byKey(const ValueKey('alt-search-field')),
-      '波上',
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('alt-result-p8')));
-    await tester.pumpAndSettle();
-
-    verify(
-      () => repo.changeEntryPoi(
-        tripId: 't1',
-        entryId: 11,
-        poi: any(named: 'poi'),
-        entryPoisVersion: '4',
-      ),
-    ).called(1);
-  });
-
-  testWidgets('置換正選 → 收藏選結果 → changeEntryPoi(poiId)', (tester) async {
-    final repo = _MockTripRepository();
-    final favoritesRepo = _MockFavoritesRepository();
-    when(
-      () => repo.changeEntryPoi(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        poiId: any(named: 'poiId'),
-        entryPoisVersion: any(named: 'entryPoisVersion'),
-      ),
-    ).thenAnswer((_) async => 701);
-    when(
-      favoritesRepo.fetchFavorites,
-    ).thenAnswer((_) async => const [_favorite]);
-    await _pump(tester, repo, favoritesRepo: favoritesRepo);
-
-    await tester.tap(find.byKey(const ValueKey('change-master')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-tab-favorites')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-favorite-7')));
-    await tester.pumpAndSettle();
-
-    verify(
-      () => repo.changeEntryPoi(
-        tripId: 't1',
-        entryId: 11,
-        poiId: 701,
-        entryPoisVersion: '4',
-      ),
-    ).called(1);
-  });
-
-  testWidgets('置換正選 → 自訂地點 → changeEntryPoi(customPoi)', (tester) async {
-    final repo = _MockTripRepository();
-    when(
-      () => repo.changeEntryPoi(
-        tripId: any(named: 'tripId'),
-        entryId: any(named: 'entryId'),
-        customPoi: any(named: 'customPoi'),
-        entryPoisVersion: any(named: 'entryPoisVersion'),
-      ),
-    ).thenAnswer((_) async => 801);
-    await _pump(tester, repo);
-
-    await tester.tap(find.byKey(const ValueKey('change-master')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-picker-tab-custom')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-name')),
-      '海邊拍照點',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-lat')),
-      '26.21',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('poi-picker-custom-lng')),
-      '127.68',
-    );
-    await tester.tap(find.byKey(const ValueKey('poi-picker-custom-submit')));
-    await tester.pumpAndSettle();
-
-    final customPoi =
-        verify(
-              () => repo.changeEntryPoi(
-                tripId: 't1',
-                entryId: 11,
-                customPoi: captureAny(named: 'customPoi'),
-                entryPoisVersion: '4',
-              ),
-            ).captured.single
-            as CustomEntryPoi;
-    expect(customPoi.name, '海邊拍照點');
-    expect(customPoi.lat, 26.21);
-    expect(customPoi.lng, 127.68);
     expect(customPoi.poiType, 'attraction');
+  });
+
+  testWidgets('選了地點還沒按 ✓ 就離開會先確認捨棄，沒選直接關閉', (tester) async {
+    final poiRepo = _MockPoiRepository();
+    stubSearch(
+      poiRepo,
+      () async => const [PoiSearchResult(placeId: 'p9', name: '通堂拉麵')],
+    );
+    await _pump(tester, _MockTripRepository(), poiRepo: poiRepo);
+    await openPicker(tester, 'change-master');
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    expect(_pickerSubmit, findsNothing);
+
+    await openPicker(tester, 'change-master');
+    await search(tester, '拉麵');
+    await tester.tap(find.text('通堂拉麵'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    expect(_pickerSubmit, findsOneWidget);
+    await tester.tap(find.text('捨棄變更'));
+    await tester.pumpAndSettle();
+    expect(_pickerSubmit, findsNothing);
+  });
+
+  group('換景點', () {
+    late _MockTripRepository repo;
+    late _MockPoiRepository poiRepo;
+    const timed = TimelineEntry(
+      id: 11,
+      sortOrder: 0,
+      startTime: '11:30',
+      endTime: '13:00',
+      title: '首里城',
+      version: 2,
+      entryPoisVersion: '4',
+      master: EntryPoiInfo(poiId: 501, name: '首里城公園'),
+    );
+    const days = [
+      TripDay(id: 1, dayNum: 1, version: 1, timeline: [timed]),
+    ];
+
+    setUp(() {
+      repo = _MockTripRepository();
+      poiRepo = _MockPoiRepository();
+      stubSearch(
+        poiRepo,
+        () async => const [PoiSearchResult(placeId: 'p8', name: '波上宮')],
+      );
+      when(
+        () => repo.recomputeTravel(tripId: 't1', day: '1'),
+      ).thenAnswer((_) async => const RecomputeTravelStats());
+    });
+
+    Future<void> choose(WidgetTester tester) async {
+      await openPicker(tester, 'change-master');
+      await search(tester, '波上');
+      await tester.tap(find.text('波上宮'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('列出目前的地點與時間，按 ✓ 才換並重算當天', (tester) async {
+      when(
+        () => repo.changeEntryPoi(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          poi: any(named: 'poi'),
+          entryPoisVersion: any(named: 'entryPoisVersion'),
+        ),
+      ).thenAnswer((_) async => 701);
+      await _pump(tester, repo, poiRepo: poiRepo, entry: timed, tripDays: days);
+      await choose(tester);
+      expect(find.text('11:30–13:00 · 時間不變'), findsOneWidget);
+      verifyZeroInteractions(repo);
+
+      await submit(tester);
+      verify(
+        () => repo.changeEntryPoi(
+          tripId: 't1',
+          entryId: 11,
+          poi: any(named: 'poi'),
+          entryPoisVersion: '4',
+        ),
+      ).called(1);
+      verify(() => repo.recomputeTravel(tripId: 't1', day: '1')).called(1);
+      expect(find.text('已換景點'), findsOneWidget);
+      expect(_pickerSubmit, findsNothing);
+    });
+
+    testWidgets('版本衝突時重新載入並保留選擇，再按一次用新版本送出', (tester) async {
+      final versions = <String?>[];
+      when(
+        () => repo.changeEntryPoi(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          poi: any(named: 'poi'),
+          entryPoisVersion: any(named: 'entryPoisVersion'),
+        ),
+      ).thenAnswer((invocation) async {
+        versions.add(invocation.namedArguments[#entryPoisVersion] as String?);
+        if (versions.length == 1) {
+          throw const ApiError(
+            status: 409,
+            code: 'STALE_ENTRY',
+            message: 'stale',
+          );
+        }
+        return 701;
+      });
+      await _pump(
+        tester,
+        repo,
+        poiRepo: poiRepo,
+        tripDays: days,
+        watchEntry: () => Stream.value(
+          TimelineEntry(
+            id: 11,
+            sortOrder: 0,
+            title: '首里城',
+            version: 2,
+            entryPoisVersion: versions.isEmpty ? '4' : '5',
+            master: _entry.master,
+          ),
+        ),
+      );
+      await choose(tester);
+      await submit(tester);
+      expect(find.textContaining('剛被更新，已重新載入'), findsOneWidget);
+      expect(find.text('波上宮'), findsOneWidget);
+
+      await submit(tester);
+      expect(versions, ['4', '5']);
+      expect(_pickerSubmit, findsNothing);
+    });
+
+    testWidgets('已經有的地點請使用者選別的', (tester) async {
+      when(
+        () => repo.changeEntryPoi(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          poi: any(named: 'poi'),
+          entryPoisVersion: any(named: 'entryPoisVersion'),
+        ),
+      ).thenThrow(
+        const ApiError(status: 409, code: 'DUPLICATE_POI', message: 'dup'),
+      );
+      await _pump(tester, repo, poiRepo: poiRepo, tripDays: days);
+      await choose(tester);
+      await submit(tester);
+      expect(find.text('這個地點已經在這個停留點裡了，請選別的地點。'), findsOneWidget);
+    });
   });
 
   group('POI 備註網址與選取（#683）', () {

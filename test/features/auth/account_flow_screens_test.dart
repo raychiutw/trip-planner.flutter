@@ -11,6 +11,7 @@ import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/auth/account_flow_screens.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_button.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}
 
@@ -392,13 +393,17 @@ void main() {
     );
   });
 
-  testWidgets('Auth 流程使用 inline Header、返回鍵且不顯示 Account', (tester) async {
-    for (final (location, title) in [
-      ('/signup', '建立帳號'),
-      ('/signup/check-email?email=traveler%40example.com', '查看你的信箱'),
-      ('/login/forgot', '重設密碼'),
-      ('/auth/password/reset?token=reset-token', '設定新密碼'),
-      ('/auth/verify-email?token=verify-token', '確認信箱驗證'),
+  testWidgets('Auth 流程上一頁用 ‹、信件連結開啟的頁面用 ✕，且不顯示 Account', (tester) async {
+    for (final (location, title, leading) in [
+      ('/signup', '建立帳號', 'tp-app-bar-back'),
+      (
+        '/signup/check-email?email=traveler%40example.com',
+        '查看你的信箱',
+        'tp-app-bar-back',
+      ),
+      ('/login/forgot', '重設密碼', 'tp-app-bar-back'),
+      ('/auth/password/reset?token=reset-token', '設定新密碼', 'tp-app-bar-close'),
+      ('/auth/verify-email?token=verify-token', '確認信箱驗證', 'tp-app-bar-close'),
     ]) {
       await pumpAuthRoutes(tester, initialLocation: location);
 
@@ -410,11 +415,7 @@ void main() {
         findsOneWidget,
         reason: location,
       );
-      expect(
-        find.byKey(const ValueKey('tp-app-bar-back')),
-        findsOneWidget,
-        reason: location,
-      );
+      expect(find.byKey(ValueKey(leading)), findsOneWidget, reason: location);
       expect(
         find.byKey(const ValueKey('account-avatar-button')),
         findsNothing,
@@ -423,7 +424,7 @@ void main() {
     }
   });
 
-  testWidgets('Auth 表單主要動作使用 Header trailing text action', (tester) async {
+  testWidgets('Auth 主要動作是頁面內的整寬按鈕，不在標題列', (tester) async {
     for (final (location, actionKey) in [
       ('/signup', 'signup-submit-button'),
       (
@@ -444,7 +445,12 @@ void main() {
           of: find.byType(TpAppBar),
           matching: find.byKey(ValueKey(actionKey)),
         ),
-        findsOneWidget,
+        findsNothing,
+        reason: location,
+      );
+      expect(
+        tester.widget<TpButton>(find.byKey(ValueKey(actionKey))).size,
+        TpButtonSize.wide,
         reason: location,
       );
     }
@@ -577,8 +583,7 @@ void main() {
   testWidgets('未勾同意時建立鈕停用並顯示說明，勾選後啟用（HIG F5，與 web 對齊）', (tester) async {
     await pumpAuthRoutes(tester, initialLocation: '/signup');
     final submit = find.byKey(const ValueKey('signup-submit-button'));
-    VoidCallback? onPressed() =>
-        tester.widget<TpToolbarTextButton>(submit).onPressed;
+    VoidCallback? onPressed() => tester.widget<TpButton>(submit).onPressed;
 
     // 空表單、未勾同意：不可按，並說明為什麼
     expect(onPressed(), isNull);
@@ -912,11 +917,8 @@ void main() {
       expect(find.byKey(const ValueKey('verify-pending-page')), findsOneWidget);
       expect(
         tester
-            .widget<TextButton>(
-              find.descendant(
-                of: find.byKey(const ValueKey('verify-pending-resend-button')),
-                matching: find.byType(TextButton),
-              ),
+            .widget<TpButton>(
+              find.byKey(const ValueKey('verify-pending-resend-button')),
             )
             .onPressed,
         isNull,
@@ -1178,7 +1180,7 @@ void main() {
     expect(groups.first, isNotNull);
     expect(identical(groups.first, groups.last), isTrue);
     tester.testTextInput.log.clear();
-    await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+    await tester.tap(find.byKey(const ValueKey('tp-app-bar-close')));
     await tester.pumpAndSettle();
     expect(find.text('login-destination'), findsOneWidget);
     final finishes = tester.testTextInput.log.where(

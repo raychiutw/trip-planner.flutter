@@ -1,34 +1,34 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/api_error.dart';
 import '../../api/providers.dart';
-import '../../api/trip_repository.dart' show CustomEntryPoi;
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
-import '../../app/error_message.dart';
-import '../../app/irreversible_action.dart';
+import '../../app/app_form_page.dart';
 import '../../app/app_loading_skeleton.dart';
+import '../../app/irreversible_action.dart';
 import '../../models/day.dart';
 import '../../models/entry.dart';
-import '../../models/poi_favorite.dart';
-import '../../models/poi_search_result.dart';
 import '../../models/poi_type.dart';
 import '../../theme/tokens.dart';
-import '../../ui/tp_progress_bar.dart';
-import '../../ui/tp_picker_field.dart';
-import '../../ui/tp_chip.dart';
+import '../../ui/dynamic_type.dart';
 import '../../ui/swipe_to_delete.dart';
-import '../../ui/tp_app_bar.dart';
-import '../favorites/explore/explore_controller.dart'
-    show poiRepositoryProvider;
-import '../favorites/favorites_providers.dart';
+import '../../ui/tp_action_item.dart';
+import '../../ui/tp_app_bar.dart' show TpMoreMenuButton, closeAppRouteOrSheet;
+import '../../ui/tp_button.dart';
+import '../../ui/tp_form.dart';
+import '../../ui/tp_picker_field.dart';
 import 'entry_mutations.dart';
+import 'entry_place_picker_screen.dart';
 import 'trip_providers.dart';
 import 'widgets/note_link_text.dart';
+
+enum _AlternateAction { edit, moveUp, moveDown, remove }
 
 /// 開啟 POI 訂位連結的注入點，讓測試可替換外部瀏覽器呼叫。
 typedef ReservationUrlLauncher = Future<void> Function(Uri url);
@@ -40,7 +40,7 @@ Future<void> launchReservationUrl(Uri url) async {
   }
 }
 
-/// 地點管理全頁：正選切換、備選增刪、per-POI 備註/分類/訂位。
+/// 管理地點：正選切換、備選增刪、per-POI 備註/分類/訂位。
 /// OCC = entryPoisVersion（string）;每次操作後重抓 entryDetail 取最新 token。
 class EntryPoiScreen extends ConsumerWidget {
   const EntryPoiScreen({
@@ -106,182 +106,243 @@ class EntryPoiScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entryAsync = ref.watch(entryDetailProvider(_key));
-    return Scaffold(
-      appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('地點管理')),
-      body: entryAsync.when(
-        loading: () =>
-            const AppListLoadingSkeleton(key: ValueKey('entry-poi-loading')),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(TpSpacing.s6),
-            child: Semantics(
-              key: const ValueKey('entry-poi-load-error'),
-              liveRegion: true,
-              container: true,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('無法載入地點，請稍後再試', textAlign: TextAlign.center),
-                  const SizedBox(height: TpSpacing.s2),
-                  TextButton(
-                    onPressed: () => ref.invalidate(entryDetailProvider(_key)),
-                    child: const Text('重試'),
-                  ),
-                ],
-              ),
+    final body = entryAsync.when<Widget?>(
+      loading: () =>
+          const AppListLoadingSkeleton(key: ValueKey('entry-poi-loading')),
+      error: (error, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(TpSpacing.s6),
+          child: Semantics(
+            key: const ValueKey('entry-poi-load-error'),
+            liveRegion: true,
+            container: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('無法載入地點，請稍後再試', textAlign: TextAlign.center),
+                const SizedBox(height: TpSpacing.s2),
+                TextButton(
+                  onPressed: () => ref.invalidate(entryDetailProvider(_key)),
+                  child: const Text('重試'),
+                ),
+              ],
             ),
           ),
         ),
-        data: (entry) => _body(context, ref, entry),
       ),
+      data: (_) => null,
+    );
+    return AppFormPage.step(
+      title: '管理地點',
+      action: AppFormAction.icon(
+        key: const ValueKey('add-alternate'),
+        label: '新增備選',
+        icon: CupertinoIcons.add,
+        onPressed: body == null
+            ? () => _openPicker(context, EntryPlacePurpose.addAlternate)
+            : null,
+      ),
+      body: body == null ? null : SafeArea(child: body),
+      children: body == null
+          ? _sections(context, ref, entryAsync.requireValue)
+          : const [],
     );
   }
 
-  Widget _body(BuildContext context, WidgetRef ref, TimelineEntry entry) {
-    final theme = Theme.of(context);
+  List<Widget> _sections(
+    BuildContext context,
+    WidgetRef ref,
+    TimelineEntry entry,
+  ) {
     final sameDayEntries = switch (ref.watch(tripDaysProvider(tripId))) {
       AsyncData(:final value) => _sameDayEntries(value, entry.id),
       _ => const <TimelineEntry>[],
     };
-
-    return ListView(
-      padding: const EdgeInsets.all(TpSpacing.s4),
-      children: [
-        Text('正選地點', style: theme.textTheme.titleMedium),
-        const SizedBox(height: TpSpacing.s2),
-        if (entry.master != null)
-          _PoiCard(
-            poi: entry.master!,
-            isMaster: true,
-            reservationUrlLauncher: reservationUrlLauncher,
-            trailing: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                TextButton(
-                  key: const ValueKey('change-master'),
-                  onPressed: () => _changeMaster(context, ref, entry),
-                  child: const Text('置換正選'),
-                ),
-                TextButton(
-                  key: const ValueKey('poi-edit-master'),
-                  onPressed: () => _editPoiInfo(context, ref, entry.master!),
-                  child: const Text('編輯資訊'),
-                ),
-              ],
-            ),
-          )
-        else
-          Text(
-            '尚無正選地點',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        const SizedBox(height: TpSpacing.s5),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: TpSpacing.s2,
-          runSpacing: TpSpacing.s2,
-          children: [
-            Text('備選地點', style: theme.textTheme.titleMedium),
-            TextButton.icon(
-              key: const ValueKey('add-alternate'),
-              onPressed: () => _addAlternate(context, ref, entry),
-              icon: const Icon(CupertinoIcons.add),
-              label: const Text('加入備選'),
-            ),
-          ],
-        ),
-        const SizedBox(height: TpSpacing.s2),
-        if (entry.alternates.isEmpty)
-          Text(
-            '尚無備選地點',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          )
-        else
-          for (final (index, alt) in entry.alternates.indexed)
-            SwipeToDelete(
-              key: ValueKey(alt.poiId),
-              dismissKey: ValueKey('alt-swipe-${alt.poiId}'),
-              backgroundMargin: const EdgeInsets.only(bottom: TpSpacing.s2),
-              onDelete: () => _confirmRemoveAlternate(context, ref, entry, alt),
-              child: _PoiCard(
-                poi: alt,
-                isMaster: false,
-                reservationUrlLauncher: reservationUrlLauncher,
-                trailing: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          key: ValueKey('alt-move-up-${alt.poiId}'),
-                          tooltip: '上移${alt.name ?? '備選地點'}',
-                          icon: const Icon(CupertinoIcons.chevron_up),
-                          onPressed: index == 0
-                              ? null
-                              : () => _moveAlternate(
-                                  context,
-                                  ref,
-                                  entry,
-                                  index,
-                                  -1,
-                                ),
-                        ),
-                        IconButton(
-                          key: ValueKey('alt-move-down-${alt.poiId}'),
-                          tooltip: '下移${alt.name ?? '備選地點'}',
-                          icon: const Icon(CupertinoIcons.chevron_down),
-                          onPressed: index == entry.alternates.length - 1
-                              ? null
-                              : () => _moveAlternate(
-                                  context,
-                                  ref,
-                                  entry,
-                                  index,
-                                  1,
-                                ),
-                        ),
-                      ],
-                    ),
-                    TextButton(
-                      key: ValueKey('alt-setmaster-${alt.poiId}'),
-                      onPressed: () => _confirmSetMaster(
-                        context,
-                        ref,
-                        entry,
-                        alt,
-                        sameDayEntries,
-                      ),
-                      child: Text(
-                        '設為正選',
-                        semanticsLabel: '將${alt.name ?? '備選地點'}設為正選',
-                      ),
-                    ),
-                  ],
+    final master = entry.master;
+    final alternates = entry.alternates;
+    return [
+      TpFormSection(
+        title: '正選',
+        children: [
+          if (master == null)
+            const TpFormRow(label: '還沒有選地點')
+          else ...[
+            _PlaceTile(
+              poi: master,
+              isMaster: true,
+              reservationUrlLauncher: reservationUrlLauncher,
+              trailing: ExcludeSemantics(
+                child: Icon(
+                  CupertinoIcons.check_mark,
+                  size: 18,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ),
+            TpFormRow(
+              key: const ValueKey('poi-edit-master'),
+              label: '編輯地點資訊',
+              onTap: () => _editPoiInfo(context, ref, master),
+            ),
+          ],
+          TpFormRow(
+            key: const ValueKey('change-master'),
+            label: master == null ? '選擇地點' : '換成別的地點',
+            onTap: () => _openPicker(context, EntryPlacePurpose.changeMaster),
+          ),
+        ],
+      ),
+      TpFormSection(
+        title: '備選',
+        footer: alternates.isEmpty
+            ? '按右上角的 ＋ 加入，之後可以設為正選。備選不會算進交通時間。'
+            : '備選不會算進交通時間。',
+        children: [
+          if (alternates.isEmpty) const TpFormRow(label: '還沒有備選'),
+          for (final (index, alt) in alternates.indexed)
+            SwipeToDelete(
+              key: ValueKey(alt.poiId),
+              dismissKey: ValueKey('alt-swipe-${alt.poiId}'),
+              onDelete: () => _confirmRemoveAlternate(
+                context,
+                ref,
+                entry,
+                alt,
+                source: TpDestructiveConfirmSource.direct,
+              ),
+              child: _PlaceTile(
+                poi: alt,
+                isMaster: false,
+                reservationUrlLauncher: reservationUrlLauncher,
+                trailing: _alternateActions(
+                  context,
+                  ref,
+                  entry,
+                  index,
+                  sameDayEntries,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  Widget _alternateActions(
+    BuildContext context,
+    WidgetRef ref,
+    TimelineEntry entry,
+    int index,
+    List<TimelineEntry> sameDayEntries,
+  ) {
+    final alt = entry.alternates[index];
+    final name = alt.name ?? '備選地點';
+    void setMaster() =>
+        unawaited(_confirmSetMaster(context, ref, entry, alt, sameDayEntries));
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Semantics(
+          container: true,
+          button: true,
+          label: '將$name設為正選',
+          onTap: setMaster,
+          excludeSemantics: true,
+          child: TpButton(
+            key: ValueKey('alt-setmaster-${alt.poiId}'),
+            label: '設為正選',
+            onPressed: setMaster,
+            size: TpButtonSize.inline,
+            role: TpButtonRole.secondary,
+          ),
+        ),
+        TpMoreMenuButton<_AlternateAction>(
+          key: ValueKey('alt-more-${alt.poiId}'),
+          tooltip: '$name的更多動作',
+          plain: true,
+          items: joinActionGroups([
+            [
+              TpActionItem(
+                key: ValueKey('poi-edit-${alt.poiId}'),
+                value: _AlternateAction.edit,
+                label: '編輯地點資訊',
+              ),
+            ],
+            [
+              TpActionItem(
+                key: ValueKey('alt-move-up-${alt.poiId}'),
+                value: _AlternateAction.moveUp,
+                label: '上移一格',
+                enabled: index > 0,
+              ),
+              TpActionItem(
+                key: ValueKey('alt-move-down-${alt.poiId}'),
+                value: _AlternateAction.moveDown,
+                label: '下移一格',
+                enabled: index < entry.alternates.length - 1,
+              ),
+            ],
+            [
+              TpActionItem(
+                key: ValueKey('alt-remove-${alt.poiId}'),
+                value: _AlternateAction.remove,
+                label: '移除備選',
+                role: TpActionRole.destructive,
+              ),
+            ],
+          ]),
+          onSelected: (action) => unawaited(switch (action) {
+            _AlternateAction.edit => _editPoiInfo(context, ref, alt),
+            _AlternateAction.moveUp => _moveAlternate(
+              context,
+              ref,
+              entry,
+              index,
+              -1,
+            ),
+            _AlternateAction.moveDown => _moveAlternate(
+              context,
+              ref,
+              entry,
+              index,
+              1,
+            ),
+            _AlternateAction.remove => _confirmRemoveAlternate(
+              context,
+              ref,
+              entry,
+              alt,
+              source: TpDestructiveConfirmSource.menu,
+            ),
+          }),
+        ),
       ],
     );
   }
+
+  void _openPicker(BuildContext context, EntryPlacePurpose purpose) =>
+      unawaited(
+        pushAppFormStep<void>(
+          context,
+          (_) => EntryPlacePickerScreen(
+            tripId: tripId,
+            entryId: entryId,
+            purpose: purpose,
+          ),
+        ),
+      );
 
   Future<void> _confirmRemoveAlternate(
     BuildContext context,
     WidgetRef ref,
     TimelineEntry entry,
-    EntryPoiInfo alternate,
-  ) {
+    EntryPoiInfo alternate, {
+    required TpDestructiveConfirmSource source,
+  }) {
     return confirmAndDelete(
       context,
-      // 備選景點只有左滑移除這條路徑，不是選單來源，alert 仍合規。
-      source: TpDestructiveConfirmSource.direct,
+      source: source,
       title: '移除備選景點？',
       message: '移除「${alternate.name ?? '未命名地點'}」後無法復原。',
       delete: () => ref
@@ -320,41 +381,28 @@ class EntryPoiScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     EntryPoiInfo poi,
-  ) async {
-    final controller = AppSheetFormController();
-    try {
-      await showAppFormSheet(
+  ) => pushAppFormStep<void>(
+    context,
+    (_) => _PoiInfoPage(
+      poi: poi,
+      onSubmit: (result) => _run(
         context,
-        title: '編輯地點資訊',
-        submitLabel: '儲存',
-        submitKey: const ValueKey('poi-save'),
-        cancelKey: const ValueKey('poi-cancel'),
-        controller: controller,
-        builder: (_) => _PoiInfoForm(
-          poi: poi,
-          formController: controller,
-          onSubmit: (result) => _run(
-            context,
-            ref,
-            () => ref
-                .read(tripRepositoryProvider)
-                .updateEntryPoi(
-                  tripId: tripId,
-                  entryId: entryId,
-                  poiId: poi.poiId,
-                  note: result.note,
-                  poiType: result.type,
-                  reservation: result.reservation,
-                ),
-            success: '已儲存',
-            showFailure: false,
-          ),
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
+        ref,
+        () => ref
+            .read(tripRepositoryProvider)
+            .updateEntryPoi(
+              tripId: tripId,
+              entryId: entryId,
+              poiId: poi.poiId,
+              note: result.note,
+              poiType: result.type,
+              reservation: result.reservation,
+            ),
+        success: '已儲存',
+        showFailure: false,
+      ),
+    ),
+  );
 
   Future<void> _moveAlternate(
     BuildContext context,
@@ -382,128 +430,10 @@ class EntryPoiScreen extends ConsumerWidget {
       success: '已更新備選順序',
     );
   }
-
-  Future<void> _addAlternate(
-    BuildContext context,
-    WidgetRef ref,
-    TimelineEntry entry,
-  ) async {
-    final dismissalLocked = ValueNotifier(false);
-    final hasUnsavedChanges = ValueNotifier(false);
-    try {
-      await showAppSelectionSheet<_EntryPoiPick>(
-        context,
-        title: '選擇地點',
-        dismissalLocked: dismissalLocked,
-        hasUnsavedChanges: hasUnsavedChanges,
-        builder: (sheetContext, select) => _AlternateSearchSheet(
-          onCustomDirtyChanged: (dirty) => hasUnsavedChanges.value = dirty,
-          onSelected: (selected) async {
-            dismissalLocked.value = true;
-            try {
-              final succeeded = await _run(
-                context,
-                ref,
-                () => ref
-                    .read(tripRepositoryProvider)
-                    .addEntryAlternate(
-                      tripId: tripId,
-                      entryId: entryId,
-                      poiId: selected.poiId,
-                      poi: selected.poi,
-                      customPoi: selected.customPoi,
-                      entryPoisVersion: entry.entryPoisVersion,
-                    ),
-                success: '已加入備選',
-                showFailure: false,
-              );
-              if (succeeded) {
-                dismissalLocked.value = false;
-                hasUnsavedChanges.value = false;
-                if (sheetContext.mounted) select(selected);
-              }
-              return succeeded;
-            } finally {
-              dismissalLocked.value = false;
-            }
-          },
-        ),
-      );
-    } finally {
-      dismissalLocked.dispose();
-      hasUnsavedChanges.dispose();
-    }
-  }
-
-  Future<void> _changeMaster(
-    BuildContext context,
-    WidgetRef ref,
-    TimelineEntry entry,
-  ) async {
-    final dismissalLocked = ValueNotifier(false);
-    final hasUnsavedChanges = ValueNotifier(false);
-    try {
-      await showAppSelectionSheet<_EntryPoiPick>(
-        context,
-        title: '選擇地點',
-        dismissalLocked: dismissalLocked,
-        hasUnsavedChanges: hasUnsavedChanges,
-        builder: (sheetContext, select) => _AlternateSearchSheet(
-          hintText: '搜尋地點置換正選',
-          onCustomDirtyChanged: (dirty) => hasUnsavedChanges.value = dirty,
-          onSelected: (selected) async {
-            dismissalLocked.value = true;
-            try {
-              final succeeded = await _run(
-                context,
-                ref,
-                () => ref
-                    .read(tripRepositoryProvider)
-                    .changeEntryPoi(
-                      tripId: tripId,
-                      entryId: entryId,
-                      poiId: selected.poiId,
-                      poi: selected.poi,
-                      customPoi: selected.customPoi,
-                      entryPoisVersion: entry.entryPoisVersion,
-                    ),
-                success: '已置換正選',
-                showFailure: false,
-              );
-              if (succeeded) {
-                dismissalLocked.value = false;
-                hasUnsavedChanges.value = false;
-                if (sheetContext.mounted) select(selected);
-              }
-              return succeeded;
-            } finally {
-              dismissalLocked.value = false;
-            }
-          },
-        ),
-      );
-    } finally {
-      dismissalLocked.dispose();
-      hasUnsavedChanges.dispose();
-    }
-  }
 }
 
-class _EntryPoiPick {
-  const _EntryPoiPick.search(this.poi) : poiId = null, customPoi = null;
-
-  const _EntryPoiPick.favorite(this.poiId) : poi = null, customPoi = null;
-
-  const _EntryPoiPick.custom(this.customPoi) : poi = null, poiId = null;
-
-  final PoiSearchResult? poi;
-  final int? poiId;
-  final CustomEntryPoi? customPoi;
-}
-
-/// 正選/備選共用卡：名稱 + 分類 label + 評分 + 備註/訂位 + 尾端操作。
-class _PoiCard extends StatelessWidget {
-  const _PoiCard({
+class _PlaceTile extends StatelessWidget {
+  const _PlaceTile({
     required this.poi,
     required this.isMaster,
     required this.reservationUrlLauncher,
@@ -515,98 +445,102 @@ class _PoiCard extends StatelessWidget {
   final ReservationUrlLauncher reservationUrlLauncher;
   final Widget trailing;
 
+  String get _summary => isMaster
+      ? '時間軸與地圖會顯示這個地點'
+      : [
+          kPoiTypeLabels[poi.type] ?? '地點',
+          if (poi.rating case final rating?) '★ ${rating.toStringAsFixed(1)}',
+          if (poi.price?.trim() case final price? when price.isNotEmpty) price,
+          if (poi.hours?.trim() case final hours? when hours.isNotEmpty) hours,
+        ].join(' · ');
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final note = poi.note?.trim() ?? '';
+    final reservation = poi.reservation?.trim() ?? '';
     final reservationUri = _safeReservationUri(poi.reservationUrl);
+    final name = poi.name ?? '未命名地點';
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          poi.name ?? '未命名地點',
-          semanticsLabel:
-              '${isMaster ? '正選地點' : '備選地點'}，${poi.name ?? '未命名地點'}',
+          name,
+          semanticsLabel: '${isMaster ? '正選地點' : '備選地點'}，$name',
           style: theme.textTheme.bodyLarge?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
         Text(
-          [
-            kPoiTypeLabels[poi.type] ?? 'POI',
-            if (poi.rating != null) '★ ${poi.rating!.toStringAsFixed(1)}',
-          ].join('  ·  '),
-          style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          _summary,
+          style: theme.textTheme.bodyMedium?.copyWith(color: muted),
         ),
-        if (poi.note != null && poi.note!.isNotEmpty)
+        if (note.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: TpSpacing.s1),
             child: NoteLinkText(
-              poi.note!,
+              note,
               style: theme.textTheme.bodyMedium?.copyWith(color: muted),
             ),
           ),
-        if (poi.reservation != null && poi.reservation!.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: TpSpacing.s1),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    '訂位:${poi.reservation!}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+        if (reservation.isNotEmpty || reservationUri != null)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  reservation.isEmpty ? '訂位連結' : '訂位：$reservation',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                ),
+              ),
+              if (reservationUri != null) ...[
+                const SizedBox(width: TpSpacing.s1),
+                IconButton(
+                  key: ValueKey('poi-reservation-link-${poi.poiId}'),
+                  tooltip: '開啟訂位連結',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: TpSpacing.tapMin,
+                    height: TpSpacing.tapMin,
+                  ),
+                  iconSize: 18,
+                  icon: const Icon(CupertinoIcons.arrow_up_right_square),
+                  onPressed: () => _openReservationUrl(
+                    context,
+                    reservationUrlLauncher,
+                    reservationUri,
                   ),
                 ),
-                if (reservationUri != null) ...[
-                  const SizedBox(width: TpSpacing.s1),
-                  IconButton(
-                    key: ValueKey('poi-reservation-link-${poi.poiId}'),
-                    tooltip: '開啟訂位連結',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: TpSpacing.tapMin,
-                      height: TpSpacing.tapMin,
-                    ),
-                    iconSize: 18,
-                    icon: const Icon(CupertinoIcons.arrow_up_right_square),
-                    onPressed: () => _openReservationUrl(
-                      context,
-                      reservationUrlLauncher,
-                      reservationUri,
-                    ),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
       ],
     );
-    final largeText = MediaQuery.textScalerOf(context).scale(16) > 24;
-    return Container(
+    return Semantics(
       key: ValueKey('poi-card-${poi.poiId}'),
-      margin: const EdgeInsets.only(bottom: TpSpacing.s2),
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(TpRadius.md),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: TpSpacing.s4,
+          vertical: TpSpacing.s2,
+        ),
+        child: isLargeTextScale(context)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  details,
+                  Align(alignment: Alignment.centerRight, child: trailing),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: details),
+                  const SizedBox(width: TpSpacing.s2),
+                  trailing,
+                ],
+              ),
       ),
-      child: largeText
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                details,
-                Align(alignment: Alignment.centerRight, child: trailing),
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: details),
-                trailing,
-              ],
-            ),
     );
   }
 }
@@ -644,665 +578,135 @@ Future<void> _openReservationUrl(
   }
 }
 
-typedef _PoiInfoValue = ({String? note, String type, String? reservation});
+typedef _PoiInfoValue = ({String note, String type, String reservation});
 
-/// per-POI 短任務表單；失敗保留輸入，成功後由共用 form sheet 關閉。
-class _PoiInfoForm extends StatefulWidget {
-  const _PoiInfoForm({
-    required this.poi,
-    required this.formController,
-    required this.onSubmit,
-  });
+class _PoiInfoPage extends StatefulWidget {
+  const _PoiInfoPage({required this.poi, required this.onSubmit});
 
   final EntryPoiInfo poi;
-  final AppSheetFormController formController;
   final Future<bool> Function(_PoiInfoValue) onSubmit;
 
   @override
-  State<_PoiInfoForm> createState() => _PoiInfoFormState();
+  State<_PoiInfoPage> createState() => _PoiInfoPageState();
 }
 
-class _PoiInfoFormState extends State<_PoiInfoForm> {
-  late final TextEditingController _note;
-  late final TextEditingController _resv;
-  late String _type;
-  late final String _baseNote;
-  late final String _baseReservation;
-  late final String _baseType;
-  bool _dirty = false;
+class _PoiInfoPageState extends State<_PoiInfoPage> {
+  late final _note = TextEditingController(text: widget.poi.note);
+  late final _reservation = TextEditingController(text: widget.poi.reservation);
+  late final String _baseType = widget.poi.type ?? 'attraction';
+  late String _type = _baseType;
   bool _submitting = false;
+  bool _saved = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _note = TextEditingController(text: widget.poi.note ?? '');
-    _resv = TextEditingController(text: widget.poi.reservation ?? '');
-    _type = widget.poi.type ?? 'attraction';
-    _baseNote = _note.text;
-    _baseReservation = _resv.text;
-    _baseType = _type;
-    _note.addListener(_markChanged);
-    _resv.addListener(_markChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.formController.attach(_submit);
-      _syncFormState();
-    });
+    _note.addListener(_changed);
+    _reservation.addListener(_changed);
   }
 
   @override
   void dispose() {
-    _note.removeListener(_markChanged);
-    _resv.removeListener(_markChanged);
     _note.dispose();
-    _resv.dispose();
+    _reservation.dispose();
     super.dispose();
   }
 
-  void _markChanged() {
-    final dirty =
-        _note.text != _baseNote ||
-        _resv.text != _baseReservation ||
-        _type != _baseType;
-    setState(() {
-      _dirty = dirty;
-      _error = null;
-    });
-    _syncFormState();
-  }
+  void _changed() => setState(() => _error = null);
 
-  void _syncFormState() {
-    widget.formController.update(
-      dirty: _dirty,
-      canSubmit: _dirty && !_submitting,
-      submitting: _submitting,
-    );
-  }
+  bool get _dirty =>
+      _note.text != (widget.poi.note ?? '') ||
+      _reservation.text != (widget.poi.reservation ?? '') ||
+      _type != _baseType;
 
-  Future<bool> _submit() async {
-    if (_submitting || !_dirty) return false;
+  Future<void> _submit() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _submitting = true;
       _error = null;
     });
-    _syncFormState();
-    final note = _note.text.trim();
-    final reservation = _resv.text.trim();
-    final succeeded = await widget.onSubmit((
-      note: note.isEmpty ? null : note,
+    final saved = await widget.onSubmit((
+      note: _note.text.trim(),
       type: _type,
-      reservation: reservation.isEmpty ? null : reservation,
+      reservation: _reservation.text.trim(),
     ));
-    if (!mounted) return succeeded;
-    setState(() {
-      _submitting = false;
-      if (!succeeded) {
-        _error = '儲存失敗，輸入內容已保留，請重試';
-      }
-    });
-    _syncFormState();
-    return succeeded;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              key: const ValueKey('poi-note'),
-              controller: _note,
-              enabled: !_submitting,
-              decoration: const InputDecoration(labelText: '備註'),
-              maxLines: 2,
-            ),
-            const SizedBox(height: TpSpacing.s3),
-            const Text('分類'),
-            const SizedBox(height: TpSpacing.s1),
-            Wrap(
-              spacing: TpSpacing.s2,
-              children: [
-                for (final e in kPoiTypeLabels.entries)
-                  TpChip(
-                    key: ValueKey('poi-type-${e.key}'),
-                    label: e.value,
-                    selected: _type == e.key,
-                    onPressed: _submitting
-                        ? null
-                        : () {
-                            setState(() {
-                              _type = e.key;
-                            });
-                            _markChanged();
-                          },
-                  ),
-              ],
-            ),
-            const SizedBox(height: TpSpacing.s3),
-            TextField(
-              key: const ValueKey('poi-reservation'),
-              controller: _resv,
-              enabled: !_submitting,
-              decoration: const InputDecoration(labelText: '訂位資訊'),
-            ),
-            if (_submitting) ...[
-              const SizedBox(height: TpSpacing.s3),
-              Semantics(
-                liveRegion: true,
-                label: '正在儲存地點資訊',
-                child: const TpProgressBar(
-                  key: ValueKey('poi-info-progress'),
-                  semanticLabel: null,
-                ),
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: TpSpacing.s3),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  key: const ValueKey('poi-info-error'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Entry POI 操作共用搜尋 sheet（複用探索的 poiRepositoryProvider.searchPois）。
-class _AlternateSearchSheet extends ConsumerStatefulWidget {
-  const _AlternateSearchSheet({
-    required this.onSelected,
-    this.onCustomDirtyChanged,
-    this.hintText = '搜尋地點加入備選',
-  });
-
-  final Future<bool> Function(_EntryPoiPick) onSelected;
-  final ValueChanged<bool>? onCustomDirtyChanged;
-  final String hintText;
-
-  @override
-  ConsumerState<_AlternateSearchSheet> createState() =>
-      _AlternateSearchSheetState();
-}
-
-enum _PoiPickerTab { search, favorites, custom }
-
-class _AlternateSearchSheetState extends ConsumerState<_AlternateSearchSheet> {
-  final _ctrl = TextEditingController();
-  final _customNameCtrl = TextEditingController();
-  final _customLatCtrl = TextEditingController();
-  final _customLngCtrl = TextEditingController();
-  _PoiPickerTab _tab = _PoiPickerTab.search;
-  List<PoiSearchResult> _results = const [];
-  List<PoiFavorite> _favorites = const [];
-  bool _searching = false;
-  int _searchRequest = 0;
-  String? _searchError;
-  bool _searchedEmpty = false;
-  bool _favoritesLoaded = false;
-  bool _favoritesLoading = false;
-  String? _favoritesError;
-  String _customPoiType = 'attraction';
-  String? _customError;
-  String? _latError;
-  String? _lngError;
-  bool _submitting = false;
-  String? _submitError;
-  bool _customDirty = false;
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    _customNameCtrl.dispose();
-    _customLatCtrl.dispose();
-    _customLngCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _search() async {
-    final q = _ctrl.text.trim();
-    final request = ++_searchRequest;
-    if (q.length < 2) {
-      if (mounted) {
-        setState(() {
-          _results = const [];
-          _searching = false;
-          _searchError = null;
-          _searchedEmpty = false;
-        });
-      }
-      return;
-    }
-    setState(() {
-      _searching = true;
-      _searchError = null;
-    });
-    try {
-      final results = await ref.read(poiRepositoryProvider).searchPois(q: q);
-      if (mounted && request == _searchRequest) {
-        setState(() {
-          _results = results;
-          _searching = false;
-          _searchedEmpty = results.isEmpty;
-        });
-      }
-    } on Exception catch (error) {
-      if (mounted && request == _searchRequest) {
-        setState(() {
-          _searching = false;
-          _searchError = mapsQuotaMessage(error) ?? '搜尋失敗，請稍後再試';
-          _searchedEmpty = false;
-          _results = const [];
-        });
-      }
-    }
-  }
-
-  Future<void> _selectTab(_PoiPickerTab tab) async {
-    if (_tab != tab) {
-      setState(() => _tab = tab);
-    }
-    if (tab == _PoiPickerTab.favorites &&
-        !_favoritesLoaded &&
-        !_favoritesLoading) {
-      await _loadFavorites();
-    }
-  }
-
-  Future<void> _loadFavorites() async {
-    setState(() {
-      _favoritesLoading = true;
-      _favoritesError = null;
-    });
-    try {
-      final favorites = await ref
-          .read(favoritesRepositoryProvider)
-          .fetchFavorites();
-      if (!mounted) return;
-      setState(() {
-        _favorites = favorites;
-        _favoritesLoaded = true;
-        _favoritesLoading = false;
-      });
-    } on Exception {
-      if (!mounted) return;
-      setState(() {
-        _favoritesLoading = false;
-        _favoritesError = '載入收藏失敗，請稍後再試';
-      });
-    }
-  }
-
-  Widget _tabButton({
-    required _PoiPickerTab tab,
-    required String label,
-    required Key key,
-  }) {
-    final selected = _tab == tab;
-    return Expanded(
-      // 自製分段以填色區分選取，語意要同步帶 selected。
-      child: MergeSemantics(
-        child: Semantics(
-          selected: selected,
-          child: selected
-              ? FilledButton(
-                  key: key,
-                  onPressed: () => _selectTab(tab),
-                  child: Text(label),
-                )
-              : OutlinedButton(
-                  key: key,
-                  onPressed: () => _selectTab(tab),
-                  child: Text(label),
-                ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _submitPick(_EntryPoiPick pick) async {
-    if (_submitting) return;
-    setState(() {
-      _submitting = true;
-      _submitError = null;
-    });
-    final succeeded = await widget.onSelected(pick);
     if (!mounted) return;
     setState(() {
       _submitting = false;
-      if (!succeeded) {
-        _submitError = '操作失敗，選取內容已保留，請重試';
-      }
+      _saved = saved;
+      if (!saved) _error = '儲存失敗，輸入內容已保留，請重試';
     });
-  }
-
-  void _syncCustomDirty() {
-    final dirty =
-        _customNameCtrl.text.isNotEmpty ||
-        _customLatCtrl.text.isNotEmpty ||
-        _customLngCtrl.text.isNotEmpty ||
-        _customPoiType != 'attraction';
-    if (_customDirty == dirty) return;
-    _customDirty = dirty;
-    widget.onCustomDirtyChanged?.call(dirty);
-  }
-
-  void _submitCustom() {
-    final name = _customNameCtrl.text.trim();
-    final lat = double.tryParse(_customLatCtrl.text.trim());
-    final lng = double.tryParse(_customLngCtrl.text.trim());
-    final latOk = lat != null && lat >= -90 && lat <= 90;
-    final lngOk = lng != null && lng >= -180 && lng <= 180;
-    if (name.isEmpty || !latOk || !lngOk) {
-      setState(() {
-        _customError = name.isEmpty ? '請輸入名稱' : null;
-        _latError = latOk ? null : (lat == null ? '請輸入有效緯度' : '緯度需介於 -90 到 90');
-        _lngError = lngOk
-            ? null
-            : (lng == null ? '請輸入有效經度' : '經度需介於 -180 到 180');
-      });
-      return;
-    }
-    _submitPick(
-      _EntryPoiPick.custom(
-        CustomEntryPoi(name: name, lat: lat, lng: lng, poiType: _customPoiType),
-      ),
-    );
+    if (!saved) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await closeAppRouteOrSheet(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: IgnorePointer(
-        ignoring: _submitting,
-        child: Padding(
-          padding: const EdgeInsets.all(TpSpacing.s4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  _tabButton(
-                    tab: _PoiPickerTab.search,
-                    label: '搜尋',
-                    key: const ValueKey('poi-picker-tab-search'),
-                  ),
-                  const SizedBox(width: TpSpacing.s2),
-                  _tabButton(
-                    tab: _PoiPickerTab.favorites,
-                    label: '收藏',
-                    key: const ValueKey('poi-picker-tab-favorites'),
-                  ),
-                  const SizedBox(width: TpSpacing.s2),
-                  _tabButton(
-                    tab: _PoiPickerTab.custom,
-                    label: '自訂',
-                    key: const ValueKey('poi-picker-tab-custom'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: TpSpacing.s3),
-              if (_submitting) ...[
-                Semantics(
-                  liveRegion: true,
-                  label: '正在儲存地點',
-                  child: const TpProgressBar(
-                    key: ValueKey('poi-picker-submit-progress'),
-                    height: 2,
-                    semanticLabel: null,
-                  ),
-                ),
-                const SizedBox(height: TpSpacing.s2),
-              ],
-              if (_submitError != null) ...[
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _submitError!,
-                    key: const ValueKey('poi-picker-submit-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: TpSpacing.s2),
-              ],
-              if (_tab == _PoiPickerTab.search) ...[
-                AppSearchField(
-                  fieldKey: const ValueKey('alt-search-field'),
-                  controller: _ctrl,
-                  placeholder: widget.hintText,
-                  debounce: const Duration(milliseconds: 300),
-                  onChanged: (_) => _search(),
-                  onSubmitted: (_) => _search(),
-                ),
-                if (_searching) ...[
-                  const SizedBox(height: TpSpacing.s1),
-                  const TpProgressBar(height: 2, semanticLabel: '搜尋中'),
-                ],
-                const SizedBox(height: TpSpacing.s3),
-                if (_searchError != null || (_searchedEmpty && !_searching))
-                  Semantics(
-                    key: const ValueKey('poi-picker-search-status'),
-                    liveRegion: true,
-                    container: true,
-                    child: Padding(
-                      padding: const EdgeInsets.all(TpSpacing.s3),
-                      child: Column(
-                        children: [
-                          Text(
-                            _searchError ?? '找不到符合的地點',
-                            textAlign: TextAlign.center,
-                          ),
-                          if (_searchError != null)
-                            TextButton(
-                              key: const ValueKey('poi-picker-search-retry'),
-                              onPressed: () => unawaited(_search()),
-                              child: const Text('重試'),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
-                  child: ListView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    shrinkWrap: true,
-                    children: [
-                      for (final poi in _results)
-                        ListTile(
-                          key: ValueKey('alt-result-${poi.placeId}'),
-                          title: Text(poi.name),
-                          subtitle: poi.address == null
-                              ? null
-                              : Text(poi.address!),
-                          onTap: _submitting
-                              ? null
-                              : () => _submitPick(_EntryPoiPick.search(poi)),
-                        ),
-                    ],
-                  ),
-                ),
-              ] else if (_tab == _PoiPickerTab.favorites) ...[
-                if (_favoritesLoading)
-                  const SizedBox(
-                    height: 180,
-                    child: AppListLoadingSkeleton(
-                      key: ValueKey('entry-poi-favorites-loading'),
-                      itemCount: 1,
-                    ),
-                  )
-                else if (_favoritesError != null)
-                  Semantics(
-                    key: const ValueKey('poi-picker-favorites-error'),
-                    liveRegion: true,
-                    container: true,
-                    child: Padding(
-                      padding: const EdgeInsets.all(TpSpacing.s4),
-                      child: Column(
-                        children: [
-                          Text(_favoritesError!),
-                          TextButton(
-                            key: const ValueKey('poi-picker-favorites-retry'),
-                            onPressed: () => unawaited(_loadFavorites()),
-                            child: const Text('重試'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else if (_favoritesLoaded && _favorites.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(TpSpacing.s4),
-                    child: Text('還沒有收藏景點'),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 320),
-                    child: ListView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      shrinkWrap: true,
-                      children: [
-                        for (final favorite in _favorites)
-                          ListTile(
-                            key: ValueKey('poi-picker-favorite-${favorite.id}'),
-                            title: Text(favorite.displayName),
-                            subtitle: favorite.poiAddress == null
-                                ? null
-                                : Text(favorite.poiAddress!),
-                            onTap: _submitting
-                                ? null
-                                : () => _submitPick(
-                                    _EntryPoiPick.favorite(favorite.poiId),
-                                  ),
-                          ),
-                      ],
-                    ),
-                  ),
-              ] else ...[
-                TextField(
-                  key: const ValueKey('poi-picker-custom-name'),
-                  controller: _customNameCtrl,
-                  autofocus: true,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: '名稱',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) {
-                    _syncCustomDirty();
-                    if (_customError != null) {
-                      setState(() => _customError = null);
-                    }
-                  },
-                ),
-                const SizedBox(height: TpSpacing.s2),
-                TpPickerField<String>(
-                  key: const ValueKey('poi-picker-custom-type'),
-                  label: '類型',
-                  value: _customPoiType,
-                  options: kPoiTypeLabels,
-                  onChanged: (value) {
-                    setState(() => _customPoiType = value);
-                    _syncCustomDirty();
-                  },
-                ),
-                const SizedBox(height: TpSpacing.s2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('poi-picker-custom-lat'),
-                        controller: _customLatCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          signed: true,
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: '緯度',
-                          border: const OutlineInputBorder(),
-                          errorText: _latError,
-                        ),
-                        onChanged: (_) {
-                          _syncCustomDirty();
-                          if (_customError != null || _latError != null) {
-                            setState(() {
-                              _customError = null;
-                              _latError = null;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: TpSpacing.s2),
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('poi-picker-custom-lng'),
-                        controller: _customLngCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          signed: true,
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: '經度',
-                          border: const OutlineInputBorder(),
-                          errorText: _lngError,
-                        ),
-                        onChanged: (_) {
-                          _syncCustomDirty();
-                          if (_customError != null || _lngError != null) {
-                            setState(() {
-                              _customError = null;
-                              _lngError = null;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                if (_customError != null) ...[
-                  const SizedBox(height: TpSpacing.s2),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _customError!,
-                      key: const ValueKey('poi-custom-error'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: TpSpacing.s3),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    key: const ValueKey('poi-picker-custom-submit'),
-                    onPressed: _submitting ? null : _submitCustom,
-                    child: Text(_submitting ? '處理中…' : '使用自訂地點'),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+    final submit = _dirty && !_submitting && !_saved
+        ? () => unawaited(_submit())
+        : null;
+    return AppFormPage(
+      title: '編輯地點資訊',
+      action: AppFormAction(
+        key: const ValueKey('poi-save'),
+        label: '儲存',
+        busyLabel: '儲存中',
+        onPressed: submit,
       ),
+      hasChanges: _dirty && !_saved,
+      busy: _submitting,
+      error: _error,
+      onRetry: submit,
+      children: [
+        TpFormSection(
+          children: [
+            TpFormRow(label: widget.poi.name ?? '未命名地點', emphasized: true),
+            TpPickerField<String>(
+              key: const ValueKey('poi-type'),
+              label: '分類',
+              grouped: true,
+              value: _type,
+              options: kPoiTypeLabels,
+              onChanged: _submitting
+                  ? null
+                  : (value) => setState(() {
+                      _type = value;
+                      _error = null;
+                    }),
+            ),
+          ],
+        ),
+        TpFormSection(
+          title: '訂位資訊',
+          children: [
+            TpFormTextField(
+              fieldKey: const ValueKey('poi-reservation'),
+              controller: _reservation,
+              label: '訂位資訊',
+              hint: '例如 已訂 11:30，4 位',
+              enabled: !_submitting,
+            ),
+          ],
+        ),
+        TpFormSection(
+          title: '備註',
+          children: [
+            TpFormTextField(
+              fieldKey: const ValueKey('poi-note'),
+              controller: _note,
+              label: '備註',
+              hint: '想記下的事',
+              enabled: !_submitting,
+              minLines: 3,
+              maxLines: 8,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

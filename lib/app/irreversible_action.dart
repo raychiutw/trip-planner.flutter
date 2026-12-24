@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show showCupertinoDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/tokens.dart';
+import '../ui/tp_activity_indicator.dart';
+import '../ui/tp_dialog.dart';
 import 'adaptive.dart';
 import 'app_feedback.dart';
 
@@ -36,23 +39,22 @@ Future<void> confirmAndRunIrreversibleAction(
   Future<void> runAction() async {
     if (!context.mounted) return;
     unawaited(
-      showDialog<void>(
+      showCupertinoDialog<void>(
         context: context,
-        barrierDismissible: false,
         builder: (_) => PopScope(
           canPop: false,
-          child: AlertDialog(
+          child: TpAlertDialog(
             key: progressKey,
-            content: Row(
+            title: Column(
+              spacing: TpSpacing.s3,
               children: [
-                const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                TpActivityIndicator(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: TpSpacing.s3),
-                Expanded(child: Text(progressLabel)),
+                Text(progressLabel),
               ],
             ),
+            actions: const [],
           ),
         ),
       ),
@@ -90,6 +92,7 @@ Future<void> confirmAndDelete(
   required String title,
   required String message,
   required Future<void> Function() delete,
+  String actionLabel = '刪除',
   VoidCallback? onSuccess,
 }) {
   return confirmAndRunIrreversibleAction(
@@ -97,7 +100,7 @@ Future<void> confirmAndDelete(
     source: source,
     title: title,
     message: message,
-    actionLabel: '刪除',
+    actionLabel: actionLabel,
     progressLabel: '正在刪除…',
     successMessage: '已刪除',
     failureMessage: '刪除失敗，原資料已保留',

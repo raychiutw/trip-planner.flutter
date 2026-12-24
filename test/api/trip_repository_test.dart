@@ -397,41 +397,18 @@ void main() {
     expect(kokusaiStreetEntry.alternates, isEmpty);
   });
 
-  test('fetchDaySummaries：GET /trips/:id/days 不帶 all query', () async {
-    dioAdapter.onGet(
-      '/trips/okinawa-trip-2026-Ray/days',
-      (server) => server.reply(200, [
-        {
-          'id': 11,
-          'day_num': 1,
-          'date': '2026-04-23',
-          'day_of_week': '四',
-          'label': 'Day 1',
-          'title': '抵達那霸',
-        },
-      ]),
-    );
-
-    final days = await tripRepository.fetchDaySummaries(
-      'okinawa-trip-2026-Ray',
-    );
-
-    expect(days.single.dayNum, 1);
-    expect(days.single.displayTitle, '2026-04-23（四）');
-    expect(days.single.timeline, isEmpty);
-  });
-
-  test('fetchDaySummaries 可用 networkOnly 取得 server truth', () async {
+  test('fetchDays 可用 networkOnly 取得 server truth', () async {
     final client = _MockApiClient();
     when(
       () => client.get(
         '/trips/okinawa-trip-2026-Ray/days',
+        query: {'all': '1'},
         policy: CacheReadPolicy.networkOnly,
       ),
     ).thenAnswer((_) async => <dynamic>[]);
     final repository = TripRepository(client: client);
 
-    final days = await repository.fetchDaySummaries(
+    final days = await repository.fetchDays(
       'okinawa-trip-2026-Ray',
       policy: CacheReadPolicy.networkOnly,
     );
@@ -440,6 +417,7 @@ void main() {
     verify(
       () => client.get(
         '/trips/okinawa-trip-2026-Ray/days',
+        query: {'all': '1'},
         policy: CacheReadPolicy.networkOnly,
       ),
     ).called(1);
@@ -856,7 +834,7 @@ void main() {
         startTime: '09:30',
         endTime: '10:30',
       ),
-      completes,
+      completion(3),
     );
     expect(recordedRequests.single.data, isNot(contains('title')));
   });
@@ -913,19 +891,6 @@ void main() {
     },
   );
 
-  test('moveEntry：PATCH /entries/:eid day_id body', () async {
-    dioAdapter.onPatch(
-      '/trips/okinawa/entries/77',
-      (server) => server.reply(200, {'id': 77}),
-      data: {'day_id': 12},
-    );
-
-    await expectLater(
-      tripRepository.moveEntry(tripId: 'okinawa', entryId: 77, targetDayId: 12),
-      completes,
-    );
-  });
-
   test('deleteEntry：DELETE /trips/:id/entries/:eid（200 {ok:true}）', () async {
     dioAdapter.onDelete(
       '/trips/okinawa/entries/11',
@@ -957,6 +922,37 @@ void main() {
           (id: 11, sortOrder: 0, dayId: null),
           (id: 12, sortOrder: 1, dayId: 2),
         ],
+      ),
+      completes,
+    );
+  });
+
+  test('reorderEntries：移動時可一併帶新的起訖時間', () async {
+    dioAdapter.onPatch(
+      '/trips/okinawa/entries/batch',
+      (server) => server.reply(200, {'ok': true, 'updated': 2}),
+      data: {
+        'updates': [
+          {
+            'id': 11,
+            'sort_order': 0,
+            'day_id': 2,
+            'start_time': '18:00',
+            'end_time': '20:00',
+          },
+          {'id': 12, 'sort_order': 1, 'day_id': 2},
+        ],
+      },
+    );
+
+    await expectLater(
+      tripRepository.reorderEntries(
+        tripId: 'okinawa',
+        updates: [
+          (id: 11, sortOrder: 0, dayId: 2),
+          (id: 12, sortOrder: 1, dayId: 2),
+        ],
+        time: (entryId: 11, start: '18:00', end: '20:00'),
       ),
       completes,
     );

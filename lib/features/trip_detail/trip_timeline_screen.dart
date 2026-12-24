@@ -12,13 +12,14 @@ import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/irreversible_action.dart';
+import '../../app/right_pane.dart';
+import '../../app/trip_pane_link.dart';
 import '../../models/day.dart';
 import '../../models/entry.dart';
 import '../../models/poi_type.dart';
 import '../../models/segment.dart';
 import '../../models/trip.dart';
 import '../../theme/tokens.dart';
-import '../../ui/tp_progress_bar.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_horizontal_selector.dart';
@@ -28,20 +29,24 @@ import '../trips/current_trip_provider.dart';
 import '../trips/trip_title_button.dart';
 import '../../app/my_trips.dart';
 import '../trips/audit/trip_audit_screen.dart';
-import '../trips/collab/collab_screen.dart';
 import '../trips/edit/edit_trip_screen.dart';
-import '../trips/health/trip_health_screen.dart';
 import '../trips/share/share_screen.dart';
 import '../trips/trip_archive.dart';
+import '../trips/trip_download.dart';
+import '../trips/trip_menu.dart';
 import 'selected_day_provider.dart';
 import 'trip_days_lookup.dart';
+import 'entry_action_route_screen.dart';
+import 'entry_edit_route_screen.dart';
 import 'entry_mutations.dart';
+import 'entry_place_picker_screen.dart';
+import 'entry_poi_screen.dart';
 import 'trip_providers.dart';
-import 'trip_notes_screen.dart';
-import 'trip_print_screen.dart';
+import 'unsaved_inline_edits.dart';
 import 'widgets/day_card.dart';
 import 'widgets/entry_edit_sheet.dart';
 import 'widgets/entry_map_links.dart';
+import 'widgets/inline_entry_editors.dart';
 import 'widgets/note_link_text.dart';
 import 'widgets/reorderable_row.dart';
 import 'widgets/timeline_entry_tile.dart';
@@ -49,20 +54,20 @@ import 'widgets/travel_edit_sheet.dart';
 import 'widgets/travel_pill.dart';
 import 'widgets/trip_hero.dart';
 import '../../models/display_format.dart';
+import '../../ui/tp_button.dart';
 
-enum _TripMoreAction {
-  editMode,
-  notes,
-  editInfo,
-  print,
-  audit,
-  share,
-  collab,
-  health,
-  archive,
+enum _EntryMoreAction {
+  openMap,
+  edit,
+  editNote,
+  changePoi,
+  reorder,
+  moveUp,
+  moveDown,
+  move,
+  copy,
+  delete,
 }
-
-enum _EntryMoreAction { reorder, changePoi, edit, move, copy, delete }
 
 /// 行程時間軸畫面：浮動 header（可切換行程／地圖 + 功能選單）→ 日期選擇器 →
 /// 逐日 section（day header → timeline rail + travel pill）。
@@ -72,6 +77,8 @@ class TripTimelineScreen extends ConsumerStatefulWidget {
     required this.tripId,
     this.initialEntryId,
     this.initialDayNum,
+    this.paneRequest,
+    this.startSorting = false,
   });
 
   final String tripId;
@@ -81,6 +88,12 @@ class TripTimelineScreen extends ConsumerStatefulWidget {
 
   /// 初始聚焦的天數，用於 `/trips/:tripId?day=N` deep link。
   final int? initialDayNum;
+
+  /// 網址指定要開在右欄的工作；開啟後就從網址拿掉。
+  final TripPaneRequest? paneRequest;
+
+  /// 網址指定一開啟就調整順序；開始後就從網址拿掉。
+  final bool startSorting;
 
   @override
   ConsumerState<TripTimelineScreen> createState() => _TripTimelineScreenState();
@@ -92,6 +105,46 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
   SelectedDay? _lastObservedShared;
   TripDaysIndex? _lastIndex;
   String? _editingTripId;
+  final _inlineEdit = InlineEditController();
+
+  @override
+  void dispose() {
+    _inlineEdit.dispose();
+    super.dispose();
+  }
+
+  /// 就地編輯的內容先存好；存不了時問過才離開。
+  Future<bool> _finishInlineEdit() async {
+    if (!_inlineEdit.isActive || await _inlineEdit.close()) return true;
+    if (!mounted) return false;
+    final discard = await showAppDiscardConfirm(context);
+    if (discard) _inlineEdit.discard();
+    return discard;
+  }
+
+  Future<bool> _confirmLeaveTrip() async {
+    if (!await _finishInlineEdit() || !mounted) return false;
+    return AppRightPane.confirmClose(context);
+  }
+
+  Future<void> _startReordering() async {
+    final tripId = widget.tripId;
+    if (!await _finishInlineEdit()) return;
+    if (mounted && widget.tripId == tripId) {
+      setState(() => _editingTripId = tripId);
+    }
+  }
+
+  /// 系統返回時還有未存內容：先存再退；右欄開著就只處理右欄。
+  Future<void> _handleBlockedPop() async {
+    if (!_inlineEdit.hasChanges ||
+        (AppRightPaneScope.maybeOf(context)?.controller.isOpen ?? false)) {
+      return;
+    }
+    if (!await _finishInlineEdit() || !mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await Navigator.of(context).maybePop();
+  }
 
   @override
   void initState() {
@@ -102,8 +155,57 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
         unawaited(
           ref.read(currentTripIdProvider.notifier).select(widget.tripId),
         );
+        unawaited(_openRequestedPane());
+        _startRequestedSorting();
       }
     });
+  }
+
+  void _startRequestedSorting() {
+    if (!widget.startSorting) return;
+    GoRouter.of(context).go(withoutTripPane(GoRouterState.of(context).uri));
+    unawaited(_startReordering());
+  }
+
+  Future<void> _openRequestedPane() async {
+    final request = widget.paneRequest;
+    if (request == null) return;
+    final tripId = widget.tripId;
+    final entryId = request.entryId;
+    final router = GoRouter.of(context);
+    router.go(withoutTripPane(GoRouterState.of(context).uri));
+    final opened = await AppRightPane.open(
+      context,
+      id: switch (request.task) {
+        TripPaneTask.share => ('share', tripId),
+        final task => ('entry-${task.name}', tripId, entryId!),
+      },
+      builder: (_) => switch (request.task) {
+        TripPaneTask.share => ShareScreen(tripId: tripId),
+        TripPaneTask.edit => EntryEditRouteScreen(
+          tripId: tripId,
+          entryId: entryId!,
+        ),
+        TripPaneTask.pois => EntryPoiScreen(tripId: tripId, entryId: entryId!),
+        TripPaneTask.move => EntryActionRouteScreen(
+          tripId: tripId,
+          entryId: entryId!,
+          action: EntryRouteAction.move,
+        ),
+        TripPaneTask.copy => EntryActionRouteScreen(
+          tripId: tripId,
+          entryId: entryId!,
+          action: EntryRouteAction.copy,
+        ),
+      },
+    );
+    if (opened) return;
+    unawaited(
+      router.push(
+        tripPaneFullPageLocation(tripId, request),
+        extra: tripPaneFullPage,
+      ),
+    );
   }
 
   @override
@@ -117,8 +219,22 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       _lastIndex = null;
       _lastObservedShared = ref.read(selectedDayProvider);
     }
+    if (widget.paneRequest != null &&
+        oldWidget.paneRequest != widget.paneRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openRequestedPane());
+      });
+    }
+    if (widget.startSorting && !oldWidget.startSorting) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startRequestedSorting();
+      });
+    }
     if (oldWidget.tripId != widget.tripId) {
       _editingTripId = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _inlineEdit.isActive) _inlineEdit.discard();
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           unawaited(
@@ -135,34 +251,89 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     ref.read(selectedDayProvider.notifier).publish(context, selection);
   }
 
-  void _openActionSheet(Widget screen) {
-    unawaited(showAppScreenSheet<void>(context, builder: (_) => screen));
+  void _pushSubpage(String location, {Object? extra}) {
+    unawaited(context.push<void>(location, extra: extra));
+  }
+
+  Future<void> _openInRightPane(
+    Object id,
+    Widget screen, {
+    required String fallback,
+  }) async {
+    final opened = await AppRightPane.open(
+      context,
+      id: id,
+      builder: (_) => screen,
+    );
+    if (!opened && mounted) _pushSubpage(fallback, extra: tripPaneFullPage);
+  }
+
+  Future<void> _followSharedTrip(String location) async {
+    final canLeave = await _confirmLeaveTrip();
+    if (!mounted) return;
+    if (canLeave) {
+      GoRouter.maybeOf(context)?.go(location);
+    } else {
+      unawaited(ref.read(currentTripIdProvider.notifier).select(widget.tripId));
+    }
   }
 
   void _handleTripAction(
-    _TripMoreAction action,
+    TripMenuAction action,
     String tripId, {
     required String title,
     required bool archived,
   }) {
+    final tripPath = '/trips/${Uri.encodeComponent(tripId)}';
     switch (action) {
-      case _TripMoreAction.editMode:
-        setState(() => _editingTripId = tripId);
-      case _TripMoreAction.notes:
-        _openActionSheet(TripNotesScreen(tripId: tripId));
-      case _TripMoreAction.editInfo:
-        _openActionSheet(EditTripScreen(tripId: tripId));
-      case _TripMoreAction.print:
-        _openActionSheet(TripPrintScreen(tripId: tripId));
-      case _TripMoreAction.audit:
-        _openActionSheet(TripAuditScreen(tripId: tripId));
-      case _TripMoreAction.share:
-        _openActionSheet(ShareScreen(tripId: tripId));
-      case _TripMoreAction.collab:
-        _openActionSheet(CollabScreen(tripId: tripId));
-      case _TripMoreAction.health:
-        _openActionSheet(TripHealthScreen(tripId: tripId));
-      case _TripMoreAction.archive:
+      case TripMenuAction.reorder:
+        unawaited(_startReordering());
+      case TripMenuAction.notes:
+        _pushSubpage('$tripPath/notes');
+      case TripMenuAction.edit:
+        unawaited(
+          showAppTaskSheet<void>(
+            context,
+            builder: (_) => EditTripScreen(tripId: tripId),
+          ),
+        );
+      case TripMenuAction.print:
+        _pushSubpage('$tripPath/print');
+      case TripMenuAction.audit:
+        unawaited(
+          _openInRightPane(
+            ('audit', tripId),
+            TripAuditScreen(tripId: tripId),
+            fallback: '$tripPath/audit',
+          ),
+        );
+      case TripMenuAction.share:
+        unawaited(
+          _openInRightPane(
+            ('share', tripId),
+            ShareScreen(tripId: tripId),
+            fallback: '/share-trip/$tripId',
+          ),
+        );
+      case TripMenuAction.collab:
+        _pushSubpage('/collab/$tripId');
+      case TripMenuAction.health:
+        _pushSubpage('$tripPath/health');
+      case TripMenuAction.pdf:
+      case TripMenuAction.exportJson:
+        unawaited(
+          downloadTrip(
+            context,
+            ref,
+            tripId: tripId,
+            format: action == TripMenuAction.pdf
+                ? TripDownloadFormat.pdf
+                : TripDownloadFormat.json,
+          ),
+        );
+      case TripMenuAction.delete:
+        break;
+      case TripMenuAction.archive:
         // 詳情保持開啟：只刷新清單，不導航。
         unawaited(
           confirmAndSetTripArchived(
@@ -203,9 +374,11 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final dayNum = _activeDayNum;
-        GoRouter.maybeOf(context)?.go(
-          '/trips/${Uri.encodeComponent(sharedTrip.tripId)}'
-          '${dayNum == null ? '' : '?day=$dayNum'}',
+        unawaited(
+          _followSharedTrip(
+            '/trips/${Uri.encodeComponent(sharedTrip.tripId)}'
+            '${dayNum == null ? '' : '?day=$dayNum'}',
+          ),
         );
       });
     }
@@ -213,11 +386,14 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     final currentTrip = trips
         .where((trip) => trip.tripId == tripId)
         .firstOrNull;
-    // 歸檔只有擁有者能做；清單還沒載入、無法確認身分時不顯示。
-    final currentUserId = ref.watch(authStateProvider).value?.id;
-    final canArchive =
-        currentUserId != null && currentTrip?.ownerUserId == currentUserId;
-    final isEditing = _editingTripId == tripId;
+    final canEdit = currentTrip?.canEdit ?? true;
+    final menu = tripMenuContent(
+      trip: currentTrip,
+      currentUserId: ref.watch(authStateProvider).value?.id,
+      keyOf: (name) => ValueKey('trip-action-$name'),
+      downloading: ref.watch(tripDownloadingProvider),
+    );
+    final isEditing = canEdit && _editingTripId == tripId;
     final tripAsync = ref.watch(tripDetailProvider(tripId));
     final daysAsync = ref.watch(tripDaysIndexProvider(tripId));
     final index = switch (daysAsync) {
@@ -250,7 +426,11 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     final tripTitle = tripDisplayTitle(detail: trip, summary: currentTrip);
     final fallbackDayNum = index?.days.firstOrNull?.dayNum;
 
-    void switchTrip(String selectedTripId) {
+    Future<void> switchTrip(String selectedTripId) async {
+      if (selectedTripId != tripId && !await _confirmLeaveTrip()) {
+        return;
+      }
+      if (!context.mounted) return;
       unawaited(
         ref.read(currentTripIdProvider.notifier).select(selectedTripId),
       );
@@ -261,14 +441,22 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
       );
     }
 
-    return TpRootScaffold(
+    Future<void> backToTrips() async {
+      if (!await _confirmLeaveTrip()) return;
+      if (context.mounted) context.go('/trips');
+    }
+
+    final layout = AppRightPaneScope.maybeOf(context)?.layout;
+    final page = TpRootScaffold(
       header: TpRootHeaderConfig(
-        leading: TpToolbarIconButton(
-          key: const ValueKey('trip-timeline-back'),
-          icon: CupertinoIcons.back,
-          tooltip: '返回行程列表',
-          onPressed: () => context.go('/trips'),
-        ),
+        leading: layout == AppPaneLayout.wide
+            ? null
+            : TpToolbarIconButton(
+                key: const ValueKey('trip-timeline-back'),
+                icon: CupertinoIcons.back,
+                tooltip: '返回行程列表',
+                onPressed: () => unawaited(backToTrips()),
+              ),
         titleMode: isEditing
             ? TpRootTitleMode.inline
             : TpRootTitleMode.anchored,
@@ -285,12 +473,12 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
           // 與 root tab「地圖」重複的 bar button 已移除，切換交由 tab 承擔；
           // 目前看的是第幾天改由共用選取日跨 tab 沿用。
           if (isEditing)
-            TpToolbarDoneButton(
+            TpToolbarConfirmButton(
               key: const ValueKey('tp-root-header-primary-action'),
               onPressed: () => setState(() => _editingTripId = null),
             )
           else
-            TpMoreMenuButton<_TripMoreAction>(
+            TpMoreMenuButton<TripMenuAction>(
               key: const ValueKey('trip-actions-menu'),
               onSelected: (action) => _handleTripAction(
                 action,
@@ -298,67 +486,8 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
                 title: tripTitle,
                 archived: currentTrip?.isArchived ?? false,
               ),
-              items: [
-                TpActionItem(
-                  key: ValueKey('trip-edit-mode'),
-                  value: _TripMoreAction.editMode,
-                  icon: CupertinoIcons.line_horizontal_3,
-                  label: '調整順序',
-                ),
-                TpActionItem(
-                  key: ValueKey('trip-action-notes'),
-                  value: _TripMoreAction.notes,
-                  icon: CupertinoIcons.doc_text,
-                  label: '筆記',
-                ),
-                TpActionItem(
-                  key: ValueKey('trip-action-edit-info'),
-                  value: _TripMoreAction.editInfo,
-                  icon: CupertinoIcons.pencil,
-                  label: '行程資料',
-                  dividerBefore: true,
-                ),
-                TpActionItem(
-                  key: ValueKey('trip-action-print'),
-                  value: _TripMoreAction.print,
-                  icon: CupertinoIcons.printer,
-                  label: '列印',
-                ),
-                TpActionItem(
-                  key: ValueKey('trip-action-audit'),
-                  value: _TripMoreAction.audit,
-                  icon: CupertinoIcons.clock,
-                  label: '異動紀錄',
-                ),
-                TpActionItem(
-                  key: ValueKey('trip-action-share'),
-                  value: _TripMoreAction.share,
-                  icon: CupertinoIcons.share,
-                  label: '分享連結',
-                ),
-                TpActionItem(
-                  key: ValueKey('trip-action-collab'),
-                  value: _TripMoreAction.collab,
-                  icon: CupertinoIcons.person_2,
-                  label: '共編設定',
-                ),
-                TpActionItem(
-                  key: ValueKey('trip-action-health'),
-                  value: _TripMoreAction.health,
-                  icon: CupertinoIcons.sparkles,
-                  label: '行程健檢',
-                ),
-                if (canArchive)
-                  TpActionItem(
-                    key: const ValueKey('trip-action-archive'),
-                    value: _TripMoreAction.archive,
-                    icon: currentTrip!.isArchived
-                        ? CupertinoIcons.arrow_up_bin
-                        : CupertinoIcons.archivebox,
-                    label: currentTrip.isArchived ? '取消歸檔' : '歸檔行程',
-                    dividerBefore: true,
-                  ),
-              ],
+              quickActions: menu.quickActions,
+              items: menu.items,
             ),
         ],
       ),
@@ -387,8 +516,11 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
                     ? widget.initialEntryId
                     : null,
                 initialDayNum: _bodyStartDayNum,
+                canEdit: canEdit,
+                inlineEdit: _inlineEdit,
+                onFinishInlineEdit: _finishInlineEdit,
                 isEditing: isEditing,
-                onStartEditing: () => setState(() => _editingTripId = tripId),
+                onStartEditing: () => unawaited(_startReordering()),
                 onActiveDayChanged: (dayNum) {
                   _activeDayNum = dayNum;
                   _bodyStartDayNum = dayNum;
@@ -406,6 +538,17 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
         ),
       ),
     );
+    return ListenableBuilder(
+      listenable: _inlineEdit,
+      builder: (context, child) => PopScope(
+        canPop: !_inlineEdit.hasChanges,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_handleBlockedPop());
+        },
+        child: child!,
+      ),
+      child: page,
+    );
   }
 }
 
@@ -419,6 +562,9 @@ class _TimelineBody extends ConsumerStatefulWidget {
     required this.hero,
     this.initialEntryId,
     this.initialDayNum,
+    required this.canEdit,
+    required this.inlineEdit,
+    required this.onFinishInlineEdit,
     required this.isEditing,
     required this.onStartEditing,
     required this.onActiveDayChanged,
@@ -430,6 +576,9 @@ class _TimelineBody extends ConsumerStatefulWidget {
   final Widget hero;
   final int? initialEntryId;
   final int? initialDayNum;
+  final bool canEdit;
+  final InlineEditController inlineEdit;
+  final Future<bool> Function() onFinishInlineEdit;
   final bool isEditing;
   final VoidCallback onStartEditing;
   final ValueChanged<int> onActiveDayChanged;
@@ -442,7 +591,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   Map<int, GlobalKey> _daySectionKeys = {};
   Map<int, GlobalKey> _entryKeys = {};
 
-  /// 每個停留點一顆選單控制器：`⋯` 與長按卡片共用同一顆，開的是同一份選單。
+  /// 每個停留點一顆選單控制器：`⋯` 開完整選單，長按卡片從同一個位置開常用的幾項。
   Map<int, TpMoreMenuController> _entryMenuControllers = {};
   late _EntriesSnapshot _visibleEntriesByDayId;
   late int _activeDayNum;
@@ -452,6 +601,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   int? _programmaticDayNum;
   var _programmaticScrollGeneration = 0;
   final _expandedEntryIds = <int>{};
+  final _savedEntries = <int, TimelineEntry>{};
   var _reorderSubmitting = false;
   final _settingMasterEntryIds = <int>{};
   Timer? _autoScrollTimer;
@@ -467,6 +617,35 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
         (widget.days.isEmpty ? 1 : widget.days.first.dayNum);
     _notifyActiveDayAfterFrame();
     _scheduleInitialFocusScroll();
+    widget.inlineEdit.addListener(_restoreUnsavedEdit);
+    ref.listenManual(
+      unsavedInlineEditsProvider,
+      (_, _) => _restoreUnsavedEdit(),
+    );
+    _restoreUnsavedEdit();
+  }
+
+  /// 上次離開時沒存成的輸入：帶回編輯器，一次一個。
+  void _restoreUnsavedEdit() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.inlineEdit.isActive || !widget.canEdit) return;
+      final key = ref
+          .read(unsavedInlineEditsProvider)
+          .keys
+          .where((key) => key.tripId == widget.tripId)
+          .firstOrNull;
+      if (key == null) return;
+      if (!_entryKeys.containsKey(key.entryId)) {
+        ref.read(unsavedInlineEditsProvider.notifier).remove(key);
+        showAppError(context, '此停留點已被刪除，你的修改無法儲存');
+        return;
+      }
+      if (key.field == InlineEditField.note &&
+          !_expandedEntryIds.contains(key.entryId)) {
+        setState(() => _expandedEntryIds.add(key.entryId));
+      }
+      unawaited(widget.inlineEdit.open(key.entryId, key.field));
+    });
   }
 
   @override
@@ -475,13 +654,15 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     final tripChanged = oldWidget.tripId != widget.tripId;
     final daysChanged = !identical(oldWidget.days, widget.days);
     if (daysChanged && !_reorderSubmitting) {
-      _visibleEntriesByDayId = _entriesFromDays(widget.days);
+      _visibleEntriesByDayId = _keepNewerSaves(_entriesFromDays(widget.days));
+      if (!tripChanged) _closeEditOfRemovedEntry();
     }
     if (tripChanged) {
       _daySectionKeys = {};
       _entryKeys = {};
       _entryMenuControllers = {};
       _expandedEntryIds.clear();
+      _savedEntries.clear();
       _reorderSubmitting = false;
       _settingMasterEntryIds.clear();
       _visibleEntriesByDayId = _entriesFromDays(widget.days);
@@ -491,6 +672,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
           (widget.days.isEmpty ? 1 : widget.days.first.dayNum);
       _notifyActiveDayAfterFrame();
       _scheduleInitialFocusScroll();
+      _restoreUnsavedEdit();
       return;
     }
     if (!oldWidget.isEditing && widget.isEditing) {
@@ -562,9 +744,68 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   }
 
   /// 每張卡片各自獨立展開 —— 展開一張不收合其他張。
-  void _toggleExpanded(int entryId) {
+  Future<void> _toggleExpanded(int entryId) async {
+    if (widget.inlineEdit.isEditing(entryId, InlineEditField.note) &&
+        !await widget.inlineEdit.close()) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       if (!_expandedEntryIds.remove(entryId)) _expandedEntryIds.add(entryId);
+    });
+  }
+
+  /// 晚到的讀取若比剛存好的版本舊，保留剛存好的時間與版本。
+  _EntriesSnapshot _keepNewerSaves(_EntriesSnapshot loaded) {
+    TimelineEntry newest(TimelineEntry entry) {
+      final saved = _savedEntries[entry.id];
+      if (saved == null) return entry;
+      if (entry.version >= saved.version) {
+        _savedEntries.remove(entry.id);
+        return entry;
+      }
+      return entry.withTimes(
+        startTime: saved.startTime,
+        endTime: saved.endTime,
+        version: saved.version,
+      );
+    }
+
+    return {
+      for (final day in loaded.entries)
+        day.key: [for (final entry in day.value) newest(entry)],
+    };
+  }
+
+  /// 存檔成功後立刻換上新值；伺服器的內容隨後重新讀取。
+  void _replaceEntry(TimelineEntry saved) {
+    if (!mounted) return;
+    _savedEntries[saved.id] = saved;
+    setState(() {
+      _visibleEntriesByDayId = {
+        for (final day in _visibleEntriesByDayId.entries)
+          day.key: [
+            for (final entry in day.value) entry.id == saved.id ? saved : entry,
+          ],
+      };
+    });
+  }
+
+  /// 正在就地編輯的停留點被協作者刪除：說明輸入為什麼不見。
+  void _closeEditOfRemovedEntry() {
+    final entryId = widget.inlineEdit.entryId;
+    if (entryId == null ||
+        _visibleEntriesByDayId.values.any(
+          (entries) => entries.any((entry) => entry.id == entryId),
+        )) {
+      return;
+    }
+    final hadChanges = widget.inlineEdit.hasChanges;
+    widget.inlineEdit.abandon();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.inlineEdit.discard();
+      if (hadChanges) showAppError(context, '此停留點已被刪除，你的修改無法儲存');
     });
   }
 
@@ -628,79 +869,23 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     }
   }
 
-  Future<void> _moveEntryToDay(_EntryDragData data) async {
+  Future<void> _changeEntryDay(
+    TimelineEntry entry,
+    EntryRouteAction action,
+  ) async {
     final tripId = widget.tripId;
-    final days = widget.days;
-    final targetDayId = await showAppSelectionSheet<int>(
+    Widget screen(BuildContext _) => EntryActionRouteScreen(
+      tripId: tripId,
+      entryId: entry.id,
+      action: action,
+    );
+    final opened = await AppRightPane.open(
       context,
-      title: '移到其他 Day',
-      builder: (sheetContext, select) => ListView(
-        children: [
-          for (final day in days)
-            if (day.id != data.sourceDayId)
-              ListTile(
-                key: ValueKey('entry-move-to-day-${day.id}'),
-                title: Text(dayLabel(day.dayNum, title: day.displayTitle)),
-                onTap: () => select(day.id),
-              ),
-        ],
-      ),
+      id: ('entry-${action.name}', tripId, entry.id),
+      builder: screen,
     );
-    if (!mounted || targetDayId == null || widget.tripId != tripId) return;
-    await _reorderEntry(
-      data,
-      targetDayId,
-      _visibleEntriesByDayId[targetDayId]?.length ?? 0,
-    );
-  }
-
-  Future<void> _copyEntryToDay(TimelineEntry entry, int sourceDayId) async {
-    final tripId = widget.tripId;
-    final days = widget.days;
-    final dismissalLocked = ValueNotifier(false);
-    try {
-      await showAppSelectionSheet<int>(
-        context,
-        title: '複製到其他 Day',
-        dismissalLocked: dismissalLocked,
-        builder: (sheetContext, select) => _EntryCopyDaySheet(
-          days: days.where((day) => day.id != sourceDayId).toList(),
-          onSelected: (targetDayId) async {
-            dismissalLocked.value = true;
-            try {
-              final stillExists = _visibleEntriesByDayId.values.any(
-                (entries) => entries.any((item) => item.id == entry.id),
-              );
-              final targetExists = _visibleEntriesByDayId.containsKey(
-                targetDayId,
-              );
-              if (!stillExists || !targetExists || widget.tripId != tripId) {
-                return false;
-              }
-              await ref
-                  .read(tripRepositoryProvider)
-                  .copyEntry(
-                    tripId: tripId,
-                    entryId: entry.id,
-                    targetDayId: targetDayId,
-                  );
-              if (!mounted) return true;
-              await ref
-                  .read(entryMutationsProvider(tripId).notifier)
-                  .record(EntryMutation.copied);
-              dismissalLocked.value = false;
-              if (sheetContext.mounted) select(targetDayId);
-              return true;
-            } on Object {
-              return false;
-            } finally {
-              dismissalLocked.value = false;
-            }
-          },
-        ),
-      );
-    } finally {
-      dismissalLocked.dispose();
+    if (!opened && mounted) {
+      await showAppTaskSheet<void>(context, builder: screen);
     }
   }
 
@@ -903,6 +1088,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
 
   @override
   void dispose() {
+    widget.inlineEdit.removeListener(_restoreUnsavedEdit);
     _stopAutoScroll();
     _scrollController.dispose();
     super.dispose();
@@ -912,77 +1098,81 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   Widget build(BuildContext context) {
     return NotificationListener<ScrollNotification>(
       onNotification: _handleTimelineScroll,
-      child: CustomScrollView(
-        key: const ValueKey('trip-timeline-scroll'),
-        controller: _scrollController,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: [
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _TopInsetDelegate(_selectorTop(context)),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              TpSpacing.s4,
-              0,
-              TpSpacing.s4,
-              TpSpacing.s4,
+      child: LayoutBuilder(
+        builder: (context, constraints) => CustomScrollView(
+          key: const ValueKey('trip-timeline-scroll'),
+          controller: _scrollController,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _TopInsetDelegate(_selectorTop(context)),
             ),
-            sliver: SliverToBoxAdapter(
-              child: TpRootTitleAnchor(child: widget.hero),
-            ),
-          ),
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _DaySelectorHeaderDelegate(
-              extent: _selectorExtent(context),
-              topInset: _selectorTop(context),
-              featherExtent: _selectorGap,
-              child: KeyedSubtree(
-                key: _selectorAnchorKey,
-                child: _buildDaySelector(context),
-              ),
-            ),
-          ),
-          for (final day in widget.days)
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-              sliver: SliverToBoxAdapter(
+              padding: const EdgeInsets.fromLTRB(
+                TpSpacing.s4,
+                0,
+                TpSpacing.s4,
+                TpSpacing.s4,
+              ),
+              sliver: SliverToBoxAdapter(child: widget.hero),
+            ),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _DaySelectorHeaderDelegate(
+                extent: _selectorExtent(context),
+                topInset: _selectorTop(context),
+                featherExtent: _selectorGap,
                 child: KeyedSubtree(
-                  key: ValueKey('day-section-${day.dayNum}'),
-                  child: _DaySection(
-                    key: _daySectionKeys[day.dayNum],
-                    day: day,
-                    dayCount: widget.days.length,
-                    timeline:
-                        _visibleEntriesByDayId[day.id] ??
-                        const <TimelineEntry>[],
-                    tripId: widget.tripId,
-                    entryKeys: _entryKeys,
-                    entryMenuControllers: _entryMenuControllers,
-                    focusedEntryId: widget.initialEntryId,
-                    isEditing: widget.isEditing,
-                    reorderSubmitting: _reorderSubmitting,
-                    expandedEntryIds: _expandedEntryIds,
-                    settingMasterEntryIds: _settingMasterEntryIds,
-                    onToggleExpanded: _toggleExpanded,
-                    onStartEditing: widget.onStartEditing,
-                    onReorder: _reorderEntry,
-                    onMoveToDay: _moveEntryToDay,
-                    onCopyToDay: _copyEntryToDay,
-                    onDragUpdate: _autoScroll,
-                    onDragStopped: _stopAutoScroll,
-                    onSetMaster: _setMaster,
-                  ),
+                  key: _selectorAnchorKey,
+                  child: _buildDaySelector(context),
                 ),
               ),
             ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: TpRootTabGeometry.clearance(context) + TpSpacing.s4,
+            for (final day in widget.days)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+                sliver: SliverToBoxAdapter(
+                  child: KeyedSubtree(
+                    key: ValueKey('day-section-${day.dayNum}'),
+                    child: _DaySection(
+                      key: _daySectionKeys[day.dayNum],
+                      day: day,
+                      dayCount: widget.days.length,
+                      timeline:
+                          _visibleEntriesByDayId[day.id] ??
+                          const <TimelineEntry>[],
+                      tripId: widget.tripId,
+                      availableWidth: constraints.maxWidth,
+                      entryKeys: _entryKeys,
+                      entryMenuControllers: _entryMenuControllers,
+                      focusedEntryId: widget.initialEntryId,
+                      canEdit: widget.canEdit,
+                      inlineEdit: widget.inlineEdit,
+                      onFinishInlineEdit: widget.onFinishInlineEdit,
+                      onEntrySaved: _replaceEntry,
+                      isEditing: widget.isEditing,
+                      reorderSubmitting: _reorderSubmitting,
+                      expandedEntryIds: _expandedEntryIds,
+                      settingMasterEntryIds: _settingMasterEntryIds,
+                      onToggleExpanded: _toggleExpanded,
+                      onStartEditing: widget.onStartEditing,
+                      onReorder: _reorderEntry,
+                      onChangeDay: _changeEntryDay,
+                      onDragUpdate: _autoScroll,
+                      onDragStopped: _stopAutoScroll,
+                      onSetMaster: _setMaster,
+                    ),
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: TpRootTabGeometry.clearance(context) + TpSpacing.s4,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1112,9 +1302,14 @@ class _DaySection extends ConsumerWidget {
     required this.day,
     required this.dayCount,
     required this.timeline,
+    required this.availableWidth,
     required this.entryKeys,
     required this.entryMenuControllers,
     this.focusedEntryId,
+    required this.canEdit,
+    required this.inlineEdit,
+    required this.onFinishInlineEdit,
+    required this.onEntrySaved,
     required this.isEditing,
     required this.reorderSubmitting,
     required this.expandedEntryIds,
@@ -1122,8 +1317,7 @@ class _DaySection extends ConsumerWidget {
     required this.onToggleExpanded,
     required this.onStartEditing,
     required this.onReorder,
-    required this.onMoveToDay,
-    required this.onCopyToDay,
+    required this.onChangeDay,
     required this.onDragUpdate,
     required this.onDragStopped,
     required this.onSetMaster,
@@ -1133,9 +1327,14 @@ class _DaySection extends ConsumerWidget {
   final TripDay day;
   final int dayCount;
   final List<TimelineEntry> timeline;
+  final double availableWidth;
   final Map<int, GlobalKey> entryKeys;
   final Map<int, TpMoreMenuController> entryMenuControllers;
   final int? focusedEntryId;
+  final bool canEdit;
+  final InlineEditController inlineEdit;
+  final Future<bool> Function() onFinishInlineEdit;
+  final ValueChanged<TimelineEntry> onEntrySaved;
   final bool isEditing;
   final bool reorderSubmitting;
   final Set<int> expandedEntryIds;
@@ -1149,8 +1348,8 @@ class _DaySection extends ConsumerWidget {
     bool checkSourceIndex,
   })
   onReorder;
-  final Future<void> Function(_EntryDragData data) onMoveToDay;
-  final Future<void> Function(TimelineEntry entry, int sourceDayId) onCopyToDay;
+  final Future<void> Function(TimelineEntry entry, EntryRouteAction action)
+  onChangeDay;
   final ValueChanged<DragUpdateDetails> onDragUpdate;
   final VoidCallback onDragStopped;
   final Future<void> Function(
@@ -1200,7 +1399,13 @@ class _DaySection extends ConsumerWidget {
       _ => const <TripSegment>[],
     };
     final segmentsReady = segmentsAsync is AsyncData<List<TripSegment>>;
-    if (segmentsReady) {
+    final canRecompute =
+        ref
+            .watch(myTripsProvider)
+            .value
+            ?.any((trip) => trip.tripId == tripId && trip.canEdit) ??
+        false;
+    if (segmentsReady && canRecompute) {
       _requestMissingSegmentRecompute(ref, timeline, segments);
     }
 
@@ -1216,7 +1421,14 @@ class _DaySection extends ConsumerWidget {
               targetIndex: index,
               onAccept: _acceptDrop,
             ),
-            _buildEntryRow(context, ref, index, segments, segmentsReady),
+            _buildEntryRow(
+              context,
+              ref,
+              index,
+              segments,
+              segmentsReady,
+              canRecompute,
+            ),
           ],
           _EntryDropTarget(
             targetDayId: day.id,
@@ -1226,20 +1438,29 @@ class _DaySection extends ConsumerWidget {
           ),
         ] else
           for (var index = 0; index < timeline.length; index++)
-            _buildEntryRow(context, ref, index, segments, segmentsReady),
-        const SizedBox(height: TpSpacing.s2),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: ValueKey('add-entry-${day.dayNum}'),
-            onPressed: () => context.push(
-              '/trips/${Uri.encodeComponent(tripId)}/entries/new'
-              '?day=${day.dayNum}&mode=search',
+            _buildEntryRow(
+              context,
+              ref,
+              index,
+              segments,
+              segmentsReady,
+              canRecompute,
             ),
-            icon: const Icon(CupertinoIcons.add),
-            label: const Text('新增停留點'),
+        if (canEdit && !isEditing) ...[
+          const SizedBox(height: TpSpacing.s2),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: ValueKey('add-entry-${day.dayNum}'),
+              onPressed: () => context.push(
+                '/trips/${Uri.encodeComponent(tripId)}/entries/new'
+                '?day=${day.dayNum}&mode=search',
+              ),
+              icon: const Icon(CupertinoIcons.add),
+              label: const Text('新增停留點'),
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: TpSpacing.s6),
       ],
     );
@@ -1251,6 +1472,7 @@ class _DaySection extends ConsumerWidget {
     int index,
     List<TripSegment> segments,
     bool segmentsReady,
+    bool canRecompute,
   ) {
     final entry = timeline[index];
     final previous = index > 0 ? timeline[index - 1] : null;
@@ -1261,7 +1483,9 @@ class _DaySection extends ConsumerWidget {
     final expanded = !isEditing && expandedEntryIds.contains(entry.id);
     // 排序模式不掛選單（`⋯` 也不顯示），長按自然跟著沒有入口。
     final menuController = isEditing ? null : entryMenuControllers[entry.id];
-    final tile = TimelineEntryTile(
+    final canEditInline = canEdit && !isEditing;
+    final master = entry.master;
+    Widget buildTile(BuildContext context) => TimelineEntryTile(
       entry: entry,
       number: index + 1,
       isFirst: index == 0,
@@ -1269,20 +1493,52 @@ class _DaySection extends ConsumerWidget {
       compact: isEditing,
       expanded: expanded,
       onTap: isEditing ? null : () => onToggleExpanded(entry.id),
-      onLongPress: menuController?.open,
+      onLongPress: menuController?.openContext,
+      onEditTime: !canEditInline
+          ? null
+          : () => unawaited(
+              inlineEdit.isEditing(entry.id, InlineEditField.time)
+                  ? inlineEdit.close()
+                  : inlineEdit.open(entry.id, InlineEditField.time),
+            ),
+      timeEditor:
+          canEditInline && inlineEdit.isEditing(entry.id, InlineEditField.time)
+          ? EntryTimeEditor(
+              tripId: tripId,
+              dayNum: day.dayNum,
+              entry: entry,
+              controller: inlineEdit,
+              onSaved: onEntrySaved,
+            )
+          : null,
+      onEditNote: canEditInline && master != null
+          ? () => unawaited(inlineEdit.open(entry.id, InlineEditField.note))
+          : null,
+      noteEditor:
+          canEditInline &&
+              master != null &&
+              inlineEdit.isEditing(entry.id, InlineEditField.note)
+          ? EntryNoteEditor(
+              key: ValueKey('entry-note-editor-${master.poiId}'),
+              tripId: tripId,
+              entry: entry,
+              poi: master,
+              controller: inlineEdit,
+              onSaved: onEntrySaved,
+            )
+          : null,
       mapLinks: isEditing || entry.master == null
           ? null
           : EntryMapLinks(
               poi: entry.master!,
               onError: () => showAppError(context, '無法開啟地圖，請稍後再試'),
             ),
-      expandedChild: expanded
+      expandedChild: expanded && (canEdit || entry.alternates.isNotEmpty)
           ? _AlternatesPanel(
               entry: entry,
+              canEdit: canEdit,
               settingMaster: settingMasterEntryIds.contains(entry.id),
-              onChangePoi: () => context.push(
-                '/trips/${Uri.encodeComponent(tripId)}/entries/${entry.id}/pois',
-              ),
+              onChangePoi: () => unawaited(_changePlace(context, entry)),
               onSetMaster: (alternate) =>
                   onSetMaster(entry, alternate, day.dayNum),
               onMapError: () => showAppError(context, '無法開啟地圖，請稍後再試'),
@@ -1327,27 +1583,23 @@ class _DaySection extends ConsumerWidget {
                       ),
                     ),
               onMoveToDay: dayCount > 1
-                  ? () => unawaited(
-                      onMoveToDay(
-                        _EntryDragData(
-                          sourceDayId: day.id,
-                          sourceIndex: index,
-                          entry: entry,
-                        ),
-                      ),
-                    )
+                  ? () => unawaited(onChangeDay(entry, EntryRouteAction.move))
                   : null,
               onDragUpdate: onDragUpdate,
               onDragStopped: onDragStopped,
               feedbackWidth:
-                  MediaQuery.sizeOf(context).width -
+                  availableWidth -
                   TpSpacing.s4 * 2 -
                   timelineRailWidth(context) -
                   10,
             )
           : _entryMenu(context, ref, entry, index, menuController),
     );
-    final row = isEditing
+    final tile = ListenableBuilder(
+      listenable: inlineEdit,
+      builder: (context, _) => buildTile(context),
+    );
+    final row = isEditing || !canEdit
         ? tile
         : SwipeToDelete(
             dismissKey: ValueKey('entry-dismiss-${entry.id}'),
@@ -1369,23 +1621,29 @@ class _DaySection extends ConsumerWidget {
         children: [
           if (!isEditing &&
               previous != null &&
-              (travel != null || segmentsReady))
+              (travel != null ||
+                  travelSegment != null ||
+                  canEdit && segmentsReady))
             _TravelRow(
               travel: travel,
               segment: travelSegment,
-              tripId: tripId,
+              tripId: canEdit ? tripId : null,
               fromEntryId: previous.id,
               toEntryId: entry.id,
+              fromName: previous.title,
+              toName: entry.title,
               segmentsReady: segmentsReady,
               status: _travelStatusFor(
                 segment: travelSegment,
                 travel: travel,
                 segmentsReady: segmentsReady,
                 missingCoords: _missingTravelCoords(previous, entry),
-                recomputeStalled: ref
-                    .watch(entryMutationsProvider(tripId))
-                    .stalledDays
-                    .contains(day.dayNum),
+                recomputeStalled:
+                    !canRecompute ||
+                    ref
+                        .watch(entryMutationsProvider(tripId))
+                        .stalledDays
+                        .contains(day.dayNum),
               ),
             ),
           row,
@@ -1401,61 +1659,161 @@ class _DaySection extends ConsumerWidget {
     int index,
     TpMoreMenuController? menuController,
   ) {
-    final canChangeDay = dayCount > 1;
+    TpActionItem<_EntryMoreAction> item(
+      _EntryMoreAction action,
+      String name,
+      String label, {
+      IconData? icon,
+      TpActionRole role = TpActionRole.normal,
+
+      /// 暫時不能用的原因：項目變淡，讀屏會念出原因。
+      String? unavailable,
+    }) => TpActionItem(
+      key: ValueKey('entry-$name-${entry.id}'),
+      value: action,
+      label: label,
+      semanticLabel: unavailable == null ? null : '$label，$unavailable，無法使用',
+      icon: icon,
+      role: role,
+      enabled: unavailable == null,
+    );
+
+    final master = entry.master;
+    final onlyOneDay = dayCount > 1 ? null : '目前行程只有一天';
+    final saving = reorderSubmitting ? '正在儲存順序' : null;
+    final openMap = item(
+      _EntryMoreAction.openMap,
+      'open-map',
+      '在地圖開啟',
+      icon: CupertinoIcons.map,
+      unavailable: master?.lat == null || master?.lng == null
+          ? '這個停留點沒有位置'
+          : null,
+    );
+    final edit = item(
+      _EntryMoreAction.edit,
+      'edit',
+      '編輯停留點',
+      icon: CupertinoIcons.pencil,
+    );
+    TpActionItem<_EntryMoreAction> move({IconData? icon}) => item(
+      _EntryMoreAction.move,
+      'move',
+      '移到其他天',
+      icon: icon,
+      unavailable: onlyOneDay,
+    );
+    final delete = item(
+      _EntryMoreAction.delete,
+      'delete',
+      '刪除停留點',
+      icon: CupertinoIcons.delete,
+      role: TpActionRole.destructive,
+    );
     return TpMoreMenuButton<_EntryMoreAction>(
       key: ValueKey('entry-more-${entry.id}'),
       controller: menuController,
       tooltip: '停留點操作',
       plain: true,
-      items: [
-        TpActionItem(
-          key: ValueKey('entry-reorder-${entry.id}'),
-          value: _EntryMoreAction.reorder,
-          label: '調整順序',
-          icon: CupertinoIcons.line_horizontal_3,
-        ),
-        TpActionItem(
-          key: ValueKey('entry-change-poi-${entry.id}'),
-          value: _EntryMoreAction.changePoi,
-          label: '換景點',
-          icon: CupertinoIcons.arrow_2_circlepath,
-        ),
-        TpActionItem(
-          key: ValueKey('entry-edit-${entry.id}'),
-          value: _EntryMoreAction.edit,
-          label: '編輯停留點',
-          icon: CupertinoIcons.pencil,
-          dividerBefore: true,
-        ),
-        TpActionItem(
-          key: ValueKey('entry-move-${entry.id}'),
-          value: _EntryMoreAction.move,
-          label: '移到其他 Day',
-          semanticLabel: canChangeDay ? null : '移到其他 Day，目前行程只有一天，無法使用',
-          icon: CupertinoIcons.arrow_right_arrow_left,
-          enabled: canChangeDay,
-        ),
-        TpActionItem(
-          key: ValueKey('entry-copy-${entry.id}'),
-          value: _EntryMoreAction.copy,
-          label: '複製到其他 Day',
-          semanticLabel: canChangeDay ? null : '複製到其他 Day，目前行程只有一天，無法使用',
-          icon: CupertinoIcons.doc_on_doc,
-          dividerBefore: true,
-          enabled: canChangeDay,
-        ),
-        TpActionItem(
-          key: ValueKey('entry-delete-${entry.id}'),
-          value: _EntryMoreAction.delete,
-          label: '刪除停留點',
-          icon: CupertinoIcons.delete,
-          dividerBefore: true,
-          role: TpActionRole.destructive,
-        ),
-      ],
-      onSelected: (action) =>
-          _handleEntryAction(context, ref, entry, index, action),
+      items: joinActionGroups([
+        [openMap],
+        if (canEdit) ...[
+          [
+            edit,
+            item(
+              _EntryMoreAction.editNote,
+              'edit-note',
+              '編輯備註',
+              icon: CupertinoIcons.doc_text,
+              unavailable: master == null ? '這個停留點還沒有正選景點' : null,
+            ),
+            item(
+              _EntryMoreAction.changePoi,
+              'change-poi',
+              '換景點',
+              icon: CupertinoIcons.arrow_right_arrow_left,
+            ),
+          ],
+          [
+            item(_EntryMoreAction.reorder, 'reorder', '調整順序'),
+            item(
+              _EntryMoreAction.moveUp,
+              'move-up',
+              '上移一格',
+              unavailable: index == 0 ? '已經是第一個' : saving,
+            ),
+            item(
+              _EntryMoreAction.moveDown,
+              'move-down',
+              '下移一格',
+              unavailable: index == timeline.length - 1 ? '已經是最後一個' : saving,
+            ),
+            move(),
+            item(
+              _EntryMoreAction.copy,
+              'copy',
+              '複製到其他天',
+              unavailable: onlyOneDay,
+            ),
+          ],
+          [delete],
+        ],
+      ]),
+      contextItems: joinActionGroups([
+        [openMap],
+        if (canEdit) ...[
+          [edit, move(icon: CupertinoIcons.folder)],
+          [delete],
+        ],
+      ]),
+      onSelected: (action) async {
+        if (inlineEdit.isActive &&
+            (!await onFinishInlineEdit() || !context.mounted)) {
+          return;
+        }
+        _handleEntryAction(context, ref, entry, index, action);
+      },
     );
+  }
+
+  Future<void> _changePlace(BuildContext context, TimelineEntry entry) async {
+    Widget picker(BuildContext _) => EntryPlacePickerScreen(
+      tripId: tripId,
+      entryId: entry.id,
+      purpose: EntryPlacePurpose.changeMaster,
+    );
+    final opened = await AppRightPane.open(
+      context,
+      id: ('entry-place', tripId, entry.id),
+      builder: picker,
+    );
+    if (opened || !context.mounted) return;
+    await showAppTaskSheet<void>(context, builder: picker);
+  }
+
+  Future<void> _editEntry(BuildContext context, TimelineEntry entry) async {
+    final opened = await AppRightPane.open(
+      context,
+      id: ('entry-edit', tripId, entry.id),
+      builder: (_) => EntryEditRouteScreen(
+        tripId: tripId,
+        entryId: entry.id,
+        initialEntry: entry,
+      ),
+    );
+    if (opened || !context.mounted) return;
+    await showEntryEditSheet(
+      context,
+      tripId: tripId,
+      args: EntryEditExisting(entry),
+    );
+  }
+
+  Future<void> _openNoteEditor(BuildContext context, int entryId) async {
+    await entryMenuControllers[entryId]?.closed();
+    if (context.mounted) {
+      await inlineEdit.open(entryId, InlineEditField.note);
+    }
   }
 
   void _handleEntryAction(
@@ -1465,32 +1823,42 @@ class _DaySection extends ConsumerWidget {
     int index,
     _EntryMoreAction action,
   ) {
-    final base = '/trips/${Uri.encodeComponent(tripId)}/entries/${entry.id}';
+    final dragData = _EntryDragData(
+      sourceDayId: day.id,
+      sourceIndex: index,
+      entry: entry,
+    );
     switch (action) {
+      case _EntryMoreAction.openMap:
+        context.go(
+          Uri(
+            path: '/map',
+            queryParameters: {'tripId': tripId, 'entry': '${entry.id}'},
+          ).toString(),
+        );
+      case _EntryMoreAction.editNote:
+        if (!expandedEntryIds.contains(entry.id)) onToggleExpanded(entry.id);
+        unawaited(_openNoteEditor(context, entry.id));
+      case _EntryMoreAction.moveUp:
+      case _EntryMoreAction.moveDown:
+        unawaited(
+          onReorder(
+            dragData,
+            day.id,
+            action == _EntryMoreAction.moveUp ? index - 1 : index + 1,
+            checkSourceIndex: true,
+          ),
+        );
       case _EntryMoreAction.reorder:
         onStartEditing();
       case _EntryMoreAction.changePoi:
-        context.push('$base/pois');
+        unawaited(_changePlace(context, entry));
       case _EntryMoreAction.edit:
-        unawaited(
-          showEntryEditSheet(
-            context,
-            tripId: tripId,
-            args: EntryEditExisting(entry),
-          ),
-        );
+        unawaited(_editEntry(context, entry));
       case _EntryMoreAction.move:
-        unawaited(
-          onMoveToDay(
-            _EntryDragData(
-              sourceDayId: day.id,
-              sourceIndex: index,
-              entry: entry,
-            ),
-          ),
-        );
+        unawaited(onChangeDay(entry, EntryRouteAction.move));
       case _EntryMoreAction.copy:
-        unawaited(onCopyToDay(entry, day.id));
+        unawaited(onChangeDay(entry, EntryRouteAction.copy));
       case _EntryMoreAction.delete:
         unawaited(
           _confirmDelete(
@@ -1537,73 +1905,6 @@ bool _sameEntryOrder(_EntriesSnapshot a, _EntriesSnapshot b) {
     }
   }
   return true;
-}
-
-class _EntryCopyDaySheet extends StatefulWidget {
-  const _EntryCopyDaySheet({required this.days, required this.onSelected});
-
-  final List<TripDay> days;
-  final Future<bool> Function(int targetDayId) onSelected;
-
-  @override
-  State<_EntryCopyDaySheet> createState() => _EntryCopyDaySheetState();
-}
-
-class _EntryCopyDaySheetState extends State<_EntryCopyDaySheet> {
-  var _submitting = false;
-  String? _error;
-
-  Future<void> _select(int dayId) async {
-    if (_submitting) return;
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    final succeeded = await widget.onSelected(dayId);
-    if (!mounted) return;
-    setState(() {
-      _submitting = false;
-      if (!succeeded) {
-        _error = '複製失敗，目標 Day 已保留，請重試';
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        if (_submitting)
-          Semantics(
-            liveRegion: true,
-            label: '正在複製停留點',
-            child: const TpProgressBar(
-              key: ValueKey('entry-copy-progress'),
-              semanticLabel: null,
-            ),
-          ),
-        if (_error != null)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.all(TpSpacing.s3),
-              child: Text(
-                _error!,
-                key: const ValueKey('entry-copy-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          ),
-        for (final day in widget.days)
-          ListTile(
-            key: ValueKey('entry-copy-to-day-${day.id}'),
-            enabled: !_submitting,
-            title: Text(dayLabel(day.dayNum, title: day.displayTitle)),
-            onTap: _submitting ? null : () => _select(day.id),
-          ),
-      ],
-    );
-  }
 }
 
 class _EntryDragData {
@@ -1655,7 +1956,7 @@ class _EntryDragHandle extends StatelessWidget {
       liveRegion: !enabled,
       label: '拖曳調整「${data.entry.title}」順序，$positionLabel',
       value: enabled ? null : '正在更新',
-      hint: enabled && onMoveToDay != null ? '按下可選擇其他 Day' : null,
+      hint: enabled && onMoveToDay != null ? '按下可選擇其他天' : null,
       onTap: enabled && onMoveToDay != null ? () => invoke(onMoveToDay!) : null,
       customSemanticsActions: {
         if (enabled && onMoveUp != null)
@@ -1663,7 +1964,7 @@ class _EntryDragHandle extends StatelessWidget {
         if (enabled && onMoveDown != null)
           CustomSemanticsAction(label: '下移'): () => invoke(onMoveDown!),
         if (enabled && onMoveToDay != null)
-          CustomSemanticsAction(label: '移到其他 Day'): () => invoke(onMoveToDay!),
+          CustomSemanticsAction(label: '移到其他天'): () => invoke(onMoveToDay!),
       },
       child: const TpInlineEditControlVisual(
         icon: CupertinoIcons.line_horizontal_3,
@@ -1801,6 +2102,7 @@ class _EntryDropTarget extends StatelessWidget {
 class _AlternatesPanel extends StatelessWidget {
   const _AlternatesPanel({
     required this.entry,
+    required this.canEdit,
     required this.settingMaster,
     required this.onChangePoi,
     required this.onSetMaster,
@@ -1808,6 +2110,7 @@ class _AlternatesPanel extends StatelessWidget {
   });
 
   final TimelineEntry entry;
+  final bool canEdit;
   final bool settingMaster;
   final VoidCallback onChangePoi;
   final Future<void> Function(EntryPoiInfo alternate) onSetMaster;
@@ -1819,11 +2122,10 @@ class _AlternatesPanel extends StatelessWidget {
     return Container(
       key: ValueKey('entry-alternates-${entry.id}'),
       width: double.infinity,
-      padding: const EdgeInsets.all(TpSpacing.s4),
+      padding: const EdgeInsets.all(TpSpacing.s3),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
+        color: theme.colorScheme.tone(TpTone.cocoa).container,
+        borderRadius: BorderRadius.circular(TpRadius.cell),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1850,7 +2152,7 @@ class _AlternatesPanel extends StatelessWidget {
                 child: _AlternateCard(
                   alternate: alternate,
                   settingMaster: settingMaster,
-                  onSetMaster: () => onSetMaster(alternate),
+                  onSetMaster: canEdit ? () => onSetMaster(alternate) : null,
                   onMapError: onMapError,
                 ),
               ),
@@ -1870,7 +2172,7 @@ class _AlternateCard extends StatelessWidget {
 
   final EntryPoiInfo alternate;
   final bool settingMaster;
-  final Future<void> Function() onSetMaster;
+  final Future<void> Function()? onSetMaster;
   final VoidCallback onMapError;
 
   @override
@@ -1938,18 +2240,18 @@ class _AlternateCard extends StatelessWidget {
             const SizedBox(height: TpSpacing.s1),
             NoteLinkText('備註：${alternate.note!.trim()}'),
           ],
-          const SizedBox(height: TpSpacing.s2),
-          FilledButton.tonalIcon(
-            key: ValueKey('alternate-set-master-${alternate.poiId}'),
-            onPressed: settingMaster ? null : () => unawaited(onSetMaster()),
-            icon: settingMaster
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  )
-                : const Icon(CupertinoIcons.arrow_turn_down_left),
-            label: const Text('設為正選'),
-          ),
+          if (onSetMaster case final setMaster?) ...[
+            const SizedBox(height: TpSpacing.s2),
+            TpButton(
+              key: ValueKey('alternate-set-master-${alternate.poiId}'),
+              label: '設為正選',
+              onPressed: settingMaster ? null : () => unawaited(setMaster()),
+              icon: CupertinoIcons.arrow_turn_down_left,
+              size: TpButtonSize.inline,
+              role: TpButtonRole.secondary,
+              busy: settingMaster,
+            ),
+          ],
         ],
       ),
     );
@@ -2015,6 +2317,8 @@ class _TravelRow extends StatelessWidget {
     required this.travel,
     required this.fromEntryId,
     required this.toEntryId,
+    required this.fromName,
+    required this.toName,
     required this.segmentsReady,
     this.segment,
     this.tripId,
@@ -2024,6 +2328,8 @@ class _TravelRow extends StatelessWidget {
   final Travel? travel;
   final int fromEntryId;
   final int toEntryId;
+  final String fromName;
+  final String toName;
   final bool segmentsReady;
   final TripSegment? segment;
   final String? tripId;
@@ -2053,6 +2359,9 @@ class _TravelRow extends StatelessWidget {
           fromEntryId: fromEntryId,
           toEntryId: toEntryId,
           travel: travel,
+          fromName: fromName,
+          toName: toName,
+          statusLabel: status.label,
         ),
         borderRadius: BorderRadius.circular(TpRadius.md),
         // pill 視覺約 34pt；可點區補到 HIG 最小 44pt，視覺不變。

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/providers.dart';
@@ -99,7 +100,11 @@ void main() {
 
   Future<void> tapRevoke(WidgetTester tester) async {
     final revoke = find.byKey(const ValueKey('my-bot-revoke'));
-    await tester.ensureVisible(revoke);
+    await tester.scrollUntilVisible(
+      revoke,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(revoke);
     await tester.tap(revoke);
@@ -121,7 +126,11 @@ void main() {
     expect(find.text('京都賞楓'), findsOneWidget);
     expect(find.text('即將到期'), findsNothing);
     expect(find.byKey(const ValueKey('my-bot-recreate')), findsOneWidget);
-    expect(find.byKey(const ValueKey('my-bot-revoke')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('my-bot-revoke')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
   });
 
   testWidgets('行程名稱載入失敗時說明並可重試', (tester) async {
@@ -187,7 +196,7 @@ void main() {
 
     await tapRevoke(tester);
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.text('撤銷「MuseBot 旅遊群組」？'), findsOneWidget);
     expect(
       find.text('「MuseBot 旅遊群組」會立即失去存取權，已經貼在工具裡的設定會失效，無法復原。'),

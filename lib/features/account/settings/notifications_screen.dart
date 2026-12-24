@@ -16,7 +16,7 @@ import '../../../app/notification_permission.dart';
 import '../../../models/user.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
-import '../../../ui/tp_settings_group.dart';
+import '../../../ui/tp_form.dart';
 
 /// 帳號通知偏好 provider。
 final accountNotificationPreferencesProvider =
@@ -282,25 +282,20 @@ class _NotificationsList extends StatelessWidget {
         ],
         Padding(
           padding: const EdgeInsets.all(TpSpacing.s4),
-          child: Text(
-            '這些選項是通知偏好；手機系統若關閉 Tripline 通知，仍不會收到通知。',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+          child: TpFormSection(
+            footer: '這些選項是通知偏好；手機系統若關閉 Tripline 通知，仍不會收到通知。',
+            children: [
+              for (final setting in _settings)
+                _NotificationSwitchTile(
+                  setting: setting,
+                  value: _valueFor(setting.key),
+                  isBusy: busyKey == setting.key,
+                  isDisabled: busyKey != null || interactionLocked,
+                  onChanged: (nextValue) =>
+                      unawaited(onChanged(setting, nextValue)),
+                ),
+            ],
           ),
-        ),
-        TpSettingsGroup(
-          children: [
-            for (final setting in _settings)
-              _NotificationSwitchTile(
-                setting: setting,
-                value: _valueFor(setting.key),
-                isBusy: busyKey == setting.key,
-                isDisabled: busyKey != null || interactionLocked,
-                onChanged: (nextValue) =>
-                    unawaited(onChanged(setting, nextValue)),
-              ),
-          ],
         ),
       ],
     );
@@ -323,35 +318,27 @@ class _PermissionDeniedPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(TpRadius.md),
-      child: Padding(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                '通知權限尚未開啟',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+    return TpFormSection(
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: TpFormRow(
+            leading: Icon(
+              CupertinoIcons.bell_slash,
+              size: 22,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: TpSpacing.s1),
-            const Text('Tripline 不會重複顯示系統提示；你可從系統設定開啟通知。'),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(
-                key: const ValueKey('notifications-open-settings'),
-                onPressed: onOpenSettings,
-                child: const Text('前往系統設定'),
-              ),
-            ),
-          ],
+            label: '通知權限尚未開啟',
+            subtitle: 'Tripline 不會重複顯示系統提示；你可從系統設定開啟通知。',
+          ),
         ),
-      ),
+        TpFormRow(
+          key: const ValueKey('notifications-open-settings'),
+          label: '前往系統設定',
+          role: TpFormRowRole.action,
+          onTap: onOpenSettings,
+        ),
+      ],
     );
   }
 }
@@ -383,6 +370,7 @@ class _NotificationSwitchTile extends StatelessWidget {
           : Icon(setting.icon, size: 22),
       title: Text(setting.title),
       subtitle: Text(setting.subtitle),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       value: value,
       onChanged: isDisabled
           ? null

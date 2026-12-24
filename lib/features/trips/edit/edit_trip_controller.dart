@@ -26,7 +26,6 @@ class EditTripState {
     this.description = '',
     this.lang = 'zh-TW',
     this.published = false,
-    this.canTogglePublished = false,
     this.startDate,
     this.endDate,
     this.days = const [],
@@ -49,10 +48,6 @@ class EditTripState {
   final String description;
   final String lang;
   final bool published;
-
-  /// 載入時行程已發布才顯示開關：app 不提供公開上線（產品決策，#430），
-  /// 只讓既有的發布能被關掉。
-  final bool canTogglePublished;
   final String? startDate;
   final String? endDate;
   final List<TripDay> days;
@@ -88,7 +83,6 @@ class EditTripState {
       description: description,
       lang: lang,
       published: published,
-      canTogglePublished: canTogglePublished,
       startDate: startDate == _sentinel ? this.startDate : startDate as String?,
       endDate: endDate == _sentinel ? this.endDate : endDate as String?,
       days: days ?? this.days,
@@ -114,7 +108,6 @@ class EditTripState {
       description: draft.description,
       lang: draft.lang,
       published: draft.published,
-      canTogglePublished: canTogglePublished,
       destinations: draft.destinations,
       countries: draft.countries,
       suggestedCountries: draft.suggestedCountries,
@@ -226,12 +219,12 @@ class _TripMetadata {
 
 /// 即時儲存的欄位;[label] 用在「有變更尚未送出」攔截文字。
 enum EditField {
-  title('標題'),
+  title('行程名稱'),
   destinations('目的地'),
   countries('國家'),
+  published('發布狀態'),
   description('描述'),
-  lang('語言'),
-  published('發布狀態');
+  lang('語言');
 
   const EditField(this.label);
   final String label;
@@ -295,7 +288,7 @@ class EditTripController extends Notifier<EditTripState> {
       // tripDetailProvider.future(無 listener 時 stream 未 emit 即被回收)。
       // 仍享 ApiClient 透明快取/離線回退。
       final trip = await _repo.fetchTrip(tripId);
-      final days = await _repo.fetchDaySummaries(tripId);
+      final days = await _repo.fetchDays(tripId);
       if (_disposed) return;
       final destinations = [
         for (final d in trip.destinations)
@@ -329,7 +322,6 @@ class EditTripController extends Notifier<EditTripState> {
       session.addListener(() => state = state._withSession(session));
       state = EditTripState(
         loading: false,
-        canTogglePublished: trip.published,
         startDate: trip.startDate ?? _firstDate(days),
         endDate: trip.endDate ?? _lastDate(days),
         days: days,
@@ -358,6 +350,16 @@ class EditTripController extends Notifier<EditTripState> {
   void setLang(String v) => _session?.edit(_session!.draft.copyWith(lang: v));
   void setPublished(bool v) =>
       _session?.edit(_session!.draft.copyWith(published: v));
+
+  /// 目的地和打開時不同（不論存了沒）。
+  bool get destinationsChanged {
+    final draft = _session?.draft;
+    return draft != null &&
+        !listEquals(
+          [for (final d in draft.destinations) d.name],
+          [for (final d in draft.loadedDestinations) d.name],
+        );
+  }
 
   void addDestination(DestinationInput d) => _session?.edit(
     _session!.draft.copyWith(destinations: [...state.destinations, d]),
@@ -480,29 +482,35 @@ class EditTripController extends Notifier<EditTripState> {
       return false;
     }
     state = state.copyWith(shifting: true, error: null);
+    final ({String newStartDate, String? newEndDate, int daysShifted}) result;
     try {
-      final result = await _repo.shiftDays(
-        tripId: tripId,
-        startDate: nextStartDate,
-      );
-      final days = await _repo.fetchDaySummaries(tripId);
-      if (_disposed) return false;
-      ref.invalidate(myTripsProvider);
-      ref.invalidate(tripDetailProvider(tripId));
-      ref.invalidate(tripDaysProvider(tripId));
-      state = state.copyWith(
-        shifting: false,
-        days: days,
-        startDate: result.newStartDate,
-        endDate: result.newEndDate,
-        error: null,
-      );
-      return true;
+      result = await _repo.shiftDays(tripId: tripId, startDate: nextStartDate);
     } on Exception {
       if (_disposed) return false;
       state = state.copyWith(shifting: false, error: '平移失敗，請稍後再試');
       return false;
     }
+    List<TripDay> days;
+    try {
+      days = await _repo.fetchDays(tripId);
+    } on Exception {
+      if (_disposed) return false;
+      final from = DateTime.tryParse(_firstDate(state.days) ?? '');
+      final delta = from == null
+          ? 0
+          : DateTime.parse(result.newStartDate).difference(from).inHours;
+      days = [for (final day in state.days) day.shifted((delta / 24).round())];
+    }
+    if (_disposed) return false;
+    _invalidateTripDays();
+    state = state.copyWith(
+      shifting: false,
+      days: days,
+      startDate: result.newStartDate,
+      endDate: result.newEndDate,
+      error: null,
+    );
+    return true;
   }
 
   /// POST /trips/:id/days，在最前或最後新增一天。
@@ -512,7 +520,7 @@ class EditTripController extends Notifier<EditTripState> {
     state = state.copyWith(daysMutating: true, error: null);
     try {
       await _repo.createDay(tripId: tripId, position: position);
-      final days = await _repo.fetchDaySummaries(tripId);
+      final days = await _repo.fetchDays(tripId);
       if (_disposed) return false;
       _invalidateTripDays();
       state = state.copyWith(
@@ -545,7 +553,7 @@ class EditTripController extends Notifier<EditTripState> {
         position: 'insert',
         date: missingDate,
       );
-      final days = await _repo.fetchDaySummaries(tripId);
+      final days = await _repo.fetchDays(tripId);
       if (_disposed) return false;
       _invalidateTripDays();
       state = state.copyWith(
@@ -602,7 +610,7 @@ class EditTripController extends Notifier<EditTripState> {
       state = state.copyWith(daysMutating: true, error: null);
     }
     try {
-      final days = await _repo.fetchDaySummaries(
+      final days = await _repo.fetchDays(
         tripId,
         policy: CacheReadPolicy.networkOnly,
       );
@@ -667,7 +675,7 @@ class EditTripController extends Notifier<EditTripState> {
     if (state.loading || state.daysMutating || state.shifting) return false;
     state = state.copyWith(daysMutating: true, error: null);
     try {
-      final days = await _repo.fetchDaySummaries(
+      final days = await _repo.fetchDays(
         tripId,
         policy: CacheReadPolicy.networkOnly,
       );

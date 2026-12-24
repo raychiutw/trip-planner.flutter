@@ -26,8 +26,11 @@ void main() {
     'lib/features/map/map_canvas_web.dart',
     'lib/features/trip_detail/entry_action_route_screen.dart',
     'lib/features/trip_detail/widgets/entry_edit_sheet.dart',
+    'lib/features/trip_detail/widgets/custom_stop_form.dart',
+    'lib/features/map/location_picker_map.dart',
     'lib/features/shell/apple_root_tab_bar.dart',
     'lib/app/root_tabs.dart',
+    'lib/features/favorites/poi_type_badge.dart',
   ];
 
   // 登記於 CODING_STANDARDS 的例外:Cupertino 沒有對應符號。
@@ -39,8 +42,8 @@ void main() {
     'lib/app/root_tabs.dart': RegExp(
       r'Icons\.(smart_toy|smart_toy_outlined)\b',
     ),
-    'lib/features/trip_detail/trip_notes_screen.dart': RegExp(
-      r'Icons\.smart_toy_outlined\b',
+    'lib/features/favorites/poi_type_badge.dart': RegExp(
+      r'Icons\.restaurant\b',
     ),
   };
 

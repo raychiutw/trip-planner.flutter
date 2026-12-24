@@ -9,6 +9,7 @@ import '../../app/app_feedback.dart';
 import '../../models/note_content.dart';
 import '../../models/note_section.dart';
 import '../../theme/tokens.dart';
+import '../../theme/button_styles.dart';
 
 /// 公開分享與列印預覽共用筆記區塊圖示。
 IconData noteContentSectionIcon(NoteSection section) => switch (section) {
@@ -41,33 +42,46 @@ class NoteContentFieldView extends StatelessWidget {
           Semantics(
             container: true,
             link: true,
-            onTap: () => _open(context, link.uri),
+            onTap: () => openNoteLink(context, link.uri),
             excludeSemantics: true,
             label: valueIsLink ? field.semanticsLabel : link.label,
             child: TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s1),
-                alignment: Alignment.centerLeft,
-              ),
-              onPressed: () => _open(context, link.uri),
+              style:
+                  tpButtonStyle(
+                    Theme.of(context),
+                    size: TpButtonSize.inline,
+                    role: TpButtonRole.plain,
+                  ).copyWith(
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(
+                        horizontal: TpSpacing.s1,
+                        vertical: TpSpacing.s2,
+                      ),
+                    ),
+                    alignment: Alignment.centerLeft,
+                  ),
+              onPressed: () => openNoteLink(context, link.uri),
               child: ExcludeSemantics(child: Text(link.label)),
             ),
           ),
       ],
     );
   }
+}
 
-  Future<void> _open(BuildContext context, Uri uri) async {
-    if (!context.mounted) return;
-    try {
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        throw Exception('無法開啟連結');
-      }
-    } on Exception {
-      if (context.mounted) {
-        showAppError(context, '無法開啟連結', onRetry: () => _open(context, uri));
-      }
+Future<void> openNoteLink(BuildContext context, Uri uri) async {
+  if (!context.mounted) return;
+  try {
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      throw Exception('無法開啟連結');
+    }
+  } on Exception {
+    if (context.mounted) {
+      showAppError(
+        context,
+        '無法開啟連結',
+        onRetry: () => openNoteLink(context, uri),
+      );
     }
   }
 }

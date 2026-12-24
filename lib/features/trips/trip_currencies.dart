@@ -32,6 +32,12 @@ String currencyLabel(String code, List<CurrencyOption> currencies) {
   return code;
 }
 
+/// 表單列上的旅行幣別摘要，預設幣別排第一；沒有旅行幣別時用本國幣別記帳。
+String travelCurrenciesLabel(CurrencyDraft draft) =>
+    draft.travelCurrencies.isEmpty
+    ? draft.homeCurrency
+    : draft.travelCurrencies.join('、');
+
 String settlementBlockedMessage(String label) =>
     '$label 是合併結算用的結算幣別，請先到「分帳 › 幣別與匯率」改結算幣別再移除。';
 

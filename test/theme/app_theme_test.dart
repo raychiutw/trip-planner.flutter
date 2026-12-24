@@ -8,11 +8,11 @@ import '../helpers/contrast.dart';
 void main() {
   test('深色紅色文字在三層底色與錯誤面板上都達 4.5:1（#544 A5）', () {
     final scheme = AppTheme.dark().colorScheme;
-    // 三層底色：一般 surface、grouped 卡片，以及 sheet 內上移一階的卡片（elevated）。
+    // 三層底色：頁面、卡片，以及灰底按鈕。
     for (final (name, bg) in [
       ('surface', TpSystemColorsDark.background),
       ('grouped', TpSystemColorsDark.secondary),
-      ('elevated grouped', TpSystemColorsDark.tertiary),
+      ('灰底按鈕', TpSystemColorsDark.tertiary),
     ]) {
       expect(
         wcagContrast(scheme.error, const Color(0x00000000), under: bg),
@@ -123,7 +123,7 @@ void main() {
 
       expect(theme.useMaterial3, isTrue);
       expect(theme.colorScheme.brightness, Brightness.dark);
-      expect(theme.colorScheme.primary, TpSystemColorsDark.tint);
+      expect(theme.colorScheme.primary, TpSystemColorsDark.tintDeep);
       expect(theme.colorScheme.surface, TpSystemColorsDark.background);
       expect(
         theme.colorScheme.surfaceContainerLow,
@@ -164,14 +164,16 @@ void main() {
 
       expect(
         highContrast.colorScheme.onSurfaceVariant,
-        const Color(0xFF3C3C43),
+        const Color(0xFF463628),
       );
-      expect(highContrast.colorScheme.outlineVariant, const Color(0xFF3C3C43));
-      expect(highContrast.disabledColor, const Color(0xB33C3C43));
-      expect(
-        highContrast.colorScheme.onSurfaceVariant.a,
-        greaterThan(normal.colorScheme.onSurfaceVariant.a),
+      expect(highContrast.colorScheme.outlineVariant, const Color(0xFF655241));
+      expect(highContrast.disabledColor, const Color(0xFF655241));
+      double contrast(ThemeData theme) => wcagContrast(
+        theme.colorScheme.onSurfaceVariant,
+        const Color(0x00000000),
+        under: theme.colorScheme.surface,
       );
+      expect(contrast(highContrast), greaterThan(contrast(normal)));
     });
 
     test('深色提高對比時提升 secondary label、separator 與 disabled', () {
@@ -180,26 +182,27 @@ void main() {
 
       expect(
         highContrast.colorScheme.onSurfaceVariant,
-        const Color(0xFFEBEBF5),
+        const Color(0xFFE3D5C5),
       );
-      expect(highContrast.colorScheme.outlineVariant, const Color(0xFFEBEBF5));
-      expect(highContrast.disabledColor, const Color(0xB3EBEBF5));
-      expect(
-        highContrast.colorScheme.onSurfaceVariant.a,
-        greaterThan(normal.colorScheme.onSurfaceVariant.a),
+      expect(highContrast.colorScheme.outlineVariant, const Color(0xFFC3B19E));
+      expect(highContrast.disabledColor, const Color(0xFFC3B19E));
+      double contrast(ThemeData theme) => wcagContrast(
+        theme.colorScheme.onSurfaceVariant,
+        const Color(0x00000000),
+        under: theme.colorScheme.surface,
       );
+      expect(contrast(highContrast), greaterThan(contrast(normal)));
     });
   });
 
   group('前景棕與底色棕分工', () {
-    // 分頁列選取膠囊底：中性灰 tertiary（#E5E5EA）。
-    final capsule = TpSystemColorsLight.tertiary;
+    final capsule = TpSystemColorsLight.tintBackground;
     const clear = Color(0x00000000);
 
-    test('一般狀態：淺色前景 #6F4C2C、底色 #8A6038；深色 #D0A576 不變', () {
-      expect(AppTheme.light().colorScheme.primary, const Color(0xFF6F4C2C));
+    test('淺色前景 #6A4826、底色 #8A6038；深色前景 #E8CAA6、底色 #D0A576', () {
+      expect(AppTheme.light().colorScheme.primary, const Color(0xFF6A4826));
       expect(AppTheme.light().colorScheme.tintFill, const Color(0xFF8A6038));
-      expect(AppTheme.dark().colorScheme.primary, const Color(0xFFD0A576));
+      expect(AppTheme.dark().colorScheme.primary, const Color(0xFFE8CAA6));
       expect(AppTheme.dark().colorScheme.tintFill, const Color(0xFFD0A576));
     });
 
@@ -224,7 +227,7 @@ void main() {
       );
       expect(
         AppTheme.dark(highContrast: true).colorScheme.primary,
-        const Color(0xFFD0A576),
+        const Color(0xFFE8CAA6),
       );
     });
   });
@@ -258,17 +261,17 @@ void main() {
       expect(selectedIconTheme!.color, theme.colorScheme.primary);
     });
 
-    test('所有按鈕至少 44pt，主要按鈕 radius 8', () {
+    test('所有按鈕點擊區至少 44pt，主要按鈕是 44pt 高的膠囊', () {
       final theme = AppTheme.light();
       final filledStyle = theme.filledButtonTheme.style!;
 
       expect(filledStyle.minimumSize!.resolve({})!.height, TpSpacing.tapMin);
-      expect(filledStyle.textStyle!.resolve({})!.fontSize, 15);
+      expect(filledStyle.textStyle!.resolve({})!.fontSize, 17);
       final shape = filledStyle.shape!.resolve({}) as RoundedRectangleBorder;
-      expect(shape.borderRadius, BorderRadius.circular(TpRadius.md));
+      expect(shape.borderRadius, BorderRadius.circular(TpSpacing.tapMin / 2));
       expect(
-        theme.textButtonTheme.style!.minimumSize!.resolve({})!.height,
-        TpSpacing.tapMin,
+        theme.textButtonTheme.style!.tapTargetSize,
+        MaterialTapTargetSize.padded,
       );
       expect(
         theme.outlinedButtonTheme.style!.minimumSize!.resolve({})!.height,

@@ -207,7 +207,7 @@ void main() {
   );
 }
 
-/// 從真畫面讀最終文字色，確認跨 route 與 sheet 後沒有殘留媒體前景。
+/// 從真畫面讀最終文字色，確認跨 route 與 sheet 後標題都是所在主題的主文字色。
 void _expectNavigationForeground(WidgetTester tester, String scene) {
   final name = scene.split('/').last;
   final onMedia =
@@ -229,12 +229,9 @@ void _expectNavigationForeground(WidgetTester tester, String scene) {
   }
   expect(title, findsOneWidget, reason: scene);
   final scheme = Theme.of(tester.element(title)).colorScheme;
-  final opaque =
-      scene.contains('+increased-contrast') ||
-      scene.contains('+reduce-transparency');
   expect(
     tester.renderObject<RenderParagraph>(title).text.style?.color,
-    onMedia && !opaque ? Colors.white : scheme.onSurface,
+    scheme.onSurface,
     reason: '$scene 的最終標題前景',
   );
   if (onMedia ||
@@ -248,7 +245,7 @@ void _expectNavigationForeground(WidgetTester tester, String scene) {
         .first;
     expect(
       tester.renderObject<RenderParagraph>(label).text.style?.color,
-      onMedia && !opaque ? Colors.white : scheme.onSurface,
+      scheme.onSurface,
       reason: '$scene 的未選 root tab 前景',
     );
   }

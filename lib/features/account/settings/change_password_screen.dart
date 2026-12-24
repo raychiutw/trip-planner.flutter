@@ -13,38 +13,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../app/adaptive.dart';
-import '../../../app/adaptive_content.dart';
+import '../../../app/app_form_page.dart';
 import '../../../app/error_message.dart';
-import '../../../theme/tokens.dart';
-import '../../../ui/tp_app_bar.dart';
-import '../../../ui/tp_settings_group.dart';
+import '../../../ui/tp_form.dart';
 
 /// 與後端 `MIN_PASSWORD_LEN` 一致。
 const _minPasswordLength = 8;
 
 const _rateLimitedCode = 'CHANGE_PASSWORD_RATE_LIMITED';
 
-/// server 變更密碼錯誤碼 → 文案（單一來源；限流另有帶等待時間的版本，見 [_rateLimitMessage]）。
+/// server 變更密碼錯誤碼 → 文案（單一來源；限流用 [rateLimitMessage]）。
 ///
 /// `CHANGE_PASSWORD_TOO_SHORT`／`_SAME` 刻意不列：本地已在送出前擋下同樣的規則
 /// （[_ChangePasswordScreenState._localError]），server 若仍回這兩個碼，
 /// 由 [userFacingApiError] 採 server 給的繁中說明，沒有繁中才落到通用文案。
 const _errorMessageByCode = {
   'CHANGE_PASSWORD_CURRENT_INVALID': '目前密碼不正確',
-  _rateLimitedCode: '嘗試次數過多，請稍後再試',
   'CHANGE_PASSWORD_NO_PASSWORD': '此帳號沒有設定密碼',
 };
-
-/// 被限流且後端有給 Retry-After 時,告訴使用者要等多久(秒數 ≥ 60 換成分鐘,進位)。
-String? _rateLimitMessage(Object error) {
-  if (error is! ApiError || error.code != _rateLimitedCode) {
-    return null;
-  }
-  final seconds = error.retryAfterSeconds;
-  if (seconds == null || seconds <= 0) return null;
-  final wait = seconds < 60 ? '$seconds 秒' : '${(seconds / 60).ceil()} 分鐘';
-  return '嘗試次數過多，請在 $wait後再試';
-}
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -61,6 +47,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   bool _obscureNext = true;
   bool _showLocalError = false;
   bool _submitting = false;
+  bool _done = false;
   String? _error;
 
   @override
@@ -125,13 +112,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error =
-            _rateLimitMessage(error) ??
-            userFacingApiError(
-              error,
-              fallback: '無法變更密碼，請稍後再試',
-              byCode: _errorMessageByCode,
-            );
+        _error = error is ApiError && error.code == _rateLimitedCode
+            ? rateLimitMessage(error)
+            : userFacingApiError(
+                error,
+                fallback: '無法變更密碼，請稍後再試',
+                byCode: _errorMessageByCode,
+              );
       });
       return;
     }
@@ -139,105 +126,68 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     HapticFeedback.lightImpact();
     showAppNotice(context, '密碼已更新，其他裝置已登出');
     final navigator = Navigator.of(context);
-    if (navigator.canPop()) navigator.pop();
+    setState(() {
+      _submitting = false;
+      _done = true;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted && navigator.canPop()) navigator.pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: TpAppBar(
-        role: TpAppBarRole.modalForm,
-        title: const Text('變更密碼'),
-        onCancel: () => Navigator.of(context).maybePop(),
-        primaryActionLabel: '變更',
-        primaryActionKey: const ValueKey('change-password-submit'),
-        primaryActionEnabled: _canSubmit,
-        onPrimaryAction: _submit,
+    return AppFormPage(
+      title: '變更密碼',
+      hasChanges: !_done && (_current.text.isNotEmpty || _next.text.isNotEmpty),
+      busy: _submitting,
+      error: _error,
+      action: AppFormAction(
+        key: const ValueKey('change-password-submit'),
+        label: '變更',
+        busyLabel: '變更中',
+        onPressed: _canSubmit ? _submit : null,
       ),
-      body: AppAdaptiveContent(
-        maxWidth: AppContentWidth.form,
-        child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: [
-            AutofillGroup(
-              child: TpSettingsGroup(
-                title: '密碼',
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: TpSpacing.s4,
-                      vertical: TpSpacing.s2,
-                    ),
-                    child: TextField(
-                      key: const ValueKey('change-password-current'),
-                      controller: _current,
-                      obscureText: true,
-                      enabled: !_submitting,
-                      autofocus: true,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.password],
-                      decoration: const InputDecoration(
-                        labelText: '目前密碼',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: TpSpacing.s4,
-                      vertical: TpSpacing.s2,
-                    ),
-                    child: TextField(
-                      key: const ValueKey('change-password-new'),
-                      controller: _next,
-                      focusNode: _nextFocus,
-                      obscureText: _obscureNext,
-                      enabled: !_submitting,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.newPassword],
-                      onSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        labelText: '新密碼',
-                        helperText:
-                            '至少 $_minPasswordLength 字元。變更後其他裝置會登出，這台維持登入。',
-                        helperMaxLines: 3,
-                        border: InputBorder.none,
-                        errorText: _nextError,
-                        suffixIcon: IconButton(
-                          key: const ValueKey(
-                            'change-password-visibility-toggle',
-                          ),
-                          tooltip: _obscureNext ? '顯示密碼' : '隱藏密碼',
-                          icon: Icon(
-                            _obscureNext
-                                ? CupertinoIcons.eye
-                                : CupertinoIcons.eye_slash,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscureNext = !_obscureNext),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+      children: [
+        AutofillGroup(
+          child: TpFormSection(
+            footer: '新密碼至少 $_minPasswordLength 字元。變更後其他裝置會登出，這台維持登入。',
+            error: _nextError,
+            children: [
+              TpFormTextField(
+                fieldKey: const ValueKey('change-password-current'),
+                controller: _current,
+                label: '目前密碼',
+                obscureText: true,
+                enabled: !_submitting,
+                autofocus: true,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.password],
               ),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+              TpFormTextField(
+                fieldKey: const ValueKey('change-password-new'),
+                controller: _next,
+                focusNode: _nextFocus,
+                label: '新密碼',
+                obscureText: _obscureNext,
+                enabled: !_submitting,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.newPassword],
+                onSubmitted: (_) => _submit(),
+                trailing: IconButton(
+                  key: const ValueKey('change-password-visibility-toggle'),
+                  tooltip: _obscureNext ? '顯示密碼' : '隱藏密碼',
+                  icon: Icon(
+                    _obscureNext
+                        ? CupertinoIcons.eye
+                        : CupertinoIcons.eye_slash,
                   ),
+                  onPressed: () => setState(() => _obscureNext = !_obscureNext),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

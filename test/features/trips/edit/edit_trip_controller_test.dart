@@ -40,7 +40,7 @@ void main() {
   ProviderContainer makeC([Trip trip = _trip]) {
     // 表單種子走一次性 fetchTrip(非 SWR stream)。
     when(() => repo.fetchTrip(any())).thenAnswer((_) async => trip);
-    when(() => repo.fetchDaySummaries(any())).thenAnswer((_) async => _days);
+    when(() => repo.fetchDays(any())).thenAnswer((_) async => _days);
     final c = ProviderContainer(
       overrides: [tripRepositoryProvider.overrideWithValue(repo)],
     );

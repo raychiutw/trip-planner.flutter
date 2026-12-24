@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/cupertino.dart'
+    show CupertinoDatePicker, CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:tripline/models/recompute_travel.dart';
 import 'package:tripline/ui/tp_progress_bar.dart';
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/api_error.dart';
+import 'package:tripline/app/adaptive.dart' show AppTaskSheetPage;
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
 import 'package:tripline/api/providers.dart';
@@ -18,13 +20,18 @@ import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart'
     show poiRepositoryProvider;
+import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/features/trip_detail/entry_add_route_screen.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/models/day.dart';
+import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/place_details.dart';
+import 'package:tripline/models/place_prediction.dart';
 import 'package:tripline/models/poi_favorite.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/theme/app_theme.dart';
+
+import '../../support/picker_map.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
 
@@ -72,14 +79,17 @@ const _mixedFavorites = [
   ),
 ];
 
+/// 記下畫面給地圖的設定與每次移動；[drag] 模擬手指拖動後停下。
 Widget _buildScreen(
   _MockTripRepository repo, {
+  PickerMap? map,
   _MockPoiRepository? poiRepo,
   _MockFavoritesRepository? favoritesRepo,
   int initialDayNum = 2,
   EntryAddMode initialMode = EntryAddMode.custom,
   String? initialRegion,
   bool useRepositoryDays = false,
+  List<TripDay> days = _days,
   void Function()? onDaysBuild,
   TextScaler? textScaler,
 }) {
@@ -93,11 +103,15 @@ Widget _buildScreen(
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => EntryAddRouteScreen(
-          tripId: 'trip-1',
-          initialDayNum: initialDayNum,
-          initialMode: initialMode,
-          initialRegion: initialRegion,
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          fallbackLocation: '/trips/trip-1',
+          child: EntryAddRouteScreen(
+            tripId: 'trip-1',
+            initialDayNum: initialDayNum,
+            initialMode: initialMode,
+            initialRegion: initialRegion,
+            mapBuilder: (map ?? PickerMap()).build,
+          ),
         ),
       ),
       GoRoute(
@@ -118,7 +132,7 @@ Widget _buildScreen(
       if (!useRepositoryDays)
         tripDaysProvider('trip-1').overrideWith((ref) {
           onDaysBuild?.call();
-          return Stream.value(_days);
+          return Stream.value(days);
         }),
     ],
     child: MaterialApp.router(
@@ -144,7 +158,63 @@ void _stubResolvePlace(
   });
 }
 
+void _stubAdd(_MockTripRepository repo) => when(
+  () => repo.addEntryToDay(
+    tripId: any(named: 'tripId'),
+    dayNum: any(named: 'dayNum'),
+    title: any(named: 'title'),
+    note: any(named: 'note'),
+    poiType: any(named: 'poiType'),
+    lat: any(named: 'lat'),
+    lng: any(named: 'lng'),
+    startTime: any(named: 'startTime'),
+    endTime: any(named: 'endTime'),
+    source: any(named: 'source'),
+  ),
+).thenAnswer((_) async {});
+
+void _stubAddress(
+  _MockPoiRepository poiRepo, {
+  List<PlacePrediction> predictions = const [
+    PlacePrediction(
+      placeId: 'shuri',
+      primaryText: '首里城公園',
+      secondaryText: '那霸市首里金城町 1-2',
+    ),
+  ],
+}) => when(
+  () => poiRepo.autocompletePlaces(
+    q: any(named: 'q'),
+    sessionToken: any(named: 'sessionToken'),
+    regionCode: any(named: 'regionCode'),
+  ),
+).thenAnswer((_) async => predictions);
+
+Finder get _submit => find.byKey(const ValueKey('entry-add-submit'));
+
+Future<void> _enter(WidgetTester tester, String key, String text) async {
+  final field = find.byKey(ValueKey(key));
+  await tester.ensureVisible(field);
+  await tester.enterText(field, text);
+  await tester.pump();
+}
+
+Future<void> _lookUp(WidgetTester tester, String address) async {
+  await _enter(tester, 'custom-stop-address', address);
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  // 手機寬、夠高：整張表單同時在畫面上，不必在每個測試裡捲動。
+  setUp(() {
+    final view =
+        TestWidgetsFlutterBinding.instance.platformDispatcher.views.first;
+    view.physicalSize = const Size(390, 1800);
+    view.devicePixelRatio = 1;
+    addTearDown(view.reset);
+  });
+
   setUpAll(
     () => registerFallbackValue(const PoiSearchResult(placeId: 'x', name: 'x')),
   );
@@ -260,7 +330,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
+      find.byKey(const ValueKey('custom-stop-name')),
       '未送出的自訂停留點',
     );
     await tester.pump();
@@ -335,7 +405,7 @@ void main() {
     await tester.tap(find.text('自訂'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
+      find.byKey(const ValueKey('custom-stop-name')),
       '保留自訂草稿',
     );
     await tester.pump();
@@ -377,7 +447,7 @@ void main() {
     initial.add(_days);
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
+      find.byKey(const ValueKey('custom-stop-name')),
       '等待日期更新的草稿',
     );
     initial.addError(Exception('day-refresh-failed'));
@@ -442,7 +512,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-add-favorite-9')));
     await tester.pump();
 
-    final confirm = find.byKey(const ValueKey('entry-add-confirm'));
+    final confirm = find.byKey(const ValueKey('entry-add-submit'));
     await tester.tap(confirm);
     await tester.tap(confirm);
     await tester.pump();
@@ -456,83 +526,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final firstSource in ['custom', 'favorite']) {
-    testWidgets(
-      firstSource == 'custom' ? '自訂仍在處理時切換收藏不會再送出新增' : '收藏仍在處理時切換自訂不會再送出新增',
-      (tester) async {
-        final repo = _MockTripRepository();
-        final favoritesRepo = _MockFavoritesRepository();
-        final pending = Completer<void>();
-        final submittedSources = <String>[];
-        when(
-          () => favoritesRepo.fetchFavorites(),
-        ).thenAnswer((_) async => _favorites);
-        when(
-          () => repo.addEntryToDay(
-            tripId: any(named: 'tripId'),
-            dayNum: any(named: 'dayNum'),
-            title: any(named: 'title'),
-            description: any(named: 'description'),
-            note: any(named: 'note'),
-            poiType: any(named: 'poiType'),
-            lat: any(named: 'lat'),
-            lng: any(named: 'lng'),
-            startTime: any(named: 'startTime'),
-            endTime: any(named: 'endTime'),
-            source: any(named: 'source'),
-          ),
-        ).thenAnswer((invocation) {
-          submittedSources.add(invocation.namedArguments[#source]! as String);
-          return pending.future;
-        });
-        await tester.pumpWidget(
-          _buildScreen(
-            repo,
-            favoritesRepo: favoritesRepo,
-            initialMode: EntryAddMode.favorites,
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('entry-add-favorite-9')));
-        await tester.tap(find.text('自訂'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const ValueKey('entry-edit-title')),
-          '自訂等待完成',
-        );
-        await tester.enterText(
-          find.byKey(const ValueKey('entry-edit-lat')),
-          '26.21',
-        );
-        await tester.enterText(
-          find.byKey(const ValueKey('entry-edit-lng')),
-          '127.68',
-        );
+  for (final (firstTab, nextTab) in [('自訂', '收藏'), ('收藏', '自訂')]) {
+    testWidgets('從$firstTab分頁加入仍在處理時切換$nextTab，每個只送出一次', (tester) async {
+      final map = PickerMap();
+      final repo = _MockTripRepository();
+      final favoritesRepo = _MockFavoritesRepository();
+      final pending = Completer<void>();
+      final submittedSources = <String>[];
+      when(
+        () => favoritesRepo.fetchFavorites(),
+      ).thenAnswer((_) async => _favorites);
+      when(
+        () => repo.addEntryToDay(
+          tripId: any(named: 'tripId'),
+          dayNum: any(named: 'dayNum'),
+          title: any(named: 'title'),
+          description: any(named: 'description'),
+          note: any(named: 'note'),
+          poiType: any(named: 'poiType'),
+          lat: any(named: 'lat'),
+          lng: any(named: 'lng'),
+          startTime: any(named: 'startTime'),
+          endTime: any(named: 'endTime'),
+          source: any(named: 'source'),
+        ),
+      ).thenAnswer((invocation) {
+        submittedSources.add(invocation.namedArguments[#source]! as String);
+        return pending.future;
+      });
+      await tester.pumpWidget(
+        _buildScreen(
+          repo,
+          map: map,
+          favoritesRepo: favoritesRepo,
+          initialMode: EntryAddMode.favorites,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('entry-add-favorite-9')));
+      await tester.tap(find.text('自訂'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('custom-stop-name')),
+        '自訂等待完成',
+      );
+      await map.drag(tester, 26.21, 127.68);
+      await tester.pump();
+      if (firstTab == '收藏') {
+        await tester.ensureVisible(find.text('收藏'));
+        await tester.tap(find.text('收藏'));
         await tester.pump();
-        if (firstSource == 'favorite') {
-          await tester.ensureVisible(find.text('收藏'));
-          await tester.tap(find.text('收藏'));
-          await tester.pump();
-        }
-        await tester.tap(find.text('加入'));
-        await tester.pump();
-        expect(submittedSources, [firstSource]);
+      }
+      await tester.tap(_submit);
+      await tester.pump();
+      expect(submittedSources, ['favorite']);
 
-        final nextMode = firstSource == 'custom' ? '收藏' : '自訂';
-        await tester.ensureVisible(find.text(nextMode));
-        await tester.tap(find.text(nextMode));
-        await tester.pump();
-        await tester.tap(find.text('加入'));
-        await tester.pump();
-        expect(submittedSources, [firstSource]);
+      await tester.ensureVisible(find.text(nextTab));
+      await tester.tap(find.text(nextTab));
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pump();
+      expect(submittedSources, ['favorite']);
 
-        pending.complete();
-        await tester.pumpAndSettle();
-        expect(submittedSources, [firstSource]);
-        expect(find.text('trip trip-1'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(submittedSources, ['favorite', 'custom']);
+      expect(find.text('trip trip-1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('320pt / 200% 字級仍完整顯示取消', (tester) async {
@@ -546,12 +607,12 @@ void main() {
     await tester.pumpWidget(_buildScreen(_MockTripRepository()));
     await tester.pumpAndSettle();
 
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('取'), findsNothing);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('送出自訂停留點會使用 query day 並回行程頁', (tester) async {
+    final map = PickerMap();
     final repo = _MockTripRepository();
     when(
       () => repo.addEntryToDay(
@@ -568,12 +629,12 @@ void main() {
       ),
     ).thenAnswer((_) async {});
 
-    await tester.pumpWidget(_buildScreen(repo));
+    await tester.pumpWidget(_buildScreen(repo, map: map));
     await tester.pumpAndSettle();
 
     expect(find.text('新增停留點'), findsWidgets);
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('加入'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
+    expect(find.byTooltip('加入'), findsOneWidget);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
     expect(find.byKey(const ValueKey('account-avatar-button')), findsNothing);
     expect(find.text('Day 2'), findsOneWidget);
@@ -584,21 +645,14 @@ void main() {
     expect(find.byKey(const ValueKey('entry-add-category-list')), findsNothing);
 
     await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
+      find.byKey(const ValueKey('custom-stop-name')),
       '自由活動',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lat')),
-      '26.21',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lng')),
-      '127.68',
-    );
+    await map.drag(tester, 26.21, 127.68);
     await tester.pump();
-    await tester.ensureVisible(find.byKey(const ValueKey('entry-edit-submit')));
+    await tester.ensureVisible(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(
@@ -619,6 +673,7 @@ void main() {
   });
 
   testWidgets('可切換要新增到哪一天', (tester) async {
+    final map = PickerMap();
     final repo = _MockTripRepository();
     when(
       () => repo.addEntryToDay(
@@ -635,7 +690,7 @@ void main() {
       ),
     ).thenAnswer((_) async {});
 
-    await tester.pumpWidget(_buildScreen(repo, initialDayNum: 1));
+    await tester.pumpWidget(_buildScreen(repo, map: map, initialDayNum: 1));
     await tester.pumpAndSettle();
 
     expect(find.byType(TpChip), findsNothing);
@@ -644,21 +699,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-add-day-2')));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-title')),
+      find.byKey(const ValueKey('custom-stop-name')),
       '晚餐',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lat')),
-      '26.22',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('entry-edit-lng')),
-      '127.69',
-    );
+    await map.drag(tester, 26.22, 127.69);
     await tester.pump();
-    await tester.ensureVisible(find.byKey(const ValueKey('entry-edit-submit')));
+    await tester.ensureVisible(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(
@@ -775,7 +823,9 @@ void main() {
     expect(find.byKey(const ValueKey('entry-add-poi-p1')), findsOneWidget);
     expect(
       tester
-          .widgetList<ListView>(find.byType(ListView))
+          .widgetList<ScrollView>(
+            find.byWidgetPredicate((widget) => widget is ScrollView),
+          )
           .any(
             (list) =>
                 list.keyboardDismissBehavior ==
@@ -799,7 +849,7 @@ void main() {
     await tester.pump();
     expect(find.text('trip trip-1'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('entry-add-confirm')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(
@@ -876,7 +926,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.pump();
 
-    await tester.tap(find.byKey(const ValueKey('entry-add-confirm')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(() => poiRepo.resolvePlace('p1')).called(1);
@@ -959,7 +1009,7 @@ void main() {
 
     expect(find.text('已選 2 個'), findsOneWidget);
 
-    final confirm = find.byKey(const ValueKey('entry-add-confirm'));
+    final confirm = find.byKey(const ValueKey('entry-add-submit'));
     await tester.ensureVisible(confirm);
     await tester.pumpAndSettle();
     await tester.tap(confirm);
@@ -1068,14 +1118,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p2')));
     await tester.pump();
 
-    final confirm = find.byKey(const ValueKey('entry-add-confirm'));
+    final confirm = find.byKey(const ValueKey('entry-add-submit'));
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
     await tester.pumpAndSettle();
 
     expect(submittedTitles, ['美麗海水族館', '牧志市場']);
     expect(find.text('已選 1 個'), findsOneWidget);
-    expect(find.text('已加入 1／2 筆，其餘未加入，請稍後再試'), findsOneWidget);
+    expect(find.text('已加入 1 個，「牧志市場」沒有加入。'), findsOneWidget);
     // 部分寫入也要讓時間軸重抓，否則看不到已寫入的項目。
     expect(daysBuilds, 2);
     expect(
@@ -1091,7 +1141,7 @@ void main() {
       '沖繩',
     );
 
-    await tester.tap(confirm);
+    await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
     expect(submittedTitles, ['美麗海水族館', '牧志市場', '牧志市場']);
     expect(find.text('trip trip-1'), findsOneWidget);
@@ -1147,7 +1197,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p2')));
     await tester.pump();
 
-    final confirm = find.byKey(const ValueKey('entry-add-confirm'));
+    final confirm = find.byKey(const ValueKey('entry-add-submit'));
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
     await tester.pump();
@@ -1158,6 +1208,63 @@ void main() {
 
     second.complete();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('搜尋後切換地區：清掉舊結果並用新地區重查，已選的留著', (tester) async {
+    final poiRepo = _MockPoiRepository();
+    PoiSearchResult poi(String id, String name) => PoiSearchResult(
+      placeId: id,
+      name: name,
+      address: '',
+      lat: 26,
+      lng: 127,
+      category: 'cafe',
+    );
+    final tokyo = Completer<List<PoiSearchResult>>();
+    when(
+      () => poiRepo.searchPois(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer(
+      (call) => call.namedArguments[#region] == '東京'
+          ? tokyo.future
+          : Future.value([poi('a', '沖繩咖啡'), poi('b', '沖繩茶館')]),
+    );
+    await tester.pumpWidget(
+      _buildScreen(
+        _MockTripRepository(),
+        poiRepo: poiRepo,
+        initialMode: EntryAddMode.search,
+        initialRegion: '沖繩',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-add-search-field')),
+      '咖啡',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('entry-add-poi-a')));
+    await tester.pumpAndSettle();
+    expect(find.text('沖繩茶館'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('切換搜尋地區'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('東京'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('沖繩茶館'), findsNothing, reason: '查詢中不留舊地區的結果');
+    expect(find.text('沖繩咖啡'), findsOneWidget, reason: '已選的地點不會不見');
+    expect(find.text('其他已選的地點'), findsOneWidget);
+
+    tokyo.complete([poi('c', '東京咖啡')]);
+    await tester.pumpAndSettle();
+    expect(find.text('東京咖啡'), findsOneWidget);
+    expect(find.text('沖繩茶館'), findsNothing);
   });
 
   testWidgets('新增停留點地區選單標示目前選取並更新查詢', (tester) async {
@@ -1336,7 +1443,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-food-1')));
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('entry-add-confirm')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(
@@ -1409,10 +1516,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-type-p1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('飯店').last);
+    await tester.tap(find.text('住宿').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('entry-add-confirm')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(
@@ -1485,7 +1592,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-type-p1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('飯店').last);
+    await tester.tap(find.text('住宿').last);
     await tester.pumpAndSettle();
 
     await tester.tap(card);
@@ -1493,7 +1600,7 @@ void main() {
     await tester.tap(card);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('entry-add-confirm')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(
@@ -1549,7 +1656,7 @@ void main() {
     await tester.pump();
     expect(find.text('trip trip-1'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('entry-add-confirm')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(favoritesRepo.fetchFavorites).called(1);
@@ -1603,7 +1710,7 @@ void main() {
 
     expect(find.text('已選 2 個'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('entry-add-confirm')));
+    await tester.tap(find.byKey(const ValueKey('entry-add-submit')));
     await tester.pumpAndSettle();
 
     verify(
@@ -1651,5 +1758,601 @@ void main() {
 
     expect(find.text('牧志市場'), findsNothing);
     expect(find.text('那霸飯店'), findsOneWidget);
+  });
+
+  group('自訂停留點', () {
+    testWidgets('查地址、選候選，不碰地圖也能加入', (tester) async {
+      final repo = _MockTripRepository();
+      final poiRepo = _MockPoiRepository();
+      final map = PickerMap();
+      _stubAdd(repo);
+      _stubAddress(poiRepo);
+      when(
+        () => poiRepo.resolvePlace(
+          any(),
+          sessionToken: any(named: 'sessionToken'),
+        ),
+      ).thenAnswer(
+        (_) async =>
+            const PlaceDetails(placeId: 'shuri', lat: 26.217, lng: 127.719),
+      );
+      await tester.pumpWidget(_buildScreen(repo, poiRepo: poiRepo, map: map));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('緯度'), findsNothing);
+      await _enter(tester, 'custom-stop-name', '集合點');
+      await _enter(tester, 'custom-stop-address', '首里');
+      await tester.pump(const Duration(seconds: 1));
+      verifyNever(
+        () => poiRepo.autocompletePlaces(
+          q: any(named: 'q'),
+          sessionToken: any(named: 'sessionToken'),
+          regionCode: any(named: 'regionCode'),
+        ),
+      );
+
+      await _lookUp(tester, '首里');
+      expect(find.bySemanticsLabel('找到 1 個候選'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('custom-stop-place-shuri')));
+      await tester.pumpAndSettle();
+      expect(map.moves.last, const TripMapPoint(26.217, 127.719));
+      expect(find.textContaining('已選定：首里城公園'), findsOneWidget);
+      expect(find.textContaining('北緯 26.21700，東經 127.71900'), findsOneWidget);
+
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      verify(
+        () => repo.addEntryToDay(
+          tripId: 'trip-1',
+          dayNum: 2,
+          title: '集合點',
+          note: null,
+          poiType: 'attraction',
+          lat: 26.217,
+          lng: 127.719,
+          startTime: null,
+          endTime: null,
+          source: 'custom',
+        ),
+      ).called(1);
+      expect(find.text('trip trip-1'), findsOneWidget);
+    });
+
+    testWidgets('地圖一開始的中心不算選定，拖動後才能加入並顯示目前位置', (tester) async {
+      final repo = _MockTripRepository();
+      final map = PickerMap();
+      _stubAdd(repo);
+      await tester.pumpWidget(
+        _buildScreen(
+          repo,
+          map: map,
+          days: const [
+            TripDay(
+              id: 2,
+              dayNum: 2,
+              version: 0,
+              timeline: [
+                TimelineEntry(
+                  id: 1,
+                  sortOrder: 0,
+                  title: '那霸機場',
+                  version: 0,
+                  master: EntryPoiInfo(poiId: 1, lat: 26.2, lng: 127.65),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(map.config!.initialCenter, const TripMapPoint(26.2, 127.65));
+      map.idleAt(26.2003, 127.6503);
+      await _enter(tester, 'custom-stop-name', '看海的地方');
+
+      expect(find.textContaining('還沒選位置'), findsOneWidget);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      verifyNever(() => repo.recomputeTravel(tripId: 'trip-1', day: '2'));
+
+      await map.drag(tester, 26.21, -127.68);
+      expect(find.text('已選定：北緯 26.21000，西經 127.68000'), findsOneWidget);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      verify(() => repo.recomputeTravel(tripId: 'trip-1', day: '2')).called(1);
+      expect(find.text('trip trip-1'), findsOneWidget);
+    });
+
+    testWidgets('方向按鈕不拖地圖也能選位置，並說明移動多遠', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final map = PickerMap();
+      await tester.pumpWidget(_buildScreen(_MockTripRepository(), map: map));
+      await tester.pumpAndSettle();
+      map.idleAt(35.6812, 139.7671);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getSemantics(find.text('往北')),
+        isSemantics(label: '往北', hint: '圖釘移動 20 公尺', isButton: true),
+      );
+      await tester.tap(find.text('往北'));
+      await tester.pumpAndSettle();
+      expect(find.text('已選定：北緯 35.68138，東經 139.76710'), findsOneWidget);
+      expect(map.moves.last.latitude, closeTo(35.68138, 0.00001));
+      await tester.tap(find.text('往東'));
+      await tester.pumpAndSettle();
+      expect(find.text('已選定：北緯 35.68138，東經 139.76732'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('找不到地址時說明原因，仍可用地圖定位', (tester) async {
+      final repo = _MockTripRepository();
+      final poiRepo = _MockPoiRepository();
+      final map = PickerMap();
+      _stubAdd(repo);
+      _stubAddress(poiRepo, predictions: const []);
+      await tester.pumpWidget(_buildScreen(repo, poiRepo: poiRepo, map: map));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-name', '集合點');
+
+      await _lookUp(tester, '不存在的路');
+      expect(find.text('找不到「不存在的路」。換個寫法再查，或直接拖動地圖定位。'), findsOneWidget);
+
+      when(
+        () => poiRepo.autocompletePlaces(
+          q: any(named: 'q'),
+          sessionToken: any(named: 'sessionToken'),
+          regionCode: any(named: 'regionCode'),
+        ),
+      ).thenThrow(
+        ApiError.fromResponse(503, {
+          'error': {'code': 'MAPS_LOCKED', 'message': '地圖查詢暫停中，請稍後再試'},
+        }),
+      );
+      await _lookUp(tester, '首里');
+      expect(find.text('地圖查詢暫停中，請稍後再試。仍可直接拖動地圖定位。'), findsOneWidget);
+
+      await map.drag(tester, 26.21, 127.68);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(find.text('trip trip-1'), findsOneWidget);
+    });
+
+    testWidgets('候選沒有位置時留在清單，可改選其他候選', (tester) async {
+      final poiRepo = _MockPoiRepository();
+      final tokens = <String?>[];
+      _stubAddress(
+        poiRepo,
+        predictions: const [
+          PlacePrediction(placeId: 'a', primaryText: '甲', secondaryText: ''),
+          PlacePrediction(placeId: 'b', primaryText: '乙', secondaryText: ''),
+        ],
+      );
+      when(
+        () => poiRepo.resolvePlace(
+          any(),
+          sessionToken: any(named: 'sessionToken'),
+        ),
+      ).thenAnswer((invocation) async {
+        tokens.add(invocation.namedArguments[#sessionToken] as String?);
+        return invocation.positionalArguments.first == 'a'
+            ? const PlaceDetails(placeId: 'a')
+            : const PlaceDetails(placeId: 'b', lat: 26.217, lng: 127.719);
+      });
+      final map = PickerMap();
+      await tester.pumpWidget(
+        _buildScreen(_MockTripRepository(), poiRepo: poiRepo, map: map),
+      );
+      await tester.pumpAndSettle();
+      await _lookUp(tester, '首里');
+      final searchToken = verify(
+        () => poiRepo.autocompletePlaces(
+          q: '首里',
+          sessionToken: captureAny(named: 'sessionToken'),
+          regionCode: any(named: 'regionCode'),
+        ),
+      ).captured.single;
+
+      await tester.tap(find.text('甲'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('這個地址沒有可用的位置'), findsOneWidget);
+      expect(find.textContaining('還沒選位置'), findsOneWidget);
+      await tester.tap(find.text('乙'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('這個地址沒有可用的位置'), findsNothing);
+      expect(find.textContaining('已選定：乙\n'), findsOneWidget);
+      expect(tokens.first, searchToken);
+
+      await map.drag(tester, 26.2175, 127.719);
+      expect(find.textContaining('已選定：乙附近'), findsOneWidget);
+      await map.drag(tester, 26.3, 127.719);
+      expect(find.text('已選定：北緯 26.30000，東經 127.71900'), findsOneWidget);
+    });
+
+    testWidgets('改了地址，還沒回來的查詢作廢', (tester) async {
+      final poiRepo = _MockPoiRepository();
+      final pending = Completer<List<PlacePrediction>>();
+      when(
+        () => poiRepo.autocompletePlaces(
+          q: any(named: 'q'),
+          sessionToken: any(named: 'sessionToken'),
+          regionCode: any(named: 'regionCode'),
+        ),
+      ).thenAnswer((_) => pending.future);
+      await tester.pumpWidget(
+        _buildScreen(_MockTripRepository(), poiRepo: poiRepo),
+      );
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-address', '首里');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      expect(find.bySemanticsLabel('查詢地址中'), findsOneWidget);
+      await _enter(tester, 'custom-stop-address', '那霸');
+      pending.complete(const [
+        PlacePrediction(placeId: 'x', primaryText: '舊候選', secondaryText: ''),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('舊候選'), findsNothing);
+      expect(find.bySemanticsLabel('查詢地址中'), findsNothing);
+    });
+
+    testWidgets('加入失敗保留內容，可重試；分類、時間與備註一起送出', (tester) async {
+      final repo = _MockTripRepository();
+      final map = PickerMap();
+      final sent = <Map<Symbol, dynamic>>[];
+      when(
+        () => repo.addEntryToDay(
+          tripId: any(named: 'tripId'),
+          dayNum: any(named: 'dayNum'),
+          title: any(named: 'title'),
+          note: any(named: 'note'),
+          poiType: any(named: 'poiType'),
+          lat: any(named: 'lat'),
+          lng: any(named: 'lng'),
+          startTime: any(named: 'startTime'),
+          endTime: any(named: 'endTime'),
+          source: any(named: 'source'),
+        ),
+      ).thenAnswer((invocation) async {
+        sent.add(invocation.namedArguments);
+        if (sent.length == 1) throw Exception('offline');
+      });
+      await tester.pumpWidget(_buildScreen(repo, map: map));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-name', '晚餐');
+      await tester.tap(find.byKey(const ValueKey('custom-stop-type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('活動').last);
+      await tester.pumpAndSettle();
+      await map.drag(tester, 26.21, 127.68);
+      Future<void> pickTime(String key, DateTime time) async {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        tester
+            .widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+            .onDateTimeChanged(time);
+        await tester.pumpAndSettle();
+      }
+
+      await pickTime('custom-stop-start', DateTime(2000, 1, 1, 18));
+      await pickTime('custom-stop-end', DateTime(2000, 1, 1, 17));
+      expect(find.text('結束時間需晚於開始時間'), findsOneWidget);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+      tester
+          .widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+          .onDateTimeChanged(DateTime(2000, 1, 1, 19, 30));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-note', '記得訂位');
+
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('加入失敗'), findsOneWidget);
+      expect(find.text('記得訂位'), findsOneWidget);
+      await tester.tap(find.text('重試'));
+      await tester.pumpAndSettle();
+      expect(sent, hasLength(2));
+      expect(sent.last[#poiType], 'activity');
+      expect(sent.last[#startTime], '18:00');
+      expect(sent.last[#endTime], '19:30');
+      expect(sent.last[#note], '記得訂位');
+      expect(find.text('trip trip-1'), findsOneWidget);
+    });
+
+    testWidgets('沒有內容時按 ✕ 直接關閉，有內容先問', (tester) async {
+      await tester.pumpWidget(_buildScreen(_MockTripRepository()));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-address', '首里');
+      await tester.tap(find.byTooltip('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('捨棄變更'), findsOneWidget);
+      await tester.tapAt(const Offset(200, 1700));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-address', '');
+      await tester.tap(find.byTooltip('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('trip trip-1'), findsOneWidget);
+    });
+  });
+
+  testWidgets('換關鍵字後仍保留已選，搜尋與收藏選的一次加入', (tester) async {
+    final repo = _MockTripRepository();
+    final poiRepo = _MockPoiRepository();
+    final favoritesRepo = _MockFavoritesRepository();
+    final titles = <String>[];
+    _stubResolvePlace(poiRepo);
+    when(
+      () => favoritesRepo.fetchFavorites(),
+    ).thenAnswer((_) async => _mixedFavorites);
+    when(
+      () => poiRepo.searchPois(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((invocation) async {
+      final q = invocation.namedArguments[#q]! as String;
+      return [PoiSearchResult(placeId: q, name: '$q的景點')];
+    });
+    when(
+      () => repo.addEntryToDay(
+        tripId: any(named: 'tripId'),
+        dayNum: any(named: 'dayNum'),
+        title: any(named: 'title'),
+        note: any(named: 'note'),
+        poiType: any(named: 'poiType'),
+        lat: any(named: 'lat'),
+        lng: any(named: 'lng'),
+        source: any(named: 'source'),
+      ),
+    ).thenAnswer((invocation) async {
+      titles.add(invocation.namedArguments[#title]! as String);
+    });
+    await tester.pumpWidget(
+      _buildScreen(
+        repo,
+        poiRepo: poiRepo,
+        favoritesRepo: favoritesRepo,
+        initialMode: EntryAddMode.search,
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final q in ['首里', '那霸']) {
+      await _enter(tester, 'entry-add-search-field', q);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('entry-add-poi-$q')));
+      await tester.pump();
+    }
+    expect(find.text('其他已選的地點'), findsOneWidget);
+    expect(find.byKey(const ValueKey('entry-add-poi-首里')), findsOneWidget);
+
+    await tester.tap(find.text('收藏'));
+    await tester.pumpAndSettle();
+    await _enter(tester, 'entry-add-favorite-search', '松尾');
+    expect(find.text('那霸飯店'), findsNothing);
+    await tester.tap(find.text('牧志市場'));
+    await tester.pump();
+    expect(find.text('新增 3 個停留點'), findsOneWidget);
+
+    await tester.tap(_submit);
+    await tester.pumpAndSettle();
+    expect(titles, ['首里的景點', '那霸的景點', '牧志市場']);
+    expect(find.text('trip trip-1'), findsOneWidget);
+  });
+
+  group('搜尋、收藏與自訂一次加入', () {
+    late _MockTripRepository repo;
+    late _MockPoiRepository poiRepo;
+    late _MockFavoritesRepository favoritesRepo;
+    late PickerMap map;
+    late List<String> titles;
+    late Set<String> failing;
+
+    setUp(() {
+      repo = _MockTripRepository();
+      poiRepo = _MockPoiRepository();
+      favoritesRepo = _MockFavoritesRepository();
+      map = PickerMap();
+      titles = [];
+      failing = {};
+      _stubResolvePlace(poiRepo);
+      when(
+        () => favoritesRepo.fetchFavorites(),
+      ).thenAnswer((_) async => _mixedFavorites);
+      when(
+        () => poiRepo.searchPois(
+          q: any(named: 'q'),
+          limit: any(named: 'limit'),
+          region: any(named: 'region'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer(
+        (_) async => const [PoiSearchResult(placeId: 'p1', name: '美麗海水族館')],
+      );
+      when(
+        () => repo.addEntryToDay(
+          tripId: any(named: 'tripId'),
+          dayNum: any(named: 'dayNum'),
+          title: any(named: 'title'),
+          note: any(named: 'note'),
+          poiType: any(named: 'poiType'),
+          lat: any(named: 'lat'),
+          lng: any(named: 'lng'),
+          startTime: any(named: 'startTime'),
+          endTime: any(named: 'endTime'),
+          source: any(named: 'source'),
+        ),
+      ).thenAnswer((invocation) async {
+        final title = invocation.namedArguments[#title]! as String;
+        if (failing.remove(title)) throw Exception('offline');
+        titles.add(title);
+      });
+    });
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(
+        _buildScreen(
+          repo,
+          poiRepo: poiRepo,
+          favoritesRepo: favoritesRepo,
+          map: map,
+          initialMode: EntryAddMode.search,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pickPlaces(WidgetTester tester) async {
+      await _enter(tester, 'entry-add-search-field', '水族館');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('美麗海水族館'));
+      await tester.pump();
+      await tester.tap(find.text('收藏'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('牧志市場'));
+      await tester.pump();
+    }
+
+    Future<void> fillCustom(WidgetTester tester) async {
+      await tester.tap(find.text('自訂'));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-name', '集合點');
+      await map.drag(tester, 26.21, 127.68);
+    }
+
+    void expectRecomputed(int times) {
+      final call = verify(
+        () => repo.recomputeTravel(
+          tripId: any(named: 'tripId'),
+          day: captureAny(named: 'day'),
+        ),
+      );
+      call.called(times);
+      expect(call.captured.toSet(), {'2'});
+    }
+
+    for (final tab in ['搜尋', '收藏', '自訂']) {
+      testWidgets('在$tab分頁按 ✓ 全部加入，交通只重算一次', (tester) async {
+        await open(tester);
+        await pickPlaces(tester);
+        await fillCustom(tester);
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(find.text('新增 3 個停留點'), findsOneWidget);
+        if (tab != '自訂') {
+          expect(find.text('自訂停留點「集合點」也會一起加入。'), findsOneWidget);
+        }
+
+        await tester.tap(_submit);
+        await tester.pumpAndSettle();
+        expect(titles, ['美麗海水族館', '牧志市場', '集合點']);
+        expectRecomputed(1);
+        expect(find.text('trip trip-1'), findsOneWidget);
+      });
+    }
+
+    testWidgets('自訂只填一半時每個分頁都不能加入，並說明還缺什麼', (tester) async {
+      await open(tester);
+      await pickPlaces(tester);
+      await tester.tap(find.text('自訂'));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-name', '集合點');
+      for (final tab in ['自訂', '搜尋', '收藏']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('自訂停留點還沒填完：缺位置。補完或清除後才能加入。'),
+          findsOneWidget,
+          reason: tab,
+        );
+        expect(find.text('新增 2 個停留點'), findsOneWidget);
+        await tester.tap(_submit);
+        await tester.pumpAndSettle();
+        expect(titles, isEmpty, reason: tab);
+      }
+
+      await tester.tap(find.text('繼續填寫'));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'custom-stop-name', '');
+      await _enter(tester, 'custom-stop-note', '集合');
+      expect(find.textContaining('缺地點名稱、位置。'), findsOneWidget);
+      await map.drag(tester, 26.21, 127.68);
+      expect(find.textContaining('缺地點名稱。'), findsOneWidget);
+
+      await tester.tap(find.text('搜尋'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('清除自訂內容'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('自訂停留點還沒填完'), findsNothing);
+      await tester.tap(find.text('自訂'));
+      await tester.pumpAndSettle();
+      expect(find.text('集合'), findsNothing);
+      expect(find.textContaining('還沒選位置'), findsOneWidget);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(titles, ['美麗海水族館', '牧志市場']);
+      expectRecomputed(1);
+    });
+
+    testWidgets('自訂時間不對時說明原因', (tester) async {
+      await open(tester);
+      await pickPlaces(tester);
+      await fillCustom(tester);
+      for (final (key, hour) in [
+        ('custom-stop-start', 18),
+        ('custom-stop-end', 17),
+      ]) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        tester
+            .widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+            .onDateTimeChanged(DateTime(2000, 1, 1, hour));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('搜尋'));
+      await tester.pumpAndSettle();
+      expect(find.text('自訂停留點還沒填完：結束時間需晚於開始時間。補完或清除後才能加入。'), findsOneWidget);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(titles, isEmpty);
+    });
+
+    testWidgets('自訂沒加入時留著，重試只送自訂', (tester) async {
+      failing = {'集合點'};
+      await open(tester);
+      await pickPlaces(tester);
+      await fillCustom(tester);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(find.text('已加入 2 個，「集合點」沒有加入。'), findsOneWidget);
+      expect(find.text('新增 1 個停留點'), findsOneWidget);
+      expect(find.text('集合點'), findsOneWidget);
+      expectRecomputed(1);
+
+      await tester.tap(find.text('重試'));
+      await tester.pumpAndSettle();
+      expect(titles, ['美麗海水族館', '牧志市場', '集合點']);
+      expectRecomputed(1);
+    });
+
+    testWidgets('全部失敗時選的和填的都留著，不重算交通', (tester) async {
+      failing = {'美麗海水族館'};
+      await open(tester);
+      await pickPlaces(tester);
+      await fillCustom(tester);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(find.text('加入失敗，請稍後再試。你選的地點和填的內容都還在。'), findsOneWidget);
+      expect(find.text('新增 3 個停留點'), findsOneWidget);
+      verifyNever(
+        () => repo.recomputeTravel(
+          tripId: any(named: 'tripId'),
+          day: any(named: 'day'),
+        ),
+      );
+    });
   });
 }

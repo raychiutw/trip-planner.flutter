@@ -5,20 +5,25 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/right_pane.dart';
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../app/adaptive_content.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../app/error_message.dart';
 import '../../../app/my_trips.dart';
-import '../../../models/display_format.dart';
 import '../../../models/trip.dart';
 import '../../../models/trip_audit.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/tp_tag.dart';
+import '../../../ui/dynamic_type.dart';
+import '../../../ui/tp_form.dart';
+import '../../../ui/tp_inline_banner.dart';
+import '../../../ui/tp_state_view.dart';
 import '../../../ui/tp_progress_bar.dart';
 import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_sidebar_app_bar.dart';
 import '../trip_card.dart';
+import 'trip_audit_text.dart';
 
 const _auditLimit = 50;
 
@@ -35,6 +40,7 @@ class TripAuditScreen extends ConsumerStatefulWidget {
 class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
   bool _loading = true;
   String? _error;
+  bool _forbidden = false;
   Trip? _trip;
   List<TripAuditRow> _rows = const [];
   var _generation = 0;
@@ -62,6 +68,7 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _forbidden = false;
     });
 
     Trip? trip;
@@ -80,7 +87,12 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
       if (!_isCurrent(generation, tripId)) return;
       setState(() {
         _trip = trip ?? _trip;
-        _error = _auditErrorMessage(error);
+        if (error is ApiError && error.status == 403) {
+          _rows = const [];
+          _forbidden = true;
+        } else {
+          _error = _auditErrorMessage(error);
+        }
       });
     } finally {
       if (_isCurrent(generation, tripId)) {
@@ -111,7 +123,7 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
     final tripTitle = _tripTitle();
     return Scaffold(
       appBar: TpAppBar(
-        role: TpAppBarRole.detail,
+        role: AppRightPane.detailRole(context),
         title: const Text('異動紀錄'),
         actions: [
           TpToolbarIconButton(
@@ -121,7 +133,7 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
             icon: CupertinoIcons.refresh,
           ),
         ],
-      ),
+      ).withSidebarButton(),
       body: SafeArea(
         child: _loading && _trip == null
             ? Semantics(
@@ -160,19 +172,71 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
                             ),
                             const SizedBox(height: TpSpacing.s3),
                           ],
-                          _Header(title: tripTitle, count: _rows.length),
-                          const SizedBox(height: TpSpacing.s4),
-                          if (_error != null) ...[
-                            _InlineError(message: _error!, onRetry: _load),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              TpSpacing.s4,
+                              0,
+                              TpSpacing.s4,
+                              TpSpacing.s4,
+                            ),
+                            child: Text(
+                              tripTitle,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          if (_error case final error?) ...[
+                            TpInlineBanner(
+                              key: const ValueKey('trip-audit-error'),
+                              message: error,
+                              action: TextButton(
+                                key: const ValueKey('trip-audit-error-retry'),
+                                onPressed: _load,
+                                child: const Text('重試'),
+                              ),
+                            ),
                             const SizedBox(height: TpSpacing.s4),
                           ],
-                          if (_rows.isEmpty && _error == null)
-                            const _EmptyAudit()
-                          else
-                            for (final row in _rows) ...[
-                              _AuditCard(row: row),
-                              const SizedBox(height: TpSpacing.s3),
-                            ],
+                          if (_forbidden)
+                            const TpStateView(
+                              key: ValueKey('trip-audit-forbidden'),
+                              kind: TpStateKind.permission,
+                              title: '沒有權限查看異動紀錄',
+                              message: '擁有者與共編成員才能查看。',
+                            )
+                          else if (_rows.isEmpty && _error == null)
+                            const TpStateView(
+                              key: ValueKey('trip-audit-empty'),
+                              kind: TpStateKind.empty,
+                              title: '尚無異動紀錄',
+                            )
+                          else if (_rows.isNotEmpty) ...[
+                            for (final day in groupAuditByDay(_rows))
+                              TpFormSection(
+                                title: day.title,
+                                children: [
+                                  for (final (row, time) in day.rows)
+                                    _AuditRow(
+                                      key: ValueKey('trip-audit-row-${row.id}'),
+                                      row: row,
+                                      time: time,
+                                    ),
+                                ],
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: TpSpacing.s4,
+                              ),
+                              child: Text(
+                                '顯示最近最多 $_auditLimit 筆異動',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -184,252 +248,37 @@ class _TripAuditScreenState extends ConsumerState<TripAuditScreen> {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.count});
-
-  final String title;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: textTheme.headlineSmall),
-        const SizedBox(height: TpSpacing.s2),
-        Wrap(
-          spacing: TpSpacing.s2,
-          runSpacing: TpSpacing.s2,
-          children: [TpTag(label: '$count 筆')],
-        ),
-        const SizedBox(height: TpSpacing.s2),
-        Text('顯示最近最多 $_auditLimit 筆異動', style: textTheme.bodyMedium),
-      ],
-    );
-  }
-}
-
-class _AuditCard extends StatelessWidget {
-  const _AuditCard({required this.row});
+class _AuditRow extends StatelessWidget {
+  const _AuditRow({super.key, required this.row, required this.time});
 
   final TripAuditRow row;
+  final String time;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final diffLines = _diffLines(row);
-    return Card(
-      key: ValueKey('trip-audit-row-${row.id}'),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: TpSpacing.s2,
-              runSpacing: TpSpacing.s2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TpTag(
-                  label: _actionLabel(row.action),
-                  emphasized: row.action != TripAuditAction.unknown,
+    final theme = Theme.of(context);
+    final stacked = isLargeTextScale(context);
+    return MergeSemantics(
+      child: TpFormRowLayout(
+        label: auditTitle(row),
+        emphasized: true,
+        subtitle: [
+          if (stacked && time.isNotEmpty) time,
+          auditActor(row.changedBy),
+          ...auditLines(row),
+        ].join('\n'),
+        trailing: stacked || time.isEmpty
+            ? null
+            : Text(
+                time,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                TpTag(label: _tableLabel(row.tableName)),
-              ],
-            ),
-            const SizedBox(height: TpSpacing.s2),
-            Text(
-              formatUtcTimestamp(row.createdAt),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: TpSpacing.s1),
-            Text(
-              row.changedBy ?? '系統',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
               ),
-            ),
-            if (diffLines.isNotEmpty) ...[
-              const SizedBox(height: TpSpacing.s3),
-              for (final line in diffLines)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: TpSpacing.s1),
-                  child: Text(line),
-                ),
-            ],
-          ],
-        ),
       ),
     );
   }
-}
-
-class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Semantics(
-      key: const ValueKey('trip-audit-error'),
-      liveRegion: true,
-      container: true,
-      child: Container(
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        decoration: BoxDecoration(
-          color: colorScheme.errorContainer,
-          borderRadius: BorderRadius.circular(TpRadius.md),
-        ),
-        child: Wrap(
-          spacing: TpSpacing.s2,
-          runSpacing: TpSpacing.s2,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onErrorContainer,
-              ),
-            ),
-            TextButton(
-              key: const ValueKey('trip-audit-error-retry'),
-              onPressed: onRetry,
-              child: const Text('重試'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyAudit extends StatelessWidget {
-  const _EmptyAudit();
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      key: const ValueKey('trip-audit-empty'),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: const Padding(
-        padding: EdgeInsets.all(TpSpacing.s5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(CupertinoIcons.clock),
-            SizedBox(height: TpSpacing.s3),
-            Text('尚無異動紀錄'),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-String _actionLabel(TripAuditAction action) => switch (action) {
-  TripAuditAction.insert => '新增',
-  TripAuditAction.update => '更新',
-  TripAuditAction.delete => '刪除',
-  TripAuditAction.error => '錯誤',
-  TripAuditAction.unknown => '未知',
-};
-
-String _tableLabel(String tableName) => switch (tableName) {
-  'trips' => '行程',
-  'trip_days' => '日期',
-  'trip_entries' => '停留點',
-  'pois' => 'POI',
-  'poi_relations' => 'POI 關聯',
-  'trip_docs' => '文件',
-  'trip_doc_entries' => '文件項目',
-  'trip_permissions' => '權限',
-  _ => tableName,
-};
-
-List<String> _diffLines(TripAuditRow row) {
-  final diff = _readMap(() => row.diff);
-  if (diff != null && diff.isNotEmpty) {
-    return [
-      for (final entry in diff.entries.take(4))
-        '${_fieldLabel(entry.key)}: ${_diffValue(entry.value)}',
-    ];
-  }
-  final snapshot = _readMap(() => row.snapshotRow);
-  if (snapshot != null && snapshot.isNotEmpty) {
-    return [
-      '快照：',
-      for (final entry in snapshot.entries.take(3))
-        '${_fieldLabel(entry.key)}: ${_compactValue(entry.value)}',
-    ];
-  }
-  if (row.companionFailureReason != null) {
-    return ['原因：${row.companionFailureReason}'];
-  }
-  return const [];
-}
-
-/// 資料表欄位名轉人話；未收錄的欄位維持原名（snake_case 轉成空白分隔）。
-String _fieldLabel(String key) {
-  final normalized = key.replaceAllMapped(
-    RegExp(r'[A-Z]'),
-    (m) => '_${m[0]!.toLowerCase()}',
-  );
-  return switch (normalized) {
-    'title' => '標題',
-    'name' => '名稱',
-    'start_time' => '開始時間',
-    'end_time' => '結束時間',
-    'time' => '時間',
-    'note' || 'notes' => '備註',
-    'description' || 'desc' => '說明',
-    'location' => '地點',
-    'sort_order' => '排序',
-    'day_num' => '第幾天',
-    'date' => '日期',
-    'start_date' => '開始日期',
-    'end_date' => '結束日期',
-    'category' || 'type' => '類別',
-    'reservation' => '訂位資訊',
-    'reservation_url' => '訂位連結',
-    'price' => '價格',
-    'hours' => '營業時間',
-    'rating' => '評分',
-    'published' => '公開狀態',
-    'role' => '角色',
-    'status' => '狀態',
-    _ => normalized.replaceAll('_', ' '),
-  };
-}
-
-Map<String, dynamic>? _readMap(Map<String, dynamic>? Function() read) {
-  try {
-    return read();
-  } on FormatException {
-    return null;
-  }
-}
-
-String _diffValue(Object? value) {
-  if (value is Map) {
-    final oldValue = _compactValue(value['old']);
-    final newValue = _compactValue(value['new']);
-    return '$oldValue → $newValue';
-  }
-  return _compactValue(value);
-}
-
-String _compactValue(Object? value) {
-  final text = value?.toString() ?? 'null';
-  return text.length > 48 ? '${text.substring(0, 48)}…' : text;
 }
 
 String _auditErrorMessage(Object error) {

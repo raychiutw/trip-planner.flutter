@@ -1,12 +1,13 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../../../models/display_format.dart';
 import '../../../models/entry.dart';
 import '../../../models/segment.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_transit_icon.dart';
 
-/// 站間移動 pill：中性描邊、Tripline accent icon + 分鐘數（tabular）。
+/// 站間移動 pill：焦糖淡底、交通圖示 + 分鐘數（tabular）。
 class TravelPill extends StatelessWidget {
   const TravelPill({
     super.key,
@@ -61,13 +62,11 @@ class TravelPill extends StatelessWidget {
     _ => null,
   };
 
-  /// 距離公尺 → 顯示字串：>=1000m 整數 km；<1000m 顯示 M m。
-  static String _formatDistance(int distanceM) {
-    if (distanceM >= 1000) {
-      return '${distanceM ~/ 1000} km';
-    }
-    return '$distanceM m';
-  }
+  static Widget iconFor(String type, {double size = 24, Color? color}) =>
+      switch (glyphForType(type)) {
+        final glyph? => TpTransitIcon(glyph: glyph, size: size, color: color),
+        null => Icon(iconForType(type), size: size, color: color),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -146,11 +145,12 @@ class TravelPill extends StatelessWidget {
     } else if (hasMin && hasDist) {
       label =
           '${showMethod ? '$method · ' : ''}$min 分鐘 · '
-          '${_formatDistance(distanceM)}';
+          '${formatTravelDistance(distanceM)}';
     } else if (hasMin) {
       label = '${showMethod ? '$method · ' : ''}$min 分鐘';
     } else if (hasDist) {
-      label = '${showMethod ? '$method · ' : ''}${_formatDistance(distanceM)}';
+      label =
+          '${showMethod ? '$method · ' : ''}${formatTravelDistance(distanceM)}';
     } else if (isStale) {
       label = showMethod ? '$method · 車程待更新' : '車程待更新';
     } else if (showMethod) {
@@ -161,6 +161,7 @@ class TravelPill extends StatelessWidget {
       label = '移動';
     }
 
+    final tone = colorScheme.tone(TpTone.caramel);
     return Container(
       key: isStale
           ? const ValueKey('travel-stale')
@@ -168,26 +169,19 @@ class TravelPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colorScheme.outlineVariant),
+        color: tone.container,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (glyphForType(submode ?? mode ?? '') case final glyph?)
-            TpTransitIcon(glyph: glyph, size: 17, color: colorScheme.primary)
-          else
-            Icon(
-              iconForType(submode ?? mode ?? ''),
-              size: 17,
-              color: colorScheme.primary,
-            ),
+          iconFor(submode ?? mode ?? '', size: 17, color: tone.foreground),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
               label,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: colorScheme.onSurface,
+                color: tone.foreground,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

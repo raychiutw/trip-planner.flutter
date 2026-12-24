@@ -5,19 +5,23 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../theme/app_theme.dart';
 import '../theme/tokens.dart';
+import '../ui/size_class.dart';
 import '../ui/tp_action_item.dart';
 import '../ui/tp_app_bar.dart';
+import '../ui/tp_dialog.dart';
 import '../ui/tp_glass_surface.dart';
+import 'right_pane.dart';
 
 /// 全 App 的鍵盤收合規則：點欄位外或拖曳任何 scroll view 都只移除焦點。
 /// [TextFieldTapRegion] 內的附屬控制仍由 Flutter 排除在 outside tap 之外。
@@ -51,139 +55,16 @@ class AppKeyboardDismissRegion extends StatelessWidget {
   }
 }
 
-/// 使用 HIG sheet 與 calendar；取消時不回寫，日期範圍外無法選取。
-Future<DateTime?> showAppDatePicker(
-  BuildContext context, {
-  required DateTime initialDate,
-  required DateTime firstDate,
-  required DateTime lastDate,
-}) {
-  var selected = initialDate;
-  return showCupertinoModalPopup<DateTime>(
-    context: context,
-    builder: (sheetContext) => Material(
-      color: Theme.of(sheetContext).colorScheme.surface,
-      child: SafeArea(
-        top: false,
-        // 高度不寫死：CalendarDatePicker 自己宣告 6 週的高度，固定 410 會把它擠壓、
-        // 最後一週被下緣裁掉（A16）。文字放大時內容超出螢幕就改成可捲動。
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _PickerToolbar(
-                onDone: () => Navigator.of(sheetContext).pop(selected),
-              ),
-              MediaQuery.removePadding(
-                context: sheetContext,
-                removeTop: true,
-                child: CalendarDatePicker(
-                  initialDate: initialDate,
-                  firstDate: firstDate,
-                  lastDate: lastDate,
-                  onDateChanged: (value) => selected = value,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
+final _sheetBarrierColor = Colors.black.withValues(alpha: 0.38);
 
-/// 以裝置 locale 顯示完整日期；資料層仍維持 date-only wire format。
-String formatAppFullDate(BuildContext context, DateTime date) =>
-    MaterialLocalizations.of(context).formatFullDate(date);
-
-/// 以裝置 locale 與 12/24 小時偏好顯示日期時間。
-String formatAppDateTime(BuildContext context, DateTime dateTime) =>
-    '${formatAppFullDate(context, dateTime)} '
-    '${TimeOfDay.fromDateTime(dateTime).format(context)}';
-
-/// 全平台使用符合 iOS HIG 的底部 time wheel，固定五分鐘間隔。
-///
-/// 只剩「筆記日期時間」這種先選日期再選時間的串接流程還用它；表單裡的單一時間
-/// 欄位一律走 `TpCompactTimeField` 就地展開。
-///
-/// **輪盤位置 round 到五分鐘，但不得靜默竄改既有值。** `minuteInterval` 會
-/// assert 初始分鐘是倍數，所以輪盤一定要停在倍數上；但那是「輪盤停在哪」，不是
-/// 使用者的選擇。`selected` 因此以**原值**起頭，只有輪盤真的回報變更才覆蓋 ——
-/// 沒滾動就按完成，`10:07` 仍是 `10:07`。
-Future<TimeOfDay?> showAppTimePicker(
-  BuildContext context, {
-  required TimeOfDay initialTime,
-}) async {
-  final pickerInitialTime = TimeOfDay(
-    hour: initialTime.hour,
-    minute: initialTime.minute - initialTime.minute % 5,
-  );
-  var selected = initialTime;
-  return showCupertinoModalPopup<TimeOfDay>(
-    context: context,
-    builder: (sheetContext) => Material(
-      color: Theme.of(sheetContext).colorScheme.surface,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 300,
-          child: Column(
-            children: [
-              _PickerToolbar(
-                onDone: () => Navigator.of(sheetContext).pop(selected),
-              ),
-              Expanded(
-                child: CupertinoDatePicker(
-                  mode: CupertinoDatePickerMode.time,
-                  minuteInterval: 5,
-                  use24hFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-                  initialDateTime: DateTime(
-                    2000,
-                    1,
-                    1,
-                    pickerInitialTime.hour,
-                    pickerInitialTime.minute,
-                  ),
-                  onDateTimeChanged: (value) => selected = TimeOfDay(
-                    hour: value.hour,
-                    minute: value.minute,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _PickerToolbar extends StatelessWidget {
-  const _PickerToolbar({required this.onDone});
-
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s5),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        TextButton(
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: const Size.square(TpSpacing.tapMin),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            alignment: AlignmentDirectional.centerStart,
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        TpToolbarDoneButton(onPressed: onDone),
-      ],
-    ),
-  );
-}
+Future<bool> showAppDiscardConfirm(BuildContext context) =>
+    showAppDestructiveConfirm(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '捨棄未儲存的變更？',
+      message: '離開後，本次修改不會保留。',
+      confirmLabel: '捨棄',
+    );
 
 /// 確認框破壞性動作的文字樣式：Tripline 破壞性紅（#551）。
 ///
@@ -206,7 +87,7 @@ Future<bool> showAppConfirm(
 }) async {
   final result = await showCupertinoDialog<bool>(
     context: context,
-    builder: (dialogContext) => CupertinoAlertDialog(
+    builder: (dialogContext) => TpAlertDialog(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
@@ -310,7 +191,7 @@ Future<void> showAppAlert(
 }) {
   return showCupertinoDialog<void>(
     context: context,
-    builder: (dialogContext) => CupertinoAlertDialog(
+    builder: (dialogContext) => TpAlertDialog(
       key: key,
       title: Text(title),
       content: Text(message),
@@ -351,7 +232,7 @@ Future<T?> showAppActionSheet<T>(
 }) {
   return showCupertinoModalPopup<T>(
     context: context,
-    builder: (sheetContext) => CupertinoActionSheet(
+    builder: (sheetContext) => TpActionSheet(
       title: title == null
           ? null
           : Text(
@@ -369,37 +250,47 @@ Future<T?> showAppActionSheet<T>(
       actions: [
         for (final action in actions)
           if (action.enabled)
-            CupertinoActionSheetAction(
-              isDestructiveAction: action.role == TpActionRole.destructive,
+            (
               onPressed: () => Navigator.of(sheetContext).pop(action.value),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (action.selected) ...[
-                    const Icon(CupertinoIcons.check_mark, size: 18),
-                    const SizedBox(width: 8),
+              child: CupertinoActionSheetAction(
+                isDestructiveAction: action.role == TpActionRole.destructive,
+                onPressed: () => Navigator.of(sheetContext).pop(action.value),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (action.selected) ...[
+                      const Icon(CupertinoIcons.check_mark, size: 18),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        action.label,
+                        // Cupertino 預設畫 systemRed（淺色對白底 3.55:1），
+                        // 改用 Tripline 的高對比 error 色（#469）。
+                        style: action.role == TpActionRole.destructive
+                            ? TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              )
+                            : null,
+                      ),
+                    ),
                   ],
-                  Text(
-                    action.label,
-                    // Cupertino 預設畫 systemRed（淺色對白底 3.55:1），
-                    // 改用 Tripline 的高對比 error 色（#469）。
-                    style: action.role == TpActionRole.destructive
-                        ? TextStyle(color: Theme.of(context).colorScheme.error)
-                        : null,
-                  ),
-                ],
+                ),
               ),
             )
           else
-            Semantics(
-              button: true,
-              enabled: false,
-              label: action.label,
-              child: ExcludeSemantics(
-                child: CupertinoActionSheetAction(
-                  onPressed: () {},
-                  child: Opacity(opacity: 0.45, child: Text(action.label)),
+            (
+              onPressed: null,
+              child: Semantics(
+                button: true,
+                enabled: false,
+                label: action.label,
+                child: ExcludeSemantics(
+                  child: CupertinoActionSheetAction(
+                    onPressed: () {},
+                    child: Opacity(opacity: 0.45, child: Text(action.label)),
+                  ),
                 ),
               ),
             ),
@@ -412,63 +303,15 @@ Future<T?> showAppActionSheet<T>(
   );
 }
 
-class AppSheetFormController extends ChangeNotifier {
-  Future<bool> Function()? _submit;
-  Future<void> Function()? _requestSubmit;
-  bool _dirty = false;
-  bool _canSubmit = false;
-  bool _submitting = false;
-  Widget? _headerOverride;
-  VoidCallback? _onBlockedSubmit;
-
-  /// 表單內推進子頁時，用子頁自己的標題列取代 sheet 標題列（null 即還原）。
-  Widget? get headerOverride => _headerOverride;
-  set headerOverride(Widget? value) {
-    _headerOverride = value;
-    notifyListeners();
-  }
-
-  /// 「加入」停用時仍被按下要做什麼（例如標出缺漏欄位）；null 就單純按不下。
-  /// 外觀與語意維持停用，只是不吞掉這次點擊。
-  set onBlockedSubmit(VoidCallback? value) => _onBlockedSubmit = value;
-
-  bool get isDirty => _dirty;
-  bool get canSubmit => _canSubmit && !_submitting && _submit != null;
-  bool get isSubmitting => _submitting;
-
-  void attach(Future<bool> Function() submit) {
-    _submit = submit;
-    notifyListeners();
-  }
-
-  void update({bool? dirty, bool? canSubmit, bool? submitting}) {
-    _dirty = dirty ?? _dirty;
-    _canSubmit = canSubmit ?? _canSubmit;
-    _submitting = submitting ?? _submitting;
-    notifyListeners();
-  }
-
-  Future<bool> submit() async {
-    final callback = _submit;
-    if (!canSubmit || callback == null) return false;
-    update(submitting: true);
-    try {
-      return await callback();
-    } finally {
-      update(submitting: false);
-    }
-  }
-
-  /// 讓鍵盤提交與 toolbar 按鈕走同一條完成流程。
-  Future<void> requestSubmit() =>
-      _requestSubmit?.call() ?? Future<void>.value();
-}
-
 /// Connects a routed form's explicit Cancel action to the shared dirty guard.
 class AppUnsavedChangesController {
   Future<void> Function()? _requestPop;
+  Future<void> Function()? _discard;
 
   Future<void> requestPop() => _requestPop?.call() ?? Future<void>.value();
+
+  /// 使用者已同意捨棄：不再詢問，直接離開。
+  Future<void> discard() => _discard?.call() ?? Future<void>.value();
 }
 
 /// Protects routed task pages from losing edits through Cancel or system Back.
@@ -478,45 +321,71 @@ class AppUnsavedChangesGuard extends StatefulWidget {
     required this.controller,
     required this.hasChanges,
     this.dismissalEnabled = true,
+    this.onAskDiscard,
     required this.child,
   });
 
   final AppUnsavedChangesController controller;
   final bool hasChanges;
   final bool dismissalEnabled;
+
+  /// 自己呈現捨棄詢問（例如從 ✕ 展開的選單），同意後呼叫
+  /// [AppUnsavedChangesController.discard]；省略時用共用確認框。
+  final VoidCallback? onAskDiscard;
   final Widget child;
 
   @override
   State<AppUnsavedChangesGuard> createState() => _AppUnsavedChangesGuardState();
 }
 
-class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard> {
+class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard>
+    implements AppRightPaneGuard {
   bool _allowPop = false;
   Future<void>? _requestPopInFlight;
+  AppRightPaneController? _rightPane;
 
   @override
   void initState() {
     super.initState();
-    widget.controller._requestPop = _requestPop;
+    _attach(widget.controller);
+    _rightPane = AppRightPane.contentOf(context)?..registerGuard(this);
+  }
+
+  void _attach(AppUnsavedChangesController controller) {
+    controller._requestPop = _requestPop;
+    controller._discard = _discardAndPop;
+  }
+
+  void _detach(AppUnsavedChangesController controller) {
+    controller._requestPop = null;
+    controller._discard = null;
   }
 
   @override
   void didUpdateWidget(covariant AppUnsavedChangesGuard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
-      oldWidget.controller._requestPop = null;
-      widget.controller._requestPop = _requestPop;
+      _detach(oldWidget.controller);
+      _attach(widget.controller);
     }
   }
 
   @override
   void dispose() {
-    widget.controller._requestPop = null;
+    _detach(widget.controller);
+    _rightPane?.unregisterGuard(this);
     super.dispose();
   }
 
   Future<void> _requestPop() => _requestPopInFlight ??= _performRequestPop()
       .whenComplete(() => _requestPopInFlight = null);
+
+  @override
+  Future<bool> confirmLeave() async {
+    if (!mounted || _allowPop) return true;
+    if (!widget.dismissalEnabled) return false;
+    return !widget.hasChanges || await showAppDiscardConfirm(context);
+  }
 
   Future<void> _performRequestPop() async {
     if (!widget.dismissalEnabled) return;
@@ -524,14 +393,16 @@ class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard> {
       await _popOrCloseSheet();
       return;
     }
-    final discard = await showAppDestructiveConfirm(
-      context,
-      source: TpDestructiveConfirmSource.direct,
-      title: '捨棄未儲存的變更？',
-      message: '離開後，本次修改不會保留。',
-      confirmLabel: '捨棄',
-    );
+    if (widget.onAskDiscard case final ask?) {
+      ask();
+      return;
+    }
+    final discard = await showAppDiscardConfirm(context);
     if (!mounted || !discard) return;
+    await _discardAndPop();
+  }
+
+  Future<void> _discardAndPop() async {
     setState(() => _allowPop = true);
     // 等 PopScope 重建並更新 canPop，再返回真正 push 的內層子頁。
     await WidgetsBinding.instance.endOfFrame;
@@ -577,7 +448,6 @@ Future<T?> _showAppSheet<T>({
   required BuildContext context,
   required _AppSheetBuilder<T> builder,
   required GlassSheetState initialState,
-  required bool resizable,
   Future<bool> Function()? canDismiss,
   Future<bool> Function()? onSystemBack,
 }) {
@@ -587,7 +457,7 @@ Future<T?> _showAppSheet<T>({
     useRootNavigator: true,
     barrierDismissible: false,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.38),
+    barrierColor: _sheetBarrierColor,
     transitionDuration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 300),
@@ -603,7 +473,6 @@ Future<T?> _showAppSheet<T>({
         _ThemeAwareAppSheet<T>(
           controller: controller,
           initialState: initialState,
-          resizable: resizable,
           canDismiss: canDismiss,
           onSystemBack: onSystemBack,
           onClosed: (value) =>
@@ -631,7 +500,6 @@ class _ThemeAwareAppSheet<T> extends StatefulWidget {
   const _ThemeAwareAppSheet({
     required this.controller,
     required this.initialState,
-    required this.resizable,
     required this.canDismiss,
     required this.onSystemBack,
     required this.onClosed,
@@ -640,7 +508,6 @@ class _ThemeAwareAppSheet<T> extends StatefulWidget {
 
   final GlassModalSheetController controller;
   final GlassSheetState initialState;
-  final bool resizable;
   final Future<bool> Function()? canDismiss;
   final Future<bool> Function()? onSystemBack;
   final ValueChanged<T?> onClosed;
@@ -747,18 +614,7 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
       sheet: const SizedBox.shrink(),
     );
     final quality = tpGlassQuality(context);
-    // sheet 疊在內容之上，深色走 iOS elevated 層級（#319 真機對照參考影片）；
-    // 只在 host 套一次，content／selection／form sheet 共用同一層級。
-    final theme = Theme.of(context);
-    final elevatedTheme = AppTheme.elevatedTheme(theme);
-    final elevatedSurface = elevatedTheme.colorScheme.surface;
-    final settings = quality == GlassQuality.minimal
-        ? tpResolveGlassSettings(
-            context,
-            const LiquidGlassSettings(),
-            opaqueColor: elevatedSurface,
-          )
-        : null;
+    final surface = Theme.of(context).colorScheme.surface;
     return _withEscapeDismiss(
       PopScope<T>(
         canPop: _isClosing,
@@ -768,23 +624,21 @@ class _ThemeAwareAppSheetState<T> extends State<_ThemeAwareAppSheet<T>> {
         child: GlassModalSheetScaffold(
           controller: widget.controller,
           body: const SizedBox.expand(),
-          sheet: Theme(data: elevatedTheme, child: _sheet!),
+          sheet: _sheet!,
           initialState: widget.initialState,
           fullSize: appSheetLargeHeight(context),
           // 固定 sheet 只提供一個 detent；同位置的 medium/large 會讓 1.x
           // 永遠視為尚未展開，阻止內容向上捲動。
-          detents: widget.resizable
-              ? const {GlassSheetDetent.medium, GlassSheetDetent.large}
-              : const {GlassSheetDetent.large},
-          settings: settings,
-          expandedColor: elevatedSurface,
+          detents: const {GlassSheetDetent.large},
+          settings: tpSheetGlassSettings(context),
+          expandedColor: surface,
           quality: quality,
           padding: EdgeInsets.zero,
           interactionScale: _reduceMotion
               ? 1
               : packageDefaults.interactionScale,
           stretch: _reduceMotion ? 0 : packageDefaults.stretch,
-          showDragIndicator: widget.resizable,
+          showDragIndicator: false,
           onStateChanged: (state) {
             if (state == GlassSheetState.hidden) {
               widget.controller.snapToState(
@@ -812,19 +666,12 @@ Future<T?> showAppSelectionSheet<T>(
   return _showAppSheet<T>(
     context: context,
     initialState: GlassSheetState.full,
-    resizable: false,
     canDismiss: dismissalLocked == null && hasUnsavedChanges == null
         ? null
         : () async {
             if (dismissalLocked?.value ?? false) return false;
             if (!(hasUnsavedChanges?.value ?? false)) return true;
-            return showAppDestructiveConfirm(
-              context,
-              source: TpDestructiveConfirmSource.direct,
-              title: '捨棄未儲存的變更？',
-              message: '離開後，本次修改不會保留。',
-              confirmLabel: '捨棄',
-            );
+            return showAppDiscardConfirm(context);
           },
     builder: (sheetContext, close) => Material(
       color: Colors.transparent,
@@ -833,19 +680,21 @@ Future<T?> showAppSelectionSheet<T>(
           TpSheetHeader(
             title: title,
             leading: dismissalLocked == null
-                ? TpToolbarTextButton(
+                ? TpToolbarGlassButton(
                     key: const ValueKey('app-selection-cancel'),
-                    label: '取消',
+                    tooltip: '取消',
                     onPressed: () => unawaited(close()),
+                    child: const Icon(CupertinoIcons.xmark, size: 19),
                   )
                 : AnimatedBuilder(
                     animation: dismissalLocked,
-                    builder: (_, _) => TpToolbarTextButton(
+                    builder: (_, _) => TpToolbarGlassButton(
                       key: const ValueKey('app-selection-cancel'),
-                      label: '取消',
+                      tooltip: '取消',
                       onPressed: dismissalLocked.value
                           ? null
                           : () => unawaited(close()),
+                      child: const Icon(CupertinoIcons.xmark, size: 19),
                     ),
                   ),
           ),
@@ -856,15 +705,6 @@ Future<T?> showAppSelectionSheet<T>(
       ),
     ),
   );
-}
-
-/// 全 App 判定 regular size class(iPad、大螢幕)的**唯一**規則。
-///
-/// 門檻沿用 [showAppContentSheet] 原本就在用的那一組,不另訂新的寬度;需要依
-/// size class 分流的地方一律呼叫這裡,不要各自量 `MediaQuery`。
-bool appIsRegularSizeClass(BuildContext context) {
-  final size = MediaQuery.sizeOf(context);
-  return size.width >= 720 && size.height >= 700;
 }
 
 Future<T?> showAppContentSheet<T>(
@@ -879,18 +719,25 @@ Future<T?> showAppContentSheet<T>(
       context: context,
       useRootNavigator: true,
       barrierDismissible: false,
-      builder: (_) => _RegularAppContentSheet<T>(
-        title: title,
-        contentBuilder: builder,
+      barrierColor: _sheetBarrierColor,
+      builder: (dialogContext) => _RegularAppSheet<T>(
         navigatorKey: sheetNavigatorKey,
         dismissible: dismissible,
+        onClosed: (value) =>
+            Navigator.of(dialogContext, rootNavigator: true).pop(value),
+        builder: (_, close) => _AppContentSheet<T>(
+          title: title,
+          contentBuilder: builder,
+          onClose: close,
+          navigatorKey: sheetNavigatorKey,
+          dismissible: dismissible,
+        ),
       ),
     );
   }
   return _showAppSheet<T>(
     context: context,
     initialState: GlassSheetState.full,
-    resizable: false,
     onSystemBack: () async {
       final navigator = sheetNavigatorKey.currentState;
       if (navigator != null && await navigator.maybePop()) return true;
@@ -906,35 +753,42 @@ Future<T?> showAppContentSheet<T>(
   );
 }
 
-class _RegularAppContentSheet<T> extends StatefulWidget {
-  const _RegularAppContentSheet({
-    required this.title,
-    required this.contentBuilder,
+/// 往下滑超過這個距離就視為要關閉置中視窗。
+const _kSwipeDismissDistance = 100.0;
+const _kSwipeDismissVelocity = 700.0;
+
+class _RegularAppSheet<T> extends StatefulWidget {
+  const _RegularAppSheet({
     required this.navigatorKey,
-    required this.dismissible,
+    required this.onClosed,
+    required this.builder,
+    this.dismissible = true,
+    this.swipeToDismiss = false,
   });
 
-  final String title;
-  final WidgetBuilder contentBuilder;
   final GlobalKey<NavigatorState> navigatorKey;
+  final ValueChanged<T?> onClosed;
+  final _AppSheetBuilder<T> builder;
   final bool dismissible;
+  final bool swipeToDismiss;
 
   @override
-  State<_RegularAppContentSheet<T>> createState() =>
-      _RegularAppContentSheetState<T>();
+  State<_RegularAppSheet<T>> createState() => _RegularAppSheetState<T>();
 }
 
-class _RegularAppContentSheetState<T>
-    extends State<_RegularAppContentSheet<T>> {
+class _RegularAppSheetState<T> extends State<_RegularAppSheet<T>> {
   bool _closing = false;
   bool _handlingBack = false;
+  bool _dragging = false;
+  double _dragOffset = 0;
+  double _overscroll = 0;
 
   Future<void> _close([T? result]) async {
     if (_closing) return;
     setState(() => _closing = true);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop(result);
+    widget.onClosed(result);
   }
 
   Future<void> _handleBack([T? result]) async {
@@ -946,8 +800,71 @@ class _RegularAppContentSheetState<T>
     await _close(result);
   }
 
+  void _endDrag(double velocity) {
+    final dismiss =
+        _dragOffset > _kSwipeDismissDistance ||
+        (_dragOffset > 0 && velocity > _kSwipeDismissVelocity);
+    setState(() {
+      _dragging = false;
+      _dragOffset = 0;
+    });
+    if (dismiss) unawaited(_handleBack());
+  }
+
+  /// 清單已在頂端時繼續往下拉，放手後視同往下滑關閉。
+  bool _trackOverscroll(ScrollUpdateNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (notification.dragDetails != null) {
+      _overscroll =
+          notification.metrics.minScrollExtent - notification.metrics.pixels;
+      return false;
+    }
+    final released = _overscroll;
+    _overscroll = 0;
+    if (released > _kSwipeDismissDistance) unawaited(_handleBack());
+    return false;
+  }
+
+  Widget _swipeable(Widget child) => GestureDetector(
+    onVerticalDragStart: (_) => setState(() => _dragging = true),
+    onVerticalDragUpdate: (details) => setState(
+      () => _dragOffset = math.max(0, _dragOffset + details.delta.dy),
+    ),
+    onVerticalDragEnd: (details) => _endDrag(details.primaryVelocity ?? 0),
+    onVerticalDragCancel: () => _endDrag(0),
+    child: NotificationListener<ScrollUpdateNotification>(
+      onNotification: _trackOverscroll,
+      child: AnimatedContainer(
+        duration: _dragging
+            ? Duration.zero
+            : TpMotion.resolve(context, TpMotion.normal),
+        curve: TpMotion.appleEase,
+        transform: Matrix4.translationValues(0, _dragOffset, 0),
+        child: child,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final window = SizedBox(
+      key: const ValueKey('app-regular-content-sheet'),
+      width: 560,
+      height: 720,
+      child: GlassContainer(
+        useOwnLayer: true,
+        shape: const LiquidRoundedSuperellipse(borderRadius: TpRadius.hero),
+        clipBehavior: Clip.antiAlias,
+        settings: tpSheetGlassSettings(context),
+        quality: tpGlassQuality(context),
+        child: ColoredBox(
+          color: Theme.of(context).colorScheme.surface,
+          child: widget.builder(context, _close),
+        ),
+      ),
+    );
     return _withEscapeDismiss(
       PopScope<T>(
         canPop: _closing,
@@ -960,27 +877,7 @@ class _RegularAppContentSheetState<T>
           elevation: 0,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
-            child: SizedBox(
-              key: const ValueKey('app-regular-content-sheet'),
-              width: 560,
-              height: 720,
-              child: GlassContainer(
-                useOwnLayer: true,
-                clipBehavior: Clip.antiAlias,
-                settings: tpNavigationGlassSettings(context),
-                quality: tpGlassQuality(context),
-                child: Theme(
-                  data: AppTheme.elevatedTheme(Theme.of(context)),
-                  child: _AppContentSheet<T>(
-                    title: widget.title,
-                    contentBuilder: widget.contentBuilder,
-                    onClose: _close,
-                    navigatorKey: widget.navigatorKey,
-                    dismissible: widget.dismissible,
-                  ),
-                ),
-              ),
-            ),
+            child: widget.swipeToDismiss ? _swipeable(window) : window,
           ),
         ),
       ),
@@ -989,113 +886,138 @@ class _RegularAppContentSheetState<T>
   }
 }
 
-Future<T?> showAppScreenSheet<T>(
+/// 建立與編輯用的視窗：手機從底部升起，iPad 置中，都能往下滑關閉。
+/// 內容用 `AppFormPage`，下一步用 `pushAppFormStep` 推入同一個視窗。
+Future<T?> showAppTaskSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-}) {
-  final sheetNavigatorKey = GlobalKey<NavigatorState>();
-  return _showAppSheet<T>(
+}) => Navigator.of(
+  context,
+  rootNavigator: true,
+).push<T>(_AppTaskSheetRoute<T>(context: context, builder: builder));
+
+/// 有網址的建立與編輯視窗，疊在目前頁面上；直接開網址而底下沒有頁面時，
+/// 關閉後改到 [fallbackLocation]。
+class AppTaskSheetPage<T> extends Page<T> {
+  const AppTaskSheetPage({
+    super.key,
+    required this.fallbackLocation,
+    required this.child,
+  });
+
+  final String fallbackLocation;
+  final Widget child;
+
+  @override
+  Route<T> createRoute(BuildContext context) => _AppTaskSheetRoute<T>(
     context: context,
-    initialState: GlassSheetState.full,
-    resizable: false,
-    onSystemBack: () async {
-      final navigator = sheetNavigatorKey.currentState;
-      if (navigator == null) return false;
-      return navigator.maybePop();
-    },
-    builder: (sheetContext, close) => _AppScreenSheet<T>(
-      contentBuilder: builder,
-      onClose: close,
-      navigatorKey: sheetNavigatorKey,
-    ),
+    settings: this,
+    fallbackLocation: fallbackLocation,
+    builder: (_) => child,
   );
 }
 
-Future<bool?> showAppFormSheet(
-  BuildContext context, {
-  required String title,
-  required String submitLabel,
-  required AppSheetFormController controller,
-  required WidgetBuilder builder,
-  Key? submitKey,
-  Key? titleKey,
-  Key? cancelKey,
-}) {
-  return _showAppSheet<bool>(
-    context: context,
-    initialState: GlassSheetState.full,
-    resizable: true,
-    canDismiss: () async {
-      if (controller.isSubmitting) return false;
-      if (!controller.isDirty) return true;
-      return showAppDestructiveConfirm(
-        context,
-        source: TpDestructiveConfirmSource.direct,
-        title: '捨棄未儲存的變更？',
-        message: '離開後，本次修改不會保留。',
-        confirmLabel: '捨棄',
-      );
-    },
-    builder: (sheetContext, close) {
-      controller._requestSubmit = () async {
-        if (await controller.submit()) {
-          controller.update(dirty: false);
-          await close(true);
-        }
-      };
-      return Material(
-        color: Colors.transparent,
-        child: AnimatedBuilder(
-          animation: controller,
-          builder: (_, child) => Column(
-            children: [
-              controller.headerOverride ??
-                  TpSheetHeader(
-                    title: title,
-                    titleKey: titleKey,
-                    leading: TpToolbarTextButton(
-                      key: cancelKey,
-                      label: '取消',
-                      onPressed: controller.isSubmitting
-                          ? null
-                          : () => unawaited(close()),
-                    ),
-                    trailing: Listener(
-                      // 停用的「加入」仍收得到點擊，讓表單能指出缺什麼；
-                      // 按鈕本身維持停用（語意與外觀都是）。
-                      onPointerUp:
-                          controller.canSubmit ||
-                              controller.isSubmitting ||
-                              controller._onBlockedSubmit == null
-                          ? null
-                          : (_) => controller._onBlockedSubmit?.call(),
-                      child: tpToolbarPrimaryButton(
-                        key: submitKey,
-                        label: submitLabel,
-                        onPressed: controller.canSubmit
-                            ? controller.requestSubmit
-                            : null,
-                      ),
-                    ),
-                  ),
-              Expanded(child: child!),
-            ],
-          ),
-          // 標題列已在狀態列下方；內容再吃一次上方 inset 會在標題下留一塊空白（A17）。
-          // Builder 讓 removePadding 在自己的 context 上讀 MediaQuery。MediaQuery 一變動
-          // （含鍵盤動畫每一幀）都會重新呼叫呼叫端的 builder，所以 builder 只能回傳
-          // `(_) => SomeForm(...)` 這種無狀態包裝，不可在裡面建立有狀態物件（controller 等）。
-          child: Builder(
-            builder: (innerContext) => MediaQuery.removePadding(
-              context: innerContext,
-              removeTop: true,
-              child: builder(sheetContext),
+class _AppTaskSheetRoute<T> extends RawDialogRoute<T> {
+  _AppTaskSheetRoute({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    String? fallbackLocation,
+    super.settings,
+  }) : super(
+         barrierDismissible: false,
+         barrierLabel: MaterialLocalizations.of(
+           context,
+         ).modalBarrierDismissLabel,
+         barrierColor: _sheetBarrierColor,
+         transitionDuration: MediaQuery.disableAnimationsOf(context)
+             ? Duration.zero
+             : const Duration(milliseconds: 300),
+         transitionBuilder: (context, animation, _, child) {
+           final curved = CurvedAnimation(
+             parent: animation,
+             curve: Curves.easeOutQuart,
+           );
+           return appIsRegularSizeClass(context)
+               ? FadeTransition(opacity: curved, child: child)
+               : SlideTransition(
+                   position: Tween(
+                     begin: const Offset(0, 1),
+                     end: Offset.zero,
+                   ).animate(curved),
+                   child: child,
+                 );
+         },
+         pageBuilder: (_, _, _) => _AppTaskSheet<T>(
+           contentBuilder: builder,
+           fallbackLocation: fallbackLocation,
+         ),
+       );
+}
+
+class _AppTaskSheet<T> extends StatefulWidget {
+  const _AppTaskSheet({
+    required this.contentBuilder,
+    required this.fallbackLocation,
+  });
+
+  final WidgetBuilder contentBuilder;
+  final String? fallbackLocation;
+
+  @override
+  State<_AppTaskSheet<T>> createState() => _AppTaskSheetState<T>();
+}
+
+class _AppTaskSheetState<T> extends State<_AppTaskSheet<T>> {
+  /// 兩種視窗共用同一個 Navigator，旋轉或調整分割畫面換版面時保留輸入。
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  final _controller = GlassModalSheetController();
+
+  void _closed(T? value) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (navigator.canPop() || widget.fallbackLocation == null) {
+      navigator.pop(value);
+    } else {
+      context.go(widget.fallbackLocation!);
+    }
+  }
+
+  Widget _content(
+    BuildContext context,
+    Future<void> Function([T? result]) close,
+  ) => _AppScreenSheet<T>(
+    contentBuilder: widget.contentBuilder,
+    onClose: close,
+    navigatorKey: _navigatorKey,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = appIsRegularSizeClass(context)
+        ? _RegularAppSheet<T>(
+            navigatorKey: _navigatorKey,
+            onClosed: _closed,
+            swipeToDismiss: true,
+            builder: (context, close) => MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: _content(context, close),
             ),
-          ),
-        ),
-      );
-    },
-  ).whenComplete(() => controller._requestSubmit = null);
+          )
+        : _ThemeAwareAppSheet<T>(
+            controller: _controller,
+            initialState: GlassSheetState.full,
+            canDismiss: null,
+            onSystemBack: () async =>
+                await _navigatorKey.currentState?.maybePop() ?? false,
+            onClosed: _closed,
+            builder: _content,
+          );
+    if (!(ModalRoute.of(context)?.isFirst ?? false)) return sheet;
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      child: sheet,
+    );
+  }
 }
 
 class _AppContentSheet<T> extends StatelessWidget {
@@ -1136,19 +1058,22 @@ class _AppContentSheet<T> extends StatelessWidget {
                       children: [
                         TpSheetHeader(
                           title: title,
-                          trailing: KeyedSubtree(
-                            key: const ValueKey('app-large-sheet-close'),
-                            child: TpToolbarGlassButton(
-                              key: const ValueKey('app-sheet-close'),
-                              tooltip: MaterialLocalizations.of(
-                                pageContext,
-                              ).closeButtonTooltip,
-                              onPressed: dismissible
-                                  ? () => unawaited(onClose())
-                                  : null,
-                              child: const Icon(CupertinoIcons.xmark, size: 19),
-                            ),
-                          ),
+                          trailing: !dismissible
+                              ? null
+                              : KeyedSubtree(
+                                  key: const ValueKey('app-large-sheet-close'),
+                                  child: TpToolbarGlassButton(
+                                    key: const ValueKey('app-sheet-close'),
+                                    tooltip: MaterialLocalizations.of(
+                                      pageContext,
+                                    ).closeButtonTooltip,
+                                    onPressed: () => unawaited(onClose()),
+                                    child: const Icon(
+                                      CupertinoIcons.xmark,
+                                      size: 19,
+                                    ),
+                                  ),
+                                ),
                         ),
                         Expanded(child: contentBuilder(pageContext)),
                       ],
@@ -1203,8 +1128,9 @@ class _AppScreenSheet<T> extends StatelessWidget {
   }
 }
 
-/// 平台自適應搜尋輸入列。
+/// 全 App 共用的搜尋欄：44pt 灰底膠囊，聚焦時右側出現離開搜尋的 ✕。
 ///
+/// 清除與 ✕ 都以空字串呼叫 [onChanged]；✕ 另外收起鍵盤。
 /// [fieldKey] 直接掛在底層欄位上,widget test 以 `find.byKey` + `enterText` 操作
 /// 各平台皆通。
 class AppSearchField extends StatefulWidget {
@@ -1219,7 +1145,7 @@ class AppSearchField extends StatefulWidget {
     this.debounce,
     this.autofocus = false,
     this.enabled = true,
-    this.embedded = false,
+    this.trailing,
   });
 
   /// 掛在底層 TextField/CupertinoSearchTextField 上的 key(供測試定位)。
@@ -1234,19 +1160,32 @@ class AppSearchField extends StatefulWidget {
   final Duration? debounce;
   final bool autofocus;
   final bool enabled;
-  final bool embedded;
+
+  /// 搜尋欄旁的篩選鈕；搜尋中讓位給 ✕。
+  final Widget? trailing;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
 }
 
 class _AppSearchFieldState extends State<AppSearchField> {
+  static const _iconSize = 20.0;
+
+  final _focusNode = FocusNode();
   Timer? _debounceTimer;
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _focusNode.dispose();
     super.dispose();
+  }
+
+  void _end() {
+    final hadText = widget.controller.text.isNotEmpty;
+    widget.controller.clear();
+    if (hadText) _changed('');
+    _focusNode.unfocus();
   }
 
   void _changed(String value) {
@@ -1266,31 +1205,78 @@ class _AppSearchFieldState extends State<AppSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    final field = CupertinoSearchTextField(
-      key: widget.fieldKey,
-      controller: widget.controller,
-      placeholder: widget.placeholder,
-      suffixIcon: _SearchClearIcon(
-        semanticLabel: CupertinoLocalizations.of(context).clearButtonLabel,
+    final scheme = Theme.of(context).colorScheme;
+    final style = Theme.of(context).textTheme.bodyLarge;
+    final field = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: TpSpacing.tapMin),
+      child: CupertinoSearchTextField(
+        key: widget.fieldKey,
+        controller: widget.controller,
+        focusNode: _focusNode,
+        placeholder: widget.placeholder,
+        padding: const EdgeInsets.symmetric(
+          horizontal: TpSpacing.s2,
+          vertical: 7,
+        ),
+        prefixInsets: const EdgeInsetsDirectional.only(start: TpSpacing.s3),
+        suffixInsets: EdgeInsets.zero,
+        prefixIcon: const Icon(CupertinoIcons.search, size: _iconSize),
+        borderRadius: const BorderRadius.all(
+          Radius.circular(TpSpacing.tapMin / 2),
+        ),
+        suffixIcon: _SearchClearIcon(
+          semanticLabel: CupertinoLocalizations.of(context).clearButtonLabel,
+        ),
+        onChanged: _changed,
+        onSubmitted: _submitted,
+        autofocus: widget.autofocus,
+        enabled: widget.enabled,
+        backgroundColor: scheme.surfaceContainerHigh,
+        style: style?.copyWith(color: scheme.onSurface),
+        placeholderStyle: style?.copyWith(color: scheme.onSurfaceVariant),
+        itemColor: scheme.onSurfaceVariant,
       ),
-      onChanged: _changed,
-      onSubmitted: _submitted,
-      autofocus: widget.autofocus,
-      enabled: widget.enabled,
-      backgroundColor: widget.embedded ? Colors.transparent : null,
     );
     final label = widget.semanticLabel;
     // 有些版面下，CupertinoSearchTextField 外層的可點擊節點沒有名稱（探索頁實測：
     // 外層 [tap] 節點 label 為空，內層文字欄才有 hint），VoiceOver 會停在一個讀不出名稱的元素上。
     // 只在需要的畫面明確傳入；全域一律加 label 時，其他畫面（外層節點已合併）會把名稱念兩遍（#544 A11）。
-    return label == null ? field : Semantics(label: label, child: field);
+    final named = label == null ? field : Semantics(label: label, child: field);
+    return ListenableBuilder(
+      listenable: _focusNode,
+      builder: (context, child) => Row(
+        spacing: TpSpacing.s2,
+        children: [
+          Expanded(child: child!),
+          if (_focusNode.hasFocus)
+            TextFieldTapRegion(
+              child: IconButton(
+                tooltip: '結束搜尋',
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurface,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(CupertinoIcons.xmark, size: _iconSize),
+                onPressed: _end,
+              ),
+            )
+          else
+            ?widget.trailing,
+        ],
+      ),
+      child: named,
+    );
   }
 }
 
 // SDK 的 suffixIcon 只接受 Icon；擴大原生按鈕的點擊區，保留原生清除與焦點行為。
 class _SearchClearIcon extends Icon {
   const _SearchClearIcon({required super.semanticLabel})
-    : super(CupertinoIcons.xmark_circle_fill);
+    : super(
+        CupertinoIcons.xmark_circle_fill,
+        size: _AppSearchFieldState._iconSize,
+      );
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(

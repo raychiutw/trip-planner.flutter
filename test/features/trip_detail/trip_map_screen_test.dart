@@ -598,7 +598,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('選中 Day 是淡柔褐底；目前卡以粗體白字區分，不用柔褐文字（#716）', (tester) async {
+  testWidgets('選中 Day 是淡柔褐底；目前卡以粗體區分，不用柔褐文字（#716）', (tester) async {
     TripMapCanvasConfig? mapConfig;
     await tester.pumpWidget(
       _buildScreen(
@@ -619,8 +619,11 @@ void main() {
         .widget<Text>(find.byKey(ValueKey('entry-card-title-$id')))
         .style!;
     expect(find.byKey(const ValueKey('active-entry-card-11')), findsOneWidget);
-    expect(titleStyle(11).color, Colors.white);
-    expect(titleStyle(12).color, Colors.white);
+    final scheme = Theme.of(
+      tester.element(find.byKey(const ValueKey('entry-card-title-11'))),
+    ).colorScheme;
+    expect(titleStyle(11).color, scheme.onSurface);
+    expect(titleStyle(12).color, scheme.onSurface);
     expect(titleStyle(11).fontWeight, FontWeight.w700);
     expect(titleStyle(12).fontWeight, FontWeight.w500);
 
@@ -632,10 +635,7 @@ void main() {
     );
     expect(
       selector.indicatorColor,
-      Color.alphaBlend(
-        TpSystemColorsDark.tintBackground,
-        TpSystemColorsDark.secondary,
-      ),
+      scheme.primaryContainer,
       reason: '地圖選中 Day 是淡柔褐底（原型 A2-map）',
     );
   });
@@ -1031,19 +1031,19 @@ void main() {
     expect(fill.color.a, greaterThanOrEqualTo(0.3));
   });
 
-  testWidgets('淺色模式下卡片文字也用媒體上的白色前景（與深色對齊）', (tester) async {
+  testWidgets('淺色模式下卡片文字用淺色的主文字與次文字色', (tester) async {
     await tester.pumpWidget(_buildScreen([_dayOne], theme: AppTheme.light()));
     await tester.pumpAndSettle();
 
     final title = tester.widget<Text>(
       find.byKey(const ValueKey('entry-card-title-12')),
     );
-    expect(title.style!.color, Colors.white);
+    final scheme = AppTheme.light().colorScheme;
+    expect(title.style!.color, scheme.onSurface);
     final meta = tester.widget<Text>(
       find.byKey(const ValueKey('entry-card-meta-11')),
     );
-    expect(meta.style!.color!.a, greaterThanOrEqualTo(0.6));
-    expect(meta.style!.color!.r, 1);
+    expect(meta.style!.color, scheme.onSurfaceVariant);
   });
 
   testWidgets('卡片之間有分隔線，第一張卡前面沒有', (tester) async {
@@ -1739,6 +1739,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('部分路線無法載入'), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('trip-map-route-retry'))).left -
+          tester.getRect(find.text('部分路線無法載入')).right,
+      greaterThanOrEqualTo(8),
+    );
     expect(find.textContaining('SECRET-route-trace'), findsNothing);
     expect(find.byKey(const ValueKey('map-route-day-route-0')), findsNothing);
     expect(
@@ -2133,22 +2138,45 @@ void main() {
     );
   });
 
-  testWidgets('定位鈕是圓形玻璃按鈕且點擊範圍不小於 44pt', (tester) async {
+  testWidgets('地圖樣式與定位合成同一顆直式膠囊，每格 44×44', (tester) async {
     await tester.pumpWidget(_buildScreen([_dayOne]));
     await tester.pumpAndSettle();
 
+    final capsule = find.byKey(const ValueKey('tp-toolbar-action-group'));
+    expect(capsule, findsOneWidget);
+    final type = find.byKey(const ValueKey('trip-map-type-button'));
     final locate = find.byKey(const ValueKey('trip-map-locate-button'));
-    final size = tester.getSize(locate);
-    expect(size.width, greaterThanOrEqualTo(TpSpacing.tapMin));
-    expect(size.height, greaterThanOrEqualTo(TpSpacing.tapMin));
-    expect(size.width, size.height);
-
-    final button = tester.widget<GlassButton>(
-      find.descendant(of: locate, matching: find.byType(GlassButton)),
+    for (final button in [type, locate]) {
+      expect(find.descendant(of: capsule, matching: button), findsOneWidget);
+      expect(tester.getSize(button), const Size.square(TpSpacing.tapMin));
+    }
+    final outer = tester.getRect(capsule);
+    expect(outer.size, const Size(TpSpacing.tapMin, TpSpacing.tapMin * 2));
+    expect(tester.getRect(type).topLeft, outer.topLeft);
+    expect(tester.getRect(locate).bottomRight, outer.bottomRight);
+    expect(
+      tester.widget<GlassButtonGroup>(capsule).borderRadius,
+      TpSpacing.tapMin / 2,
     );
-    final shape = button.shape as LiquidRoundedSuperellipse;
-    // 圓角 = 邊長一半 → 圓形，與 header 圓鈕同族。
-    expect(shape.borderRadius, size.width / 2);
+  });
+
+  testWidgets('直排放不下時，同一顆膠囊改橫排', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_buildScreen([_dayOne]));
+    await tester.pumpAndSettle();
+
+    final capsule = find.byKey(const ValueKey('tp-toolbar-action-group'));
+    final type = tester.getRect(
+      find.byKey(const ValueKey('trip-map-type-button')),
+    );
+    final locate = tester.getRect(
+      find.byKey(const ValueKey('trip-map-locate-button')),
+    );
+    expect(tester.getSize(capsule).height, TpSpacing.tapMin);
+    expect(type.top, locate.top);
+    expect(type.right, lessThanOrEqualTo(locate.left));
   });
 
   testWidgets('320×568 與 135% 文字使用 accessibility rail 且 selector 不撞定位鈕', (
@@ -2255,13 +2283,186 @@ void main() {
     expect(find.text('1 / 1'), findsNothing);
   });
 
-  testWidgets('地圖維持單一路線圖，不顯示舊圖層選單', (tester) async {
+  testWidgets('地圖樣式選單可切換路線圖、衛星與混合，並標示目前選擇', (tester) async {
+    final semantics = tester.ensureSemantics();
     await tester.pumpWidget(_buildScreen([_dayOne, _dayTwo]));
     await tester.pumpAndSettle();
-
     expect(find.byKey(const ValueKey('map-style-roadmap')), findsOneWidget);
-    expect(find.byKey(const ValueKey('trip-map-layer-menu')), findsNothing);
+    expect(find.bySemanticsLabel('地圖樣式，目前為路線圖'), findsOneWidget);
+
+    var current = 'roadmap';
+    for (final (style, label) in [
+      ('satellite', '衛星'),
+      ('hybrid', '混合'),
+      ('roadmap', '路線圖'),
+    ]) {
+      await tester.tap(find.byKey(const ValueKey('trip-map-type-button')));
+      await tester.pumpAndSettle();
+      for (final option in ['roadmap', 'satellite', 'hybrid']) {
+        expect(
+          tester
+              .getSemantics(find.byKey(ValueKey('trip-map-type-$option')))
+              .flagsCollection
+              .isSelected,
+          option == current ? Tristate.isTrue : Tristate.isFalse,
+          reason: '目前是 $current，檢查 $option',
+        );
+      }
+      await tester.tap(find.byKey(ValueKey('trip-map-type-$style')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('map-style-$style')), findsOneWidget);
+      final trigger = tester
+          .getSemantics(find.byIcon(CupertinoIcons.layers_alt))
+          .getSemanticsData();
+      expect(
+        [trigger.label, trigger.value, trigger.tooltip].join(),
+        '地圖樣式，目前為$label',
+        reason: '讀屏只唸一次目前樣式',
+      );
+      expect(trigger.flagsCollection.isButton, isTrue);
+      expect(find.byKey(const ValueKey('trip-map-type-hybrid')), findsNothing);
+      current = style;
+    }
+    semantics.dispose();
   });
+
+  testWidgets('切換地圖樣式後標記、路線、所在位置、選取的停留點與鏡頭都不變', (tester) async {
+    late TripMapCanvasConfig config;
+    final platform = _FakeTripMapPlatformController();
+    await tester.pumpWidget(
+      _buildScreen(
+        [_dayOne, _dayTwo],
+        locationService: _FakeLocationService(),
+        nativeController: platform,
+        onMapConfig: (value) => config = value,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trip-map-locate-button')));
+    await tester.pumpAndSettle();
+    config.markers.singleWhere((marker) => marker.id == 'map-pin-12').onTap!();
+    await tester.pumpAndSettle();
+
+    List<Object?> snapshot() => [
+      for (final marker in config.markers) ...[
+        marker.id,
+        marker.point,
+        marker.style,
+        marker.title,
+        marker.zIndex,
+      ],
+      for (final route in config.routes) ...[
+        route.id,
+        ...route.points,
+        route.color,
+        route.strokeWidth,
+        route.opacity,
+        route.dashed,
+      ],
+      config.initialPadding,
+      platform.moves.length,
+    ];
+    final before = snapshot();
+    expect(before, contains('map-pin-12'));
+    expect(before, contains('trip-map-user-location'));
+    expect(before, contains('day-route-0'));
+
+    for (final style in ['satellite', 'hybrid', 'roadmap']) {
+      await tester.tap(find.byKey(const ValueKey('trip-map-type-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('trip-map-type-$style')));
+      await tester.pumpAndSettle();
+      expect(config.tilePreset.style.name, style);
+      expect(snapshot(), before, reason: '切到 $style');
+      expect(
+        find.byKey(const ValueKey('active-entry-card-12')),
+        findsOneWidget,
+      );
+      expect(_mapSelectorTabIndex(tester), 1);
+    }
+  });
+
+  for (final (size, textScale) in [
+    (const Size(393, 852), 1.0),
+    (const Size(393, 852), 3.2),
+    (const Size(320, 568), 1.0),
+    (const Size(320, 568), 2.0),
+    (const Size(375, 667), 3.2),
+    (const Size(1024, 1366), 1.0),
+  ]) {
+    testWidgets('${size.width.round()}×${size.height.round()}、字級 $textScale：'
+        '地圖控制鈕不互疊，也不擋住版權標示、提示與底部卡片', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final day in [
+        _dayOne,
+        TripDay(id: 9, dayNum: 1, version: 1, timeline: const []),
+      ]) {
+        late TripMapCanvasConfig config;
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: UniqueKey(),
+            child: _buildScreen(
+              [day],
+              textScaler: TextScaler.linear(textScale),
+              viewPadding: const EdgeInsets.only(top: 47, bottom: 34),
+              mapRepository: _QuotaExhaustedMapRepository(),
+              onMapConfig: (value) => config = value,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Rect rect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+        final controls = {
+          '地圖樣式': rect('trip-map-type-button'),
+          '定位': rect('trip-map-locate-button'),
+        };
+        final others = {
+          'Day 列': rect('trip-map-day-selector'),
+          if (day == _dayOne) ...{
+            '底部卡片': rect('trip-map-poi-drawer'),
+            '路線錯誤': tester.getRect(
+              find.ancestor(
+                of: find.byKey(const ValueKey('trip-map-route-retry')),
+                matching: find.byType(TpNavigationGlassTitleSurface),
+              ),
+            ),
+          } else
+            '空狀態': tester.getRect(
+              find.ancestor(
+                of: find.text('此範圍尚無地點座標'),
+                matching: find.byType(TpNavigationGlassTitleSurface),
+              ),
+            ),
+          '版權標示': Rect.fromLTRB(
+            0,
+            size.height - config.initialPadding.bottom,
+            size.width,
+            size.height,
+          ),
+        };
+        expect(controls['地圖樣式']!.overlaps(controls['定位']!), isFalse);
+        for (final MapEntry(key: name, value: control) in controls.entries) {
+          expect(control.width, greaterThanOrEqualTo(TpSpacing.tapMin));
+          expect(control.height, greaterThanOrEqualTo(TpSpacing.tapMin));
+          expect(
+            config.initialPadding.top,
+            greaterThanOrEqualTo(control.bottom),
+            reason: '指北針會壓到$name',
+          );
+          for (final MapEntry(key: other, value: target) in others.entries) {
+            expect(
+              control.overlaps(target),
+              isFalse,
+              reason: '$name $control 壓到$other $target',
+            );
+          }
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 
   testWidgets('定位按鈕：取得目前位置後顯示 user marker', (tester) async {
     final locationService = _FakeLocationService();
@@ -2373,7 +2574,7 @@ void main() {
       find.byType(GlassModalSheetScaffold),
     );
     expect(find.text('切換行程'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
     expect(find.text('完成'), findsNothing);
     expect(find.byType(TabBar), findsNothing);
     expect(sheet.initialState, GlassSheetState.full);

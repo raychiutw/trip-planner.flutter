@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/tokens.dart';
-import 'tp_filled_button.dart';
+import 'tp_button.dart';
 
 enum TpStateKind { loading, empty, noResults, offline, permission, error }
 
@@ -38,8 +41,8 @@ class TpStateView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final content = Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
+      child: _MaxWidth(
+        360,
         child: Padding(
           padding: const EdgeInsets.all(TpSpacing.s6),
           child: Column(
@@ -73,7 +76,7 @@ class TpStateView extends StatelessWidget {
               ],
               if (onAction != null) ...[
                 const SizedBox(height: TpSpacing.s5),
-                TpFilledButton(label: actionLabel!, onPressed: onAction),
+                TpButton(label: actionLabel!, onPressed: onAction),
               ],
             ],
           ),
@@ -85,6 +88,32 @@ class TpStateView extends StatelessWidget {
     if (kind != TpStateKind.loading) return content;
     return Semantics(container: true, liveRegion: true, child: content);
   }
+}
+
+class _MaxWidth extends SingleChildRenderObjectWidget {
+  const _MaxWidth(this.maxWidth, {required super.child});
+
+  final double maxWidth;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMaxWidth(BoxConstraints(maxWidth: maxWidth));
+}
+
+class _RenderMaxWidth extends RenderConstrainedBox {
+  _RenderMaxWidth(BoxConstraints constraints)
+    : super(additionalConstraints: constraints);
+
+  double _clamp(double width) =>
+      math.min(width, additionalConstraints.maxWidth);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      super.computeMinIntrinsicHeight(_clamp(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      super.computeMaxIntrinsicHeight(_clamp(width));
 }
 
 /// 滿版載入圈：帶名稱的 liveRegion，讓 VoiceOver 唸出載入中。

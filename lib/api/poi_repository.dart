@@ -9,6 +9,11 @@ import '../models/poi_enrichment.dart';
 import '../models/poi_search_result.dart';
 import 'api_client.dart';
 
+typedef PoiSearchPage = ({
+  List<PoiSearchResult> results,
+  String? nextPageToken,
+});
+
 class PoiRepository {
   PoiRepository({required ApiClient client}) : _client = client;
 
@@ -20,6 +25,20 @@ class PoiRepository {
     int limit = 20,
     String? region,
     CancelToken? cancelToken,
+  }) async => (await searchPoiPage(
+    q: q,
+    limit: limit,
+    region: region,
+    cancelToken: cancelToken,
+  )).results;
+
+  /// 同 [searchPois]，另外回傳下一頁的 token；帶 [pageToken] 就載那一頁。
+  Future<PoiSearchPage> searchPoiPage({
+    required String q,
+    int limit = 20,
+    String? region,
+    String? pageToken,
+    CancelToken? cancelToken,
   }) async {
     final query = <String, dynamic>{'q': q, 'limit': '$limit'};
     final trimmedRegion = region?.trim();
@@ -28,20 +47,20 @@ class PoiRepository {
         trimmedRegion != '全部地區') {
       query['region'] = trimmedRegion;
     }
+    if (pageToken != null) query['pageToken'] = pageToken;
     final responseBody = await _client.get(
       '/poi-search',
       query: query,
       cancelToken: cancelToken,
     );
-    final results =
-        (responseBody as Map<String, dynamic>)['results'] as List<dynamic>? ??
-        const [];
-    return results
-        .map(
-          (poiJson) =>
-              PoiSearchResult.fromJson(poiJson as Map<String, dynamic>),
-        )
-        .toList();
+    final json = responseBody as Map<String, dynamic>;
+    return (
+      results: [
+        for (final poiJson in json['results'] as List<dynamic>? ?? const [])
+          PoiSearchResult.fromJson(poiJson as Map<String, dynamic>),
+      ],
+      nextPageToken: json['nextPageToken'] as String?,
+    );
   }
 
   /// POST /places/autocomplete（body: q/sessionToken/regionCode）→ predictions。

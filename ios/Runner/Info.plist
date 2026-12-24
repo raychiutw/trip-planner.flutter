@@ -35,7 +35,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSFaceIDUsageDescription</key>
-	<string>用於在開啟 App 時確認是你本人，保護你的行程資料。</string>
+	<string>用於在開啟 App 或登出其他裝置時確認是你本人，保護你的帳號與行程資料。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用於在地圖上移動到你目前的位置。</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

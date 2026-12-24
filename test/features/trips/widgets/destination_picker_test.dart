@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,23 +36,22 @@ void main() {
         overrides: [poiRepositoryProvider.overrideWithValue(poiRepo)],
         child: MaterialApp(
           theme: AppTheme.light(),
-          home: Scaffold(
-            body: DestinationPicker(
-              destinations: const [],
-              onAdd: (_) {},
-              onRemove: (_) {},
-              onReorder: (_, _) {},
-            ),
+          home: DestinationPicker(
+            destinations: const [],
+            onAdd: (_) {},
+            onRemove: (_) {},
+            onReorder: (_, _) {},
           ),
         ),
       ),
     );
     await tester.enterText(find.byKey(const ValueKey('dest-poi-search')), '東京');
-    await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
+    await tester.showKeyboard(find.byKey(const ValueKey('dest-poi-search')));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
   }
 
-  testWidgets('大字級下搜尋提示縮短，不被截成「搜尋地點（城」', (tester) async {
+  testWidgets('大字級下搜尋提示縮短，不被截斷', (tester) async {
     Future<void> pump(double scale) => tester.pumpWidget(
       ProviderScope(
         overrides: [poiRepositoryProvider.overrideWithValue(poiRepo)],
@@ -62,22 +63,20 @@ void main() {
             ).copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: Scaffold(
-            body: DestinationPicker(
-              destinations: const [],
-              onAdd: (_) {},
-              onRemove: (_) {},
-              onReorder: (_, _) {},
-            ),
+          home: DestinationPicker(
+            destinations: const [],
+            onAdd: (_) {},
+            onRemove: (_) {},
+            onReorder: (_, _) {},
           ),
         ),
       ),
     );
 
     await pump(1.0);
-    expect(find.text('搜尋地點（城市、景點）'), findsOneWidget);
+    expect(find.text('搜尋城市或景點'), findsOneWidget);
     await pump(2.0);
-    expect(find.text('搜尋地點（城市、景點）'), findsNothing);
+    expect(find.text('搜尋城市或景點'), findsNothing);
     expect(find.text('搜尋地點'), findsOneWidget);
   });
 
@@ -125,9 +124,57 @@ void main() {
     expect(find.text('找不到符合的地點'), findsOneWidget);
 
     empty = false;
-    await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
+    await tester.showKeyboard(find.byKey(const ValueKey('dest-poi-search')));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.text('找不到符合的地點'), findsNothing);
     expect(find.byKey(const ValueKey('poi-result-p1')), findsOneWidget);
+  });
+
+  testWidgets('用鍵盤送出，沒有搜尋按鈕；清除文字後結果一起收起', (tester) async {
+    stubSearch(() async => const [PoiSearchResult(placeId: 'p1', name: '東京')]);
+    await search(tester);
+    expect(find.byKey(const ValueKey('poi-result-p1')), findsOneWidget);
+    expect(find.widgetWithText(ButtonStyleButton, '搜尋'), findsNothing);
+    expect(find.byTooltip('搜尋'), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('dest-poi-search')), '');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('poi-result-p1')), findsNothing);
+  });
+
+  testWidgets('離開搜尋後才回來的結果不顯示', (tester) async {
+    final answer = Completer<List<PoiSearchResult>>();
+    stubSearch(() => answer.future);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [poiRepositoryProvider.overrideWithValue(poiRepo)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: DestinationPicker(
+            destinations: const [],
+            onAdd: (_) {},
+            onRemove: (_) {},
+            onReorder: (_, _) {},
+          ),
+        ),
+      ),
+    );
+    final field = find.byKey(const ValueKey('dest-poi-search'));
+    await tester.tap(field);
+    await tester.enterText(field, '東京');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(find.bySemanticsLabel('搜尋中'), findsOneWidget);
+
+    await tester.tap(field);
+    await tester.pump();
+    await tester.tap(find.byTooltip('結束搜尋'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('搜尋中'), findsNothing);
+
+    answer.complete(const [PoiSearchResult(placeId: 'p1', name: '東京')]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('poi-result-p1')), findsNothing);
   });
 }

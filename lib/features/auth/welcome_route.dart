@@ -71,7 +71,10 @@ class _WelcomeRouteState extends ConsumerState<WelcomeRoute> {
     if (!mounted) return;
     final auth = ref.read(authStateProvider);
     final error = auth.error;
-    if (error != null) return showAppError(context, _message(error));
+    if (error != null) {
+      showAppError(context, _message(error));
+      return;
+    }
     // 沒有登入（不是錯誤）：生物辨識取消或失敗（憑證仍保留），或憑證已失效並清掉
     //（refresh 被拒、生物特徵變更）。兩者都在同一次按下開 web 登入頁（ADR-0020）。
     if (auth.value == null) return _browserLogin();

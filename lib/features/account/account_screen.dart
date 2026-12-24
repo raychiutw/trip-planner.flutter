@@ -21,11 +21,12 @@ import '../../models/user.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_brand_hero.dart';
+import '../../ui/tp_dialog.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_tap_target.dart';
-import '../../app/my_trips.dart';
 import 'account_sessions_screen.dart';
 import 'developer_apps_screen.dart';
+import 'password_confirm_field.dart';
 import 'settings/app_lock_row.dart';
 import 'settings/biometric_login_row.dart';
 import 'settings/appearance_screen.dart';
@@ -33,6 +34,11 @@ import 'settings/change_password_screen.dart';
 import 'settings/notifications_screen.dart';
 import 'settings/profile_edit_screen.dart';
 import 'settings/theme_mode_controller.dart';
+
+/// 帳號統計（GET /account/stats）；每次開啟帳號頁重新取得。
+final accountStatsProvider = FutureProvider.autoDispose<AccountStats>((ref) {
+  return ref.watch(accountRepositoryProvider).fetchAccountStats();
+});
 
 /// 帳號 hub。
 class AccountScreen extends ConsumerStatefulWidget {
@@ -175,24 +181,17 @@ class _VersionFooter extends ConsumerWidget {
   }
 }
 
-class _AccountHero extends ConsumerWidget {
+class _AccountHero extends StatelessWidget {
   const _AccountHero({required this.user, required this.onTap});
 
   final UserInfo user;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final name = _resolveDisplayName(user);
-    final tripCount = ref
-        .watch(myTripsProvider)
-        .when(
-          data: (trips) => trips.length,
-          loading: () => null,
-          error: (_, _) => null,
-        );
     final email = user.email.trim();
     final subtitle = email.isEmpty ? '帳號資訊與個人資料' : email;
     return Padding(
@@ -257,13 +256,97 @@ class _AccountHero extends ConsumerWidget {
                 ],
               ),
             ),
-            if (tripCount != null)
-              Semantics(
-                container: true,
-                child: TpBrandHeroStats(
-                  stats: [TpBrandHeroStat(label: '行程', value: '$tripCount 個')],
+            const _AccountStatsSection(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountStatsSection extends ConsumerWidget {
+  const _AccountStatsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(accountStatsProvider)
+        .when(
+          skipLoadingOnRefresh: false,
+          data: (stats) => Semantics(
+            container: true,
+            explicitChildNodes: true,
+            child: _cells(
+              trips: '${stats.tripCount} 個',
+              days: '${stats.totalDays} 天',
+              companions: '${stats.collaboratorCount} 位',
+            ),
+          ),
+          loading: () => Semantics(
+            container: true,
+            liveRegion: true,
+            label: '統計載入中',
+            excludeSemantics: true,
+            child: _cells(trips: '…', days: '…', companions: '…'),
+          ),
+          error: (_, _) => _AccountStatsError(
+            onRetry: () => ref.invalidate(accountStatsProvider),
+          ),
+        );
+  }
+
+  Widget _cells({
+    required String trips,
+    required String days,
+    required String companions,
+  }) => TpBrandHeroStats(
+    stackAtLargeText: true,
+    stats: [
+      TpBrandHeroStat(label: '行程', value: trips),
+      TpBrandHeroStat(label: '旅程', value: days),
+      TpBrandHeroStat(label: '旅伴', value: companions),
+    ],
+  );
+}
+
+class _AccountStatsError extends StatelessWidget {
+  const _AccountStatsError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: TpSpacing.s4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: TpSpacing.s3,
+          vertical: TpSpacing.s1,
+        ),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(TpRadius.cell),
+        ),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: TpSpacing.s3,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                '無法載入統計',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
+            ),
+            TextButton(
+              key: const ValueKey('account-stats-retry'),
+              onPressed: onRetry,
+              child: const Text('重試'),
+            ),
           ],
         ),
       ),
@@ -506,7 +589,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final preview = widget.preview;
-    return CupertinoAlertDialog(
+    return TpAlertDialog(
       key: const ValueKey('delete-account-dialog'),
       title: const Text('永久刪除帳號？'),
       content: Column(
@@ -518,16 +601,12 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             '並影響 ${preview.collaboratorsAffected} 位共編者。此操作無法復原。',
           ),
           const SizedBox(height: TpSpacing.s3),
-          CupertinoTextField(
-            key: const ValueKey('delete-account-confirmation-field'),
+          PasswordConfirmField(
+            fieldKey: const ValueKey('delete-account-confirmation-field'),
             controller: _controller,
             enabled: !_submitting,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            autofillHints: const [AutofillHints.password],
             placeholder: '目前密碼（重新驗證）',
-            onSubmitted: (_) => _delete(),
+            onSubmitted: _delete,
           ),
           if (_error != null) ...[
             const SizedBox(height: TpSpacing.s2),
@@ -551,14 +630,11 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         CupertinoDialogAction(
           key: const ValueKey('delete-account-confirm-button'),
           isDestructiveAction: true,
+          textStyle: tpDestructiveActionStyle(context),
           onPressed: _canSubmit && !_submitting ? _delete : null,
           child: _submitting
               ? const CupertinoActivityIndicator()
-              : Text(
-                  '永久刪除',
-                  // 停用態維持 Cupertino 的灰（依 WCAG 不要求對比），啟用才畫紅。
-                  style: _canSubmit ? tpDestructiveActionStyle(context) : null,
-                ),
+              : const Text('永久刪除'),
         ),
       ],
     );

@@ -104,6 +104,12 @@ compact `expandedColor`、不透明降級都用 `AppTheme.elevated`（深色 sur
 一階，淺色不變），畫面程式仍只取 `colorScheme`，導航、尺寸與關閉保護不動。
 修正後真機證據待下一輪重取。
 
+### 2026-12-24 更正：sheet 與頁面同一組色票（#767）
+
+新底色（`DESIGN.md` §4.3）的深色頁面不再是純黑，卡片也固定高一階，#319 的
+elevated 補償不再需要。`AppTheme.elevated` 移除；sheet 底色是 `surface`、卡片是
+`surfaceContainerLow`，由 `tpSheetGlassSettings` 統一成不透明。
+
 - **改回第五 tab 不是加一個 branch 而已**,要同時動 shell 結構與所有 deep link ——
   `/account`、`/settings/*`、`/developer/apps*` 十餘條 alias 都由
   `lib/app/legacy_aliases.dart` 的 `accountAliases` 資料表轉成來源頁上的

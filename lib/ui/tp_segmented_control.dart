@@ -8,6 +8,8 @@ import 'tp_tap_target.dart';
 
 const _thumbDuration = Duration(milliseconds: 200);
 const _trackInset = 2.0;
+const _trackHeight = 36.0;
+const _thumbRadius = _trackHeight / 2 - _trackInset;
 
 /// 互斥的少量選項(2~4 項),取代 Material 的 `SegmentedButton`。
 ///
@@ -36,15 +38,12 @@ class TpSegmentedControl<T extends Object> extends StatelessWidget {
     final keys = options.keys.toList();
     final index = keys.indexOf(value);
     final count = keys.length;
-    final trackRadius = TpRadius.sm + _trackInset;
+    const trackRadius = _trackHeight / 2;
 
-    // 選取 thumb 要比軌道亮：淺色是白（surface）；深色 surface 是純黑、反而比軌道暗，
-    // 而 sheet 的 elevated 配色又把 surfaceContainerHigh 上移成與 Highest 同色，
-    // 所以直接在軌道色上疊一層 onSurface，任何配色下都保證比軌道亮。
     final trackColor = scheme.surfaceContainerHigh;
     final thumbColor = theme.brightness == Brightness.dark
-        ? Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.14), trackColor)
-        : scheme.surface;
+        ? Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.18), trackColor)
+        : scheme.surfaceContainerLow;
 
     // 分段控制的標籤維持 15pt 半粗體（iOS 的分段控制本來就用小字）；17pt 時
     // 五個選項放不下一列，會退成直排佔掉大半畫面。
@@ -68,7 +67,7 @@ class TpSegmentedControl<T extends Object> extends StatelessWidget {
                         (TpDisabled.controlOpacity * 255).round(),
                       ))
               : null,
-          borderRadius: BorderRadius.circular(TpRadius.sm),
+          borderRadius: BorderRadius.circular(_thumbRadius),
         ),
         child: Center(
           heightFactor: 1,
@@ -135,38 +134,49 @@ class TpSegmentedControl<T extends Object> extends StatelessWidget {
         final body = constraints.hasBoundedWidth
             ? segments
             : IntrinsicWidth(child: segments);
-        return track(
-          Stack(
-            children: [
-              if (index >= 0)
-                Positioned.fill(
-                  child: AnimatedAlign(
-                    key: const ValueKey('tp-segment-thumb'),
-                    duration: reduceMotion ? Duration.zero : _thumbDuration,
-                    curve: Curves.easeOut,
-                    alignment: Alignment(
-                      count == 1 ? 0 : -1 + 2 * index / (count - 1),
-                      0,
-                    ),
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / count,
-                      heightFactor: 1,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: enabled
-                              ? thumbColor
-                              : thumbColor.withAlpha(
-                                  (TpDisabled.controlOpacity * 255).round(),
-                                ),
-                          borderRadius: BorderRadius.circular(TpRadius.sm),
-                        ),
+        const trackMargin = (TpSpacing.tapMin - _trackHeight) / 2;
+        return Stack(
+          children: [
+            Positioned.fill(
+              top: trackMargin,
+              bottom: trackMargin,
+              child: track(const SizedBox.expand()),
+            ),
+            if (index >= 0)
+              Positioned.fill(
+                top: trackMargin + _trackInset,
+                bottom: trackMargin + _trackInset,
+                left: _trackInset,
+                right: _trackInset,
+                child: AnimatedAlign(
+                  key: const ValueKey('tp-segment-thumb'),
+                  duration: reduceMotion ? Duration.zero : _thumbDuration,
+                  curve: Curves.easeOut,
+                  alignment: Alignment(
+                    count == 1 ? 0 : -1 + 2 * index / (count - 1),
+                    0,
+                  ),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / count,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: enabled
+                            ? thumbColor
+                            : thumbColor.withAlpha(
+                                (TpDisabled.controlOpacity * 255).round(),
+                              ),
+                        borderRadius: BorderRadius.circular(_thumbRadius),
                       ),
                     ),
                   ),
                 ),
-              body,
-            ],
-          ),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _trackInset),
+              child: body,
+            ),
+          ],
         );
       },
     );

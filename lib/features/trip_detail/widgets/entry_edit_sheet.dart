@@ -1,43 +1,41 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../api/api_error.dart';
-import '../../../models/field_merge.dart';
 import '../../../api/providers.dart';
 import '../../../app/adaptive.dart';
-import '../../../models/day.dart';
 import '../../../app/app_feedback.dart';
+import '../../../app/app_form_page.dart';
+import '../../../app/irreversible_action.dart';
+import '../../../models/day.dart';
+import '../../../models/display_format.dart';
 import '../../../models/entry.dart';
+import '../../../models/field_merge.dart';
 import '../../../models/poi_type.dart';
 import '../../../theme/tokens.dart';
-import '../../../ui/tp_inline_banner.dart';
-import '../../../ui/tp_picker_field.dart';
+import '../../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
+import '../../../ui/tp_button.dart';
 import '../../../ui/tp_compact_time_field.dart';
+import '../../../ui/tp_form.dart';
+import '../../../ui/tp_inline_banner.dart';
 import '../entry_mutations.dart';
+import '../entry_poi_screen.dart';
 import '../trip_providers.dart';
-import 'keep_my_version_confirm.dart';
+import 'entry_duration.dart';
 import 'entry_field_merge.dart';
-import '../../../models/display_format.dart';
+import 'keep_my_version_confirm.dart';
 
-/// 編輯/新增停留點的模式參數。
-sealed class EntryEditArgs {
-  const EntryEditArgs();
-}
+const _descriptionMaxLength = 2000;
 
-/// 編輯既有停留點。
-class EntryEditExisting extends EntryEditArgs {
+/// 要編輯的停留點。
+class EntryEditExisting {
   const EntryEditExisting(this.entry);
   final TimelineEntry entry;
-}
-
-/// 在指定 day 新增一筆自訂停留點。
-class EntryEditNew extends EntryEditArgs {
-  const EntryEditNew(this.dayNum, {this.days = const []});
-  final int dayNum;
-  final List<TripDay> days;
 }
 
 /// 時間區間有效性：start/end 皆設時 end 須晚於 start;任一未設視為有效（時間選填）。
@@ -46,56 +44,27 @@ bool entryTimeRangeValid(TimeOfDay? start, TimeOfDay? end) {
   return end.hour * 60 + end.minute > start.hour * 60 + start.minute;
 }
 
-/// 以 modal bottom sheet 開啟編輯/新增停留點表單。
 Future<void> showEntryEditSheet(
   BuildContext context, {
   required String tripId,
-  required EntryEditArgs args,
-}) async {
-  final controller = AppSheetFormController();
-  final isEdit = args is EntryEditExisting;
-  try {
-    await showAppFormSheet(
-      context,
-      title: isEdit ? '編輯停留點' : '新增停留點',
-      submitLabel: isEdit ? '儲存' : '新增',
-      submitKey: const ValueKey('entry-edit-submit'),
-      controller: controller,
-      builder: (_) => EntryEditSheet(
-        tripId: tripId,
-        args: args,
-        formController: controller,
-      ),
-    );
-  } finally {
-    controller.dispose();
-  }
-}
+  required EntryEditExisting args,
+}) => showAppTaskSheet<void>(
+  context,
+  builder: (_) => EntryEditSheet(tripId: tripId, args: args),
+);
 
-/// 停留點新增/編輯表單；可作為 bottom sheet 或 full-page route 內容。
 class EntryEditSheet extends ConsumerStatefulWidget {
-  const EntryEditSheet({
-    super.key,
-    required this.tripId,
-    required this.args,
-    this.onSaved,
-    this.formController,
-  });
+  const EntryEditSheet({super.key, required this.tripId, required this.args});
 
   final String tripId;
-  final EntryEditArgs args;
-  final VoidCallback? onSaved;
-  final AppSheetFormController? formController;
+  final EntryEditExisting args;
 
   @override
   ConsumerState<EntryEditSheet> createState() => _EntryEditSheetState();
 }
 
 class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
-  late final TextEditingController _title;
   late final TextEditingController _desc;
-  late final TextEditingController _lat;
-  late final TextEditingController _lng;
   TimeOfDay? _start;
   TimeOfDay? _end;
 
@@ -107,10 +76,11 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
 
   /// 與協作者真衝突的欄位;非空就要先問「保留你的版本？」。
   Set<String> _conflicts = const {};
-  String _poiType = 'attraction';
-  int? _newDayNum;
   bool _submitting = false;
   bool _dirty = false;
+  bool _finished = false;
+  bool _saved = false;
+  String? _saveError;
   bool _syncingFromModel = false;
   bool _waitingForFresh = false;
   int? _staleVersion;
@@ -118,55 +88,24 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
 
   /// 由 entryEditSourceProvider 在 build 時寫入;404 = 已被刪除。
   bool _deleted = false;
-  Object? _loadError;
 
-  bool get _isEdit => widget.args is EntryEditExisting;
-  TimelineEntry get _existingEntry =>
-      _acceptedEntry ?? (widget.args as EntryEditExisting).entry;
+  TimelineEntry get _existingEntry => _acceptedEntry ?? widget.args.entry;
 
   @override
   void initState() {
     super.initState();
-    final args = widget.args;
-    if (args is EntryEditExisting) {
-      _acceptedEntry = args.entry;
-      _title = TextEditingController(text: args.entry.title);
-      _desc = TextEditingController(text: args.entry.description ?? '');
-      _start = _parseHm(args.entry.startTime);
-      _end = _parseHm(args.entry.endTime);
-      _base = entryFieldsOf(args.entry);
-    } else {
-      _title = TextEditingController();
-      _desc = TextEditingController();
-      _newDayNum = (args as EntryEditNew).dayNum;
-    }
-    _lat = TextEditingController();
-    _lng = TextEditingController();
-    _title.addListener(_onChanged);
+    final entry = widget.args.entry;
+    _acceptedEntry = entry;
+    _desc = TextEditingController(text: entry.description ?? '');
+    _start = _parseHm(entry.startTime);
+    _end = _parseHm(entry.endTime);
+    _base = entryFieldsOf(entry);
     _desc.addListener(_onDescriptionChanged);
-    _lat.addListener(_onChanged);
-    _lng.addListener(_onChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.formController?.attach(_submitForSheet);
-      _syncFormState();
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant EntryEditSheet oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final previousArgs = oldWidget.args;
-    final nextArgs = widget.args;
-    if (previousArgs is EntryEditNew &&
-        nextArgs is EntryEditNew &&
-        previousArgs.dayNum != nextArgs.dayNum) {
-      _newDayNum = nextArgs.dayNum;
-    }
   }
 
   /// provider 給了比已接受版本更新的停留點 → 合併進表單。
   void _acceptFresh(TimelineEntry entry) {
+    if (_saved) return;
     final accepted = _acceptedEntry;
     if (accepted != null && !_entryChanged(accepted, entry)) return;
     _acceptedEntry = entry;
@@ -188,7 +127,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
   bool get _hasRemoteConflict => _conflicts.isNotEmpty;
 
   String _conflictFieldLabels() =>
-      const {'description': '行程備註', 'startTime': '開始時間', 'endTime': '結束時間'}
+      const {'description': '說明', 'startTime': '開始時間', 'endTime': '結束時間'}
           .entries
           .where((e) => _conflicts.contains(e.key))
           .map((e) => e.value)
@@ -212,10 +151,6 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     _conflicts = merged.conflicts;
 
     _syncingFromModel = true;
-    _title.value = TextEditingValue(
-      text: entry.title,
-      selection: TextSelection.collapsed(offset: entry.title.length),
-    );
     if (merged.adopt.contains('description')) {
       final description = theirs['description'] as String;
       _desc.value = TextEditingValue(
@@ -245,7 +180,6 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     // 再排一層 post-frame 的話,沒有新 frame 它就永遠不會跑。
     if (!mounted) return;
     setState(() {});
-    _syncFormState();
     if (freshAfterConflict) {
       if (_hasRemoteConflict) {
         showAppError(context, '協作者也更新了這筆資料。你的修改已保留；再次儲存前請確認是否覆蓋對方版本。');
@@ -255,17 +189,8 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     }
   }
 
-  void _onChanged() {
-    if (_syncingFromModel) return;
-    _markChanged();
-  }
-
   void _onDescriptionChanged() {
     if (_syncingFromModel) return;
-    if (!_isEdit) {
-      _markChanged();
-      return;
-    }
     _fieldChanged('description');
   }
 
@@ -279,39 +204,17 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
   }
 
   void _markTimeChanged(bool isStart) {
-    if (!_isEdit) {
-      _markChanged();
-      return;
-    }
     _fieldChanged(isStart ? 'startTime' : 'endTime');
   }
 
   void _updateEditDirty() {
     _dirty = dirtyFields(_base, _oursFromForm).isNotEmpty;
     setState(() {});
-    _syncFormState();
-  }
-
-  void _markChanged() {
-    _dirty = true;
-    setState(() {});
-    _syncFormState();
-  }
-
-  void _syncFormState() {
-    widget.formController?.update(
-      dirty: _dirty,
-      canSubmit: _canSubmit,
-      submitting: _submitting,
-    );
   }
 
   @override
   void dispose() {
-    _title.dispose();
     _desc.dispose();
-    _lat.dispose();
-    _lng.dispose();
     _timeFieldGroup.dispose();
     super.dispose();
   }
@@ -326,57 +229,14 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     return TimeOfDay(hour: h, minute: m);
   }
 
-  static String? _fmt(TimeOfDay? t) => t == null
-      ? null
-      : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-  static double? _coordValue(
-    String raw, {
-    required double min,
-    required double max,
-  }) {
-    final text = raw.trim();
-    if (text.isEmpty) return null;
-    final value = double.tryParse(text);
-    if (value == null || value < min || value > max) return null;
-    return value;
-  }
-
-  bool get _coordsBlank => _lat.text.trim().isEmpty && _lng.text.trim().isEmpty;
-
-  bool get _coordsComplete =>
-      _lat.text.trim().isNotEmpty && _lng.text.trim().isNotEmpty;
-
-  bool get _coordsValid {
-    if (_isEdit) return true;
-    if (_coordsBlank) return false;
-    return _coordValue(_lat.text, min: -90, max: 90) != null &&
-        _coordValue(_lng.text, min: -180, max: 180) != null;
-  }
-
-  String? get _coordErrorText {
-    if (_isEdit || _title.text.trim().isEmpty) return null;
-    if (!_coordsComplete) return '請填入緯度與經度';
-    if (!_coordsValid) return '座標需同時填入有效緯度與經度';
-    return null;
-  }
+  static String? _fmt(TimeOfDay? t) =>
+      t == null ? null : formatClock(t.hour, t.minute);
 
   bool get _canSubmit =>
       !_submitting &&
       !_waitingForFresh &&
-      !_entryDeleted &&
-      (_isEdit || _title.text.trim().isNotEmpty) &&
-      entryTimeRangeValid(_start, _end) &&
-      _coordsValid;
-
-  bool get _entryDeleted => _deleted;
-
-  int _selectedDayNum(EntryEditNew args) {
-    final dayNum = _newDayNum ?? args.dayNum;
-    return args.days.isEmpty || args.days.any((d) => d.dayNum == dayNum)
-        ? dayNum
-        : args.dayNum;
-  }
+      !_deleted &&
+      entryTimeRangeValid(_start, _end);
 
   void _pick(bool isStart, TimeOfDay picked) {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -395,22 +255,25 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     _invalidateEntryCaches();
   }
 
-  Future<bool> _submitForSheet() => _save();
-
   void _invalidateEntryCaches() {
     ref.read(entryMutationsProvider(widget.tripId).notifier).refreshAfter({
       TripChange.days,
-      if (_isEdit) TripChange.entry,
-    }, entryId: _isEdit ? _existingEntry.id : null);
+      TripChange.entry,
+    }, entryId: _existingEntry.id);
   }
 
-  Future<void> _submitLegacy() async {
-    final saved = await _save();
-    if (!saved || !mounted || widget.onSaved != null) return;
-    Navigator.of(context).pop();
+  Future<void> _submit(int? dayNum) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (!_dirty || await _save(dayNum)) await _close();
   }
 
-  Future<bool> _save() async {
+  Future<void> _close() async {
+    setState(() => _finished = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await closeAppRouteOrSheet(context);
+  }
+
+  Future<bool> _save(int? dayNum) async {
     if (_hasRemoteConflict) {
       final overwrite = await confirmKeepMyVersion(
         context,
@@ -419,61 +282,42 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
       if (!mounted || !overwrite) return false;
       _conflicts = const {};
     }
-    final title = _title.text.trim();
     final description = _desc.text.trim().isEmpty ? null : _desc.text.trim();
     int? submittedVersion;
-    setState(() => _submitting = true);
-    _syncFormState();
+    setState(() {
+      _submitting = true;
+      _saveError = null;
+    });
     final repo = ref.read(tripRepositoryProvider);
     final mutations = ref.read(entryMutationsProvider(widget.tripId).notifier);
     try {
-      switch (widget.args) {
-        case EntryEditExisting():
-          final entry = _existingEntry;
-          submittedVersion = entry.version;
-          await repo.updateEntry(
-            tripId: widget.tripId,
-            entryId: entry.id,
-            expectedVersion: entry.version,
-            description: description,
-            startTime: _fmt(_start),
-            endTime: _fmt(_end),
-          );
-          await mutations.record(EntryMutation.updated, entryId: entry.id);
-        case final EntryEditNew args:
-          final dayNum = _selectedDayNum(args);
-          final lat = _coordValue(_lat.text, min: -90, max: 90);
-          final lng = _coordValue(_lng.text, min: -180, max: 180);
-          await repo.addEntryToDay(
-            tripId: widget.tripId,
-            dayNum: dayNum,
-            title: title,
-            description: description,
-            poiType: _poiType,
-            lat: lat,
-            lng: lng,
-            startTime: _fmt(_start),
-            endTime: _fmt(_end),
-            source: 'custom',
-          );
-          await mutations.record(EntryMutation.added, dayNum: dayNum);
-      }
+      final entry = _existingEntry;
+      submittedVersion = entry.version;
+      await repo.updateEntry(
+        tripId: widget.tripId,
+        entryId: entry.id,
+        expectedVersion: entry.version,
+        description: description,
+        startTime: _fmt(_start),
+        endTime: _fmt(_end),
+      );
+      _saved = true;
+      await mutations.record(
+        EntryMutation.updated,
+        dayNum: dayNum,
+        entryId: entry.id,
+      );
       if (!mounted) return false;
       HapticFeedback.lightImpact();
       _dirty = false;
-      if (_isEdit) _base = _oursFromForm;
+      _base = _oursFromForm;
       _submitting = false;
-      _syncFormState();
-      final onSaved = widget.onSaved;
-      if (onSaved != null) {
-        onSaved();
-      }
-      showAppNotice(context, _isEdit ? '已儲存' : '已新增');
+      showAppNotice(context, '已儲存');
       return true;
     } on ApiError catch (error) {
       if (!mounted) return false;
       if (error.status == 409 && error.code == 'STALE_ENTRY') {
-        final currentVersion = _isEdit ? _existingEntry.version : null;
+        final currentVersion = _existingEntry.version;
         final freshAlreadyLoaded =
             submittedVersion != null && currentVersion != submittedVersion;
         setState(() {
@@ -481,7 +325,6 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
           _waitingForFresh = !freshAlreadyLoaded;
           _staleVersion = submittedVersion;
         });
-        _syncFormState();
         _invalidateEntryCaches();
         showAppError(
           context,
@@ -490,259 +333,289 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
         );
         return false;
       }
-      setState(() => _submitting = false);
-      _syncFormState();
-      showAppError(context, '儲存失敗，請稍後再試');
+      setState(() {
+        _submitting = false;
+        _saveError = '儲存失敗，請稍後再試';
+      });
       return false;
     } on Exception {
       if (!mounted) return false;
-      setState(() => _submitting = false);
-      _syncFormState();
-      showAppError(context, '儲存失敗，請稍後再試');
+      setState(() {
+        _submitting = false;
+        _saveError = '儲存失敗，請稍後再試';
+      });
       return false;
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final timeValid = entryTimeRangeValid(_start, _end);
-    final args = widget.args;
-    final dayOptions = args is EntryEditNew ? args.days : const <TripDay>[];
-    final selectedDayNum = args is EntryEditNew ? _selectedDayNum(args) : null;
-    final showDayPicker =
-        dayOptions.length > 1 &&
-        dayOptions.any((d) => d.dayNum == selectedDayNum);
-    if (args case EntryEditExisting(:final entry)) {
-      final source = ref.watch(
-        entryEditSourceProvider((
-          tripId: widget.tripId,
-          entryId: entry.id,
-          seedVersion: (_acceptedEntry ?? entry).version,
-        )),
-      );
-      final wasDeleted = _deleted;
-      _deleted = source.deleted;
-      _loadError = source.error;
-      if (wasDeleted != _deleted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _syncFormState();
-        });
-      }
-      if (source.fresher case final fresh?) _acceptFresh(fresh);
-    }
-    final refreshError = _loadError;
-    final entryDeleted = _deleted;
-    return SafeArea(
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.all(TpSpacing.s4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.formController == null) ...[
-              Text(
-                _isEdit ? '編輯停留點' : '新增停留點',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: TpSpacing.s4),
-            ],
-            if (!_isEdit) ...[
-              TextField(
-                key: const ValueKey('entry-edit-title'),
-                controller: _title,
-                enabled: !_submitting,
-                decoration: const InputDecoration(labelText: '標題'),
-                textInputAction: TextInputAction.next,
-              ),
-              if (showDayPicker) ...[
-                const SizedBox(height: TpSpacing.s3),
-                TpPickerField<int>(
-                  key: const ValueKey('entry-edit-day'),
-                  label: '日期',
-                  value: selectedDayNum,
-                  options: {
-                    for (final day in dayOptions)
-                      day.dayNum: dayLabel(day.dayNum, title: day.displayTitle),
-                  },
-                  onChanged: _submitting
-                      ? null
-                      : (value) {
-                          _newDayNum = value;
-                          _markChanged();
-                        },
-                ),
-              ],
-              const SizedBox(height: TpSpacing.s3),
-              TpPickerField<String>(
-                key: const ValueKey('entry-edit-poi-type'),
-                label: '分類',
-                value: _poiType,
-                options: kPoiTypeLabels,
-                onChanged: _submitting
-                    ? null
-                    : (value) {
-                        _poiType = value;
-                        _markChanged();
-                      },
-              ),
-              const SizedBox(height: TpSpacing.s3),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('entry-edit-lat'),
-                      controller: _lat,
-                      enabled: !_submitting,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      decoration: const InputDecoration(labelText: '緯度（必填）'),
-                    ),
-                  ),
-                  const SizedBox(width: TpSpacing.s2),
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('entry-edit-lng'),
-                      controller: _lng,
-                      enabled: !_submitting,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      decoration: const InputDecoration(labelText: '經度（必填）'),
-                    ),
-                  ),
-                ],
-              ),
-              if (_coordErrorText != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: TpSpacing.s2),
-                  child: Text(
-                    _coordErrorText!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-            ],
-            const SizedBox(height: TpSpacing.s3),
-            if (refreshError != null) ...[
-              TpInlineBanner(
-                key: const ValueKey('entry-edit-refresh-error'),
-                message: entryDeleted
-                    ? '此停留點已被刪除，無法再儲存；你的修改仍保留。'
-                    : '無法載入最新版本；你的修改仍保留。',
-                action: entryDeleted
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(top: TpSpacing.s2),
-                        child: TextButton.icon(
-                          key: const ValueKey('entry-edit-stale-retry'),
-                          onPressed: _retryAfterStale,
-                          icon: const Icon(CupertinoIcons.refresh),
-                          label: const Text('重試載入'),
-                        ),
-                      ),
-              ),
-              const SizedBox(height: TpSpacing.s3),
-            ] else if (_waitingForFresh) ...[
-              OutlinedButton.icon(
-                key: const ValueKey('entry-edit-stale-retry'),
-                onPressed: _retryAfterStale,
-                icon: const Icon(CupertinoIcons.refresh),
-                label: const Text('重新載入新版'),
-              ),
-              const SizedBox(height: TpSpacing.s3),
-            ],
-            if (_hasRemoteConflict) ...[
-              TpInlineBanner(
-                key: const ValueKey('entry-edit-conflict-banner'),
-                message:
-                    '協作者也修改了${_conflictFieldLabels()}。你的修改已保留；再次儲存前請確認是否覆蓋對方的版本。',
-              ),
-              const SizedBox(height: TpSpacing.s3),
-            ],
-            // compact picker 就地展開會把下方內容往下推，兩顆必須各佔一列；
-            // 並排會讓展開的輪盤壓縮到讀不出數字。
-            _timeField(true),
-            const SizedBox(height: TpSpacing.s2),
-            _timeField(false, errorText: timeValid ? null : '結束時間需晚於開始時間'),
-            const SizedBox(height: TpSpacing.s3),
-            TextField(
-              key: const ValueKey('entry-edit-desc'),
-              controller: _desc,
-              enabled: !_submitting,
-              // The backend calls this entry-level field `description`.
-              // Per-POI notes are edited separately on the location screen.
-              decoration: const InputDecoration(labelText: '行程備註（選填）'),
-              minLines: 4,
-              maxLines: 8,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              textCapitalization: TextCapitalization.sentences,
-              scrollPadding: const EdgeInsets.only(
-                bottom: TpSpacing.s10 + TpSpacing.s6,
-              ),
-            ),
-            if (_isEdit) ...[
-              const SizedBox(height: TpSpacing.s3),
-              OutlinedButton.icon(
-                key: const ValueKey('entry-edit-manage-pois'),
-                onPressed: _submitting
-                    ? null
-                    : () {
-                        final entry = _existingEntry;
-                        Navigator.of(context).pop();
-                        context.push(
-                          '/trips/${widget.tripId}/entries/${entry.id}/pois',
-                        );
-                      },
-                icon: const Icon(CupertinoIcons.location_solid),
-                label: const Text('管理地點'),
-              ),
-            ],
-            if (widget.formController == null) ...[
-              const SizedBox(height: TpSpacing.s6),
-              FilledButton(
-                key: const ValueKey('entry-edit-submit'),
-                onPressed: _canSubmit ? _submitLegacy : null,
-                child: Text(_submitting ? '處理中…' : (_isEdit ? '儲存' : '新增')),
-              ),
-            ],
-          ],
-        ),
-      ),
+  Future<void> _delete(TripDay? day) {
+    final repo = ref.read(tripRepositoryProvider);
+    final mutations = ref.read(entryMutationsProvider(widget.tripId).notifier);
+    final entry = _existingEntry;
+    return confirmAndRunIrreversibleAction(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '刪除停留點？',
+      message: '刪除「${_nameOf(entry)}」後，相關交通時間會重新計算。此動作無法復原。',
+      actionLabel: '刪除停留點',
+      progressLabel: '正在刪除…',
+      successMessage: '已刪除',
+      failureMessage: '刪除失敗，原資料已保留',
+      progressKey: const ValueKey('delete-progress'),
+      action: () async {
+        await repo.deleteEntry(tripId: widget.tripId, entryId: entry.id);
+        await mutations.record(EntryMutation.deleted, dayNum: day?.dayNum);
+        return true;
+      },
+      onSuccess: () => unawaited(_close()),
     );
   }
 
-  Widget _timeField(bool isStart, {String? errorText}) {
-    final t = isStart ? _start : _end;
-    return TpCompactTimeField(
-      key: ValueKey(
-        isStart ? 'entry-edit-start-group' : 'entry-edit-end-group',
+  static String _nameOf(TimelineEntry entry) =>
+      entry.master?.name ?? entry.title;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = ref.watch(
+      entryEditSourceProvider((
+        tripId: widget.tripId,
+        entryId: _existingEntry.id,
+        seedVersion: _existingEntry.version,
+      )),
+    );
+    _deleted = source.deleted;
+    if (source.fresher case final fresh?) _acceptFresh(fresh);
+    final entry =
+        ref
+            .watch(
+              entryDetailProvider((
+                tripId: widget.tripId,
+                entryId: _existingEntry.id,
+              )),
+            )
+            .value ??
+        _existingEntry;
+    final (day: day, note: dayNote, failed: dayFailed) = ref
+        .watch(tripDaysProvider(widget.tripId))
+        .when(
+          skipLoadingOnReload: true,
+          skipError: true,
+          data: (days) => (
+            day: days
+                .where((day) => day.timeline.any((item) => item.id == entry.id))
+                .firstOrNull,
+            note: null,
+            failed: false,
+          ),
+          loading: () => (day: null, note: '正在載入日期…', failed: false),
+          error: (_, _) => (day: null, note: '日期讀取失敗', failed: true),
+        );
+    final submit = _canSubmit ? () => unawaited(_submit(day?.dayNum)) : null;
+    return AppFormPage(
+      title: '編輯停留點',
+      action: AppFormAction(
+        key: const ValueKey('entry-edit-submit'),
+        label: '儲存',
+        busyLabel: '儲存中',
+        onPressed: submit,
       ),
-      buttonKey: ValueKey(isStart ? 'entry-edit-start' : 'entry-edit-end'),
-      clearKey: ValueKey(
-        isStart ? 'entry-edit-start-clear' : 'entry-edit-end-clear',
+      hasChanges: _dirty && !_finished,
+      busy: _submitting,
+      error: _saveError,
+      onRetry: submit,
+      children: [
+        ..._notices(source.error),
+        TpFormSection(children: [_heading(entry, day, dayNote, dayFailed)]),
+        _timeSection(),
+        TpFormSection(
+          title: '說明',
+          children: [
+            TpFormTextField(
+              fieldKey: const ValueKey('entry-edit-desc'),
+              controller: _desc,
+              label: '說明',
+              hint: '想記下的事',
+              enabled: !_submitting,
+              minLines: 4,
+              maxLines: 8,
+              maxLength: math.max(
+                _descriptionMaxLength,
+                (_base['description'] as String).characters.length,
+              ),
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+            ),
+          ],
+        ),
+        _placeSection(entry),
+        TpFormSection(
+          children: [
+            TpFormRow(
+              key: const ValueKey('entry-edit-delete'),
+              label: '刪除停留點',
+              role: TpFormRowRole.destructive,
+              onTap: _submitting || _deleted
+                  ? null
+                  : () => unawaited(_delete(day)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _notices(Object? refreshError) {
+    final notices = [
+      if (refreshError != null)
+        TpInlineBanner(
+          key: const ValueKey('entry-edit-refresh-error'),
+          message: _deleted ? '此停留點已被刪除，無法再儲存；你的修改仍保留。' : '無法載入最新版本；你的修改仍保留。',
+          action: _deleted
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(top: TpSpacing.s2),
+                  child: TpButton(
+                    key: const ValueKey('entry-edit-stale-retry'),
+                    label: '重試載入',
+                    onPressed: _retryAfterStale,
+                    icon: CupertinoIcons.refresh,
+                    size: TpButtonSize.inline,
+                  ),
+                ),
+        )
+      else if (_waitingForFresh)
+        TpButton(
+          key: const ValueKey('entry-edit-stale-retry'),
+          label: '重新載入新版',
+          onPressed: _retryAfterStale,
+          icon: CupertinoIcons.refresh,
+          size: TpButtonSize.wide,
+          role: TpButtonRole.secondary,
+        ),
+      if (_hasRemoteConflict)
+        TpInlineBanner(
+          key: const ValueKey('entry-edit-conflict-banner'),
+          message:
+              '協作者也修改了${_conflictFieldLabels()}。你的修改已保留；再次儲存前請確認是否覆蓋對方的版本。',
+        ),
+    ];
+    return [
+      for (final notice in notices)
+        Padding(
+          padding: const EdgeInsets.only(bottom: TpSpacing.s4),
+          child: notice,
+        ),
+    ];
+  }
+
+  Widget _heading(
+    TimelineEntry entry,
+    TripDay? day,
+    String? note,
+    bool failed,
+  ) {
+    return TpFormRow(
+      label: _nameOf(entry),
+      emphasized: true,
+      subtitle: day == null
+          ? note
+          : dayLabel(day.dayNum, title: formatMonthDayWeekday(day.date)),
+      trailing: failed
+          ? TpButton(
+              key: const ValueKey('entry-edit-day-retry'),
+              label: '重試',
+              size: TpButtonSize.inline,
+              role: TpButtonRole.secondary,
+              onPressed: () => unawaited(
+                ref.read(tripDaysRetryProvider(widget.tripId)).retry(),
+              ),
+            )
+          : null,
+    );
+  }
+
+  Widget _timeSection() {
+    final valid = entryTimeRangeValid(_start, _end);
+    return TpFormSection(
+      title: '時間',
+      footer: valid ? '停留時間會自動算出。' : null,
+      error: valid ? null : '結束時間要晚於開始時間。',
+      noteKey: valid ? null : const ValueKey('entry-edit-end-error'),
+      children: [
+        _timeField(true),
+        _timeField(false),
+        TpFormRow(
+          key: const ValueKey('entry-edit-stay'),
+          label: '停留',
+          value: formatStayLength(_minutes(_start), _minutes(_end)),
+        ),
+      ],
+    );
+  }
+
+  static int? _minutes(TimeOfDay? time) =>
+      time == null ? null : time.hour * 60 + time.minute;
+
+  Widget _placeSection(TimelineEntry entry) {
+    final master = entry.master;
+    final type = master == null
+        ? null
+        : poiCategoryLabel(master.category) ?? kPoiTypeLabels[master.type];
+    final details = [
+      ?type,
+      if (master?.rating case final rating?) '★ $rating',
+    ].join(' · ');
+    return TpFormSection(
+      title: '地點',
+      children: [
+        TpFormRow(
+          label: master == null ? '還沒有選地點' : master.name ?? '未命名地點',
+          emphasized: true,
+          subtitle: details.isEmpty ? null : details,
+        ),
+        TpFormRow(
+          key: const ValueKey('entry-edit-manage-pois'),
+          label: '管理地點',
+          value: entry.alternates.isEmpty
+              ? null
+              : '備選 ${entry.alternates.length}',
+          onTap: _submitting
+              ? null
+              : () => pushAppFormStep<void>(
+                  context,
+                  (_) =>
+                      EntryPoiScreen(tripId: widget.tripId, entryId: entry.id),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _timeField(bool isStart) {
+    final name = isStart ? 'start' : 'end';
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TpSpacing.s4,
+        vertical: TpSpacing.s1,
       ),
-      errorKey: const ValueKey('entry-edit-end-error'),
-      label: isStart ? '開始' : '結束',
-      value: t,
-      group: _timeFieldGroup,
-      enabled: !_submitting,
-      errorText: errorText,
-      onChanged: (picked) => _pick(isStart, picked),
-      onCleared: () {
-        if (isStart) {
-          _start = null;
-        } else {
-          _end = null;
-        }
-        _markTimeChanged(isStart);
-      },
+      child: TpCompactTimeField(
+        key: ValueKey('entry-edit-$name-group'),
+        buttonKey: ValueKey('entry-edit-$name'),
+        clearKey: ValueKey('entry-edit-$name-clear'),
+        label: isStart ? '開始' : '結束',
+        value: isStart ? _start : _end,
+        group: _timeFieldGroup,
+        enabled: !_submitting,
+        onChanged: (picked) => _pick(isStart, picked),
+        onCleared: () {
+          if (isStart) {
+            _start = null;
+          } else {
+            _end = null;
+          }
+          _markTimeChanged(isStart);
+        },
+      ),
     );
   }
 }

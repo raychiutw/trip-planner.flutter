@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/app/app_form_page.dart';
+import 'package:tripline/ui/tp_app_bar.dart';
+import 'package:tripline/ui/tp_compact_date_field.dart';
+import 'package:tripline/ui/tp_form.dart';
+import 'package:tripline/ui/tp_inline_banner.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
@@ -10,6 +15,7 @@ import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/notes.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/theme/tokens.dart';
 
 class _MockTripRepository extends Mock implements TripRepository {}
 
@@ -20,6 +26,9 @@ Future<void> _open(
   Map<String, dynamic>? initialFields,
   int? rowId,
   int? version,
+  bool managedByAi = false,
+  bool canReassignToAi = false,
+  DateTime? month,
   TripNotes notes = const TripNotes(),
   Size size = const Size(1200, 3200),
 }) async {
@@ -43,9 +52,16 @@ Future<void> _open(
                 context,
                 tripId: 't1',
                 section: section,
-                initialFields: initialFields,
-                rowId: rowId,
-                version: version,
+                month: month,
+                row: rowId == null
+                    ? null
+                    : NoteRow(
+                        id: rowId,
+                        version: version!,
+                        fields: initialFields!,
+                        managedByAi: managedByAi,
+                        canReassignToAi: canReassignToAi,
+                      ),
               ),
               child: const Text('open'),
             ),
@@ -58,30 +74,90 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
+Future<Finder> _show(
+  WidgetTester tester,
+  String key, {
+  double delta = 120,
+}) async {
+  final target = find.byKey(ValueKey(key));
+  await tester.scrollUntilVisible(
+    target,
+    delta,
+    scrollable: find
+        .descendant(
+          of: find.byType(AppFormPage),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.pumpAndSettle();
+  return target;
+}
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+}
+
+bool _canSave(WidgetTester tester) =>
+    tester
+        .widget<TpToolbarConfirmButton>(
+          find.byKey(const ValueKey('note-edit-submit')),
+        )
+        .onPressed !=
+    null;
+
+void _stubUpdate(_MockTripRepository repo) => when(
+  () => repo.updateNote(
+    any(),
+    tripId: any(named: 'tripId'),
+    rowId: any(named: 'rowId'),
+    fields: any(named: 'fields'),
+    expectedVersion: any(named: 'expectedVersion'),
+  ),
+).thenAnswer((_) async {});
+
+void _stubCreate(_MockTripRepository repo) => when(
+  () => repo.createNote(
+    any(),
+    tripId: any(named: 'tripId'),
+    fields: any(named: 'fields'),
+  ),
+).thenAnswer((_) async {});
+
+Map<String, dynamic> _updatedFields(_MockTripRepository repo) =>
+    verify(
+          () => repo.updateNote(
+            any(),
+            tripId: 't1',
+            rowId: 5,
+            fields: captureAny(named: 'fields'),
+            expectedVersion: 3,
+          ),
+        ).captured.single
+        as Map<String, dynamic>;
+
 void main() {
   setUpAll(() {
     registerFallbackValue(NoteSection.flights);
     registerFallbackValue(<String, dynamic>{});
+    registerFallbackValue(NoteMaintainer.human);
   });
 
-  testWidgets('A17：輸入內容後欄位名稱仍以浮動標籤常駐（不是 placeholder）', (tester) async {
+  testWidgets('A17：輸入內容後欄位名稱仍固定在左邊（不是 placeholder）', (tester) async {
     await _open(tester, _MockTripRepository(), section: NoteSection.flights);
     final field = find.byKey(const ValueKey('note-field-flight_no'));
-    expect(
-      tester.widget<TextField>(field).decoration?.hintText,
-      isNull,
-      reason: '欄位名稱走 labelText，不是輸入後會消失的 hint',
-    );
-
-    final labelAbove = find.descendant(of: field, matching: find.text('航班編號'));
+    final label = find.text('航班編號');
+    final before = tester.getRect(label);
     await tester.enterText(field, 'BR123');
     await tester.pumpAndSettle();
 
-    expect(labelAbove, findsOneWidget);
-    // 標籤浮到輸入文字上方，而不是被蓋掉。
+    expect(tester.getRect(label), before);
     expect(
-      tester.getRect(labelAbove).bottom,
-      lessThanOrEqualTo(tester.getRect(find.text('BR123')).top),
+      before.right,
+      lessThanOrEqualTo(tester.getRect(find.text('BR123')).left),
     );
   });
 
@@ -168,7 +244,7 @@ void main() {
         (
           NoteSection.emergency,
           'name',
-          'note-enum-kind-other',
+          'note-field-email',
           const TripNotes(
             emergencyContacts: [
               TripEmergencyContact(id: 5, sortOrder: 0, version: 4, name: '原值'),
@@ -216,21 +292,17 @@ void main() {
       addTearDown(() => tester.view.viewInsets = FakeViewPadding.zero);
       await tester.pumpAndSettle();
 
-      final lastField = find.byKey(ValueKey(lastKey));
-      await tester.ensureVisible(lastField);
-      await tester.pumpAndSettle();
-      expect(lastField.hitTestable(), findsOneWidget);
+      expect((await _show(tester, lastKey)).hitTestable(), findsOneWidget);
+      await _show(tester, 'note-field-$requiredKey', delta: -120);
       await tester.enterText(
         find.byKey(ValueKey('note-field-$requiredKey')),
         '我的草稿',
       );
-      for (final message in ['儲存失敗，請稍後再試', '已載入最新版本。你的修改已保留，請再次儲存。']) {
+      await tester.pump();
+      for (final message in ['沒有存到，輸入的內容還在。請稍後再試。', '已載入最新版本。你的修改已保留，請再次儲存。']) {
         await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
         await tester.pumpAndSettle();
-        final banner = find.byKey(const ValueKey('note-edit-error'));
-        await tester.ensureVisible(banner);
-        await tester.pumpAndSettle();
-        expect(banner.hitTestable(), findsOneWidget);
+        expect(find.byType(TpInlineBanner).hitTestable(), findsOneWidget);
         expect(find.text(message), findsOneWidget);
         expect(find.text('我的草稿'), findsOneWidget);
       }
@@ -266,8 +338,9 @@ void main() {
       find.byKey(const ValueKey('note-field-title')),
       '晚餐',
     );
-    await tester.tap(find.byKey(const ValueKey('note-enum-kind-experience')));
-    await tester.pump();
+    await _tap(tester, 'note-field-kind');
+    await tester.tap(find.text('體驗'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
     await tester.pumpAndSettle();
 
@@ -357,13 +430,7 @@ void main() {
       _MockTripRepository(),
       section: NoteSection.reservations,
     );
-    final button = tester.widget<TextButton>(
-      find.descendant(
-        of: find.byKey(const ValueKey('note-edit-submit')),
-        matching: find.byType(TextButton),
-      ),
-    );
-    expect(button.onPressed, isNull);
+    expect(_canSave(tester), isFalse);
   });
 
   testWidgets(
@@ -465,6 +532,7 @@ void main() {
       find.byKey(const ValueKey('note-field-title')),
       '我的草稿',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
     await tester.pumpAndSettle();
     expect(find.text('我的草稿'), findsOneWidget);
@@ -534,6 +602,7 @@ void main() {
       find.byKey(const ValueKey('note-field-title')),
       '我的草稿',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
@@ -614,13 +683,14 @@ void main() {
       find.byKey(const ValueKey('note-field-title')),
       '我的草稿',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
     await tester.pumpAndSettle();
     expect(find.text('無法載入最新版本。你的修改已保留，請重試。'), findsOneWidget);
     expect(find.text('我的草稿'), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('note-edit-error')),
+        of: find.byType(TpInlineBanner),
         matching: find.byWidgetPredicate(
           (w) => w is Semantics && w.properties.liveRegion == true,
         ),
@@ -672,6 +742,7 @@ void main() {
       find.byKey(const ValueKey('note-field-title')),
       '我的草稿',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
     await tester.pumpAndSettle();
     expect(find.text('這筆筆記已被刪除。你的修改仍在表單中。'), findsOneWidget);
@@ -692,4 +763,448 @@ void main() {
     expect(fields['title'], '我的草稿');
     expect(find.text('編輯預訂'), findsNothing);
   });
+
+  testWidgets('航班的航空公司與航班編號至少填一個才能加入', (tester) async {
+    final repo = _MockTripRepository();
+    _stubCreate(repo);
+    await _open(tester, repo, section: NoteSection.flights);
+    expect(find.text('新增航班'), findsOneWidget);
+    expect(find.text('和編號至少填一個'), findsOneWidget);
+    expect(_canSave(tester), isFalse);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('note-field-airline')),
+      '長榮航空',
+    );
+    await tester.pump();
+    expect(_canSave(tester), isTrue);
+    await tester.enterText(
+      find.byKey(const ValueKey('note-field-airline')),
+      '',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('note-field-flight_no')),
+      'NH1863',
+    );
+    await tester.pump();
+    expect(_canSave(tester), isTrue);
+    expect(find.byTooltip('加入'), findsOneWidget);
+
+    await _tap(tester, 'note-edit-submit');
+    final fields =
+        verify(
+              () => repo.createNote(
+                NoteSection.flights,
+                tripId: 't1',
+                fields: captureAny(named: 'fields'),
+              ),
+            ).captured.single
+            as Map<String, dynamic>;
+    expect(fields['flight_no'], 'NH1863');
+    expect(fields['airline'], '');
+  });
+
+  testWidgets('舊航班只有編號也能改別的欄位', (tester) async {
+    final repo = _MockTripRepository();
+    _stubUpdate(repo);
+    await _open(
+      tester,
+      repo,
+      section: NoteSection.flights,
+      initialFields: const {'airline': '', 'flight_no': 'NH1863'},
+      rowId: 5,
+      version: 3,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('note-field-cabin_class')),
+      '經濟艙',
+    );
+    await tester.pump();
+    await _tap(tester, 'note-edit-submit');
+    expect(_updatedFields(repo), {'cabin_class': '經濟艙'});
+  });
+
+  group('行前須知的舊分類', () {
+    const old = {'section': '證件', 'title': '護照', 'content': '效期六個月'};
+
+    testWidgets('表單不顯示分類，修改時不送出分類', (tester) async {
+      final repo = _MockTripRepository();
+      _stubUpdate(repo);
+      await _open(
+        tester,
+        repo,
+        section: NoteSection.pretrip,
+        initialFields: old,
+        rowId: 5,
+        version: 3,
+      );
+      expect(find.text('分類'), findsNothing);
+      expect(find.text('證件'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('note-field-content')),
+        '效期至少六個月',
+      );
+      await tester.pump();
+      await _tap(tester, 'note-edit-submit');
+      expect(_updatedFields(repo), {'content': '效期至少六個月'});
+    });
+
+    testWidgets('原本那筆被刪除後另存，分類一起留著', (tester) async {
+      final repo = _MockTripRepository();
+      _stubCreate(repo);
+      when(
+        () => repo.updateNote(
+          any(),
+          tripId: any(named: 'tripId'),
+          rowId: any(named: 'rowId'),
+          fields: any(named: 'fields'),
+          expectedVersion: any(named: 'expectedVersion'),
+        ),
+      ).thenThrow(
+        const ApiError(status: 409, code: 'STALE_ENTRY', message: '版本已更新'),
+      );
+      when(
+        () => repo.fetchFreshNotes('t1'),
+      ).thenAnswer((_) async => const TripNotes());
+      await _open(
+        tester,
+        repo,
+        section: NoteSection.pretrip,
+        initialFields: old,
+        rowId: 5,
+        version: 3,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('note-field-title')),
+        '護照效期',
+      );
+      await tester.pump();
+      await _tap(tester, 'note-edit-submit');
+      await tester.tap(find.text('另存為新筆記'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'note-edit-submit');
+      verify(
+        () => repo.createNote(
+          NoteSection.pretrip,
+          tripId: 't1',
+          fields: {'section': '證件', 'title': '護照效期', 'content': '效期六個月'},
+        ),
+      ).called(1);
+    });
+  });
+
+  group('日期與時間', () {
+    testWidgets('在欄位下方展開，不另開視窗；只選日期也能存', (tester) async {
+      final repo = _MockTripRepository();
+      _stubUpdate(repo);
+      await _open(
+        tester,
+        repo,
+        section: NoteSection.flights,
+        initialFields: const {'airline': '長榮航空'},
+        rowId: 5,
+        version: 3,
+        month: DateTime(2027, 7),
+      );
+      await _tap(tester, 'note-date-depart_at');
+      final calendar = find.byType(CalendarDatePicker);
+      expect(
+        find.descendant(of: find.byType(AppFormPage), matching: calendar),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(calendar).top,
+        greaterThanOrEqualTo(
+          tester
+              .getRect(find.byKey(const ValueKey('note-date-depart_at')))
+              .bottom,
+        ),
+      );
+      expect(find.text('July 2027'), findsOneWidget, reason: '先翻到行程第一天的月份');
+
+      await tester.tap(find.text('3'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'note-edit-submit');
+      expect(_updatedFields(repo), {'depart_at': '2027-07-03'});
+    });
+
+    testWidgets('行程月份不會被標成今天', (tester) async {
+      await _open(
+        tester,
+        _MockTripRepository(),
+        section: NoteSection.flights,
+        month: DateTime(2027, 7, 12),
+      );
+      await _tap(tester, 'note-date-depart_at');
+      final semantics = tester.ensureSemantics();
+      expect(find.bySemanticsLabel(RegExp('Today')), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('出發與抵達的日期讀屏名稱不同', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _open(tester, _MockTripRepository(), section: NoteSection.flights);
+      for (final name in ['出發日期', '出發時間', '抵達日期', '抵達時間']) {
+        expect(find.bySemanticsLabel(RegExp(name)), findsOneWidget);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('清除時間留下日期，再清除日期就是空白', (tester) async {
+      final repo = _MockTripRepository();
+      _stubUpdate(repo);
+      await _open(
+        tester,
+        repo,
+        section: NoteSection.flights,
+        initialFields: const {
+          'airline': '長榮航空',
+          'depart_at': '2026-04-01 08:30',
+          'arrive_at': '2026-04-01T11:00',
+        },
+        rowId: 5,
+        version: 3,
+      );
+      expect(
+        tester
+            .getRect(find.byKey(const ValueKey('note-date-clear-depart_at')))
+            .right,
+        closeTo(
+          tester
+              .getRect(find.byKey(const ValueKey('note-date-depart_at')))
+              .left,
+          TpSpacing.s2,
+        ),
+        reason: '清除鈕緊鄰它要清除的值',
+      );
+      await _tap(tester, 'note-time-clear-depart_at');
+      await _tap(tester, 'note-time-clear-arrive_at');
+      await _tap(tester, 'note-date-clear-arrive_at');
+      expect(
+        tester
+            .widgetList<TpCompactDateField>(find.byType(TpCompactDateField))
+            .map((field) => field.value),
+        [DateTime(2026, 4), null],
+      );
+      await _tap(tester, 'note-edit-submit');
+      expect(_updatedFields(repo), {
+        'depart_at': '2026-04-01',
+        'arrive_at': '',
+      });
+    });
+  });
+
+  testWidgets('沒有改過內容按 ✓ 直接關閉，不送出', (tester) async {
+    final repo = _MockTripRepository();
+    await _open(
+      tester,
+      repo,
+      section: NoteSection.flights,
+      initialFields: const {'airline': '長榮航空', 'depart_at': '2026-04-01 08:30'},
+      rowId: 5,
+      version: 3,
+    );
+    await _tap(tester, 'note-edit-submit');
+    expect(find.byType(AppFormPage), findsNothing);
+    verifyZeroInteractions(repo);
+  });
+
+  testWidgets('有未儲存內容按 ✕ 會詢問，選捨棄才關閉', (tester) async {
+    final repo = _MockTripRepository();
+    await _open(tester, repo, section: NoteSection.lodgings);
+    await tester.enterText(
+      find.byKey(const ValueKey('note-field-name')),
+      '那霸海濱飯店',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppFormPage), findsOneWidget);
+    await tester.tap(find.text('捨棄變更'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppFormPage), findsNothing);
+    verifyZeroInteractions(repo);
+  });
+
+  testWidgets('最下方可刪除，確認後才送出；失敗留在表單', (tester) async {
+    final repo = _MockTripRepository();
+    var attempts = 0;
+    when(
+      () => repo.deleteNote(
+        any(),
+        tripId: any(named: 'tripId'),
+        rowId: any(named: 'rowId'),
+      ),
+    ).thenAnswer((_) async {
+      if (attempts++ == 0) {
+        throw const ApiError(status: 500, code: 'HTTP_500', message: 'x');
+      }
+    });
+    await _open(
+      tester,
+      repo,
+      section: NoteSection.flights,
+      initialFields: const {'flight_no': 'NH1863'},
+      rowId: 5,
+      version: 3,
+    );
+    await _show(tester, 'note-delete');
+    await _tap(tester, 'note-delete');
+    expect(find.text('刪除航班？'), findsOneWidget);
+    expect(find.text('「NH1863」會永久刪除，無法復原。'), findsOneWidget);
+    verifyNever(
+      () => repo.deleteNote(
+        any(),
+        tripId: any(named: 'tripId'),
+        rowId: any(named: 'rowId'),
+      ),
+    );
+    await tester.tap(find.text('刪除航班').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('沒有刪除'), findsOneWidget);
+    expect(find.byType(AppFormPage), findsOneWidget);
+
+    await _show(tester, 'note-delete');
+    await _tap(tester, 'note-delete');
+    await tester.tap(find.text('刪除航班').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppFormPage), findsNothing);
+    expect(attempts, 2);
+  });
+
+  testWidgets('新增時沒有刪除', (tester) async {
+    await _open(tester, _MockTripRepository(), section: NoteSection.flights);
+    expect(find.byKey(const ValueKey('note-delete')), findsNothing);
+  });
+
+  group('Bot 維護', () {
+    void stubReassign(_MockTripRepository repo, [Exception? error]) =>
+        when(
+          () => repo.setNoteMaintainer(
+            any(),
+            tripId: any(named: 'tripId'),
+            rowId: any(named: 'rowId'),
+            managedBy: any(named: 'managedBy'),
+            expectedVersion: any(named: 'expectedVersion'),
+          ),
+        ).thenAnswer((_) async {
+          if (error != null) throw error;
+        });
+
+    Future<void> open(
+      WidgetTester tester,
+      _MockTripRepository repo, {
+      bool managedByAi = false,
+      bool canReassignToAi = true,
+    }) => _open(
+      tester,
+      repo,
+      section: NoteSection.pretrip,
+      initialFields: const {'title': '護照', 'content': 'x'},
+      rowId: 5,
+      version: 3,
+      managedByAi: managedByAi,
+      canReassignToAi: canReassignToAi,
+    );
+
+    testWidgets('改過的 Bot 筆記可以交還', (tester) async {
+      final repo = _MockTripRepository();
+      stubReassign(repo);
+      await open(tester, repo);
+      await _tap(tester, 'note-reassign');
+      expect(find.byType(AppFormPage), findsNothing);
+      verify(
+        () => repo.setNoteMaintainer(
+          NoteSection.pretrip,
+          tripId: 't1',
+          rowId: 5,
+          managedBy: NoteMaintainer.ai,
+          expectedVersion: 3,
+        ),
+      ).called(1);
+    });
+
+    testWidgets('有未儲存內容時不能交還，並說明原因', (tester) async {
+      final repo = _MockTripRepository();
+      await open(tester, repo);
+      await tester.enterText(
+        find.byKey(const ValueKey('note-field-title')),
+        '護照效期',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('先儲存或捨棄變更，才能交還。'), findsOneWidget);
+      expect(
+        tester
+            .widget<TpFormRow>(find.byKey(const ValueKey('note-reassign')))
+            .enabled,
+        isFalse,
+      );
+      await _tap(tester, 'note-reassign');
+      verifyZeroInteractions(repo);
+    });
+
+    testWidgets('交還撞到新版時留在表單，用中文說明', (tester) async {
+      final repo = _MockTripRepository();
+      stubReassign(
+        repo,
+        const ApiError(
+          status: 409,
+          code: 'NOTES_AI_JOB_STALE',
+          message: 'note maintainer version changed',
+        ),
+      );
+      await open(tester, repo);
+      await _tap(tester, 'note-reassign');
+      expect(find.textContaining('沒有交還。這一則剛被更新過'), findsOneWidget);
+      expect(find.textContaining('maintainer'), findsNothing);
+      expect(find.text('護照'), findsOneWidget);
+    });
+
+    testWidgets('純人工建立的筆記沒有交還', (tester) async {
+      await open(tester, _MockTripRepository(), canReassignToAi: false);
+      expect(find.byKey(const ValueKey('note-reassign')), findsNothing);
+    });
+
+    testWidgets('修改 Bot 維護的筆記後說明已轉人工', (tester) async {
+      final repo = _MockTripRepository();
+      _stubUpdate(repo);
+      await open(tester, repo, managedByAi: true, canReassignToAi: false);
+      await tester.enterText(
+        find.byKey(const ValueKey('note-field-title')),
+        '護照效期',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('note-edit-submit')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('已改為人工維護，Bot 不會覆蓋此項目'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  });
+
+  for (final (size, bottom) in [
+    (const Size(390, 844), true),
+    (const Size(834, 1194), false),
+  ]) {
+    testWidgets('${size.width.toInt()} 寬：${bottom ? '底部' : '置中'}視窗', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        _MockTripRepository(),
+        section: NoteSection.flights,
+        size: size,
+      );
+      final page = tester.getRect(find.byType(AppFormPage));
+      if (bottom) {
+        expect(page.width, closeTo(size.width, 0.1));
+        expect(page.bottom, closeTo(size.height, 0.1));
+      } else {
+        expect(page.width, lessThan(size.width));
+        expect(page.center.dx, closeTo(size.width / 2, 0.5));
+        expect(page.bottom, lessThan(size.height));
+      }
+    });
+  }
 }

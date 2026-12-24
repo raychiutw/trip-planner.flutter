@@ -15,14 +15,54 @@ import '../../app/adaptive.dart';
 import '../../app/app_loading_skeleton.dart';
 import '../../models/user.dart';
 import '../../theme/tokens.dart';
+import '../../ui/tp_activity_indicator.dart';
 import '../../ui/tp_app_bar.dart';
+import '../../ui/tp_form.dart';
 import '../../ui/tp_settings_group.dart';
+import '../offline/offline_sync.dart';
 import 'account_display.dart';
+import 'session_revoke.dart';
 
 /// 登入裝置清單 provider（GET /account/sessions）。
-final accountSessionsProvider = FutureProvider<AccountSessionsPage>((ref) {
-  return ref.watch(accountRepositoryProvider).fetchAccountSessions();
-});
+final accountSessionsProvider =
+    AsyncNotifierProvider<AccountSessionsNotifier, AccountSessionsPage>(
+      AccountSessionsNotifier.new,
+    );
+
+class AccountSessionsNotifier extends AsyncNotifier<AccountSessionsPage> {
+  @override
+  Future<AccountSessionsPage> build() =>
+      ref.watch(accountRepositoryProvider).fetchAccountSessions();
+
+  /// 登出目前這台以外的所有裝置；失敗會丟出，清單不變。
+  Future<void> revokeOthers({String? password}) async {
+    await ref
+        .read(accountRepositoryProvider)
+        .revokeOtherAccountSessions(password: password);
+    final page = state.value;
+    if (page == null) return;
+    state = AsyncData(
+      AccountSessionsPage(
+        currentSid: page.currentSid,
+        sessions: [
+          for (final session in page.sessions)
+            if (session.isCurrent) session,
+        ],
+      ),
+    );
+  }
+}
+
+const _revokeOthersFailedMessage = '登出其他裝置失敗，其他裝置可能仍保持登入。';
+
+typedef _RevokeResult = ({bool revoked, String? error});
+
+typedef _RevokeSession =
+    Future<_RevokeResult> Function(
+      BuildContext context,
+      AccountSession session,
+      VoidCallback onVerified,
+    );
 
 /// 登入裝置管理頁。
 class AccountSessionsScreen extends ConsumerStatefulWidget {
@@ -36,6 +76,9 @@ class AccountSessionsScreen extends ConsumerStatefulWidget {
 class _AccountSessionsScreenState extends ConsumerState<AccountSessionsScreen> {
   String? _busySessionSid;
   String? _mutationError;
+  bool _verifyingOthers = false;
+  bool _revokingOthers = false;
+  bool _revokeOthersFailed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -66,41 +109,114 @@ class _AccountSessionsScreenState extends ConsumerState<AccountSessionsScreen> {
             }
           },
           onRevoke: _revokeSession,
-          onOpenMyBots: () {
-            final router = GoRouter.maybeOf(context);
-            TpLargeSheetNavigationScope.maybeOf(context)?.onClose();
-            router?.go('/bot');
-          },
+          online: ref.watch(deviceOnlineProvider),
+          verifyingOthers: _verifyingOthers,
+          revokingOthers: _revokingOthers,
+          revokeOthersFailed: _revokeOthersFailed,
+          onRevokeOthers: _confirmRevokeOthers,
+          onRetryRevokeOthers: _revokeOthers,
+          onOpenMyBots: () => _leaveTo('/bot'),
           onLogout: () => _confirmLogout(context, ref),
         ),
       ),
     );
   }
 
-  Future<String?> _revokeSession(String sid) async {
+  void _leaveTo(String location) {
+    final router = GoRouter.maybeOf(context);
+    TpLargeSheetNavigationScope.maybeOf(context)?.onClose();
+    router?.go(location);
+  }
+
+  Future<_RevokeResult> _revokeSession(
+    BuildContext detailContext,
+    AccountSession session,
+    VoidCallback onVerified,
+  ) async {
     setState(() {
-      _busySessionSid = sid;
       _mutationError = null;
+      _revokeOthersFailed = false;
     });
     try {
-      await ref.read(accountRepositoryProvider).revokeAccountSession(sid);
-      if (!mounted) return '登出裝置失敗，請稍後再試';
-      ref.invalidate(accountSessionsProvider);
-      showAppNotice(context, '已登出該裝置');
-      return null;
+      final outcome = await verifyAndRevokeSessions(
+        detailContext,
+        ref,
+        target: session.uaSummary ?? '此裝置',
+        confirmLabel: '登出',
+        failureMessage: '登出此裝置失敗，該裝置可能仍保持登入。',
+        revoke: (password) => ref
+            .read(accountRepositoryProvider)
+            .revokeAccountSession(session.sid, password: password),
+        onVerified: () {
+          onVerified();
+          if (mounted) setState(() => _busySessionSid = session.sid);
+        },
+      );
+      if (!mounted) return (revoked: false, error: null);
+      switch (outcome) {
+        case SessionRevokeOutcome.revoked:
+          ref.invalidate(accountSessionsProvider);
+          showAppNotice(context, '已登出該裝置');
+          return (revoked: true, error: null);
+        case SessionRevokeOutcome.setPassword:
+          _leaveTo('/login/forgot');
+        case SessionRevokeOutcome.cancelled:
+          break;
+      }
+      return (revoked: false, error: null);
     } catch (error) {
       final message = _errorMessage(error);
-      if (!mounted) return message;
-      setState(() {
-        _mutationError = message;
-      });
-      return message;
+      if (mounted) setState(() => _mutationError = message);
+      return (revoked: false, error: message);
     } finally {
-      if (mounted) {
-        setState(() {
-          _busySessionSid = null;
-        });
-      }
+      if (mounted) setState(() => _busySessionSid = null);
+    }
+  }
+
+  Future<void> _confirmRevokeOthers() async {
+    final confirmed = await showAppDestructiveConfirm(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '登出其他所有裝置？',
+      message: '目前裝置不受影響。其他登入過的瀏覽器 / 手機都會立即跳回登入畫面。',
+      confirmLabel: '登出全部',
+    );
+    if (confirmed && mounted) await _revokeOthers();
+  }
+
+  Future<void> _revokeOthers() async {
+    if (_verifyingOthers || _revokingOthers) return;
+    setState(() {
+      _verifyingOthers = true;
+      _revokeOthersFailed = false;
+      _mutationError = null;
+    });
+    SessionRevokeOutcome? outcome;
+    try {
+      outcome = await verifyAndRevokeSessions(
+        context,
+        ref,
+        target: '其他所有裝置',
+        confirmLabel: '登出全部',
+        failureMessage: _revokeOthersFailedMessage,
+        revoke: (password) => ref
+            .read(accountSessionsProvider.notifier)
+            .revokeOthers(password: password),
+        onVerified: () => setState(() => _revokingOthers = true),
+      );
+    } on Object {
+      outcome = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _verifyingOthers = false;
+      _revokingOthers = false;
+      _revokeOthersFailed = outcome == null;
+    });
+    if (outcome == SessionRevokeOutcome.revoked) {
+      showAppNotice(context, '已登出其他所有裝置');
+    } else if (outcome == SessionRevokeOutcome.setPassword) {
+      _leaveTo('/login/forgot');
     }
   }
 
@@ -124,6 +240,12 @@ class _SessionsList extends StatelessWidget {
     required this.onRetry,
     required this.onRefresh,
     required this.onRevoke,
+    required this.online,
+    required this.verifyingOthers,
+    required this.revokingOthers,
+    required this.revokeOthersFailed,
+    required this.onRevokeOthers,
+    required this.onRetryRevokeOthers,
     required this.onOpenMyBots,
     required this.onLogout,
   });
@@ -134,12 +256,24 @@ class _SessionsList extends StatelessWidget {
   final String? mutationError;
   final VoidCallback onRetry;
   final Future<void> Function() onRefresh;
-  final Future<String?> Function(String sid) onRevoke;
+  final _RevokeSession onRevoke;
+  final bool online;
+  final bool verifyingOthers;
+  final bool revokingOthers;
+  final bool revokeOthersFailed;
+  final VoidCallback onRevokeOthers;
+  final VoidCallback onRetryRevokeOthers;
   final VoidCallback onOpenMyBots;
   final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
+    final canRevokeOthers =
+        online && !verifyingOthers && !revokingOthers && busySessionSid == null;
+    final others = [
+      for (final session in sessions)
+        if (!session.isCurrent) session,
+    ];
     return RefreshIndicator.adaptive(
       onRefresh: onRefresh,
       child: ListView(
@@ -154,27 +288,112 @@ class _SessionsList extends StatelessWidget {
             _InlineErrorPanel(message: mutationError!, onRetry: onRetry),
             const SizedBox(height: TpSpacing.s4),
           ],
-          if (sessions.isEmpty)
-            const _EmptySessionsState()
-          else
-            TpGroupedSurface(
-              separatorIndent: 0,
-              separatorEndIndent: 0,
-              children: [
-                for (var index = 0; index < sessions.length; index++)
-                  _SessionTile(
-                    session: sessions[index],
-                    isBusy: busySessionSid == sessions[index].sid,
-                    onRevoke: () => onRevoke(sessions[index].sid),
-                  ),
+          if (sessions.isEmpty) const _EmptySessionsState(),
+          for (final (title, group) in [
+            (
+              '目前裝置',
+              [
+                for (final session in sessions)
+                  if (session.isCurrent) session,
               ],
             ),
-          const SizedBox(height: TpSpacing.s4),
-          _SessionsInfoPanel(onOpenMyBots: onOpenMyBots),
-          const SizedBox(height: TpSpacing.s4),
-          _SessionsFooter(onLogout: onLogout),
+            ('其他裝置', others),
+          ])
+            if (group.isNotEmpty)
+              TpFormSection(
+                title: title,
+                footer: group == others ? '登出裝置不會影響已接上的 Bot。' : null,
+                noteKey: const Key('account-sessions-oauth-note'),
+                children: [
+                  for (final session in group)
+                    _SessionTile(
+                      session: session,
+                      isBusy: busySessionSid == session.sid,
+                      enabled: session.isCurrent || !revokingOthers,
+                      onRevoke: onRevoke,
+                    ),
+                ],
+              ),
+          if (others.isNotEmpty) ...[
+            if (revokeOthersFailed) ...[
+              _InlineErrorPanel(
+                message: _revokeOthersFailedMessage,
+                onRetry: canRevokeOthers ? onRetryRevokeOthers : null,
+              ),
+              const SizedBox(height: TpSpacing.s4),
+            ],
+            _RevokeOthersSection(
+              busy: revokingOthers,
+              offline: !online,
+              onTap: canRevokeOthers ? onRevokeOthers : null,
+            ),
+          ],
+          TpFormSection(
+            children: [
+              TpFormRow(
+                key: const Key('account-sessions-my-bots'),
+                label: '前往我的 Bot',
+                onTap: onOpenMyBots,
+              ),
+            ],
+          ),
+          TpFormSection(
+            children: [
+              TpFormRow(
+                key: const Key('account-sessions-logout'),
+                label: '登出此帳號',
+                role: TpFormRowRole.destructive,
+                onTap: onLogout,
+              ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _RevokeOthersSection extends StatelessWidget {
+  const _RevokeOthersSection({
+    required this.busy,
+    required this.offline,
+    required this.onTap,
+  });
+
+  final bool busy;
+  final bool offline;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = busy ? '登出中…' : '登出其他所有裝置';
+    return TpFormSection(
+      footer: offline ? '目前離線，連線後才能登出其他裝置。' : null,
+      children: [
+        Semantics(
+          key: const Key('account-sessions-revoke-others'),
+          container: true,
+          button: true,
+          enabled: onTap != null,
+          liveRegion: busy,
+          label: label,
+          onTap: onTap,
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: onTap,
+            child: TpFormRowLayout(
+              label: label,
+              emphasized: true,
+              enabled: onTap != null,
+              labelColor: onTap == null ? null : scheme.error,
+              trailing: busy
+                  ? TpActivityIndicator(color: scheme.onSurfaceVariant)
+                  : null,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -188,14 +407,15 @@ class _SessionAccountHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s1),
+      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             '帳號',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: TpSpacing.s1),
@@ -212,129 +432,35 @@ class _SessionAccountHeader extends StatelessWidget {
   }
 }
 
-class _SessionsInfoPanel extends StatelessWidget {
-  const _SessionsInfoPanel({required this.onOpenMyBots});
-
-  final VoidCallback onOpenMyBots;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    return Container(
-      key: const Key('account-sessions-oauth-note'),
-      padding: const EdgeInsets.all(TpSpacing.s4),
-      decoration: BoxDecoration(
-        // 說明卡裡有品牌色的連結按鈕；底色用 grouped 那一階，淺色下品牌色對它 4.9:1，
-        // 對最高階填充（#D1D1D6）只有 3.62:1，達不到小字 4.5:1（#544 A5）。
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: const BorderRadius.all(Radius.circular(TpRadius.md)),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            CupertinoIcons.info_circle,
-            color: colorScheme.onSurfaceVariant,
-            size: 20,
-          ),
-          const SizedBox(width: TpSpacing.s3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('第三方工具不受影響', style: theme.textTheme.titleSmall),
-                const SizedBox(height: TpSpacing.s1),
-                Text(
-                  '登出裝置只會移除瀏覽器或手機的登入狀態；接上的 Bot 請到 Bot 分頁的「我的 Bot」管理。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: TpSpacing.s2),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const Key('account-sessions-my-bots'),
-                    onPressed: onOpenMyBots,
-                    icon: const Icon(CupertinoIcons.square_grid_2x2, size: 18),
-                    label: const Text('前往我的 Bot'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SessionsFooter extends StatelessWidget {
-  const _SessionsFooter({required this.onLogout});
-
-  final VoidCallback onLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    return TpGroupedSurface(
-      children: [
-        ListTile(
-          key: const Key('account-sessions-logout'),
-          leading: Icon(
-            CupertinoIcons.square_arrow_right,
-            size: 20,
-            color: colorScheme.error,
-          ),
-          title: Text(
-            '登出此帳號',
-            style: TextStyle(
-              color: colorScheme.error,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          onTap: onLogout,
-        ),
-      ],
-    );
-  }
-}
-
 class _SessionTile extends StatelessWidget {
   const _SessionTile({
     required this.session,
     required this.isBusy,
+    required this.enabled,
     required this.onRevoke,
   });
 
   final AccountSession session;
   final bool isBusy;
-  final Future<String?> Function() onRevoke;
+  final bool enabled;
+  final _RevokeSession onRevoke;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
+    return TpFormRow(
       key: Key('account-session-row-${session.sid}'),
-      onTap: () => _showDetails(context),
-      leading: Icon(
-        session.isCurrent
-            ? CupertinoIcons.device_phone_portrait
-            : CupertinoIcons.device_laptop,
-        size: 22,
-      ),
-      title: Text(session.uaSummary ?? '未知裝置'),
-      subtitle: Text(_subtitle),
-      trailing: session.isCurrent
-          ? const _CurrentSessionChip()
-          : isBusy
-          ? const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+      onTap: () => unawaited(_showDetails(context)),
+      enabled: enabled,
+      emphasized: true,
+      label: session.uaSummary ?? '未知裝置',
+      subtitle: session.lastSeenAt.isEmpty
+          ? '沒有活動時間'
+          : '最近活動：${humanAccountTime(session.lastSeenAt)}',
+      trailing: isBusy
+          ? TpActivityIndicator(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             )
-          : const Icon(CupertinoIcons.chevron_forward, size: 18),
+          : null,
     );
   }
 
@@ -343,99 +469,82 @@ class _SessionTile extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => _SessionDetails(
           session: session,
-          subtitle: _subtitle,
           initiallyBusy: isBusy,
           onRevoke: onRevoke,
         ),
       ),
     );
   }
-
-  String get _subtitle {
-    final parts = <String>[
-      if (session.lastSeenAt.isNotEmpty)
-        '最近活動：${humanAccountTime(session.lastSeenAt)}',
-      if (session.createdAt.isNotEmpty)
-        '首次登入：${humanAccountTime(session.createdAt)}',
-    ];
-    return parts.isEmpty ? '沒有活動時間' : parts.join('\n');
-  }
 }
 
-class _SessionDetails extends StatefulWidget {
+class _SessionDetails extends ConsumerStatefulWidget {
   const _SessionDetails({
     required this.session,
-    required this.subtitle,
     required this.initiallyBusy,
     required this.onRevoke,
   });
 
   final AccountSession session;
-  final String subtitle;
   final bool initiallyBusy;
-  final Future<String?> Function() onRevoke;
+  final _RevokeSession onRevoke;
 
   @override
-  State<_SessionDetails> createState() => _SessionDetailsState();
+  ConsumerState<_SessionDetails> createState() => _SessionDetailsState();
 }
 
-class _SessionDetailsState extends State<_SessionDetails> {
+class _SessionDetailsState extends ConsumerState<_SessionDetails> {
   late bool _isBusy = widget.initiallyBusy;
+  bool _verifying = false;
   String? _errorText;
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
+    final online = ref.watch(deviceOnlineProvider);
+    final canRevoke = online && !_verifying && !_isBusy;
     return Scaffold(
       key: const ValueKey('account-session-details'),
       appBar: const TpAppBar(role: TpAppBarRole.detail, title: Text('裝置詳情')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          TpSpacing.s5,
-          TpSpacing.s2,
-          TpSpacing.s5,
-          TpSpacing.s5,
-        ),
+        padding: const EdgeInsets.all(TpSpacing.s4),
         children: [
-          Text(
-            session.uaSummary ?? '未知裝置',
-            style: Theme.of(context).textTheme.titleLarge,
+          TpFormSection(
+            children: [
+              TpFormRow(label: '裝置', value: session.uaSummary ?? '未知裝置'),
+              for (final (label, time) in [
+                ('最近活動', session.lastSeenAt),
+                ('首次登入', session.createdAt),
+              ])
+                if (time.isNotEmpty)
+                  TpFormRow(label: label, value: humanAccountTime(time)),
+              if (session.ipHashPrefix case final prefix?)
+                TpFormRow(label: '安全識別碼', value: prefix),
+            ],
           ),
-          const SizedBox(height: TpSpacing.s3),
-          Text(widget.subtitle),
-          if (session.ipHashPrefix != null) ...[
-            const SizedBox(height: TpSpacing.s2),
-            Text(
-              '安全識別碼：${session.ipHashPrefix}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
           if (!session.isCurrent) ...[
             if (_errorText != null) ...[
-              const SizedBox(height: TpSpacing.s4),
               _InlineErrorPanel(
                 message: _errorText!,
-                onRetry: () => unawaited(_confirmRevoke()),
+                onRetry: canRevoke ? () => unawaited(_confirmRevoke()) : null,
               ),
+              const SizedBox(height: TpSpacing.s4),
             ],
-            const SizedBox(height: TpSpacing.s5),
-            FilledButton.icon(
-              key: Key('account-session-revoke-${session.sid}'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(TpSpacing.tapMin),
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
-              onPressed: _isBusy ? null : _confirmRevoke,
-              icon: _isBusy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    )
-                  : const Icon(CupertinoIcons.square_arrow_right),
-              label: const Text('登出此裝置'),
+            TpFormSection(
+              footer: online ? null : revokeOfflineMessage,
+              children: [
+                TpFormRow(
+                  key: Key('account-session-revoke-${session.sid}'),
+                  label: '登出此裝置',
+                  role: TpFormRowRole.destructive,
+                  enabled: canRevoke,
+                  onTap: () => unawaited(_confirmRevoke()),
+                  trailing: _isBusy
+                      ? TpActivityIndicator(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        )
+                      : null,
+                ),
+              ],
             ),
           ],
         ],
@@ -454,41 +563,19 @@ class _SessionDetailsState extends State<_SessionDetails> {
     );
     if (!confirmed || !mounted) return;
     setState(() {
-      _isBusy = true;
+      _verifying = true;
       _errorText = null;
     });
-    final error = await widget.onRevoke();
+    final result = await widget.onRevoke(context, widget.session, () {
+      if (mounted) setState(() => _isBusy = true);
+    });
     if (!mounted) return;
     setState(() {
+      _verifying = false;
       _isBusy = false;
-      _errorText = error;
+      _errorText = result.error;
     });
-    if (error == null) await Navigator.of(context).maybePop();
-  }
-}
-
-class _CurrentSessionChip extends StatelessWidget {
-  const _CurrentSessionChip();
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: TpSpacing.s2,
-        vertical: TpSpacing.s1,
-      ),
-      decoration: ShapeDecoration(
-        color: colorScheme.primaryContainer,
-        shape: const StadiumBorder(),
-      ),
-      child: Text(
-        '目前裝置',
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: colorScheme.onPrimaryContainer,
-        ),
-      ),
-    );
+    if (result.revoked) await Navigator.of(context).maybePop();
   }
 }
 
@@ -510,7 +597,7 @@ class _InlineErrorPanel extends StatelessWidget {
   const _InlineErrorPanel({required this.message, required this.onRetry});
 
   final String message;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {

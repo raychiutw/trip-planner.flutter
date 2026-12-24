@@ -12,6 +12,7 @@ import 'cache_keys.dart';
 import 'cache_store.dart';
 import 'flush_policy.dart';
 import 'offline_op.dart';
+import 'optimistic_patchers.dart' show snakeToCamel;
 import 'rebase_merge.dart';
 
 /// 引擎與 transport 之間的 seam：同參數送一次請求，不讀寫或淘汰快取；
@@ -584,6 +585,45 @@ class OfflineSyncEngine {
   /// 衝突解決:採用 server 版本 → 丟棄離線改動(純本機,不會失敗)。
   Future<void> resolveConflictKeepTheirs(ConflictRecord c) =>
       _store.removeConflict(c.id);
+
+  /// 衝突解決：衝突的欄位採用對方的，只有我改到的欄位照樣送出；沒有這種欄位時等同
+  /// [resolveConflictKeepTheirs]。
+  Future<void> resolveConflictMergeTheirs(ConflictRecord c) {
+    final fields = autoMergedFields(c).toSet();
+    if (fields.isEmpty) return resolveConflictKeepTheirs(c);
+    Object? only(Object? body) => body is! Map
+        ? body
+        : <String, dynamic>{
+            for (final e in body.entries)
+              if (e.key == 'expectedVersion' ||
+                  fields.contains(snakeToCamel(e.key as String)))
+                e.key as String: e.value,
+          };
+    return resolveConflictKeepOurs(
+      ConflictRecord(
+        id: c.id,
+        method: c.method,
+        type: c.type,
+        path: c.path,
+        body: only(c.body),
+        args: {
+          ...c.args,
+          if (c.args['body'] case final Map<dynamic, dynamic> body)
+            'body': only(body),
+        },
+        cacheKey: c.cacheKey,
+        ours: {
+          for (final e in c.ours.entries)
+            if (fields.contains(e.key)) e.key: e.value,
+        },
+        theirs: c.theirs,
+        newVersion: c.newVersion,
+        conflictFields: const [],
+        createdAt: c.createdAt,
+        base: c.base,
+      ),
+    );
+  }
 
   /// ConflictRecord → QueuedMutation(重新 rebase / 入佇列用)。
   /// base 沿用原始離線 base,讓重新 rebase 的 dirty 判斷正確(只比對/重送使用者

@@ -6,12 +6,11 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/adaptive.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_action_item.dart';
-import 'package:tripline/ui/tp_app_bar.dart';
 
 void main() {
   Widget host(TargetPlatform platform, void Function(BuildContext) onTap) {
@@ -28,236 +27,7 @@ void main() {
     );
   }
 
-  testWidgets('iOS 日期選擇器沿用 locale 並停用範圍外日期', (tester) async {
-    const locale = Locale('zh', 'TW');
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: locale,
-        supportedLocales: const [locale],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: ThemeData(platform: TargetPlatform.iOS),
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => unawaited(
-                showAppDatePicker(
-                  context,
-                  initialDate: DateTime(2026, 4, 24),
-                  firstDate: DateTime(2026, 4, 23),
-                  lastDate: DateTime(2026, 4, 25),
-                ),
-              ),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-
-    final picker = tester.widget<CalendarDatePicker>(
-      find.byType(CalendarDatePicker),
-    );
-    expect(picker.initialDate, DateTime(2026, 4, 24));
-    expect(picker.firstDate, DateTime(2026, 4, 23));
-    expect(picker.lastDate, DateTime(2026, 4, 25));
-    expect(
-      Localizations.localeOf(tester.element(find.byType(CalendarDatePicker))),
-      locale,
-    );
-  });
-
-  testWidgets('iOS 日期選擇器取消不回寫，完成才回傳選取日期', (tester) async {
-    late Future<DateTime?> result;
-    await tester.pumpWidget(
-      host(TargetPlatform.iOS, (context) {
-        result = showAppDatePicker(
-          context,
-          initialDate: DateTime(2026, 4, 24),
-          firstDate: DateTime(2026, 4, 23),
-          lastDate: DateTime(2026, 4, 25),
-        );
-      }),
-    );
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('取消').last);
-    await tester.pumpAndSettle();
-    expect(await result, isNull);
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    tester
-        .widget<CalendarDatePicker>(find.byType(CalendarDatePicker))
-        .onDateChanged(DateTime(2026, 4, 25));
-    expect(find.text('完成'), findsNothing, reason: '日期選擇器頂列確認改打勾圖示（#1877）');
-    await tester.tap(find.bySemanticsLabel('完成'));
-    await tester.pumpAndSettle();
-    expect(await result, DateTime(2026, 4, 25));
-  });
-
-  // A16：彈出層高度固定時，最後一週會被下緣裁掉。2026/11 是 5 週，2026/8 是 6 週。
-  // 用正式主題、zh_TW 與 iPhone 的底部安全區（34pt）重現場景條件。
-  for (final (month, lastDay) in [(11, 30), (8, 31)]) {
-    testWidgets('日期選擇器 2026/$month 的最後一週完整落在彈出層內', (tester) async {
-      tester.view.physicalSize = const Size(1206, 2622);
-      tester.view.devicePixelRatio = 3;
-      tester.view.padding = const FakeViewPadding(bottom: 102);
-      tester.view.viewPadding = const FakeViewPadding(bottom: 102);
-      addTearDown(tester.view.reset);
-      const locale = Locale('zh', 'TW');
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: locale,
-          supportedLocales: const [locale],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: AppTheme.light().copyWith(platform: TargetPlatform.iOS),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => unawaited(
-                  showAppDatePicker(
-                    context,
-                    initialDate: DateTime(2026, month, 15),
-                    firstDate: DateTime(2026, 1, 1),
-                    lastDate: DateTime(2026, 12, 31),
-                  ),
-                ),
-                child: const Text('open'),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-
-      // 彈出層（Material）下緣在螢幕底；最後一週的日期不能落進底部安全區，
-      // 也不能超出月曆自己的範圍（被固定高度擠壓時會）。
-      const bottomSafeArea = 102 / 3;
-      final popup = tester.getRect(
-        find
-            .ancestor(
-              of: find.byType(CalendarDatePicker),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      final day = tester.getRect(
-        find.descendant(
-          of: find.byType(CalendarDatePicker),
-          matching: find.text('$lastDay'),
-        ),
-      );
-      expect(day.bottom, lessThanOrEqualTo(popup.bottom - bottomSafeArea));
-      // 月曆分到的高度要不小於它需要的高度。「需要」由 CalendarDatePicker 自己的
-      // render 回答（intrinsic），不是實作端寫的數字；這是唯一擋得住「彈出層固定高度」
-      // 退化的斷言（還原成固定 410pt 時為 362 < 388 轉紅，下面兩條位置斷言則不會）。
-      final picker = tester.renderObject<RenderBox>(
-        find.byType(CalendarDatePicker),
-      );
-      expect(
-        picker.size.height,
-        greaterThanOrEqualTo(picker.getMaxIntrinsicHeight(picker.size.width)),
-      );
-      // 月曆分到的高度要裝得下自己的日期格；被固定高度擠壓時日期格會超出月曆範圍。
-      expect(
-        day.bottom,
-        lessThanOrEqualTo(
-          tester.getRect(find.byType(CalendarDatePicker)).bottom,
-        ),
-      );
-    });
-  }
-
-  testWidgets('Android 日期也使用同一個 calendar sheet', (tester) async {
-    await tester.pumpWidget(
-      host(TargetPlatform.android, (context) {
-        unawaited(
-          showAppDatePicker(
-            context,
-            initialDate: DateTime(2026, 4, 24),
-            firstDate: DateTime(2026, 4, 23),
-            lastDate: DateTime(2026, 4, 25),
-          ),
-        );
-      }),
-    );
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CalendarDatePicker), findsOneWidget);
-    expect(find.byType(CupertinoDatePicker), findsNothing);
-    expect(find.byType(DatePickerDialog), findsNothing);
-  });
-
-  testWidgets('iOS 沒滾動就完成，回傳原值不被五分鐘量化；取消不回寫', (tester) async {
-    late Future<TimeOfDay?> result;
-    await tester.pumpWidget(
-      host(TargetPlatform.iOS, (context) {
-        result = showAppTimePicker(
-          context,
-          initialTime: const TimeOfDay(hour: 10, minute: 7),
-        );
-      }),
-    );
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    final picker = tester.widget<CupertinoDatePicker>(
-      find.byType(CupertinoDatePicker),
-    );
-    // 輪盤位置仍要 round（minuteInterval 的 assert 要求），但沒滾動不得回寫。
-    expect(picker.initialDateTime, DateTime(2000, 1, 1, 10, 5));
-    await tester.tap(find.bySemanticsLabel('完成'));
-    await tester.pumpAndSettle();
-    expect(await result, const TimeOfDay(hour: 10, minute: 7));
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('取消').last);
-    await tester.pumpAndSettle();
-    expect(await result, isNull);
-  });
-
-  testWidgets('Android 也使用五分鐘 wheel，完成回傳所見值且取消不回寫', (tester) async {
-    late Future<TimeOfDay?> result;
-    await tester.pumpWidget(
-      host(TargetPlatform.android, (context) {
-        result = showAppTimePicker(
-          context,
-          initialTime: const TimeOfDay(hour: 10, minute: 7),
-        );
-      }),
-    );
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    final picker = tester.widget<CupertinoDatePicker>(
-      find.byType(CupertinoDatePicker),
-    );
-    expect(picker.minuteInterval, 5);
-    expect(picker.initialDateTime, DateTime(2000, 1, 1, 10, 5));
-    picker.onDateTimeChanged(DateTime(2000, 1, 1, 10, 10));
-    await tester.tap(find.bySemanticsLabel('完成'));
-    await tester.pumpAndSettle();
-
-    expect(await result, const TimeOfDay(hour: 10, minute: 10));
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('取消').last);
-    await tester.pumpAndSettle();
-    expect(await result, isNull);
-  });
-
-  testWidgets('iOS → CupertinoAlertDialog + 破壞性 action;確認回傳 true', (
-    tester,
-  ) async {
+  testWidgets('iOS → TpAlertDialog + 破壞性 action;確認回傳 true', (tester) async {
     late Future<bool> future;
     await tester.pumpWidget(
       host(TargetPlatform.iOS, (context) {
@@ -273,7 +43,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     final actions = tester
         .widgetList<CupertinoDialogAction>(find.byType(CupertinoDialogAction))
@@ -303,7 +73,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     final actions = tester
         .widgetList<CupertinoDialogAction>(find.byType(CupertinoDialogAction))
         .toList();
@@ -311,7 +81,7 @@ void main() {
     expect(actions.last.isDestructiveAction, isTrue);
   });
 
-  testWidgets('Android → CupertinoAlertDialog;取消回傳 false', (tester) async {
+  testWidgets('Android → TpAlertDialog;取消回傳 false', (tester) async {
     late Future<bool> future;
     await tester.pumpWidget(
       host(TargetPlatform.android, (context) {
@@ -321,7 +91,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
 
     await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
@@ -401,8 +171,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpActionSheet), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsNothing);
       expect(find.text('刪除停留點'), findsOneWidget);
       expect(find.textContaining('相關交通時間將重新計算'), findsOneWidget);
 
@@ -536,7 +306,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // 先確認放大真的傳到了 sheet —— 否則下面的「不捲動」是恆真的假綠燈。
-        final sheet = find.byType(CupertinoActionSheet);
+        final sheet = find.byType(TpActionSheet);
         expect(tester.getSize(sheet).height, greaterThan(300));
 
         final scrollables = find.descendant(
@@ -591,8 +361,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
-      expect(find.byType(CupertinoActionSheet), findsNothing);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsNothing);
 
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
       await tester.pumpAndSettle();
@@ -600,8 +370,8 @@ void main() {
     });
 
     for (final (name, theme, brightness, literal) in [
-      ('Light', AppTheme.light(), Brightness.light, 0xFFD70015),
-      ('Dark', AppTheme.dark(), Brightness.dark, 0xFFFF6961),
+      ('Light', AppTheme.light(), Brightness.light, 0xFFB3261E),
+      ('Dark', AppTheme.dark(), Brightness.dark, 0xFFFF8A7A),
     ]) {
       testWidgets('alert 的破壞性動作畫出 $name Tripline 破壞性紅（#551）', (tester) async {
         await tester.pumpWidget(
@@ -646,8 +416,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsNothing);
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsNothing);
+      expect(find.byType(TpAlertDialog), findsOneWidget);
 
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
       await tester.pumpAndSettle();
@@ -666,12 +436,12 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpActionSheet), findsOneWidget);
+      expect(find.byType(TpAlertDialog), findsNothing);
     });
   });
 
-  testWidgets('iOS → CupertinoActionSheet;選破壞性動作回傳其值', (tester) async {
+  testWidgets('iOS → TpActionSheet;選破壞性動作回傳其值', (tester) async {
     late Future<String?> future;
     await tester.pumpWidget(
       host(TargetPlatform.iOS, (context) {
@@ -692,13 +462,13 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '刪除'));
     await tester.pumpAndSettle();
     expect(await future, 'delete');
   });
 
-  testWidgets('Android → CupertinoActionSheet;取消回傳 null', (tester) async {
+  testWidgets('Android → TpActionSheet;取消回傳 null', (tester) async {
     late Future<String?> future;
     await tester.pumpWidget(
       host(TargetPlatform.android, (context) {
@@ -713,7 +483,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     await tester.tap(find.widgetWithText(CupertinoActionSheetAction, '取消'));
     await tester.pumpAndSettle();
@@ -743,7 +513,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     final disabledAction = find.widgetWithText(
       CupertinoActionSheetAction,
       '刪除',
@@ -860,7 +630,7 @@ void main() {
     await tester.tap(find.text('暫不可用'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    expect(find.byType(TpActionSheet), findsOneWidget);
     expect(completed, isFalse);
   });
 
@@ -967,7 +737,7 @@ void main() {
     await tester.tap(find.text('close twice'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
   });
 
   Widget searchHost(TargetPlatform platform, TextEditingController controller) {
@@ -1071,77 +841,152 @@ void main() {
     expect(changes, isEmpty);
   });
 
-  group('選擇器頂列與月曆（#744）', () {
-    void useStatusBar(WidgetTester tester) {
-      tester.view.physicalSize = const Size(402, 874);
-      tester.view.devicePixelRatio = 1;
-      tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
-      tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
-      addTearDown(tester.view.reset);
-    }
+  group('搜尋欄（#755）', () {
+    late TextEditingController controller;
+    late List<String> changes;
+    final field = find.byKey(const ValueKey('search'));
+    final end = find.byTooltip('結束搜尋');
 
-    Future<void> open(
-      WidgetTester tester,
-      void Function(BuildContext) onTap,
-    ) async {
+    Future<void> pumpSearch(WidgetTester tester, {double textScale = 1}) async {
+      controller = TextEditingController();
+      changes = [];
+      addTearDown(controller.dispose);
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.light().copyWith(platform: TargetPlatform.iOS),
+          theme: AppTheme.light(),
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+            minScaleFactor: textScale,
+            maxScaleFactor: textScale,
+            child: AppKeyboardDismissRegion(child: child!),
+          ),
           home: Scaffold(
-            body: Center(
-              child: Builder(
-                builder: (context) => TextButton(
-                  onPressed: () => onTap(context),
-                  child: const Text('open'),
+            body: ListView(
+              children: [
+                AppSearchField(
+                  fieldKey: const ValueKey('search'),
+                  controller: controller,
+                  placeholder: '搜尋行程',
+                  onChanged: changes.add,
+                  trailing: const Text('篩選'),
                 ),
-              ),
+                const SizedBox(height: 40, child: Text('旁邊')),
+                const SizedBox(height: 2000),
+              ],
             ),
           ),
         ),
       );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
     }
 
-    void openDate(BuildContext context) => unawaited(
-      showAppDatePicker(
-        context,
-        initialDate: DateTime(2026, 11, 15),
-        firstDate: DateTime(2026, 1, 1),
-        lastDate: DateTime(2026, 12, 31),
-      ),
+    Finder clear(WidgetTester tester) => find.bySemanticsLabel(
+      CupertinoLocalizations.of(tester.element(field)).clearButtonLabel,
     );
 
-    testWidgets('有狀態列時，星期列仍緊接在月份列下方', (tester) async {
-      useStatusBar(tester);
-      await open(tester, openDate);
+    testWidgets('44pt 灰底膠囊，有文字才有清除鈕', (tester) async {
+      await pumpSearch(tester);
 
-      final month = tester.getRect(find.text('November 2026'));
-      final weekday = tester.getRect(find.text('W'));
-      expect(weekday.top, greaterThan(month.bottom));
-      expect(weekday.top - month.bottom, lessThan(44));
+      expect(tester.getSize(field).height, 44);
+      final surface = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(of: field, matching: find.byType(DecoratedBox)),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.color != null);
+      expect(surface.color, AppTheme.light().colorScheme.surfaceContainerHigh);
+      expect(
+        surface.borderRadius!.resolve(TextDirection.ltr).topLeft.x,
+        greaterThanOrEqualTo(22),
+      );
+      expect(clear(tester), findsNothing);
+      expect(
+        tester.getCenter(find.text('搜尋行程')).dy,
+        closeTo(tester.getCenter(field).dy, 1),
+      );
+      expect(
+        tester.getCenter(find.byIcon(CupertinoIcons.search)).dy,
+        closeTo(tester.getCenter(field).dy, 1),
+      );
+
+      await tester.enterText(field, '沖繩');
+      await tester.pumpAndSettle();
+      expect(clear(tester), findsOneWidget);
+      expect(tester.getSize(field).height, 44);
     });
 
-    for (final (name, onTap) in <(String, void Function(BuildContext))>[
-      ('日期', openDate),
-      (
-        '時間',
-        (context) => unawaited(
-          showAppTimePicker(
-            context,
-            initialTime: const TimeOfDay(hour: 10, minute: 0),
-          ),
-        ),
-      ),
-    ]) {
-      testWidgets('$name選擇器的「取消」與打勾鈕離左右緣一樣遠', (tester) async {
-        useStatusBar(tester);
-        await open(tester, onTap);
+    testWidgets('大字級會跟著長高，不裁掉文字', (tester) async {
+      await pumpSearch(tester, textScale: 3);
+      expect(tester.getSize(field).height, greaterThan(44));
+      expect(tester.getSize(find.byIcon(CupertinoIcons.search)).height, 20);
+      expect(tester.takeException(), isNull);
+    });
 
-        final cancel = tester.getRect(find.text('取消'));
-        final done = tester.getRect(find.byType(TpToolbarDoneButton));
-        expect(cancel.left, greaterThanOrEqualTo(16));
-        expect(402 - done.right, moreOrLessEquals(cancel.left));
+    testWidgets('清除只清文字，仍在搜尋中', (tester) async {
+      await pumpSearch(tester);
+      await tester.tap(field);
+      await tester.enterText(field, '沖繩');
+      await tester.pumpAndSettle();
+      await tester.tap(clear(tester));
+      await tester.pumpAndSettle();
+
+      expect(controller.text, isEmpty);
+      expect(changes, ['沖繩', '']);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(end, findsOneWidget);
+    });
+
+    testWidgets('聚焦時 ✕ 取代篩選鈕，按了清空並離開搜尋', (tester) async {
+      await pumpSearch(tester);
+      expect(end, findsNothing);
+      expect(find.text('篩選'), findsOneWidget);
+      final below = tester.getTopLeft(find.text('旁邊'));
+
+      await tester.tap(field);
+      await tester.enterText(field, '沖繩');
+      await tester.pumpAndSettle();
+      expect(end, findsOneWidget);
+      expect(tester.getSize(end), const Size(44, 44));
+      expect(
+        tester.getTopLeft(find.text('旁邊')),
+        below,
+        reason: '✕ 出現時底下的內容不能跳動',
+      );
+      expect(find.text('篩選'), findsNothing);
+      expect(
+        tester.getRect(end).left,
+        greaterThan(tester.getRect(field).right),
+      );
+
+      await tester.tap(end);
+      await tester.pumpAndSettle();
+      expect(controller.text, isEmpty);
+      expect(changes, ['沖繩', '']);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(end, findsNothing);
+      expect(find.text('篩選'), findsOneWidget);
+    });
+
+    for (final (name, dismiss)
+        in <(String, Future<void> Function(WidgetTester))>[
+          ('點旁邊', (tester) => tester.tap(find.text('旁邊'))),
+          (
+            '拖曳清單',
+            (tester) => tester.drag(find.text('旁邊'), const Offset(0, -30)),
+          ),
+        ]) {
+      testWidgets('$name只收鍵盤，保留文字', (tester) async {
+        await pumpSearch(tester);
+        await tester.tap(field);
+        await tester.enterText(field, '沖繩');
+        await tester.pumpAndSettle();
+        await dismiss(tester);
+        await tester.pumpAndSettle();
+
+        expect(tester.testTextInput.isVisible, isFalse);
+        expect(controller.text, '沖繩');
+        expect(changes, ['沖繩']);
+        expect(end, findsNothing);
+        expect(clear(tester), findsOneWidget);
       });
     }
   });

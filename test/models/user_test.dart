@@ -47,6 +47,33 @@ void main() {
     });
   });
 
+  group('AccountStats.fromJson', () {
+    test('欄位缺漏或為 null 時是 0，不拋例外', () {
+      final empty = AccountStats.fromJson(const {});
+      expect(
+        (empty.tripCount, empty.totalDays, empty.collaboratorCount),
+        (0, 0, 0),
+      );
+      final partial = AccountStats.fromJson(const {
+        'tripCount': 3,
+        'totalDays': null,
+      });
+      expect((partial.tripCount, partial.totalDays), (3, 0));
+    });
+
+    test('數字可以是 int 或 double', () {
+      final stats = AccountStats.fromJson(const {
+        'tripCount': 3.0,
+        'totalDays': 10,
+        'collaboratorCount': 4.0,
+      });
+      expect(
+        (stats.tripCount, stats.totalDays, stats.collaboratorCount),
+        (3, 10, 4),
+      );
+    });
+  });
+
   group('AccountNotificationPreferences.fromJson', () {
     test('解析 camelCase 欄位', () {
       final prefs = AccountNotificationPreferences.fromJson({

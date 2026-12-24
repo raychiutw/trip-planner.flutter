@@ -23,12 +23,15 @@ import 'package:tripline/features/trips/edit/edit_trip_controller.dart';
 import 'package:tripline/features/trips/edit/edit_trip_screen.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/destination_input.dart';
+import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/expense_settings.dart';
+import 'package:tripline/models/segment.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_more_menu.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
-import 'package:tripline/ui/tp_settings_group.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 class _MockTripRepo extends Mock implements TripRepository {}
 
@@ -109,14 +112,9 @@ void main() {
       () => expenseRepo.fetchSettings(any()),
     ).thenAnswer((_) async => _settings());
     when(() => tripRepo.fetchTrip(any())).thenAnswer((_) async => _trip);
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => _days);
     when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => _days);
-    when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async => _days);
     when(
       () => tripRepo.updateTrip(
@@ -173,6 +171,19 @@ void main() {
     );
   }
 
+  Future<void> openStep(WidgetTester tester, String key) async {
+    final row = find.byKey(ValueKey(key));
+    await tester.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+  }
+
   Widget buildSheetApp() => ProviderScope(
     overrides: [
       tripRepositoryProvider.overrideWithValue(tripRepo),
@@ -184,7 +195,7 @@ void main() {
       home: Builder(
         builder: (context) => Scaffold(
           body: FilledButton(
-            onPressed: () => showAppScreenSheet<void>(
+            onPressed: () => showAppTaskSheet<void>(
               context,
               builder: (_) => const EditTripScreen(tripId: 'okinawa'),
             ),
@@ -211,42 +222,76 @@ void main() {
     expect(find.textContaining('取消不會還原'), findsNothing);
   });
 
-  testWidgets('未發布的行程沒有發布開關（app 不提供公開上線，分享走分享連結）', (tester) async {
-    when(() => tripRepo.fetchTrip(any())).thenAnswer(
-      (_) async => const Trip(
-        id: 'okinawa',
-        name: 'Okinawa',
-        title: '原標題',
-        description: '原描述',
-        lang: 'zh-TW',
-        dayCount: 5,
-        startDate: '2026-04-23',
-        endDate: '2026-04-27',
-        destinations: [TripDestination(name: '那霸', lat: 26.2, lng: 127.6)],
-      ),
-    );
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
+  group('發布（#754）', () {
+    const publishNote = '公開後，任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。';
 
-    // 先捲到底，避免開關在畫面外沒被建出來而假綠。
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('edit-lang')), findsOneWidget);
-    expect(find.byKey(const ValueKey('edit-published')), findsNothing);
-    expect(find.textContaining('知道網址'), findsNothing);
-  });
+    Future<Finder> openDraft(WidgetTester tester) async {
+      when(() => tripRepo.fetchTrip(any())).thenAnswer(
+        (_) async => const Trip(id: 'okinawa', name: 'Okinawa', title: '原標題'),
+      );
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('edit-published'));
+      await tester.scrollUntilVisible(
+        toggle,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      return toggle;
+    }
 
-  testWidgets('已發布的行程保留開關以便關閉，並說明任何知道網址的人都看得到', (tester) async {
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-published')),
-      100,
-      scrollable: find.byType(Scrollable).first,
-    );
+    bool isOn(WidgetTester tester, Finder toggle) =>
+        tester.widget<SwitchListTile>(toggle).value;
 
-    expect(find.byKey(const ValueKey('edit-published')), findsOneWidget);
-    expect(find.textContaining('知道網址'), findsOneWidget);
+    testWidgets('草稿也有開關；開啟前說明會公開什麼，確認後才送出', (tester) async {
+      final toggle = await openDraft(tester);
+      expect(isOn(tester, toggle), isFalse);
+      expect(find.textContaining('目前只有旅伴看得到'), findsOneWidget);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text(publishNote), findsOneWidget);
+      expect(isOn(tester, toggle), isFalse);
+      verifyNever(() => tripRepo.updateTrip('okinawa', published: 1));
+
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '公開'));
+      await tester.pumpAndSettle();
+      verify(() => tripRepo.updateTrip('okinawa', published: 1)).called(1);
+      expect(isOn(tester, toggle), isTrue);
+    });
+
+    testWidgets('在確認框取消後仍是草稿，什麼都沒送出', (tester) async {
+      final toggle = await openDraft(tester);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '取消'));
+      await tester.pumpAndSettle();
+
+      expect(isOn(tester, toggle), isFalse);
+      verifyNever(() => tripRepo.updateTrip('okinawa', published: 1));
+    });
+
+    testWidgets('關閉發布不必確認', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('edit-published'));
+      await tester.scrollUntilVisible(
+        toggle,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CupertinoDialogAction), findsNothing);
+      verify(() => tripRepo.updateTrip('okinawa', published: 0)).called(1);
+      expect(isOn(tester, toggle), isFalse);
+    });
   });
 
   testWidgets('載入失敗顯示可重試錯誤頁，不渲染表單與完成鈕，重試成功後出現表單', (tester) async {
@@ -313,14 +358,15 @@ void main() {
     ),
   );
 
-  testWidgets('行程標題欄位在目的地上方', (tester) async {
+  testWidgets('行程標題欄位在目的地上方，讀屏念得出欄位名稱', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    final titleTop = tester.getTopLeft(find.text('行程標題')).dy;
+    final titleTop = tester.getTopLeft(find.text('原標題')).dy;
     final destinationTop = tester.getTopLeft(find.text('目的地')).dy;
 
     expect(titleTop, lessThan(destinationTop));
+    expect(find.bySemanticsLabel('行程名稱'), findsOneWidget);
   });
 
   testWidgets('標題打字中不送出，失焦才送出 updateTrip(title)', (tester) async {
@@ -411,7 +457,8 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(CupertinoIcons.xmark).first); // 移除「那霸」
+    await openStep(tester, 'edit-destinations');
+    await tester.tap(find.byTooltip('移除那霸'));
     await tester.pumpAndSettle();
 
     verify(() => tripRepo.updateTrip('okinawa', destinations: [])).called(1);
@@ -499,10 +546,10 @@ void main() {
 
       expect(find.text('保留這個標題'), findsOneWidget);
       expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
-      // 錯誤就在標題欄位下方，而不是頁面最底。
+      // 錯誤就在標題所在的卡片下方，而不是頁面最底。
       expect(
         tester.getTopLeft(find.text('儲存失敗，請稍後再試')).dy,
-        lessThan(tester.getTopLeft(find.text('目的地')).dy),
+        lessThan(tester.getTopLeft(find.text('日期')).dy),
       );
       // 只有失敗的欄位有重試；描述沒有被送過，不顯示。
       expect(find.byKey(const ValueKey('edit-retry-title')), findsOneWidget);
@@ -528,7 +575,7 @@ void main() {
           description: any(named: 'description'),
         ),
       ).thenAnswer((_) async => throw Exception('暫時無法連線'));
-      tester.view.physicalSize = const Size(800, 6000);
+      tester.view.physicalSize = const Size(500, 6000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await openSheet(tester);
@@ -580,7 +627,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('有變更尚未送出'), findsOneWidget);
-      expect(find.textContaining('標題'), findsWidgets);
+      expect(find.textContaining('行程名稱還沒有送出成功'), findsOneWidget);
       expect(find.byType(EditTripScreen), findsOneWidget);
 
       await tester.tap(find.widgetWithText(CupertinoDialogAction, '放棄變更'));
@@ -620,11 +667,11 @@ void main() {
       await blur(tester);
 
       verifyNoUpdate();
-      expect(find.text('標題不能是空白'), findsOneWidget);
+      expect(find.text('行程名稱不能是空白'), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('edit-title')), '有字了');
       await tester.pump();
-      expect(find.text('標題不能是空白'), findsNothing);
+      expect(find.text('行程名稱不能是空白'), findsNothing);
     });
 
     testWidgets('標題只有空白也視為空白', (tester) async {
@@ -634,7 +681,7 @@ void main() {
       await blur(tester);
 
       verifyNoUpdate();
-      expect(find.text('標題不能是空白'), findsOneWidget);
+      expect(find.text('行程名稱不能是空白'), findsOneWidget);
     });
 
     testWidgets('標題清空時按「完成」：不送標題、直接關閉', (tester) async {
@@ -682,64 +729,366 @@ void main() {
     });
   });
 
-  testWidgets('平移出發日期 → shiftDays 並更新日期摘要', (tester) async {
+  Finder confirmDelete(int dayNum) =>
+      find.widgetWithText(CupertinoDialogAction, '刪除 Day $dayNum');
+
+  Future<void> askDeleteDay3(WidgetTester tester) async {
+    final menu = find.byKey(const ValueKey('edit-day-menu-3'));
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('天數清單顯示名稱、日期、停留點數與距離；沒有距離就不寫', (tester) async {
+    TimelineEntry stop(int id, {int? distanceM}) => TimelineEntry(
+      id: id,
+      sortOrder: id,
+      title: '停留點',
+      version: 1,
+      travel: distanceM == null
+          ? null
+          : Travel(type: 'driving', distanceM: distanceM),
+    );
+    when(() => tripRepo.fetchDays(any())).thenAnswer(
+      (_) async => [
+        TripDay(
+          id: 11,
+          dayNum: 1,
+          date: '2026-07-01',
+          label: '那霸市區',
+          version: 1,
+          timeline: [
+            stop(1, distanceM: 12400),
+            stop(2, distanceM: 4700),
+            stop(3),
+          ],
+        ),
+        TripDay(
+          id: 12,
+          dayNum: 2,
+          date: '2026-07-02',
+          version: 1,
+          timeline: [stop(4), stop(5)],
+        ),
+        const TripDay(id: 13, dayNum: 3, date: '2026-07-03', version: 1),
+      ],
+    );
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const ValueKey('edit-add-day-end')));
+
+    TpFormRow day(int n) =>
+        tester.widget<TpFormRow>(find.byKey(ValueKey('edit-day-$n')));
+    expect(day(1).label, '那霸市區');
+    expect(day(1).subtitle, '7/1（三）· 3 個停留點 · 17\u00a0km');
+    expect(day(2).label, '7/2（四）');
+    expect(day(2).subtitle, '2 個停留點');
+    expect(day(3).subtitle, '沒有停留點');
+    expect(find.text('共 3 天'), findsOneWidget);
+  });
+
+  testWidgets('每日距離與時間軸相同：以交通段為準', (tester) async {
+    const timeline = [
+      TimelineEntry(
+        id: 1,
+        sortOrder: 0,
+        title: '首里城',
+        version: 1,
+        travel: Travel(type: 'driving', distanceM: 2000),
+      ),
+      TimelineEntry(id: 2, sortOrder: 1, title: '波上宮', version: 1),
+    ];
+    const segments = [
+      TripSegment(
+        id: 5,
+        fromEntryId: 1,
+        toEntryId: 2,
+        mode: 'driving',
+        distanceM: 8000,
+        version: 1,
+      ),
+    ];
+    const day = TripDay(
+      id: 11,
+      dayNum: 1,
+      date: '2026-07-01',
+      version: 1,
+      timeline: timeline,
+    );
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => [day]);
     when(
+      () => tripRepo.watchSegments(tripId: 'okinawa'),
+    ).thenAnswer((_) => Stream.value(segments));
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const ValueKey('edit-add-day-end')));
+    expect(
+      tester
+          .widget<TpFormRow>(find.byKey(const ValueKey('edit-day-1')))
+          .subtitle,
+      '2 個停留點 · 8\u00a0km',
+    );
+  });
+
+  testWidgets('只剩一天時沒有刪除選單', (tester) async {
+    when(
+      () => tripRepo.fetchDays(any()),
+    ).thenAnswer((_) async => [_days.first]);
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const ValueKey('edit-add-day-end')));
+
+    expect(find.byKey(const ValueKey('edit-day-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit-day-menu-1')), findsNothing);
+  });
+
+  testWidgets('目的地改了會建議新名稱，套用後立即儲存', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('目的地已變更'), findsNothing);
+
+    await openStep(tester, 'edit-destinations');
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('dest-hot-沖繩')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dest-hot-沖繩')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('目的地已變更，要更新名稱為「2026 那霸・沖繩」？'), findsOneWidget);
+
+    await tester.tap(find.text('套用'));
+    await tester.pumpAndSettle();
+    verify(() => tripRepo.updateTrip('okinawa', title: '2026 那霸・沖繩')).called(1);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('edit-title')))
+          .controller!
+          .text,
+      '2026 那霸・沖繩',
+    );
+    expect(find.textContaining('目的地已變更'), findsNothing);
+  });
+
+  testWidgets('建議的新名稱可以忽略，名稱不變', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await openStep(tester, 'edit-destinations');
+    await tester.tap(find.byTooltip('移除那霸'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('dest-hot-沖繩')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dest-hot-沖繩')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('「2026 沖繩」'), findsOneWidget);
+
+    await tester.tap(find.text('忽略'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('目的地已變更'), findsNothing);
+    expect(find.text('原標題'), findsOneWidget);
+  });
+
+  testWidgets('分組順序與 Web 相同：日期、天數、發布、描述、預設', (tester) async {
+    tester.view.physicalSize = const Size(500, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    final tops = [
+      for (final title in ['日期', '天數', '發布', '描述', '預設'])
+        tester.getTopLeft(find.text(title)).dy,
+    ];
+    expect(tops, [...tops]..sort());
+    final card = find.ancestor(
+      of: find.byKey(const ValueKey('edit-currencies')),
+      matching: find.byType(TpFormSection),
+    );
+    expect(tester.widget<TpFormSection>(card).title, '預設');
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('edit-lang')),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  group('改開始日期（#754）', () {
+    Future<void> pickStart(WidgetTester tester, String day) async {
+      final field = find.byKey(const ValueKey('edit-shift-days'));
+      await scrollTo(tester, field);
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      final picker = find.byType(CalendarDatePicker);
+      await tester.ensureVisible(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: picker, matching: find.text(day)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> apply(WidgetTester tester) async {
+      final button = find.byKey(const ValueKey('edit-shift-apply'));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    final preview = find.byKey(const ValueKey('edit-shift-preview'));
+
+    void verifyNoShift() => verifyNever(
       () => tripRepo.shiftDays(
         tripId: any(named: 'tripId'),
         startDate: any(named: 'startDate'),
       ),
-    ).thenAnswer(
-      (_) async => (
-        newStartDate: '2026-05-01',
-        newEndDate: '2026-05-05',
-        daysShifted: 8,
-      ),
-    );
-    await tester.pumpWidget(buildApp());
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-shift-days')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-
-    final localizations = MaterialLocalizations.of(
-      tester.element(find.byKey(const ValueKey('edit-shift-days'))),
-    );
-    expect(
-      find.text(
-        '${localizations.formatFullDate(DateTime(2026, 4, 23))} → '
-        '${localizations.formatFullDate(DateTime(2026, 4, 27))}',
-      ),
-      findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('edit-shift-days')));
-    await tester.pumpAndSettle();
-    final picker = tester.widget<CalendarDatePicker>(
-      find.byType(CalendarDatePicker),
-    );
-    picker.onDateChanged(DateTime(2026, 5));
-    await tester.pump();
-    // 日期選擇器自己也有「完成」,取最上層那個。
-    await tester.tap(find.bySemanticsLabel('完成').last);
-    await tester.pumpAndSettle();
+    testWidgets('選了先列出每天的新舊日期，按「套用新日期」才平移', (tester) async {
+      tester.view.physicalSize = const Size(390, 560);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var days = _days;
+      when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => days);
+      when(
+        () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-30'),
+      ).thenAnswer((_) async {
+        days = const [
+          TripDay(id: 11, dayNum: 1, date: '2026-04-30', version: 2),
+          TripDay(id: 12, dayNum: 2, date: '2026-05-01', version: 2),
+        ];
+        return (
+          newStartDate: '2026-04-30',
+          newEndDate: '2026-05-01',
+          daysShifted: 2,
+        );
+      });
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await scrollTo(tester, find.byKey(const ValueKey('edit-shift-days')));
+      expect(find.textContaining('4 月 23 日（四）'), findsOneWidget);
+      expect(preview, findsNothing);
 
-    verify(
-      () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-05-01'),
-    ).called(1);
-    expect(
-      find.text(
-        '${localizations.formatFullDate(DateTime(2026, 5, 1))} → '
-        '${localizations.formatFullDate(DateTime(2026, 5, 5))}',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('出發日期已變更'), findsOneWidget);
+      await pickStart(tester, '30');
+
+      verifyNoShift();
+      expect(find.byType(CalendarDatePicker), findsNothing);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('edit-shift-days'))).top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.byKey(const ValueKey('app-form-header'))).bottom,
+        ),
+      );
+      expect(find.textContaining('4 月 30 日（四）'), findsOneWidget);
+      expect(tester.widget<TpFormRow>(preview).label, '4/30（四）–5/1（五）');
+      expect(
+        tester.widget<TpFormRow>(preview).subtitle,
+        '原本是 4/23（四）–4/24（五），整趟往後 7 天',
+      );
+      TpFormRow moved(int n) =>
+          tester.widget<TpFormRow>(find.byKey(ValueKey('edit-shift-day-$n')));
+      expect(moved(1).value, '4/23（四）→ 4/30（四）');
+      expect(moved(2).value, '4/24（五）→ 5/1（五）');
+
+      await apply(tester);
+
+      verify(
+        () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-30'),
+      ).called(1);
+      expect(preview, findsNothing);
+      expect(find.textContaining('4 月 30 日（四）'), findsOneWidget);
+      expect(find.text('出發日期已變更為 4/30'), findsOneWidget);
+    });
+
+    testWidgets('選回原本的日期就沒有預覽', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await pickStart(tester, '20');
+      expect(tester.widget<TpFormRow>(preview).subtitle, endsWith('整趟往前 3 天'));
+
+      await pickStart(tester, '23');
+
+      expect(preview, findsNothing);
+      verifyNoShift();
+    });
+
+    testWidgets('套用失敗時保留選好的日期與預覽，可以再套用一次', (tester) async {
+      when(
+        () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-30'),
+      ).thenThrow(Exception('offline'));
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await pickStart(tester, '30');
+      await apply(tester);
+
+      expect(find.text('平移失敗，請稍後再試'), findsOneWidget);
+      expect(preview, findsOneWidget);
+      await apply(tester);
+      verify(
+        () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-30'),
+      ).called(2);
+    });
+
+    testWidgets('平移成功但重新載入失敗時，不說平移失敗，畫面顯示新的日期', (tester) async {
+      when(
+        () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-30'),
+      ).thenAnswer(
+        (_) async => (
+          newStartDate: '2026-04-30',
+          newEndDate: '2026-05-01',
+          daysShifted: 2,
+        ),
+      );
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await pickStart(tester, '30');
+      when(() => tripRepo.fetchDays('okinawa')).thenThrow(Exception('offline'));
+      await apply(tester);
+
+      expect(find.textContaining('平移失敗'), findsNothing);
+      expect(find.text('出發日期已變更為 4/30'), findsOneWidget);
+      expect(preview, findsNothing);
+      expect(find.textContaining('4 月 30 日（四）'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('5/1（五）'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    });
+
+    testWidgets('還沒套用就按完成會先問；捨棄後關閉，日期沒有變', (tester) async {
+      await openSheet(tester);
+      await pickStart(tester, '30');
+      await tester.tap(find.byKey(const ValueKey('edit-done')));
+      await tester.pumpAndSettle();
+      expect(find.text('新日期還沒有套用'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '繼續編輯'));
+      await tester.pumpAndSettle();
+      expect(preview, findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('edit-done')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, '捨棄變更'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditTripScreen), findsNothing);
+      verifyNoShift();
+    });
   });
 
-  testWidgets('說明 Day 操作立即生效，且畫面沒有可放棄的草稿', (tester) async {
+  testWidgets('天數操作立即生效，完成後沒有可放棄的草稿', (tester) async {
     var summaries = _days;
     const addedDay = TripDay(
       id: 13,
@@ -748,9 +1097,7 @@ void main() {
       dayOfWeek: '六',
       version: 1,
     );
-    when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => summaries);
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => summaries);
     when(
       () => tripRepo.createDay(tripId: 'okinawa', position: 'end'),
     ).thenAnswer((_) async {
@@ -759,9 +1106,6 @@ void main() {
     });
 
     await openSheet(tester);
-    final immediateNotice = find.text('日期平移與天數新增、刪除會立即生效；刪除天數無法復原。');
-    await scrollTo(tester, immediateNotice);
-    expect(immediateNotice, findsOneWidget);
     await scrollTo(tester, find.byKey(const ValueKey('edit-add-day-end')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('edit-add-day-end')));
@@ -777,8 +1121,8 @@ void main() {
     verifyNoUpdate();
     await tester.tap(find.text('開啟編輯'));
     await tester.pumpAndSettle();
-    await scrollTo(tester, find.text('2026-04-25（六）'));
-    expect(find.text('2026-04-25（六）'), findsOneWidget);
+    await scrollTo(tester, find.text('4/25（六）'));
+    expect(find.text('4/25（六）'), findsOneWidget);
   });
 
   testWidgets('新增/刪除天數 → createDay/deleteDay 並刷新摘要', (tester) async {
@@ -791,14 +1135,9 @@ void main() {
       title: '返回日',
       version: 1,
     );
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => summaries);
     when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => summaries);
-    when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async => summaries);
     when(
       () => tripRepo.createDay(
@@ -829,7 +1168,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('2026-04-24（五）'), findsOneWidget);
+    expect(find.text('4/24（五）'), findsOneWidget);
     expect(find.text('北部景點'), findsNothing);
 
     await tester.ensureVisible(find.byKey(const ValueKey('edit-add-day-end')));
@@ -840,19 +1179,16 @@ void main() {
     verify(
       () => tripRepo.createDay(tripId: 'okinawa', position: 'end', date: null),
     ).called(1);
-    expect(find.text('2026-04-25（六）'), findsOneWidget);
+    expect(find.text('4/25（六）'), findsOneWidget);
     expect(find.text('返回日'), findsNothing);
 
-    await tester.ensureVisible(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await askDeleteDay3(tester);
+    await tester.tap(confirmDelete(3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
-    expect(find.text('2026-04-25（六）'), findsNothing);
+    expect(find.text('4/25（六）'), findsNothing);
     expect(find.text('Day 3 已刪除'), findsOneWidget);
   });
 
@@ -883,9 +1219,7 @@ void main() {
       title: 'Day 2',
       version: 1,
     );
-    when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => summaries);
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => summaries);
     when(
       () => tripRepo.createDay(
         tripId: any(named: 'tripId'),
@@ -924,8 +1258,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('新增缺少日期'), findsOneWidget);
-    expect(find.text('加回'), findsNothing);
+    expect(find.text('4/24（五）沒有這一天'), findsOneWidget);
+    expect(find.text('可以補回來'), findsOneWidget);
+    expect(find.text('補上'), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('edit-create-missing-day-2026-04-24')),
@@ -939,7 +1274,7 @@ void main() {
         date: '2026-04-24',
       ),
     ).called(1);
-    expect(find.text('已新增 2026-04-24'), findsOneWidget);
+    expect(find.text('已加回 4/24'), findsOneWidget);
   });
 
   testWidgets('刪除行程日明示影響並鎖定操作，成功後才從畫面移除', (tester) async {
@@ -950,12 +1285,14 @@ void main() {
       dayOfWeek: '六',
       title: '返回日',
       version: 1,
+      timeline: [
+        TimelineEntry(id: 1, sortOrder: 0, title: '首里城', version: 1),
+        TimelineEntry(id: 2, sortOrder: 1, title: '國際通', version: 1),
+      ],
     );
     var summaries = [..._days, dayToDelete];
     final deleteCompleter = Completer<int>();
-    when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => summaries);
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => summaries);
     when(
       () => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3),
     ).thenAnswer((_) => deleteCompleter.future);
@@ -963,50 +1300,50 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-delete-day-3')),
+      find.byKey(const ValueKey('edit-day-menu-3')),
       220,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
+    await askDeleteDay3(tester);
 
+    expect(find.text('刪除 Day 3？'), findsOneWidget);
     expect(
       find.text(
-        '確定要刪除「Day 3 · 2026-04-25（六）」嗎？'
-        '這會刪除當天所有停留點，並重新編號後續行程日。此動作無法復原。',
+        'Day 3（4/25）目前有 2 個停留點。'
+        '確認後將同時刪除這些停留點與排程，此操作不可復原。',
       ),
       findsOneWidget,
     );
     expect(
       tester
-          .widget<CupertinoDialogAction>(
-            find.widgetWithText(CupertinoDialogAction, '刪除'),
-          )
+          .widget<CupertinoDialogAction>(confirmDelete(3))
           .isDestructiveAction,
       isTrue,
     );
 
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await tester.tap(confirmDelete(3));
     await tester.pump();
 
     expect(
       find.byKey(const ValueKey('edit-day-mutation-progress')),
       findsOneWidget,
     );
-    expect(find.text('2026-04-25（六）'), findsOneWidget);
+    expect(find.text('4/25（六）'), findsOneWidget);
     expect(
       tester
-          .widget<IconButton>(find.byKey(const ValueKey('edit-delete-day-3')))
-          .onPressed,
-      isNull,
+          .widget<TpMoreMenuButton<int>>(
+            find.byKey(const ValueKey('edit-day-menu-3')),
+          )
+          .enabled,
+      isFalse,
     );
 
     summaries = _days;
     deleteCompleter.complete(2);
     await tester.pumpAndSettle();
 
-    expect(find.text('2026-04-25（六）'), findsNothing);
+    expect(find.text('4/25（六）'), findsNothing);
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
   });
 
@@ -1037,14 +1374,9 @@ void main() {
     );
     var summaries = [..._days, dayToDelete];
     var deleteCount = 0;
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => summaries);
     when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => summaries);
-    when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async => summaries);
     when(
       () => tripRepo.deleteDay(
@@ -1074,18 +1406,17 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-delete-day-3')),
+      find.byKey(const ValueKey('edit-day-menu-3')),
       220,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await askDeleteDay3(tester);
+    await tester.tap(confirmDelete(3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('2026-04-25（六）'), findsOneWidget);
+    expect(find.text('4/25（六）'), findsOneWidget);
     expect(find.byKey(const ValueKey('app-error-banner')), findsOneWidget);
     expect(
       find.text('無法確認「Day 2 · 2026-04-25（六）」已刪除；重新整理後仍找到同一個行程日'),
@@ -1097,21 +1428,14 @@ void main() {
         .onPressed!();
     await tester.pumpAndSettle();
     expect(deleteCount, 1);
-    expect(find.text('刪除行程日'), findsOneWidget);
-    expect(
-      find.text(
-        '確定要刪除「Day 2 · 2026-04-25（六）」嗎？'
-        '這會刪除當天所有停留點，並重新編號後續行程日。此動作無法復原。',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('刪除 Day 2？'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await tester.tap(confirmDelete(2));
     await tester.pumpAndSettle();
 
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 2)).called(1);
-    expect(find.text('2026-04-25（六）'), findsNothing);
+    expect(find.text('4/25（六）'), findsNothing);
   });
 
   testWidgets('重試刪除前一律重新取得 server truth，再以 stable Day id 解析 dayNum', (
@@ -1143,14 +1467,9 @@ void main() {
     );
     var summaries = [..._days, dayToDelete];
     final deletedDayNums = <int>[];
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => summaries);
     when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => summaries);
-    when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async => summaries);
     when(
       () => tripRepo.deleteDay(
@@ -1170,14 +1489,13 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-delete-day-3')),
+      find.byKey(const ValueKey('edit-day-menu-3')),
       220,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await askDeleteDay3(tester);
+    await tester.tap(confirmDelete(3));
     await tester.pumpAndSettle();
 
     expect(deletedDayNums, [3]);
@@ -1190,15 +1508,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(deletedDayNums, [3]);
-    expect(
-      find.text(
-        '確定要刪除「Day 4 · 2026-04-25（六）」嗎？'
-        '這會刪除當天所有停留點，並重新編號後續行程日。此動作無法復原。',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('刪除 Day 4？'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await tester.tap(confirmDelete(4));
     await tester.pumpAndSettle();
 
     expect(deletedDayNums, [3, 4]);
@@ -1215,14 +1527,9 @@ void main() {
     );
     var summaries = [..._days, dayToDelete];
     var deleteCount = 0;
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async => summaries);
     when(
-      () => tripRepo.fetchDaySummaries(any()),
-    ).thenAnswer((_) async => summaries);
-    when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async => summaries);
     when(
       () => tripRepo.createDay(
@@ -1241,14 +1548,13 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-delete-day-3')),
+      find.byKey(const ValueKey('edit-day-menu-3')),
       220,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await askDeleteDay3(tester);
+    await tester.tap(confirmDelete(3));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('app-error-banner')), findsOneWidget);
 
@@ -1280,15 +1586,12 @@ void main() {
       version: 1,
     );
     var fetchCount = 0;
-    when(() => tripRepo.fetchDaySummaries(any())).thenAnswer((_) async {
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async {
       fetchCount++;
       return fetchCount == 1 ? [..._days, dayToDelete] : _days;
     });
     when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async {
       fetchCount++;
       return fetchCount == 1 ? [..._days, dayToDelete] : _days;
@@ -1300,19 +1603,18 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-delete-day-3')),
+      find.byKey(const ValueKey('edit-day-menu-3')),
       220,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await askDeleteDay3(tester);
+    await tester.tap(confirmDelete(3));
     await tester.pumpAndSettle();
 
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
     expect(fetchCount, 2);
-    expect(find.text('2026-04-25（六）'), findsNothing);
+    expect(find.text('4/25（六）'), findsNothing);
     expect(find.text('Day 3 已刪除'), findsOneWidget);
   });
 
@@ -1326,17 +1628,14 @@ void main() {
       version: 1,
     );
     var fetchCount = 0;
-    when(() => tripRepo.fetchDaySummaries(any())).thenAnswer((_) async {
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async {
       fetchCount++;
       if (fetchCount == 1) return [..._days, dayToDelete];
       if (fetchCount <= 3) throw Exception('verification offline');
       return _days;
     });
     when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async {
       fetchCount++;
       if (fetchCount == 1) return [..._days, dayToDelete];
@@ -1350,14 +1649,13 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-delete-day-3')),
+      find.byKey(const ValueKey('edit-day-menu-3')),
       220,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await askDeleteDay3(tester);
+    await tester.tap(confirmDelete(3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -1375,7 +1673,7 @@ void main() {
 
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
     expect(fetchCount, 4);
-    expect(find.text('2026-04-25（六）'), findsNothing);
+    expect(find.text('4/25（六）'), findsNothing);
   });
 
   testWidgets('刪除已成功但摘要刷新失敗時，重試只刷新而不再送 DELETE', (tester) async {
@@ -1388,17 +1686,14 @@ void main() {
       version: 1,
     );
     var fetchCount = 0;
-    when(() => tripRepo.fetchDaySummaries(any())).thenAnswer((_) async {
+    when(() => tripRepo.fetchDays(any())).thenAnswer((_) async {
       fetchCount++;
       if (fetchCount == 1) return [..._days, dayToDelete];
       if (fetchCount == 2) throw Exception('refresh offline');
       return _days;
     });
     when(
-      () => tripRepo.fetchDaySummaries(
-        any(),
-        policy: CacheReadPolicy.networkOnly,
-      ),
+      () => tripRepo.fetchDays(any(), policy: CacheReadPolicy.networkOnly),
     ).thenAnswer((_) async {
       fetchCount++;
       if (fetchCount == 1) return [..._days, dayToDelete];
@@ -1412,23 +1707,24 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-delete-day-3')),
+      find.byKey(const ValueKey('edit-day-menu-3')),
       220,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('edit-delete-day-3')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, '刪除'));
+    await askDeleteDay3(tester);
+    await tester.tap(confirmDelete(3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('「Day 3 · 2026-04-25（六）」已刪除，但無法重新整理行程日'), findsOneWidget);
     expect(
       tester
-          .widget<IconButton>(find.byKey(const ValueKey('edit-delete-day-3')))
-          .onPressed,
-      isNull,
+          .widget<TpMoreMenuButton<int>>(
+            find.byKey(const ValueKey('edit-day-menu-3')),
+          )
+          .enabled,
+      isFalse,
     );
 
     await tester.tap(find.text('重試'));
@@ -1436,7 +1732,7 @@ void main() {
 
     verify(() => tripRepo.deleteDay(tripId: 'okinawa', dayNum: 3)).called(1);
     expect(fetchCount, 3);
-    expect(find.text('2026-04-25（六）'), findsNothing);
+    expect(find.text('4/25（六）'), findsNothing);
   });
 
   group('國家（#1838）', () {
@@ -1445,11 +1741,7 @@ void main() {
         of: find.byKey(const ValueKey('trip-country-section')),
         matching: f,
       );
-      await tester.scrollUntilVisible(
-        target.first,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(target.first);
       await tester.pumpAndSettle();
       await tester.tap(target.first);
       await tester.pumpAndSettle();
@@ -1459,11 +1751,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('trip-country-hint')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await openStep(tester, 'edit-countries');
       expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
       await tapInCountrySection(tester, find.text('日本'));
 
@@ -1489,6 +1777,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
 
+      await openStep(tester, 'edit-countries');
       await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
 
       verify(
@@ -1507,14 +1796,18 @@ void main() {
       matching: f,
     );
 
+    Finder usable(String code) =>
+        find.byKey(ValueKey('trip-currency-row-$code'));
+    TpFormCheckRow usableRow(WidgetTester tester, String code) =>
+        tester.widget<TpFormCheckRow>(usable(code));
+    TpPickerField<String> homeField(WidgetTester tester) =>
+        tester.widget<TpPickerField<String>>(
+          find.byKey(const ValueKey('trip-currency-home')),
+        );
+
     Future<void> showCurrencySection(WidgetTester tester) async {
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('trip-currency-home')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+      await openStep(tester, 'edit-currencies');
     }
 
     Future<void> tapInSection(WidgetTester tester, Finder f) async {
@@ -1545,14 +1838,23 @@ void main() {
         () => expenseRepo.updateSettings(any(), any()),
       ).thenAnswer((_) async => _settings(travel: const ['JPY'], version: 1));
       await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      await scrollTo(tester, find.byKey(const ValueKey('edit-currencies')));
+      expect(find.text('還沒確認'), findsOneWidget);
       await showCurrencySection(tester);
 
       expect(
         inCurrencySection(find.text('這趟行程還沒設定旅行幣別。以下依國家建議，確認後就能開始記帳。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
-      expect(inCurrencySection(find.text('依國家建議')), findsOneWidget);
+      expect(usableRow(tester, 'JPY').checked, isTrue);
+      expect(usableRow(tester, 'JPY').label, '日圓 JPY');
+      expect(usableRow(tester, 'JPY').subtitle, '依國家建議');
+      final tops = [
+        for (final title in ['預設幣別', '本國幣別', '可以使用的幣別'])
+          tester.getTopLeft(inCurrencySection(find.text(title))).dy,
+      ];
+      expect(tops, [...tops]..sort());
       verifyNever(() => expenseRepo.updateSettings(any(), any()));
 
       await tapInSection(tester, find.text('確認幣別'));
@@ -1564,19 +1866,17 @@ void main() {
         }),
       ).called(1);
       expect(inCurrencySection(find.text('確認幣別')), findsNothing);
-      expect(inCurrencySection(find.text('依國家建議')), findsNothing);
+      expect(usableRow(tester, 'JPY').subtitle, isNull);
     });
 
-    testWidgets('按「編輯」才能移除，移除後立即帶 version 寫入', (tester) async {
+    testWidgets('取消勾選就移除，立即帶 version 寫入', (tester) async {
       when(
         () => expenseRepo.updateSettings(any(), any()),
       ).thenAnswer((_) async => _settings(travel: const ['JPY'], version: 4));
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      expect(find.byTooltip('移除幣別：歐元 EUR'), findsNothing);
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       verify(
         () => expenseRepo.updateSettings('okinawa', {
@@ -1584,18 +1884,17 @@ void main() {
           'travelCurrencies': ['JPY'],
         }),
       ).called(1);
-      expect(inCurrencySection(find.text('歐元 EUR')), findsNothing);
+      expect(usableRow(tester, 'EUR').checked, isFalse);
     });
 
-    testWidgets('編輯時可以調整順序', (tester) async {
+    testWidgets('「設為預設」把幣別移到第一個', (tester) async {
       when(() => expenseRepo.updateSettings(any(), any())).thenAnswer(
         (_) async => _settings(travel: const ['EUR', 'JPY'], version: 4),
       );
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('上移：歐元 EUR'));
+      await tapInSection(tester, find.text('設為預設'));
 
       verify(
         () => expenseRepo.updateSettings('okinawa', {
@@ -1623,14 +1922,13 @@ void main() {
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       expect(
         inCurrencySection(find.text('歐元 EUR 已有支出或還款使用，不能移除。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('歐元 EUR')), findsOneWidget);
+      expect(usableRow(tester, 'EUR').checked, isTrue);
     });
 
     testWidgets('版本衝突：說明原因並改成顯示最新的設定', (tester) async {
@@ -1646,15 +1944,14 @@ void main() {
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       expect(
         inCurrencySection(find.text('幣別設定已被其他人更新，已改成顯示最新的設定，請再改一次。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('美元 USD')), findsOneWidget);
-      expect(inCurrencySection(find.text('歐元 EUR')), findsNothing);
+      expect(usableRow(tester, 'USD').checked, isTrue);
+      expect(usableRow(tester, 'EUR').checked, isFalse);
     });
 
     testWidgets('移除結算幣別：不送出，請使用者先改結算幣別', (tester) async {
@@ -1664,8 +1961,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       verifyNever(() => expenseRepo.updateSettings(any(), any()));
       expect(
@@ -1676,7 +1972,7 @@ void main() {
       );
     });
 
-    testWidgets('viewer 唯讀：沒有編輯、新增與確認', (tester) async {
+    testWidgets('viewer 唯讀：不能勾選、改預設與確認', (tester) async {
       stubCountries('JP');
       when(
         () => expenseRepo.fetchSettings(any()),
@@ -1688,32 +1984,27 @@ void main() {
         inCurrencySection(find.text('這趟行程還沒設定旅行幣別，以下是依國家的建議。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
-      expect(inCurrencySection(find.text('編輯')), findsNothing);
-      expect(inCurrencySection(find.text('新增幣別')), findsNothing);
+      expect(usableRow(tester, 'JPY').checked, isTrue);
+      expect(usableRow(tester, 'JPY').onChanged, isNull);
+      expect(inCurrencySection(find.text('設為預設')), findsNothing);
       expect(inCurrencySection(find.text('確認幣別')), findsNothing);
-      final home = tester.widget<TpPickerField<String>>(
-        find.byKey(const ValueKey('trip-currency-home')),
-      );
-      expect(home.onChanged, isNull);
+      expect(homeField(tester).onChanged, isNull);
     });
 
     testWidgets('寫入權限看帳本不看行程角色：owner 但帳本說不能寫就唯讀', (tester) async {
       await tester.pumpWidget(buildApp(role: 'owner', ledgerCanWrite: false));
       await showCurrencySection(tester);
 
-      expect(inCurrencySection(find.text('編輯')), findsNothing);
-      final home = tester.widget<TpPickerField<String>>(
-        find.byKey(const ValueKey('trip-currency-home')),
-      );
-      expect(home.onChanged, isNull);
+      expect(usableRow(tester, 'JPY').onChanged, isNull);
+      expect(inCurrencySection(find.text('設為預設')), findsNothing);
+      expect(homeField(tester).onChanged, isNull);
     });
 
     testWidgets('寫入權限看帳本不看行程角色：viewer 但帳本說能寫就可以改', (tester) async {
       await tester.pumpWidget(buildApp(role: 'viewer', ledgerCanWrite: true));
       await showCurrencySection(tester);
 
-      expect(inCurrencySection(find.text('編輯')), findsOneWidget);
+      expect(usableRow(tester, 'JPY').onChanged, isNotNull);
     });
 
     testWidgets('離線時停用並說明需要連線', (tester) async {
@@ -1728,14 +2019,8 @@ void main() {
         inCurrencySection(find.text('幣別設定需要連線，恢復連線後才能修改。')),
         findsOneWidget,
       );
-      final add = tester.widget<TpSettingsRow>(
-        find.byKey(const ValueKey('trip-currency-add')),
-      );
-      expect(add.onTap, isNull);
-      final home = tester.widget<TpPickerField<String>>(
-        find.byKey(const ValueKey('trip-currency-home')),
-      );
-      expect(home.onChanged, isNull);
+      expect(usableRow(tester, 'JPY').onChanged, isNull);
+      expect(homeField(tester).onChanged, isNull);
     });
   });
 }

@@ -26,6 +26,37 @@ void main() {
     );
   });
 
+  test('標題列、搜尋欄與對話框只從共用元件建立', () {
+    const owners = {
+      'AppBar': <String>{},
+      'SliverAppBar': {'lib/features/auth/welcome_screen.dart'},
+      'GlassAppBar': {'lib/ui/tp_app_bar.dart'},
+      'CupertinoNavigationBar': <String>{},
+      'CupertinoSliverNavigationBar': <String>{},
+      'CupertinoSearchTextField': {'lib/app/adaptive.dart'},
+      'SearchBar': <String>{},
+      'SearchAnchor': <String>{},
+      'AlertDialog': <String>{},
+      'SimpleDialog': <String>{},
+      'CupertinoAlertDialog': <String>{},
+      'CupertinoActionSheet': <String>{},
+    };
+    final offenders = <String>[];
+    for (final entity in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final path = entity.path.replaceAll('\\', '/');
+      final source = entity.readAsStringSync();
+      for (final MapEntry(key: name, value: allowed) in owners.entries) {
+        if (allowed.contains(path)) continue;
+        if (RegExp('\\b$name(?:\\.\\w+)?\\(').hasMatch(source)) {
+          offenders.add('$path: $name');
+        }
+      }
+    }
+
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
+
   test('legacy root scaffold and feature-owned map app bar cannot return', () {
     expect(File('lib/ui/tp_root_scroll_scaffold.dart').existsSync(), isFalse);
 
@@ -106,7 +137,6 @@ void main() {
       final source = File(path).readAsStringSync();
       expect(source, isNot(contains('tpNavigationGlassSettings(')));
       expect(source, isNot(contains('tpBarForeground(')));
-      expect(source, isNot(contains('tpMediaControlBackground(')));
       expect(source, isNot(contains('tpGlassQuality(')));
       expect(source, isNot(contains('LiquidGlassSettings(')));
     }
@@ -134,6 +164,13 @@ void main() {
       'kTripMapDarkStyle',
       'showAppLargeSheet',
       'showAppLargeScreenSheet',
+      'showAppFormSheet',
+      'showAppScreenSheet',
+      'AppSheetFormController',
+      'TpToolbarDoneButton',
+      'tpToolbarPrimaryButton',
+      'showAppTimePicker',
+      'showAppDatePicker',
     ];
     final violations = <String>[];
 
@@ -170,6 +207,21 @@ void main() {
       }
     }
     expect(offenders, isEmpty, reason: '媒體背景是 scope,不是 widget 之間手傳的 bool。');
+  });
+
+  test('ui 層只能依賴 app 的 accessibility_scope，既有例外不得增加', () {
+    const allowed = {'lib/ui/tp_picker_field.dart: adaptive.dart'};
+    final offenders = <String>{};
+    for (final entity in Directory('lib/ui').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      for (final match in RegExp(
+        r"import '\.\./app/([^']+)'",
+      ).allMatches(entity.readAsStringSync())) {
+        if (match[1] == 'accessibility_scope.dart') continue;
+        offenders.add('${entity.path}: ${match[1]}');
+      }
+    }
+    expect(offenders.difference(allowed), isEmpty);
   });
 
   test('features 不傳 transport 層的 cache bool', () {

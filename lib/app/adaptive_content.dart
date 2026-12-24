@@ -21,19 +21,25 @@ class AppAdaptiveContent extends StatelessWidget {
     required this.maxWidth,
     required this.child,
     this.contentKey,
+    this.alignStart = false,
   });
 
   final double maxWidth;
   final Widget child;
   final Key? contentKey;
 
+  /// 主欄標題靠左時，內容左緣跟標題對齊，不置中。
+  final bool alignStart;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final sideInset = math.max(0.0, (constraints.maxWidth - maxWidth) / 2);
+        final spare = math.max(0.0, constraints.maxWidth - maxWidth);
         return Padding(
-          padding: EdgeInsets.symmetric(horizontal: sideInset),
+          padding: alignStart
+              ? EdgeInsetsDirectional.only(end: spare)
+              : EdgeInsets.symmetric(horizontal: spare / 2),
           child: SizedBox(
             key: contentKey,
             width: double.infinity,

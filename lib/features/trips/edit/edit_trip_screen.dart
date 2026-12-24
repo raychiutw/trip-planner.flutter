@@ -1,4 +1,4 @@
-/// 編輯行程:標題 + 目的地 + 日期/天數 + 描述 + 語言 + 發布,即時儲存(見 GLOSSARY)。
+/// 編輯行程:名稱、目的地與國家、日期、天數、發布、描述、語言與幣別,即時儲存(見 GLOSSARY)。
 /// 只有「完成」:未送出的變更會先送完,失敗則攔截,讓使用者重試或放棄。
 library;
 
@@ -11,24 +11,38 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/adaptive.dart';
 import '../../../app/app_feedback.dart';
+import '../../../app/app_form_page.dart';
 import '../../../app/app_loading_skeleton.dart';
 import '../../../models/day.dart';
 import '../../../models/expense_ledger.dart';
-import '../../../models/expense_settings.dart';
+import '../../../models/segment.dart';
+import '../../../models/trip_countries.dart';
 import '../../../theme/tokens.dart';
+import '../../../ui/tp_activity_indicator.dart';
 import '../../../ui/tp_picker_field.dart';
-import '../../../ui/tp_app_bar.dart';
+import '../../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
+import '../../../ui/tp_compact_date_field.dart';
+import '../../../ui/tp_compact_time_field.dart' show TpTimeFieldGroup;
+import '../../../ui/tp_action_item.dart';
+import '../../../ui/tp_form.dart';
+import '../../../ui/tp_more_menu.dart';
 import '../widgets/destination_picker.dart';
 import '../../expense/expense_providers.dart';
+import '../../trip_detail/trip_providers.dart';
+import '../../trip_detail/widgets/day_card.dart' show dayTotalDistanceM;
 import '../../offline/offline_sync.dart';
 import '../trip_currencies.dart';
+import '../trip_form_logic.dart';
 import '../widgets/trip_country_section.dart';
 import '../widgets/trip_currency_section.dart';
 import 'edit_trip_controller.dart';
 import 'trip_expense_settings_controller.dart';
 import '../../../models/display_format.dart';
+import '../../../ui/tp_button.dart';
 
-const _langs = {'zh-TW': '繁體中文', 'en': 'English', 'ja': '日本語'};
+const _publicNote = '任何知道網址的人都能看到完整行程，包含訂位資訊、備註與緊急聯絡人。';
+
+const _langs = {'zh-TW': '繁體中文（台灣）', 'en': 'English', 'ja': '日本語'};
 
 class EditTripScreen extends ConsumerStatefulWidget {
   const EditTripScreen({super.key, required this.tripId});
@@ -47,6 +61,11 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
   bool _seeded = false;
   bool _discard = false;
   bool _finishing = false;
+  bool _titleHintHidden = false;
+  bool _shiftedLast = false;
+  DateTime? _pendingStart;
+  final _startFieldKey = GlobalKey();
+  final _dates = TpTimeFieldGroup();
 
   EditTripController get _ctrl =>
       ref.read(editTripControllerProvider(widget.tripId).notifier);
@@ -69,6 +88,7 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
     _descCtl.dispose();
     _titleFocus.dispose();
     _descFocus.dispose();
+    _dates.dispose();
     super.dispose();
   }
 
@@ -87,9 +107,22 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
   /// 「完成」與系統返回共用:先把未送出的變更送完;失敗就攔截讓使用者選重試或放棄。
   Future<void> _finish() async {
     if (_finishing) return;
-    _finishing = true;
+    final ctrl = _ctrl;
+    if (_pendingShift(ref.read(editTripControllerProvider(widget.tripId))) !=
+        null) {
+      final discard = await showAppDestructiveConfirm(
+        context,
+        source: TpDestructiveConfirmSource.direct,
+        title: '新日期還沒有套用',
+        message: '離開後，行程日期會維持原樣。',
+        confirmLabel: '捨棄變更',
+        cancelLabel: '繼續編輯',
+      );
+      if (!discard || !mounted) return;
+      setState(() => _pendingStart = null);
+    }
+    setState(() => _finishing = true);
     try {
-      final ctrl = _ctrl;
       if (ref.read(editTripControllerProvider(widget.tripId)).titleBlank) {
         ctrl.restoreTitle();
         _titleCtl.text = ref
@@ -98,6 +131,7 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
       }
       while (!await ctrl.flush()) {
         if (!mounted) return;
+        setState(() => _finishing = false);
         final fields = ctrl.unsentFields.map((f) => f.label).join('、');
         final discard = await showAppDestructiveConfirm(
           context,
@@ -112,14 +146,16 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
           setState(() => _discard = true);
           break;
         }
+        setState(() => _finishing = true);
       }
       if (!mounted) return;
       HapticFeedback.lightImpact();
+      setState(() => _finishing = false);
       // 等 PopScope 依最新狀態重建,再真的離開。
       await WidgetsBinding.instance.endOfFrame;
       if (mounted) closeAppRouteOrSheet(context);
     } finally {
-      _finishing = false;
+      if (mounted) setState(() => _finishing = false);
     }
   }
 
@@ -134,7 +170,12 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
       return const SizedBox.shrink();
     }
     return Padding(
-      padding: const EdgeInsets.only(top: TpSpacing.s1),
+      padding: const EdgeInsets.fromLTRB(
+        TpSpacing.s4,
+        0,
+        TpSpacing.s4,
+        TpSpacing.s4,
+      ),
       child: Semantics(
         liveRegion: true,
         child: Row(
@@ -162,256 +203,327 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
     unawaited(_ctrl.save());
   }
 
+  Future<void> _setPublished(bool value) async {
+    if (value) {
+      final confirmed = await showAppConfirm(
+        context,
+        title: '公開這個行程？',
+        message: '公開後，$_publicNote',
+        confirmLabel: '公開',
+      );
+      if (!confirmed || !mounted) return;
+    }
+    _commitNow(() => _ctrl.setPublished(value));
+  }
+
+  /// 下一步裡的自動儲存失敗，跟主頁同一份訊息。
+  String? get _stepError => _ctrl.unsentFields.isEmpty ? null : _ctrl.saveError;
+
+  void _openDestinations() => pushAppFormStep<void>(
+    context,
+    (_) => Consumer(
+      builder: (context, ref, _) {
+        final state = ref.watch(editTripControllerProvider(widget.tripId));
+        return DestinationPicker(
+          destinations: state.destinations,
+          onAdd: (d) => _commitNow(() => _ctrl.addDestination(d)),
+          onRemove: (i) => _commitNow(() => _ctrl.removeDestination(i)),
+          onReorder: (o, n) => _commitNow(() => _ctrl.reorderDestination(o, n)),
+          error: _stepError,
+          onRetry: () => unawaited(_ctrl.save()),
+        );
+      },
+    ),
+  );
+
+  void _openCountries() => pushAppFormStep<void>(
+    context,
+    (_) => Consumer(
+      builder: (context, ref, _) {
+        final state = ref.watch(editTripControllerProvider(widget.tripId));
+        return AppFormPage.step(
+          title: '國家',
+          error: _stepError,
+          onRetry: () => unawaited(_ctrl.save()),
+          children: [
+            TripCountrySection(
+              selected: state.countries,
+              suggested: state.suggestedCountries,
+              hasDestinations: state.destinations.isNotEmpty,
+              onAdd: (code) => _commitNow(() => _ctrl.addCountry(code)),
+              onRemove: (code) => _commitNow(() => _ctrl.removeCountry(code)),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  /// 只記下選好的日期並列出結果，按「套用新日期」才送出。
+  void _pickStart(DateTime date) {
+    _dates.value = null;
+    setState(() => _pendingStart = date);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final field = _startFieldKey.currentContext;
+      if (field == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          field,
+          duration: TpMotion.resolve(field, TpMotion.normal),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+    });
+  }
+
+  Future<void> _applyShift(String startDate) async {
+    setState(() => _shiftedLast = true);
+    final ok = await _ctrl.shiftStartDate(startDate);
+    if (!mounted || !ok) return;
+    setState(() => _pendingStart = null);
+    showAppNotice(context, '出發日期已變更為 ${formatMonthDay(startDate)}');
+  }
+
+  /// 選好但還沒套用的平移；沒選或選回原本的日期是 null。
+  _DateShift? _pendingShift(EditTripState state) {
+    final start = _pendingStart;
+    if (start == null) return null;
+    final shift = _DateShift.of(state.days, start);
+    return shift == null || shift.delta == 0 ? null : shift;
+  }
+
+  Future<void> _changeDays(Future<bool> Function() change, String done) async {
+    _shiftedLast = false;
+    final ok = await change();
+    if (mounted && ok) showAppNotice(context, done);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(editTripControllerProvider(widget.tripId));
-    final ctrl = ref.read(editTripControllerProvider(widget.tripId).notifier);
+    final ctrl = _ctrl;
+    ref.watch(recentDestinationsProvider);
     _seed(state);
 
-    return PopScope(
-      canPop: _discard || !ctrl.hasChanges,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_finish());
-      },
-      child: Scaffold(
-        appBar: TpAppBar(
-          role: state.loadFailed
-              ? TpAppBarRole.modalContent
-              : TpAppBarRole.modalInstant,
-          title: const Text('編輯行程'),
-          primaryActionLabel: state.loadFailed ? null : '完成',
-          primaryActionKey: const ValueKey('edit-done'),
-          onPrimaryAction: state.loadFailed ? null : () => unawaited(_finish()),
-        ),
-        bottomNavigationBar: state.saving
-            ? Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.viewInsetsOf(context).bottom,
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.all(TpSpacing.s3),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: const Text('儲存中…', textAlign: TextAlign.center),
-                    ),
-                  ),
-                ),
-              )
-            : null,
-        body: state.loading
-            ? const AppListLoadingSkeleton(key: ValueKey('edit-trip-loading'))
-            : state.loadFailed
-            ? _LoadError(onRetry: ctrl.retryLoad)
-            : ListView(
-                padding: const EdgeInsets.all(TpSpacing.s4),
-                children: [
-                  const Text('標題與描述離開欄位時自動儲存；目的地、語言與發布狀態改了就會儲存。'),
-                  const SizedBox(height: TpSpacing.s3),
-                  _title(context, '行程標題'),
-                  TextFormField(
-                    key: const ValueKey('edit-title'),
-                    controller: _titleCtl,
-                    focusNode: _titleFocus,
-                    decoration: const InputDecoration(
-                      hintText: '例如:2026 沖繩自駕',
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: ctrl.setTitle,
-                  ),
-                  if (state.titleBlank)
-                    Padding(
-                      padding: const EdgeInsets.only(top: TpSpacing.s1),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          '標題不能是空白',
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    ),
-                  _fieldError(state, EditField.title),
-                  const SizedBox(height: TpSpacing.s5),
-                  _title(context, '目的地'),
-                  DestinationPicker(
-                    destinations: state.destinations,
-                    onAdd: (d) => _commitNow(() => ctrl.addDestination(d)),
-                    onRemove: (i) =>
-                        _commitNow(() => ctrl.removeDestination(i)),
-                    onReorder: (o, n) =>
-                        _commitNow(() => ctrl.reorderDestination(o, n)),
-                  ),
-                  _fieldError(state, EditField.destinations),
-                  const SizedBox(height: TpSpacing.s5),
-                  _title(context, '國家'),
-                  TripCountrySection(
-                    selected: state.countries,
-                    suggested: state.suggestedCountries,
-                    hasDestinations: state.destinations.isNotEmpty,
-                    onAdd: (code) => _commitNow(() => ctrl.addCountry(code)),
-                    onRemove: (code) =>
-                        _commitNow(() => ctrl.removeCountry(code)),
-                  ),
-                  _fieldError(state, EditField.countries),
-                  const SizedBox(height: TpSpacing.s5),
-                  _title(context, '幣別'),
-                  CurrencyOptionsBuilder(
-                    builder: (context, currencies) =>
-                        _currencySection(state, currencies),
-                  ),
-                  const SizedBox(height: TpSpacing.s5),
-                  const Text('日期平移與天數新增、刪除會立即生效；刪除天數無法復原。'),
-                  const SizedBox(height: TpSpacing.s3),
-                  _title(context, '出發日期'),
-                  _ShiftDateSection(
-                    startDate: state.startDate,
-                    endDate: state.endDate,
-                    shifting: state.shifting,
-                    onShift: () async {
-                      final nextDate = await _showShiftDateDialog(
-                        context,
-                        state.startDate,
-                      );
-                      if (nextDate == null) return;
-                      final ok = await ctrl.shiftStartDate(nextDate);
-                      if (context.mounted && ok) {
-                        showAppNotice(context, '出發日期已變更');
-                      }
-                    },
-                  ),
-                  const SizedBox(height: TpSpacing.s5),
-                  _title(context, '行程天數'),
-                  _DayManagementSection(
-                    days: state.days,
-                    mutating: state.daysMutating,
-                    onAddStart: () async {
-                      final ok = await ctrl.addDay('start');
-                      if (context.mounted && ok) {
-                        showAppNotice(context, '已在最前加入一天');
-                      }
-                    },
-                    onAddEnd: () async {
-                      final ok = await ctrl.addDay('end');
-                      if (context.mounted && ok) {
-                        showAppNotice(context, '已在最後加入一天');
-                      }
-                    },
-                    onCreateMissingDay: (date) async {
-                      final ok = await ctrl.addMissingDay(date);
-                      if (context.mounted && ok) {
-                        showAppNotice(context, '已新增 $date');
-                      }
-                    },
-                    onDelete: (day) => _deleteDay(ctrl, day),
-                  ),
-                  const SizedBox(height: TpSpacing.s5),
-                  _title(context, '描述（用於 SEO，選填）'),
-                  TextFormField(
-                    key: const ValueKey('edit-desc'),
-                    controller: _descCtl,
-                    focusNode: _descFocus,
-                    minLines: 2,
-                    maxLines: 5,
-                    maxLength: 2000,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: ctrl.setDescription,
-                  ),
-                  _fieldError(state, EditField.description),
-                  const SizedBox(height: TpSpacing.s4),
-                  TpPickerField<String>(
-                    key: const ValueKey('edit-lang'),
-                    label: '顯示語言',
-                    value: state.lang,
-                    options: _langs,
-                    onChanged: (v) => _commitNow(() => ctrl.setLang(v)),
-                  ),
-                  _fieldError(state, EditField.lang),
-                  const SizedBox(height: TpSpacing.s2),
-                  if (state.canTogglePublished)
-                    SwitchListTile.adaptive(
-                      key: const ValueKey('edit-published'),
-                      title: const Text('發布（公開上線）'),
-                      subtitle: const Text('開啟時，任何知道網址的人都能看到完整行程，包含訂房與緊急聯絡人。'),
-                      contentPadding: EdgeInsets.zero,
-                      value: state.published,
-                      onChanged: (v) => _commitNow(() => ctrl.setPublished(v)),
-                    ),
-                  _fieldError(state, EditField.published),
-                  for (final error in [state.error].nonNulls) ...[
-                    const SizedBox(height: TpSpacing.s2),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        error,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: TpSpacing.s4),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _currencySection(EditTripState trip, List<CurrencyOption> currencies) {
-    final provider = tripExpenseSettingsControllerProvider(widget.tripId);
-    final state = ref.watch(provider);
-    final ctrl = ref.read(provider.notifier);
-    final settings = state.settings;
-    if (settings == null) {
-      return state.loadFailed
-          ? Row(
-              key: const ValueKey('trip-currency-settings-error'),
-              children: [
-                const Expanded(child: Text('幣別設定讀不到。')),
-                TextButton(onPressed: ctrl.retryLoad, child: const Text('重試')),
-              ],
-            )
-          : const Text('正在載入幣別…');
+    if (state.loadFailed) {
+      return AppFormPage.viewer(
+        title: '編輯行程',
+        body: _LoadError(onRetry: ctrl.retryLoad),
+      );
     }
-    final canEdit = canWriteLedger(
-      loadedLedger(ref.watch(expenseLedgerProvider(widget.tripId))),
-    );
-    final online = ref.watch(deviceOnlineProvider);
-    final suggestion = suggestCurrencies(
-      trip.countries,
-      currencies,
-      settings.homeCurrency,
-    );
-    return TripCurrencySection(
-      currencies: currencies,
-      value: state.draft(suggestion)!,
-      suggested: state.unconfirmed ? suggestion : const [],
-      enabled: online && !state.saving,
-      notice: !online
-          ? kCurrencyOfflineNotice
-          : state.unconfirmed
-          ? (canEdit
-                ? '這趟行程還沒設定旅行幣別。以下依國家建議，確認後就能開始記帳。'
-                : '這趟行程還沒設定旅行幣別，以下是依國家的建議。')
+    return AppFormPage.autoSave(
+      title: '編輯行程',
+      doneKey: const ValueKey('edit-done'),
+      onDone: () => unawaited(_finish()),
+      hasChanges:
+          !_discard && (ctrl.hasChanges || _pendingShift(state) != null),
+      busy: _finishing || state.shifting,
+      status: state.saving ? '儲存中…' : null,
+      body: state.loading
+          ? const SafeArea(
+              child: AppListLoadingSkeleton(key: ValueKey('edit-trip-loading')),
+            )
           : null,
-      error: state.error,
-      onChanged: canEdit
-          ? (next) => unawaited(ctrl.save(next, currencies))
-          : null,
-      onConfirm: canEdit && state.unconfirmed
-          ? () => unawaited(ctrl.confirm(suggestion, currencies))
-          : null,
+      children: state.loading ? const [] : _form(state, ctrl),
     );
   }
 
-  Widget _title(BuildContext context, String t) => Padding(
-    padding: const EdgeInsets.only(bottom: TpSpacing.s2),
-    child: Text(t, style: Theme.of(context).textTheme.titleMedium),
+  List<Widget> _form(EditTripState state, EditTripController ctrl) {
+    final hasPlace = state.destinations.isNotEmpty;
+    final dated = state.days.every((day) => _parseIsoDate(day.date) != null);
+    final firstDay = dated ? _parseIsoDate(state.days.firstOrNull?.date) : null;
+    final suggestedTitle = suggestTripTitle(
+      state.destinations,
+      state.startDate,
+    );
+    return [
+      TpFormSection(
+        error: state.titleBlank ? '行程名稱不能是空白' : null,
+        children: [
+          TpFormTextField(
+            fieldKey: const ValueKey('edit-title'),
+            controller: _titleCtl,
+            focusNode: _titleFocus,
+            label: '行程名稱',
+            hint: suggestedTitle,
+            onChanged: (value) {
+              _titleHintHidden = true;
+              ctrl.setTitle(value);
+            },
+          ),
+          if (suggestedTitle != null &&
+              suggestedTitle != state.title &&
+              ctrl.destinationsChanged &&
+              !_titleHintHidden)
+            _titleSuggestion(suggestedTitle),
+          TpFormRow(
+            key: const ValueKey('edit-destinations'),
+            label: '目的地',
+            value: hasPlace
+                ? state.destinations.map((d) => d.name).join('、')
+                : '選擇',
+            onTap: _openDestinations,
+          ),
+          TpFormRow(
+            key: const ValueKey('edit-countries'),
+            label: '國家',
+            value: state.countries.isEmpty
+                ? '選擇'
+                : state.countries.map(countryName).join('、'),
+            onTap: _openCountries,
+          ),
+        ],
+      ),
+      _fieldError(state, EditField.title),
+      _fieldError(state, EditField.destinations),
+      _fieldError(state, EditField.countries),
+      if (firstDay != null) _dateSection(state, firstDay),
+      _DayManagementSection(
+        days: state.days,
+        segments: switch (ref.watch(tripSegmentsProvider(widget.tripId))) {
+          AsyncData(:final value) => value,
+          _ => const [],
+        },
+        mutating: state.daysMutating,
+        enabled: !state.daysMutating && !state.shifting,
+        error: _shiftedLast ? null : state.error,
+        onAddStart: () =>
+            unawaited(_changeDays(() => ctrl.addDay('start'), '已在最前加入一天')),
+        onAddEnd: () =>
+            unawaited(_changeDays(() => ctrl.addDay('end'), '已在最後加入一天')),
+        onCreateMissingDay: (date) => unawaited(
+          _changeDays(
+            () => ctrl.addMissingDay(date),
+            '已加回 ${formatMonthDay(date)}',
+          ),
+        ),
+        onDelete: (day) {
+          _shiftedLast = false;
+          unawaited(_deleteDay(ctrl, day));
+        },
+      ),
+      TpFormSection(
+        title: '發布',
+        footer: state.published ? _publicNote : '目前只有旅伴看得到。公開後，$_publicNote',
+        children: [
+          SwitchListTile.adaptive(
+            key: const ValueKey('edit-published'),
+            title: const Text('公開行程'),
+            materialTapTargetSize: MaterialTapTargetSize.padded,
+            value: state.published,
+            onChanged: (v) => unawaited(_setPublished(v)),
+          ),
+        ],
+      ),
+      _fieldError(state, EditField.published),
+      TpFormSection(
+        title: '描述',
+        children: [
+          TpFormTextField(
+            fieldKey: const ValueKey('edit-desc'),
+            controller: _descCtl,
+            focusNode: _descFocus,
+            label: '描述',
+            hint: '給搜尋引擎看的描述（選填）',
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 2000,
+            onChanged: ctrl.setDescription,
+          ),
+        ],
+      ),
+      _fieldError(state, EditField.description),
+      TpFormSection(
+        title: '預設',
+        children: [
+          TpPickerField<String>(
+            key: const ValueKey('edit-lang'),
+            label: '顯示語言',
+            grouped: true,
+            value: state.lang,
+            options: _langs,
+            onChanged: (v) => _commitNow(() => ctrl.setLang(v)),
+          ),
+          _CurrencyRow(tripId: widget.tripId),
+        ],
+      ),
+      _fieldError(state, EditField.lang),
+    ];
+  }
+
+  Widget _titleSuggestion(String title) => TpFormRow(
+    key: const ValueKey('edit-title-suggestion'),
+    label: '目的地已變更，要更新名稱為「$title」？',
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: TpSpacing.s2,
+      children: [
+        TpButton(
+          label: '忽略',
+          size: TpButtonSize.inline,
+          role: TpButtonRole.secondary,
+          onPressed: () => setState(() => _titleHintHidden = true),
+        ),
+        TpButton(
+          label: '套用',
+          size: TpButtonSize.inline,
+          role: TpButtonRole.secondary,
+          onPressed: () {
+            setState(() => _titleHintHidden = true);
+            _titleCtl.text = title;
+            _commitNow(() => _ctrl.setTitle(title));
+          },
+        ),
+      ],
+    ),
   );
+
+  Widget _dateSection(EditTripState state, DateTime firstDay) {
+    final shift = _pendingShift(state);
+    return TpFormSection(
+      title: '日期',
+      footer: '改開始日期會把整趟行程一起平移，停留點與每日時段保留。',
+      error: _shiftedLast ? state.error : null,
+      children: [
+        TpCompactDateField(
+          key: _startFieldKey,
+          label: '開始',
+          buttonKey: const ValueKey('edit-shift-days'),
+          value: shift?.start ?? firstDay,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(DateTime.now().year + 10, 12, 31),
+          group: _dates,
+          enabled: !state.shifting && !state.daysMutating,
+          onChanged: _pickStart,
+        ),
+        if (shift != null) ...[
+          TpFormRow(
+            key: const ValueKey('edit-shift-preview'),
+            label: shift.newRange,
+            subtitle:
+                '原本是 ${shift.oldRange}，'
+                '整趟往${shift.delta > 0 ? '後' : '前'} ${shift.delta.abs()} 天',
+            trailing: TpButton(
+              key: const ValueKey('edit-shift-apply'),
+              label: '套用新日期',
+              size: TpButtonSize.inline,
+              busy: state.shifting,
+              busyLabel: '變更中',
+              onPressed: state.daysMutating
+                  ? null
+                  : () => unawaited(_applyShift(_formatIsoDate(shift.start))),
+            ),
+          ),
+          for (final move in shift.moves)
+            TpFormRow(
+              key: ValueKey('edit-shift-day-${move.dayNum}'),
+              label: dayLabel(move.dayNum),
+              value: '${move.from}→ ${move.to}',
+            ),
+        ],
+      ],
+    );
+  }
 
   Future<void> _deleteDay(
     EditTripController controller,
@@ -420,14 +532,26 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
   }) async {
     final label = dayLabel(day.dayNum, title: day.displayTitle);
     if (requiresConfirmation) {
+      final name = dayLabel(day.dayNum);
+      final date = formatMonthDay(day.date);
+      final subject = date == null ? name : '$name（$date）';
+      final stops = day.timeline.length;
+      final last = ref
+          .read(editTripControllerProvider(widget.tripId))
+          .days
+          .lastOrNull;
       final confirmed = await showAppDestructiveConfirm(
         context,
         source: TpDestructiveConfirmSource.direct,
-        title: '刪除行程日',
-        message:
-            '確定要刪除「$label」嗎？'
-            '這會刪除當天所有停留點，並重新編號後續行程日。此動作無法復原。',
-        confirmLabel: '刪除',
+        title: '刪除 $name？',
+        message: [
+          stops > 0
+              ? '$subject目前有 $stops 個停留點。確認後將同時刪除這些停留點與排程，此操作不可復原。'
+              : '$subject目前是空的。確認移除？',
+          if (last != null && day.dayNum < last.dayNum)
+            '後續天數的 Day 編號會往前遞補（日期保留，可能會留下空檔的日子）。',
+        ].join('\n'),
+        confirmLabel: '刪除 $name',
       );
       if (!confirmed || !mounted) return;
     }
@@ -533,10 +657,137 @@ class _EditTripScreenState extends ConsumerState<EditTripScreen> {
       : '${dayLabel(day.dayNum)} 已刪除';
 }
 
+/// 整趟平移的預覽：每天各自加上相同天數，中間缺的日子照樣留著。
+class _DateShift {
+  const _DateShift._(this.start, this.delta, this.moves);
+
+  /// 有任何一天沒有日期時無法平移，回 null。
+  static _DateShift? of(List<TripDay> days, DateTime start) {
+    final dates = [for (final day in days) ?_parseIsoDate(day.date)];
+    if (dates.isEmpty || dates.length != days.length) return null;
+    final from = DateTime.utc(start.year, start.month, start.day);
+    final delta = from.difference(dates.first).inDays;
+    String short(DateTime date) =>
+        formatMonthDayWeekday(_formatIsoDate(date)) ?? '';
+    return _DateShift._(from, delta, [
+      for (final (index, day) in days.indexed)
+        (
+          dayNum: day.dayNum,
+          from: short(dates[index]),
+          to: short(dates[index].add(Duration(days: delta))),
+        ),
+    ]);
+  }
+
+  final DateTime start;
+  final int delta;
+  final List<({int dayNum, String from, String to})> moves;
+
+  String get oldRange => '${moves.first.from}–${moves.last.from}';
+  String get newRange => '${moves.first.to}–${moves.last.to}';
+}
+
+/// 主頁上的「旅行幣別」列；點進去才載入清單與修改。
+class _CurrencyRow extends ConsumerWidget {
+  const _CurrencyRow({required this.tripId});
+
+  final String tripId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(tripExpenseSettingsControllerProvider(tripId));
+    ref.watch(currencyOptionsProvider);
+    final settings = state.settings;
+    return TpFormRow(
+      key: const ValueKey('edit-currencies'),
+      label: '旅行幣別',
+      value: settings == null
+          ? (state.loadFailed ? '讀不到' : '載入中…')
+          : state.unconfirmed
+          ? '還沒確認'
+          : travelCurrenciesLabel(settings.draft),
+      onTap: () => pushAppFormStep<void>(
+        context,
+        (_) => AppFormPage.step(
+          title: '旅行幣別',
+          children: [_CurrencySettings(tripId: tripId)],
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrencySettings extends ConsumerWidget {
+  const _CurrencySettings({required this.tripId});
+
+  final String tripId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final countries = ref.watch(
+      editTripControllerProvider(tripId).select((s) => s.countries),
+    );
+    final provider = tripExpenseSettingsControllerProvider(tripId);
+    final state = ref.watch(provider);
+    final ctrl = ref.read(provider.notifier);
+    final canEdit = canWriteLedger(
+      loadedLedger(ref.watch(expenseLedgerProvider(tripId))),
+    );
+    final online = ref.watch(deviceOnlineProvider);
+    return CurrencyOptionsBuilder(
+      builder: (context, currencies) {
+        final settings = state.settings;
+        if (settings == null) {
+          return state.loadFailed
+              ? Row(
+                  key: const ValueKey('trip-currency-settings-error'),
+                  children: [
+                    const Expanded(child: Text('幣別設定讀不到。')),
+                    TextButton(
+                      onPressed: ctrl.retryLoad,
+                      child: const Text('重試'),
+                    ),
+                  ],
+                )
+              : const Text('正在載入幣別…');
+        }
+        final suggestion = suggestCurrencies(
+          countries,
+          currencies,
+          settings.homeCurrency,
+        );
+        return TripCurrencySection(
+          currencies: currencies,
+          value: state.draft(suggestion)!,
+          suggested: state.unconfirmed ? suggestion : const [],
+          enabled: online && !state.saving,
+          notice: !online
+              ? kCurrencyOfflineNotice
+              : state.unconfirmed
+              ? (canEdit
+                    ? '這趟行程還沒設定旅行幣別。以下依國家建議，確認後就能開始記帳。'
+                    : '這趟行程還沒設定旅行幣別，以下是依國家的建議。')
+              : null,
+          error: state.error,
+          onChanged: canEdit
+              ? (next) => unawaited(ctrl.save(next, currencies))
+              : null,
+          onConfirm: canEdit && state.unconfirmed
+              ? () => unawaited(ctrl.confirm(suggestion, currencies))
+              : null,
+        );
+      },
+    );
+  }
+}
+
 class _DayManagementSection extends StatelessWidget {
   const _DayManagementSection({
     required this.days,
+    required this.segments,
     required this.mutating,
+    required this.enabled,
+    required this.error,
     required this.onAddStart,
     required this.onAddEnd,
     required this.onCreateMissingDay,
@@ -544,272 +795,140 @@ class _DayManagementSection extends StatelessWidget {
   });
 
   final List<TripDay> days;
+  final List<TripSegment> segments;
   final bool mutating;
+  final bool enabled;
+  final String? error;
   final VoidCallback onAddStart;
   final VoidCallback onAddEnd;
   final ValueChanged<String> onCreateMissingDay;
   final ValueChanged<TripDay> onDelete;
 
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      decoration: BoxDecoration(
-        border: Border.all(color: colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: TpSpacing.s2,
-            runSpacing: TpSpacing.s2,
-            children: [
-              OutlinedButton.icon(
-                key: const ValueKey('edit-add-day-start'),
-                onPressed: mutating ? null : onAddStart,
-                icon: const Icon(CupertinoIcons.chevron_left_2),
-                label: const Text('加到最前'),
-              ),
-              OutlinedButton.icon(
-                key: const ValueKey('edit-add-day-end'),
-                onPressed: mutating ? null : onAddEnd,
-                icon: const Icon(CupertinoIcons.chevron_right_2),
-                label: const Text('加到最後'),
-              ),
-            ],
-          ),
-          const SizedBox(height: TpSpacing.s3),
-          if (mutating) ...[
-            Semantics(
-              key: const ValueKey('edit-day-mutation-progress'),
-              liveRegion: true,
-              label: '正在更新行程日',
-              child: const Row(
-                children: [
-                  SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  ),
-                  SizedBox(width: TpSpacing.s2),
-                  Text('正在更新行程日…'),
-                ],
-              ),
-            ),
-            const SizedBox(height: TpSpacing.s3),
-          ],
-          if (days.isEmpty)
-            Text(
-              '尚無日程資料',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            )
-          else
-            Column(
-              children: [
-                for (var index = 0; index < days.length; index++) ...[
-                  _DaySummaryRow(
-                    day: days[index],
-                    mutating: mutating,
-                    onDelete: () => onDelete(days[index]),
-                  ),
-                  for (final missingDate in _missingDatesAfter(days, index))
-                    _MissingDayRow(
-                      date: missingDate,
-                      mutating: mutating,
-                      onCreate: () => onCreateMissingDay(missingDate),
-                    ),
-                  if (index != days.length - 1)
-                    const Divider(height: TpSpacing.s4),
-                ],
+  Widget _dayRow(TripDay day) {
+    final name = day.label?.trim() ?? '';
+    final date = formatMonthDayWeekday(day.date);
+    final km = (dayTotalDistanceM(day, segments) / 1000).round();
+    return TpFormRow(
+      key: ValueKey('edit-day-${day.dayNum}'),
+      leading: _DayBadge(day.dayNum),
+      label: name.isNotEmpty ? name : date ?? dayLabel(day.dayNum),
+      subtitle: [
+        if (name.isNotEmpty && date != null) '$date· ',
+        day.timeline.isEmpty ? '沒有停留點' : '${day.timeline.length} 個停留點',
+        if (km > 0) ' · $km\u00a0km',
+      ].join(),
+      trailing: days.length < 2
+          ? null
+          : TpMoreMenuButton<int>(
+              key: ValueKey('edit-day-menu-${day.dayNum}'),
+              tooltip: 'Day ${day.dayNum} 的操作',
+              plain: true,
+              enabled: enabled,
+              items: [
+                TpActionItem(
+                  key: ValueKey('edit-delete-day-${day.dayNum}'),
+                  value: day.id,
+                  label: '刪除 Day ${day.dayNum}',
+                  icon: CupertinoIcons.delete,
+                  role: TpActionRole.destructive,
+                ),
               ],
+              onSelected: (_) => onDelete(day),
             ),
-        ],
-      ),
     );
   }
-}
-
-class _MissingDayRow extends StatelessWidget {
-  const _MissingDayRow({
-    required this.date,
-    required this.mutating,
-    required this.onCreate,
-  });
-
-  final String date;
-  final bool mutating;
-  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: TpSpacing.s2),
-      child: Row(
-        children: [
-          Icon(
-            CupertinoIcons.ellipsis,
-            color: colorScheme.onSurfaceVariant,
-            size: 18,
-          ),
-          const SizedBox(width: TpSpacing.s2),
-          Expanded(
-            child: Text(
-              '缺少 $date',
-              style: textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          TextButton.icon(
-            key: ValueKey('edit-create-missing-day-$date'),
-            onPressed: mutating ? null : onCreate,
-            icon: const Icon(CupertinoIcons.add),
-            label: const Text('新增缺少日期'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DaySummaryRow extends StatelessWidget {
-  const _DaySummaryRow({
-    required this.day,
-    required this.mutating,
-    required this.onDelete,
-  });
-
-  final TripDay day;
-  final bool mutating;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Row(
+    return TpFormSection(
+      title: '天數',
+      footer: days.isEmpty ? null : '共 ${days.length} 天',
+      error: error,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                dayLabel(day.dayNum),
-                style: textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+        TpFormRow(
+          key: const ValueKey('edit-add-day-start'),
+          label: '加到最前',
+          role: TpFormRowRole.action,
+          onTap: enabled ? onAddStart : null,
+        ),
+        if (mutating)
+          Semantics(
+            key: const ValueKey('edit-day-mutation-progress'),
+            liveRegion: true,
+            label: '正在更新行程日',
+            excludeSemantics: true,
+            child: TpFormRow(
+              leading: TpActivityIndicator(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              label: '正在更新行程日…',
+            ),
+          ),
+        if (days.isEmpty) const TpFormRow(label: '尚無日程資料'),
+        for (var index = 0; index < days.length; index++) ...[
+          _dayRow(days[index]),
+          for (final missingDate in _missingDatesAfter(days, index))
+            TpFormRow(
+              label: '${formatMonthDayWeekday(missingDate)}沒有這一天',
+              subtitle: '可以補回來',
+              trailing: MergeSemantics(
+                child: Semantics(
+                  label: formatMonthDayWeekday(missingDate),
+                  child: TpButton(
+                    key: ValueKey('edit-create-missing-day-$missingDate'),
+                    label: '補上',
+                    size: TpButtonSize.inline,
+                    role: TpButtonRole.secondary,
+                    onPressed: enabled
+                        ? () => onCreateMissingDay(missingDate)
+                        : null,
+                  ),
                 ),
               ),
-              const SizedBox(height: TpSpacing.s1),
-              Text(day.displayTitle, style: textTheme.bodyLarge),
-            ],
-          ),
-        ),
-        IconButton(
-          key: ValueKey('edit-delete-day-${day.dayNum}'),
-          tooltip: '刪除 Day ${day.dayNum}',
-          onPressed: mutating ? null : onDelete,
-          icon: const Icon(CupertinoIcons.delete),
+            ),
+        ],
+        TpFormRow(
+          key: const ValueKey('edit-add-day-end'),
+          label: '加到最後',
+          role: TpFormRowRole.action,
+          onTap: enabled ? onAddEnd : null,
         ),
       ],
     );
   }
 }
 
-class _ShiftDateSection extends StatelessWidget {
-  const _ShiftDateSection({
-    required this.startDate,
-    required this.endDate,
-    required this.shifting,
-    required this.onShift,
-  });
+class _DayBadge extends StatelessWidget {
+  const _DayBadge(this.dayNum);
 
-  final String? startDate;
-  final String? endDate;
-  final bool shifting;
-  final VoidCallback onShift;
+  final int dayNum;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(TpSpacing.s3),
-      decoration: BoxDecoration(
-        border: Border.all(color: colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(TpRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _dateRangeLabel(context, startDate, endDate),
-            style: textTheme.bodyLarge,
-          ),
-          const SizedBox(height: TpSpacing.s1),
-          Text(
-            '整體平移所有日程日期，停留點順序不變。',
-            style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'Day $dayNum',
+      excludeSemantics: true,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        padding: const EdgeInsets.all(TpSpacing.s1),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.tintFill,
+          borderRadius: BorderRadius.circular(TpRadius.md),
+        ),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            '$dayNum',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onPrimary,
             ),
           ),
-          const SizedBox(height: TpSpacing.s3),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const ValueKey('edit-shift-days'),
-              onPressed: shifting ? null : onShift,
-              icon: shifting
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    )
-                  : const Icon(CupertinoIcons.calendar),
-              label: const Text('平移日期'),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
-}
-
-Future<String?> _showShiftDateDialog(
-  BuildContext context,
-  String? startDate,
-) async {
-  final now = DateTime.now();
-  final selected = await showAppDatePicker(
-    context,
-    initialDate: _parseIsoDate(startDate) ?? now,
-    firstDate: DateTime(2000),
-    lastDate: DateTime(now.year + 10, 12, 31),
-  );
-  return selected == null ? null : _formatIsoDate(selected);
-}
-
-String _dateRangeLabel(
-  BuildContext context,
-  String? startDate,
-  String? endDate,
-) {
-  if (startDate == null || startDate.isEmpty) return '尚無日期資料';
-  final start = _parseIsoDate(startDate);
-  final startLabel = start == null
-      ? startDate
-      : formatAppFullDate(context, start);
-  if (endDate == null || endDate.isEmpty || endDate == startDate) {
-    return startLabel;
-  }
-  final end = _parseIsoDate(endDate);
-  final endLabel = end == null ? endDate : formatAppFullDate(context, end);
-  return '$startLabel → $endLabel';
 }
 
 List<String> _missingDatesAfter(List<TripDay> days, int index) {

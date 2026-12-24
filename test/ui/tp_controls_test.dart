@@ -4,10 +4,11 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_chip.dart';
-import 'package:tripline/ui/tp_filled_button.dart';
+import 'package:tripline/ui/tp_button.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
 import 'package:tripline/ui/tp_progress_bar.dart';
 import 'package:tripline/ui/tp_segmented_control.dart';
@@ -418,14 +419,9 @@ void main() {
       );
     });
 
-    // sheet 內的 elevated 配色會把 surfaceContainerHigh 上移一階，thumb 仍要比軌道亮。
-    final darkElevated = AppTheme.dark().copyWith(
-      colorScheme: AppTheme.elevated(AppTheme.dark().colorScheme),
-    );
     for (final (name, theme) in [
       ('light', AppTheme.light()),
       ('dark', AppTheme.dark()),
-      ('dark elevated sheet', darkElevated),
     ]) {
       testWidgets('$name：選取 thumb 比軌道亮（iOS 慣例）', (tester) async {
         await tester.pumpWidget(_host(segmented(), theme: theme));
@@ -438,8 +434,8 @@ void main() {
           matching: find.byType(DecoratedBox),
         );
         final track = find
-            .ancestor(
-              of: find.byKey(const ValueKey('tp-segment-thumb')),
+            .descendant(
+              of: find.byType(TpSegmentedControl<String>),
               matching: find.byType(DecoratedBox),
             )
             .first;
@@ -562,7 +558,7 @@ void main() {
       expect(find.text('甲'), findsOneWidget);
       await tester.tap(find.byType(TpPickerField<String>));
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
       await tester.tap(find.text('乙'));
       await tester.pumpAndSettle();
       expect(picked, 'b');
@@ -573,7 +569,7 @@ void main() {
       await tester.pumpWidget(_host(field()));
       await tester.tap(find.byType(TpPickerField<String>));
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsNothing);
+      expect(find.byType(TpActionSheet), findsNothing);
       final node = tester.getSemantics(find.bySemanticsLabel('類型'));
       expect(node.flagsCollection.isEnabled, Tristate.isFalse);
       handle.dispose();
@@ -583,7 +579,7 @@ void main() {
       await tester.pumpWidget(_host(field(onChanged: (_) {})));
       await _focusAndPress(tester, LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      expect(find.byType(TpActionSheet), findsOneWidget);
     });
 
     testWidgets('compact 點擊區寬高至少 44,即使目前值很短', (tester) async {
@@ -608,29 +604,31 @@ void main() {
     });
   });
 
-  group('TpFilledButton', () {
-    testWidgets('點擊觸發 onPressed,顏色走 colorScheme,不是 Material 鈕', (tester) async {
+  group('TpButton', () {
+    testWidgets('點擊觸發 onPressed,主要按鈕是柔褐實底', (tester) async {
       final theme = AppTheme.light();
       var taps = 0;
       await tester.pumpWidget(
         _host(
-          TpFilledButton(label: '重試', onPressed: () => taps++),
+          TpButton(label: '重試', onPressed: () => taps++),
           theme: theme,
         ),
       );
-      final button = tester.widget<CupertinoButton>(
-        find.byType(CupertinoButton),
+      final surface = tester.widget<Material>(
+        find.descendant(
+          of: find.byType(TpButton),
+          matching: find.byType(Material),
+        ),
       );
-      expect(button.color, theme.colorScheme.tintFill);
+      expect(surface.color, const Color(0xFF8A6038));
       await tester.tap(find.text('重試'));
       expect(taps, 1);
-      expect(find.byType(FilledButton), findsNothing);
     });
 
     testWidgets('停用時語意為停用', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
-        _host(const TpFilledButton(label: '重試', onPressed: null)),
+        _host(const TpButton(label: '重試', onPressed: null)),
       );
       await tester.tap(find.text('重試'));
       final node = tester.getSemantics(find.bySemanticsLabel('重試'));
@@ -641,10 +639,10 @@ void main() {
     testWidgets('鍵盤:聚焦後 Enter 觸發,高度至少 44', (tester) async {
       var taps = 0;
       await tester.pumpWidget(
-        _host(TpFilledButton(label: '重試', onPressed: () => taps++)),
+        _host(TpButton(label: '重試', onPressed: () => taps++)),
       );
       expect(
-        tester.getSize(find.byType(CupertinoButton)).height,
+        tester.getSize(find.byType(TpButton)).height,
         greaterThanOrEqualTo(44),
       );
       await _focusAndPress(tester, LogicalKeyboardKey.enter);

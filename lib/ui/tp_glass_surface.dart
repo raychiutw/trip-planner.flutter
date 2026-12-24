@@ -7,8 +7,6 @@ import '../app/accessibility_scope.dart';
 import '../theme/tokens.dart';
 import 'tp_activity_indicator.dart';
 
-enum TpNavigationGlassRecipe { regular, platformView }
-
 /// 「這一段子樹在媒體背景上」(照片或地圖圖磚)的唯一宣告點。
 ///
 /// 由地圖 route / root shell 設定一次;浮動 header、root tab bar、bottom
@@ -46,8 +44,9 @@ LiquidGlassSettings tpResolveGlassSettings(
 }) {
   if (!_usesOpaqueGlass(context)) return settings;
 
-  final fallback = (opaqueColor ?? Theme.of(context).colorScheme.surface)
-      .withValues(alpha: 1);
+  final fallback =
+      (opaqueColor ?? Theme.of(context).colorScheme.surfaceContainerLow)
+          .withValues(alpha: 1);
   return settings.copyWith(
     glassColor: fallback,
     backerColor: fallback,
@@ -71,83 +70,41 @@ LiquidGlassSettings tpResolveGlassSettings(
   );
 }
 
-/// 媒體背景的產品暗化值；搭配亮色圖磚與白色 bar 前景，不是 shader 校準。
-/// 套件不會替 App 判斷原生圖磚亮度，因此透過公開色彩設定保留此語意。
-const double tpMediaScrimOpacity = 0.35;
+/// 選單面板的模糊半徑；導覽玻璃預設 4–5 會讓後方標題字形穿透。
+const double tpMenuGlassBlur = 24;
 
-/// 日期選擇器在媒體上採 70% 中性底，搭配不透明 onSurface 前景。
-/// 這是保留圖磚透出且維持文字對比的產品選擇，不改共用媒體暗化或光學參數。
-Color tpMediaControlBackground(BuildContext context) =>
-    _usesOpaqueGlass(context)
-    ? Theme.of(context).colorScheme.surfaceContainerLow
-    // 媒體上一律用深色系統色（淺色模式也是），與深色模式一致。
-    : TpSystemColorsDark.secondary.withValues(alpha: 0.7);
-
-const double tpDateSelectorTrackOpacity = 0.8;
-
-/// 媒體上承載文字的膠囊（行程下拉、底部景點）：底色與日期選擇器同一份。
-LiquidGlassSettings tpMediaTextGlassSettings(BuildContext context) {
-  final background = tpMediaControlBackground(context);
-  return tpNavigationGlassSettings(
+/// 選單與導覽玻璃同色系但更不透明：文字多，要壓得住後方標題。
+LiquidGlassSettings tpMenuGlassSettings(BuildContext context) {
+  final color = Theme.of(context).colorScheme.menuGlass;
+  return tpResolveGlassSettings(
     context,
-    recipe: TpNavigationGlassRecipe.platformView,
-  ).copyWith(glassColor: background, platformViewFallbackColor: background);
+    tpNavigationGlassSettings(context).copyWith(
+      glassColor: color,
+      platformViewFallbackColor: color,
+      blur: tpMenuGlassBlur,
+    ),
+  );
 }
 
-/// 媒體上的獨立圖示按鈕保留較多背景，白色符號仍達 3:1。
-/// 僅調整產品填色；光學與無障礙降級沿用共用媒體配方。
-LiquidGlassSettings tpMediaIconGlassSettings(BuildContext context) {
-  final scrim = Colors.black.withValues(alpha: 0.45);
+/// sheet 面板：內容層要和頁面同色，不讓底下的畫面改變色票。
+LiquidGlassSettings tpSheetGlassSettings(BuildContext context) {
+  final surface = Theme.of(context).colorScheme.surface;
   return tpResolveGlassSettings(
     context,
     tpNavigationGlassSettings(
       context,
-      recipe: TpNavigationGlassRecipe.platformView,
-    ).copyWith(glassColor: scrim, platformViewFallbackColor: scrim),
+    ).copyWith(glassColor: surface, platformViewFallbackColor: surface),
+    opaqueColor: surface,
   );
 }
 
-/// 選單面板的模糊半徑；導覽玻璃預設 4–5 會讓後方標題字形穿透。
-const double tpMenuGlassBlur = 24;
+/// 玻璃上的字符與文字。玻璃底色跟著 App 的深淺，且不透明到在任何圖磚上都可讀，
+/// 所以地圖上與其他頁面用同一組前景。
+Color tpBarForeground(BuildContext context) =>
+    Theme.of(context).colorScheme.onSurface;
 
-/// 深色選單沿用 root tab bar 的底色，避免額外白膜讓面板泛灰；
-/// 文字多的面板保留加重模糊，淺色維持白色煙燻填色（見 DESIGN §16.2）。
-/// 無障礙降級改用高一階容器色，黑面板才不會落在黑頁面上失去邊界。
-/// 媒體背景的 frosted 路徑同樣以 glassColor 上色；目前沒有選單開在媒體上。
-LiquidGlassSettings tpMenuGlassSettings(BuildContext context) {
-  final scheme = Theme.of(context).colorScheme;
-  final navigation = tpNavigationGlassSettings(context);
-  final veil = scheme.brightness == Brightness.dark
-      ? navigation.glassColor
-      : Colors.white.withValues(alpha: 0.72);
-  return tpResolveGlassSettings(
-    context,
-    navigation.copyWith(glassColor: veil, blur: tpMenuGlassBlur),
-    opaqueColor: scheme.surfaceContainerHigh,
-  );
-}
-
-/// 玻璃上的字符與文字走單色標籤語意色，並依玻璃底下內容的亮度切換深淺。
-///
-/// **不能用 app 的明暗模式判斷。** `tripMapColorScheme()` 丟棄了 brightness
-/// 參數、永遠回傳 light，地圖在深色模式下仍是亮圖磚；媒體背景一律先加暗化層
-/// （見 [tpMediaScrimOpacity]），字符再用亮色，深淺兩種模式都可讀。
-/// 不透明無障礙降級已遮住媒體，前景改回 system surface 的對應語意色。
-Color tpBarForeground(BuildContext context, {required bool onMedia}) =>
-    onMedia && !_usesOpaqueGlass(context)
-    ? Colors.white
-    : Theme.of(context).colorScheme.onSurface;
-
-/// 玻璃上的次要文字：媒體上用白色 85%，其餘沿用 onSurfaceVariant。
-Color tpBarSecondaryForeground(BuildContext context, {required bool onMedia}) =>
-    onMedia && !_usesOpaqueGlass(context)
-    ? Colors.white.withValues(alpha: 0.85)
-    : Theme.of(context).colorScheme.onSurfaceVariant;
-
-Color tpBarSelectedForeground(BuildContext context, {required bool onMedia}) =>
-    onMedia && !_usesOpaqueGlass(context)
-    ? TpSystemColorsDark.tint
-    : Theme.of(context).colorScheme.primary;
+Color tpBarSecondaryForeground(BuildContext context) =>
+    Theme.of(context).colorScheme.onSurfaceVariant;
 
 /// 一般模式**不描邊**；「提高對比」才補一條明顯的實心邊。
 ///
@@ -177,9 +134,7 @@ class TpGlassEdge extends StatelessWidget {
 
 Color tpGlassEdgeColor(BuildContext context) {
   if (!MediaQuery.highContrastOf(context)) return Colors.transparent;
-  return Theme.of(context).brightness == Brightness.dark
-      ? Colors.white
-      : Colors.black.withValues(alpha: 0.72);
+  return Theme.of(context).colorScheme.outline;
 }
 
 /// 套件預設 1.0 的全周 Fresnel 亮環在深色真機量到 Apple 參考的 1.2～2 倍；
@@ -196,17 +151,16 @@ const double tpNavigationDarkEdgeAbsorption = 0.3;
 
 const double tpNavigationGlassBlur = 10;
 
-LiquidGlassSettings tpNavigationGlassSettings(
-  BuildContext context, {
-  TpNavigationGlassRecipe recipe = TpNavigationGlassRecipe.regular,
-}) {
+LiquidGlassSettings tpNavigationGlassSettings(BuildContext context) {
   final packageDefaults =
       GlassThemeData.of(
         context,
       ).settingsFor(context)?.applyTo(const LiquidGlassSettings()) ??
       const LiquidGlassSettings();
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  final defaults = packageDefaults.copyWith(
+  final scheme = Theme.of(context).colorScheme;
+  final settings = packageDefaults.copyWith(
+    glassColor: scheme.glass,
+    platformViewFallbackColor: scheme.glass,
     blur: tpNavigationGlassBlur,
     fresnelStrength: math.min(
       packageDefaults.fresnelStrength,
@@ -214,18 +168,11 @@ LiquidGlassSettings tpNavigationGlassSettings(
     ),
     lightIntensity:
         packageDefaults.lightIntensity * tpNavigationLightIntensityScale,
-    edgeAbsorption: isDark
+    edgeAbsorption: scheme.brightness == Brightness.dark
         ? tpNavigationDarkEdgeAbsorption
         : packageDefaults.edgeAbsorption,
   );
-  final onMedia = recipe == TpNavigationGlassRecipe.platformView;
-  final scrim = Colors.black.withValues(alpha: tpMediaScrimOpacity);
-  return tpResolveGlassSettings(
-    context,
-    onMedia
-        ? defaults.copyWith(glassColor: scrim, platformViewFallbackColor: scrim)
-        : defaults,
-  );
+  return tpResolveGlassSettings(context, settings);
 }
 
 /// 無障礙狀態明確走無 shader 材質；1.x 的 blur: 0 仍保留光學效果。
@@ -236,68 +183,24 @@ bool _usesOpaqueGlass(BuildContext context) =>
     MediaQuery.highContrastOf(context) ||
     AppAccessibilityScope.reduceTransparencyOf(context);
 
-enum _TpNavigationGlassRole { bar, mediaIcon, mediaText, dateSelector }
-
 /// 所有導覽角色共用的配對決策；光學值仍由既有設定函式提供。
 class _TpNavigationGlassAppearance {
-  _TpNavigationGlassAppearance(
-    BuildContext context, {
-    _TpNavigationGlassRole role = _TpNavigationGlassRole.bar,
-  }) : onMedia = TpMediaBackdropScope.of(context),
-       quality = tpGlassQuality(context),
-       edgeColor = tpGlassEdgeColor(context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dateSelector = role == _TpNavigationGlassRole.dateSelector;
-    settings = role == _TpNavigationGlassRole.mediaIcon && onMedia
-        ? tpMediaIconGlassSettings(context)
-        : role == _TpNavigationGlassRole.mediaText && onMedia
-        ? tpMediaTextGlassSettings(context)
-        : tpNavigationGlassSettings(
-            context,
-            // 日期軌道保留 regular 光學；媒體可讀性由中性底與前景成套提供。
-            recipe: onMedia && !dateSelector
-                ? TpNavigationGlassRecipe.platformView
-                : TpNavigationGlassRecipe.regular,
-          );
-    // 地圖是暗化後的媒體背景：淺色模式也用深色系統色，與深色模式一致。
-    final darkOnMedia = onMedia && !_usesOpaqueGlass(context);
-    foreground = dateSelector
-        ? onMedia
-              ? darkOnMedia
-                    ? Colors.white
-                    : scheme.onSurface.withValues(alpha: 1)
-              : scheme.onSurfaceVariant
-        : tpBarForeground(context, onMedia: onMedia);
-    selectedForeground = tpBarSelectedForeground(context, onMedia: onMedia);
-    backgroundColor = dateSelector
-        ? onMedia
-              ? tpMediaControlBackground(context)
-              : _usesOpaqueGlass(context)
-              ? scheme.surfaceContainerLow
-              : scheme.surfaceContainerLow.withValues(
-                  alpha: tpDateSelectorTrackOpacity,
-                )
-        : null;
-    indicatorColor = darkOnMedia
-        ? Color.alphaBlend(
-            TpSystemColorsDark.tintBackground,
-            TpSystemColorsDark.secondary,
-          )
-        : !dateSelector
-        ? Color.alphaBlend(scheme.primaryContainer, scheme.surface)
-        : _usesOpaqueGlass(context)
-        ? Color.alphaBlend(scheme.primaryContainer, backgroundColor!)
-        : scheme.primaryContainer;
-  }
+  _TpNavigationGlassAppearance(BuildContext context)
+    : onMedia = TpMediaBackdropScope.of(context),
+      quality = tpGlassQuality(context),
+      edgeColor = tpGlassEdgeColor(context),
+      settings = tpNavigationGlassSettings(context),
+      foreground = tpBarForeground(context),
+      selectedForeground = Theme.of(context).colorScheme.primary,
+      indicatorColor = Theme.of(context).colorScheme.primaryContainer;
 
   final bool onMedia;
   final GlassQuality? quality;
   final Color edgeColor;
-  late final LiquidGlassSettings settings;
-  late final Color foreground;
-  late final Color selectedForeground;
-  late final Color indicatorColor;
-  late final Color? backgroundColor;
+  final LiquidGlassSettings settings;
+  final Color foreground;
+  final Color selectedForeground;
+  final Color indicatorColor;
 
   Widget wrapForeground(Widget child, {bool selected = false}) =>
       IconTheme.merge(
@@ -309,7 +212,7 @@ class _TpNavigationGlassAppearance {
       );
 }
 
-/// root tab 的材質、選取底與前景成套組裝；套件保留上下兩種配置與指標互動。
+/// root tab 的材質、選取底與前景成套組裝；套件負責配置與指標互動。
 /// 呼叫端只提供分頁內容、選取與操作，鍵盤及讀屏 adapter 仍由 root tab 持有。
 class TpNavigationGlassTabBar extends StatelessWidget {
   const TpNavigationGlassTabBar({
@@ -317,13 +220,11 @@ class TpNavigationGlassTabBar extends StatelessWidget {
     required this.tabs,
     required this.selectedIndex,
     required this.onSelected,
-    this.inline = false,
   });
 
   final List<GlassTab> tabs;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool inline;
 
   @override
   Widget build(BuildContext context) {
@@ -346,50 +247,27 @@ class TpNavigationGlassTabBar extends StatelessWidget {
       appearance.settings,
       opaqueColor: appearance.indicatorColor,
     );
-    return inline
-        ? GlassTabBar.inline(
-            tabs: tabs,
-            selectedIndex: selectedIndex,
-            onTabSelected: onSelected,
-            barHeight: TpRootTabGeometry.barHeight(context),
-            barBorderRadius: 32,
-            iconSize: TpRootTabGeometry.iconSize,
-            iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
-            horizontalPadding: 0,
-            verticalPadding: 0,
-            settings: appearance.settings,
-            selectedIconColor: appearance.selectedForeground,
-            selectedLabelColor: appearance.selectedForeground,
-            unselectedIconColor: appearance.foreground,
-            unselectedLabelColor: appearance.foreground,
-            selectedLabelStyle: selectedLabelStyle,
-            unselectedLabelStyle: unselectedLabelStyle,
-            indicatorColor: appearance.indicatorColor,
-            indicatorSettings: indicatorSettings,
-            quality: appearance.quality,
-            platformViewBackdrop: appearance.onMedia,
-          )
-        : GlassTabBar.bottom(
-            iconSize: TpRootTabGeometry.iconSize,
-            iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
-            barHeight: TpRootTabGeometry.barHeight(context),
-            tabs: tabs,
-            selectedIndex: selectedIndex,
-            onTabSelected: onSelected,
-            horizontalPadding: 0,
-            verticalPadding: 0,
-            settings: appearance.settings,
-            selectedIconColor: appearance.selectedForeground,
-            selectedLabelColor: appearance.selectedForeground,
-            unselectedIconColor: appearance.foreground,
-            unselectedLabelColor: appearance.foreground,
-            selectedLabelStyle: selectedLabelStyle,
-            unselectedLabelStyle: unselectedLabelStyle,
-            indicatorColor: appearance.indicatorColor,
-            indicatorSettings: indicatorSettings,
-            quality: appearance.quality,
-            platformViewBackdrop: appearance.onMedia,
-          );
+    return GlassTabBar.bottom(
+      iconSize: TpRootTabGeometry.iconSize,
+      iconLabelSpacing: TpRootTabGeometry.iconLabelSpacing,
+      barHeight: TpRootTabGeometry.barHeight(context),
+      tabs: tabs,
+      selectedIndex: selectedIndex,
+      onTabSelected: onSelected,
+      horizontalPadding: 0,
+      verticalPadding: 0,
+      settings: appearance.settings,
+      selectedIconColor: appearance.selectedForeground,
+      selectedLabelColor: appearance.selectedForeground,
+      unselectedIconColor: appearance.foreground,
+      unselectedLabelColor: appearance.foreground,
+      selectedLabelStyle: selectedLabelStyle,
+      unselectedLabelStyle: unselectedLabelStyle,
+      indicatorColor: appearance.indicatorColor,
+      indicatorSettings: indicatorSettings,
+      quality: appearance.quality,
+      platformViewBackdrop: appearance.onMedia,
+    );
   }
 }
 
@@ -413,10 +291,7 @@ class TpNavigationGlassSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appearance = _TpNavigationGlassAppearance(
-      context,
-      role: _TpNavigationGlassRole.dateSelector,
-    );
+    final appearance = _TpNavigationGlassAppearance(context);
     return TpGlassEdge(
       borderRadius: height / 2,
       child: GlassSegmentedControl.scrollable(
@@ -444,7 +319,7 @@ class TpNavigationGlassSelector extends StatelessWidget {
         selectionAlignment: SegmentSelectionAlignment.center,
         dragBehavior: SegmentDragBehavior.scroll,
         indicatorColor: appearance.indicatorColor,
-        backgroundColor: appearance.backgroundColor,
+        backgroundColor: appearance.settings.glassColor,
         settings: appearance.settings,
         quality: appearance.quality,
         useOwnLayer: true,
@@ -466,10 +341,7 @@ class TpNavigationGlassTitleSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appearance = _TpNavigationGlassAppearance(
-      context,
-      role: _TpNavigationGlassRole.mediaText,
-    );
+    final appearance = _TpNavigationGlassAppearance(context);
     return TpGlassSurface(
       platformViewBackdrop: appearance.onMedia,
       glassSettings: appearance.settings,
@@ -507,12 +379,7 @@ class TpNavigationGlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appearance = _TpNavigationGlassAppearance(
-      context,
-      role: busy
-          ? _TpNavigationGlassRole.mediaText
-          : _TpNavigationGlassRole.mediaIcon,
-    );
+    final appearance = _TpNavigationGlassAppearance(context);
     final radius = switch (role) {
       TpNavigationGlassButtonRole.barButton ||
       TpNavigationGlassButtonRole.floatingControl => TpSpacing.tapMin / 2,
@@ -544,10 +411,7 @@ class TpHeaderTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = tpBarForeground(
-      context,
-      onMedia: TpMediaBackdropScope.of(context),
-    );
+    final foreground = tpBarForeground(context);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: maxScaleFactor,
       child: IconTheme.merge(
@@ -583,12 +447,16 @@ class _TpToolbarGroupScope extends InheritedWidget {
 /// 分隔線是選單語彙，選單內部的分組分隔線是另一回事，仍然正確。
 /// 不相關的動作各自成一顆容器，一列最多約三組。
 class TpToolbarActionGroup extends StatelessWidget {
-  const TpToolbarActionGroup({super.key, required this.children})
-    : assert(children.length >= 2, '單一動作不需要群組容器');
+  const TpToolbarActionGroup({
+    super.key,
+    this.direction = Axis.horizontal,
+    required this.children,
+  }) : assert(children.length >= 2, '單一動作不需要群組容器');
 
+  final Axis direction;
   final List<Widget> children;
 
-  /// 群組內按鈕之間的間距，比群組與群組之間更窄。
+  /// 橫式群組內按鈕之間的間距，比群組與群組之間更窄；直式各格相連。
   static const innerGap = TpSpacing.s1;
 
   @override
@@ -600,6 +468,7 @@ class TpToolbarActionGroup extends StatelessWidget {
         child: _TpToolbarGroupScope(
           child: GlassButtonGroup(
             key: const ValueKey('tp-toolbar-action-group'),
+            direction: direction,
             showDividers: false,
             useOwnLayer: true,
             borderRadius: 22,
@@ -608,7 +477,8 @@ class TpToolbarActionGroup extends StatelessWidget {
             platformViewBackdrop: appearance.onMedia,
             children: [
               for (var index = 0; index < children.length; index++) ...[
-                if (index > 0) const SizedBox(width: innerGap),
+                if (index > 0 && direction == Axis.horizontal)
+                  const SizedBox(width: innerGap),
                 children[index],
               ],
             ],
@@ -681,7 +551,6 @@ class TpToolbarGlassButton extends StatelessWidget {
                   ),
                   platformViewBackdrop: appearance.onMedia,
                   glassSettings: appearance.settings,
-                  tintColor: Theme.of(context).colorScheme.surface,
                   child: indicator,
                 ),
         ),
@@ -739,23 +608,13 @@ class TpGlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fallback = theme.brightness == Brightness.dark
-        ? theme.colorScheme.surfaceContainerLow
-        : theme.colorScheme.surface;
-    final baseSettings =
-        glassSettings ??
-        tpNavigationGlassSettings(
-          context,
-          recipe: platformViewBackdrop
-              ? TpNavigationGlassRecipe.platformView
-              : TpNavigationGlassRecipe.regular,
-        );
+    final baseSettings = glassSettings ?? tpNavigationGlassSettings(context);
     final resolvedSettings = tpResolveGlassSettings(
       context,
       glassSettings != null || tintColor == null
           ? baseSettings
           : baseSettings.copyWith(glassColor: tintColor),
-      opaqueColor: tintColor ?? fallback,
+      opaqueColor: tintColor ?? theme.colorScheme.surfaceContainerLow,
     );
     final border = tpGlassEdgeColor(context);
     final radius = borderRadius.topLeft.x;

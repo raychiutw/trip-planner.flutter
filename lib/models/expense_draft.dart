@@ -411,6 +411,8 @@ const _symbols = {
   'ILS': '₪',
 };
 
+String currencySymbol(String code) => _symbols[code] ?? code;
+
 String _groupDigits(String text) {
   final parts = text.split('.');
   final grouped = parts[0].replaceAllMapped(
@@ -429,6 +431,13 @@ String formatMoney(int amount, String code, List<Currency> currencies) {
   return '${amount < 0 ? '−' : ''}$symbol$digits';
 }
 
+/// 不帶符號的金額（千分位、不分正負），用在已經說明幣別的卡片裡。
+String formatAmount(int amount, String code, List<Currency> currencies) {
+  final currency = _currency(currencies, code);
+  if (currency == null) return '${amount.abs()}';
+  return _groupDigits(formatMinorUnits(amount.abs(), currency));
+}
+
 /// 帳本列上「你的份」或「你借出」的金額。
 class MyPart {
   const MyPart.lent(this.amount) : lent = true;
@@ -445,13 +454,16 @@ class MyPart {
   int get hashCode => Object.hash(lent, amount);
 }
 
+/// 這筆支出分攤到 [myMemberId] 的金額；沒有分到是 0。
+int myShare(LedgerExpense expense, String? myMemberId) =>
+    apportion(
+      expense.core,
+    ).where((s) => s.memberId == myMemberId).firstOrNull?.amount ??
+    0;
+
 MyPart? myPart(LedgerExpense expense, String? myMemberId) {
   if (myMemberId == null) return null;
-  final share =
-      apportion(
-        expense.core,
-      ).where((s) => s.memberId == myMemberId).firstOrNull?.amount ??
-      0;
+  final share = myShare(expense, myMemberId);
   if (expense.payerId == myMemberId) return MyPart.lent(expense.amount - share);
   return share > 0 ? MyPart.share(share) : null;
 }
@@ -496,6 +508,9 @@ LedgerExpense correctedExpense(
 
 String memberName(ExpenseLedger ledger, String id) =>
     ledger.members.where((m) => m.id == id).firstOrNull?.name ?? '已移除的成員';
+
+String memberNameWithMe(ExpenseLedger ledger, String id) =>
+    '${memberName(ledger, id)}${id == ledger.myMemberId ? '（你）' : ''}';
 
 /// 寫入者的稱呼：Bot 寫入是「名稱（Bot）」，否則是對應到這個帳號的分帳成員，找不到時是「旅伴」。
 String writerName(ExpenseLedger ledger, String? userId, String? botName) {

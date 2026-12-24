@@ -1,116 +1,110 @@
-/// 新增還款的單頁 sheet（「取消／新增還款／加入」）：付錢的人、收錢的人、金額＋幣別、日期、備註；
+/// 記還款與修正還款的視窗：付錢的人、收錢的人，再來金額、幣別、日期，最後是備註；
 /// 從建議轉帳打開時全部帶入。
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/adaptive.dart';
-import '../../app/app_feedback.dart';
+import '../../app/app_form_page.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
+import '../../models/expense_settings.dart';
 import '../../models/expense_settlement.dart';
 import '../../models/repayment_draft.dart';
-import '../../models/split_core.dart';
-import '../../theme/tokens.dart';
-import '../../ui/dynamic_type.dart';
-import '../../ui/tp_settings_group.dart';
+import '../../ui/tp_compact_date_field.dart';
+import '../../ui/tp_form.dart';
 import '../trips/trip_currencies.dart';
 import 'expense_providers.dart';
 import 'expense_widgets.dart';
+import 'ledger_form.dart';
+import 'thousands_formatter.dart';
 
-/// [suggestion] 是要帶入的建議轉帳；[correction] 是被拒絕的還款（id 與送出內容），
-/// 修正後以同一個 id 重送，成功後呼叫 [onSubmitted]。
+/// [suggestion] 是要帶入的建議轉帳；[repayment] 有值是修正既有還款；[correction] 是
+/// 被拒絕的還款（id 與送出內容），套在 [repayment]（沒有就是新增）上修正，
+/// 成功後呼叫 [onSubmitted]。
 Future<void> showRepaymentFormSheet(
   BuildContext context, {
   required ExpenseLedger ledger,
   CurrencyTransfer? suggestion,
+  LedgerRepayment? repayment,
   ({String id, Map<String, dynamic> body})? correction,
   Future<void> Function()? onSubmitted,
-}) async {
-  final controller = AppSheetFormController();
-  try {
-    await showAppFormSheet(
-      context,
-      title: correction == null ? '新增還款' : '修正還款',
-      submitLabel: correction == null ? '加入' : '送出',
-      submitKey: const ValueKey('repayment-form-submit'),
-      cancelKey: const ValueKey('repayment-form-cancel'),
-      controller: controller,
-      builder: (_) => _RepaymentForm(
-        ledger: ledger,
-        suggestion: suggestion,
-        correction: correction,
-        onSubmitted: onSubmitted,
-        formController: controller,
-      ),
-    );
-  } finally {
-    controller.dispose();
-  }
-}
+}) => showAppTaskSheet<void>(
+  context,
+  builder: (_) => _RepaymentForm(
+    ledger: ledger,
+    suggestion: suggestion,
+    repayment: repayment,
+    correction: correction,
+    onSubmitted: onSubmitted,
+  ),
+);
 
-String _errorText(String? error, RepaymentDraft draft, List<Currency> all) {
-  switch (error) {
-    case null:
-      return '';
-    case 'SAME_MEMBER':
-      return '付錢和收錢的人不能是同一位';
-    case 'AMOUNT_FORMAT':
-      final input = draft.amount.trim();
-      if (input.isEmpty) return '';
-      final currency = all.where((c) => c.code == draft.currency).firstOrNull;
-      if (currency != null && RegExp(r'^[\d,]*\.\d*$').hasMatch(input)) {
-        return currency.decimals == 0
-            ? '這個幣別不能有小數'
-            : '最多 ${currency.decimals} 位小數';
-      }
-      return '請輸入大於 0 的金額';
-    case 'AMOUNT_INVALID':
-      return '金額超出範圍';
-    case 'DATE_MISSING':
-      return '請選日期';
-    case 'CURRENCY_NOT_ALLOWED':
-      return '這個幣別不在這趟行程的幣別裡';
-    default:
-      return '請選付錢和收錢的人';
-  }
-}
+String? _errorText(
+  String? error,
+  RepaymentDraft draft,
+  List<CurrencyOption> options,
+) => switch (error) {
+  null => null,
+  'SAME_MEMBER' => '付錢和收錢的人不能是同一位',
+  'AMOUNT_FORMAT' => amountFormatError(draft.amount, draft.currency, options),
+  'AMOUNT_INVALID' => '金額超出範圍',
+  'DATE_MISSING' => '請選日期',
+  'CURRENCY_NOT_ALLOWED' => '這個幣別不在這趟行程的幣別裡',
+  _ => '請選付錢和收錢的人',
+};
 
 class _RepaymentForm extends ConsumerStatefulWidget {
   const _RepaymentForm({
     required this.ledger,
     required this.suggestion,
+    required this.repayment,
     required this.correction,
     required this.onSubmitted,
-    required this.formController,
   });
 
   final ExpenseLedger ledger;
   final CurrencyTransfer? suggestion;
+  final LedgerRepayment? repayment;
   final ({String id, Map<String, dynamic> body})? correction;
   final Future<void> Function()? onSubmitted;
-  final AppSheetFormController formController;
 
   @override
   ConsumerState<_RepaymentForm> createState() => _RepaymentFormState();
 }
 
-class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
+class _RepaymentFormState extends ConsumerState<_RepaymentForm>
+    with LedgerFormState {
   late RepaymentDraft _draft;
-  late final RepaymentDraft _initial;
+  late final RepaymentDraft _opened;
   late final TextEditingController _amount;
   late final TextEditingController _note;
 
   ExpenseLedger get ledger => widget.ledger;
 
+  static Map<String, Object?> _bodyOf(LedgerRepayment r) => {
+    'currency': r.currency,
+    'amount': r.amount,
+    'fromId': r.fromId,
+    'toId': r.toId,
+    'date': r.date,
+    'note': r.note,
+  };
+
   @override
   void initState() {
     super.initState();
     final currencies = ref.read(expenseCurrenciesProvider);
+    final existing = widget.repayment;
     final correction = widget.correction;
-    _draft = correction != null
-        ? repaymentDraftFromBody(correction.id, correction.body, currencies)
+    _draft = existing != null || correction != null
+        ? repaymentDraftFromBody(correction?.id ?? existing!.id, {
+            if (existing != null) ..._bodyOf(existing),
+            ...?correction?.body,
+          }, currencies)
         : newRepaymentDraft(
             ledger,
             id: newClientId(),
@@ -118,14 +112,11 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
             currencies: currencies,
             suggestion: widget.suggestion,
           );
-    _initial = _draft;
-    _amount = TextEditingController(text: _draft.amount);
+    _opened = _draft;
+    _amount = TextEditingController(
+      text: ThousandsSeparatorFormatter.format(_draft.amount),
+    );
     _note = TextEditingController(text: _draft.note);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.formController.attach(_submit);
-      _syncFormState();
-    });
   }
 
   @override
@@ -135,219 +126,187 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
     super.dispose();
   }
 
-  RepaymentEvaluation get _evaluation =>
-      evaluateRepayment(_draft, ledger, ref.read(expenseCurrenciesProvider));
+  @override
+  bool get changed => _draft != _opened;
 
-  void _update(RepaymentDraft next) {
-    setState(() => _draft = next);
-    _syncFormState();
+  void _update(RepaymentDraft next) => setState(() => _draft = next);
+
+  Future<void> _submit() async {
+    final repayment = evaluateRepayment(
+      _draft,
+      ledger,
+      ref.read(expenseCurrenciesProvider),
+    ).repayment;
+    if (repayment == null) return;
+    await save(() => _send(repaymentBody(_draft, repayment)));
   }
 
-  void _syncFormState() {
-    widget.formController.update(
-      dirty: widget.correction != null || _draft != _initial,
-      canSubmit: _evaluation.repayment != null,
-    );
-  }
-
-  Future<bool> _submit() async {
-    final repayment = _evaluation.repayment;
-    if (repayment == null) return false;
-    try {
+  Future<void> _send(Map<String, Object?> body) async {
+    final existing = widget.repayment;
+    final changes = existing == null
+        ? body
+        : changedFields(_bodyOf(existing), body);
+    if (changes.isNotEmpty) {
       await submitLedgerOp(
         ref,
         ledger.tripId,
-        LedgerOp.put(
-          LedgerCollection.repayments,
-          _draft.id,
-          repaymentBody(_draft, repayment),
-        ),
+        existing == null
+            ? LedgerOp.put(LedgerCollection.repayments, _draft.id, body)
+            : LedgerOp.patch(
+                LedgerCollection.repayments,
+                existing.id,
+                existing.version,
+                changes,
+              ),
       );
-      await widget.onSubmitted?.call();
-      return true;
-    } on Exception catch (error) {
-      if (mounted) showAppError(context, ledgerWriteErrorMessage(error));
-      return false;
     }
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showAppDatePicker(
-      context,
-      initialDate: DateTime.tryParse(_draft.date) ?? DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) _update(_draft.copyWith(date: todayIso(picked)));
+    await widget.onSubmitted?.call();
   }
 
   Map<String, String> _memberOptions(String selected) {
     final members = visibleMembers(ledger);
-    String label(String id) =>
-        '${memberName(ledger, id)}${id == ledger.myMemberId ? '（你）' : ''}';
     return {
       if (selected.isNotEmpty && !members.any((m) => m.id == selected))
-        selected: label(selected),
-      for (final m in members) m.id: label(m.id),
+        selected: memberNameWithMe(ledger, selected),
+      for (final m in members) m.id: memberNameWithMe(ledger, m.id),
     };
   }
 
+  Widget _memberRow({
+    required Key key,
+    required String title,
+    required String value,
+    required ValueChanged<String> onChanged,
+  }) => ExpensePopRow(
+    title: title,
+    child: ExpensePopUpButton<String>(
+      key: key,
+      tooltip: title,
+      value: value,
+      options: _memberOptions(value),
+      onChanged: onChanged,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final currencyOptions = ref.watch(expenseCurrencyOptionsProvider);
     final currencies = ref.watch(expenseCurrenciesProvider);
     final evaluation = evaluateRepayment(_draft, ledger, currencies);
-    final error = _errorText(evaluation.error, _draft, currencies);
-    final allowed = allowedCurrencies(ledger);
-    final options = allowed.contains(_draft.currency)
-        ? allowed
-        : [_draft.currency, ...allowed];
+    final error = _errorText(evaluation.error, _draft, currencyOptions);
+    final memberError =
+        evaluation.error == 'SAME_MEMBER' ||
+        evaluation.error == 'MEMBER_UNKNOWN';
+    final dateMissing = evaluation.error == 'DATE_MISSING';
+    final fixing = widget.repayment != null || widget.correction != null;
     final suggested = widget.suggestion?.currency;
-    final large = isLargeTextScale(context);
-    final note = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    String currencyName(String code) =>
-        currencyOptions.where((c) => c.code == code).firstOrNull?.name ?? code;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        TpSpacing.s4,
-        TpSpacing.s2,
-        TpSpacing.s4,
-        TpSpacing.s8,
+    final allowed = allowedCurrencies(ledger);
+    return AppFormPage(
+      title: fixing ? '修正還款' : '記還款',
+      action: AppFormAction(
+        key: const ValueKey('repayment-form-submit'),
+        label: fixing ? '儲存' : '加入',
+        busyLabel: '儲存中',
+        onPressed: evaluation.repayment == null
+            ? null
+            : () => unawaited(_submit()),
       ),
+      hasChanges: hasChanges,
+      busy: busy,
+      error: formError,
+      onRetry: retry(() => unawaited(_submit())),
       children: [
-        if (suggested != null) ...[
-          Text('已依結算建議帶入，可以改金額或幣別。', style: note),
-          const SizedBox(height: TpSpacing.s3),
-        ],
-        TpGroupedSurface(
+        TpFormSection(
+          error: memberError ? error : null,
+          footer: memberError
+              ? null
+              : fixing
+              ? '修正後，結算會重新計算。'
+              : suggested == null
+              ? null
+              : '已依結算建議帶入，可以修改。',
           children: [
-            ExpensePopRow(
+            _memberRow(
+              key: const ValueKey('repayment-from-button'),
               title: '付錢的人',
-              child: ExpensePopUpButton<String>(
-                key: const ValueKey('repayment-from-button'),
-                tooltip: '付錢的人',
-                value: _draft.fromId,
-                options: _memberOptions(_draft.fromId),
-                onChanged: (id) => _update(_draft.copyWith(fromId: id)),
-              ),
+              value: _draft.fromId,
+              onChanged: (id) => _update(_draft.copyWith(fromId: id)),
             ),
-            ExpensePopRow(
+            _memberRow(
+              key: const ValueKey('repayment-to-button'),
               title: '收錢的人',
-              child: ExpensePopUpButton<String>(
-                key: const ValueKey('repayment-to-button'),
-                tooltip: '收錢的人',
-                value: _draft.toId,
-                options: _memberOptions(_draft.toId),
-                onChanged: (id) => _update(_draft.copyWith(toId: id)),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: TpSpacing.s3),
-        TpGroupedSurface(
-          children: [
-            Padding(
-              padding: expenseFieldPadding(
-                context,
-              ).copyWith(right: large ? null : TpSpacing.s2),
-              child: Flex(
-                direction: large ? Axis.vertical : Axis.horizontal,
-                crossAxisAlignment: large
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _expandedUnlessLarge(
-                    large,
-                    TextField(
-                      key: const ValueKey('repayment-amount-field'),
-                      controller: _amount,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      style: theme.textTheme.headlineSmall,
-                      decoration: const InputDecoration(
-                        labelText: '金額',
-                        border: InputBorder.none,
-                      ),
-                      onChanged: (v) => _update(_draft.copyWith(amount: v)),
-                    ),
-                  ),
-                  ExpensePopUpButton<String>(
-                    key: const ValueKey('repayment-currency-button'),
-                    tooltip: '幣別',
-                    value: _draft.currency,
-                    options: {
-                      for (final code in options)
-                        code: currencyLabel(code, currencyOptions),
-                    },
-                    onChanged: (code) =>
-                        _update(_draft.copyWith(currency: code)),
-                  ),
-                ],
-              ),
-            ),
-            ExpensePopRow(
-              title: '日期',
-              child: ExpenseCompactDateButton(
-                buttonKey: const ValueKey('repayment-date-button'),
-                label: _draft.date.isEmpty ? '選日期' : _dateText(_draft.date),
-                onPressed: _pickDate,
-              ),
-            ),
-            Padding(
-              padding: expenseFieldPadding(context),
-              child: TextField(
-                key: const ValueKey('repayment-note-field'),
-                controller: _note,
-                maxLength: 2000,
-                maxLines: 3,
-                minLines: 1,
-                decoration: const InputDecoration(
-                  labelText: '備註',
-                  hintText: '選填',
-                  border: InputBorder.none,
-                  counterText: '',
-                ),
-                onChanged: (v) => _update(_draft.copyWith(note: v)),
-              ),
+              value: _draft.toId,
+              onChanged: (id) => _update(_draft.copyWith(toId: id)),
             ),
           ],
         ),
         const ExpenseCurrencyOptionsStatus(),
-        if (error.isNotEmpty) ...[
-          const SizedBox(height: TpSpacing.s2),
-          Text(
-            error,
-            key: const ValueKey('repayment-error'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.error,
+        TpFormSection(
+          error: memberError || dateMissing ? null : error,
+          footer: error != null && !memberError
+              ? null
+              : suggested != null && suggested != _draft.currency
+              ? '用${currencyName(_draft.currency, currencyOptions)}還，不會沖抵'
+                    '${currencyName(suggested, currencyOptions)}的債；合併結算時才會互抵。'
+              : suggested == null && allowed.length > 1
+              ? '各幣別分開結算，還款只會沖抵同一幣別的債。'
+              : null,
+          children: [
+            ExpensePopRow(
+              title: '金額',
+              child: LedgerNumberField(
+                fieldKey: const ValueKey('repayment-amount-field'),
+                controller: _amount,
+                label: '金額',
+                inputFormatters: const [ThousandsSeparatorFormatter()],
+                onChanged: (v) => _update(
+                  _draft.copyWith(
+                    amount: ThousandsSeparatorFormatter.stripped(v),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
-        const SizedBox(height: TpSpacing.s3),
-        if (suggested == null && options.length > 1)
-          Text('各幣別分開結算，還款只會沖抵同一幣別的債。', style: note),
-        if (suggested != null && suggested != _draft.currency)
-          Text(
-            '用${currencyName(_draft.currency)}還，不會沖抵'
-            '${currencyName(suggested)}的債：各幣別分開結算時兩邊都會留著，'
-            '要看合併結算才會互抵。',
-            key: const ValueKey('repayment-cross-currency'),
-            style: note,
-          ),
+            ExpensePopRow(
+              title: '幣別',
+              child: ExpensePopUpButton<String>(
+                key: const ValueKey('repayment-currency-button'),
+                tooltip: '幣別',
+                value: _draft.currency,
+                options: {
+                  for (final code in {_draft.currency, ...allowed})
+                    code: currencyLabel(code, currencyOptions),
+                },
+                onChanged: (code) => _update(_draft.copyWith(currency: code)),
+              ),
+            ),
+            TpCompactDateField(
+              label: '日期',
+              buttonKey: const ValueKey('repayment-date-button'),
+              value: ledgerDate(_draft.date),
+              firstDate: ledgerFirstDate,
+              lastDate: ledgerLastDate,
+              errorText: dateMissing ? error : null,
+              onChanged: (date) =>
+                  _update(_draft.copyWith(date: todayIso(date))),
+            ),
+          ],
+        ),
+        TpFormSection(
+          title: '備註',
+          children: [
+            TpFormTextField(
+              fieldKey: const ValueKey('repayment-note-field'),
+              controller: _note,
+              label: '備註',
+              hint: '選填',
+              minLines: 3,
+              maxLines: 6,
+              maxLength: 2000,
+              onChanged: (v) => _update(_draft.copyWith(note: v)),
+            ),
+          ],
+        ),
       ],
     );
   }
-
-  static String _dateText(String iso) {
-    final d = DateTime.parse(iso);
-    return '${d.year}年${d.month}月${d.day}日';
-  }
-
-  static Widget _expandedUnlessLarge(bool large, Widget child) =>
-      large ? child : Expanded(child: child);
 }

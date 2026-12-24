@@ -124,7 +124,10 @@ void main() {
     expect(source, isNot(contains('0xC7FFFBF5')));
     expect(source, isNot(contains('0xF2FFFBF5')));
     expect(source, isNot(contains('0xFFFFFBF5')));
-    expect(source, contains('CalendarDatePicker('));
+    expect(
+      File('lib/ui/tp_compact_date_field.dart').readAsStringSync(),
+      contains('CalendarDatePicker('),
+    );
     expect(source, isNot(contains('CupertinoDatePickerMode.date')));
   });
 
@@ -172,12 +175,12 @@ void main() {
     expect(mainSource, contains('highContrastDarkTheme:'));
     expect(accountSource, contains("ValueKey('settings-appearance')"));
     expect(accountSource, contains('AppearanceScreen'));
-    expect(accountSource, isNot(contains('accountStatsProvider')));
+    expect(accountSource, contains('accountStatsProvider'));
     expect(accountSource, isNot(contains('_ProfileHero')));
     expect(accountSource, isNot(contains('_StatsRow')));
     expect(accountSource, isNot(contains('embedded')));
     expect(repositorySource, isNot(contains('fetchStats')));
-    expect(userSource, isNot(contains('AccountStats')));
+    expect(userSource, contains('class AccountStats'));
 
     expect(
       File(
@@ -272,37 +275,32 @@ void main() {
     expect(violations, isEmpty, reason: violations.join('\n'));
   });
 
-  test('時間選擇跟隨系統 12／24 小時偏好，不強制 24 小時', () {
+  test('時間顯示與滾輪一律 24 小時制，不跟隨系統偏好', () {
     final violations = <String>[];
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final source = entity.readAsStringSync();
-      for (final pattern in const [
-        'use24hFormat: true',
-        'alwaysUse24HourFormat: true',
-        "DateFormat('HH:mm')",
-        'DateFormat("HH:mm")',
+      for (final pattern in [
+        'alwaysUse24HourFormat',
+        'formatTimeOfDay(',
+        '.format(context)',
       ]) {
         if (source.contains(pattern)) {
           violations.add('${entity.path}: $pattern');
         }
       }
+      final wheels = 'CupertinoDatePickerMode.time'.allMatches(source).length;
+      if (wheels != 'use24hFormat: true'.allMatches(source).length) {
+        violations.add('${entity.path}: 時間滾輪沒有固定 24 小時制');
+      }
     }
     expect(violations, isEmpty, reason: violations.join('\n'));
-    expect(
-      File('lib/app/adaptive.dart').readAsStringSync(),
-      contains('MediaQuery.alwaysUse24HourFormatOf(context)'),
-    );
-    // compact 就地展開的輪盤是現在的主要時間入口，同一條規則要跟著它走。
-    expect(
-      File('lib/ui/tp_compact_time_field.dart').readAsStringSync(),
-      contains('MediaQuery.alwaysUse24HourFormatOf(context)'),
-    );
   });
 
   test('停留點與加入行程的時間欄位走 compact 就地展開，不再開時間 modal', () {
     const compactCallers = [
       'lib/features/trip_detail/widgets/entry_edit_sheet.dart',
+      'lib/features/trip_detail/widgets/custom_stop_form.dart',
       'lib/features/favorites/add_to_trip/add_to_trip_screen.dart',
     ];
     for (final path in compactCallers) {

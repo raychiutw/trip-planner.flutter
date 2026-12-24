@@ -10,7 +10,7 @@ import 'package:tripline/app/notification_permission.dart';
 import 'package:tripline/features/account/settings/notifications_screen.dart';
 import 'package:tripline/models/user.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/ui/tp_settings_group.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 class _MockAccountRepository extends Mock implements AccountRepository {}
 
@@ -121,7 +121,7 @@ void main() {
     expect(find.text('旅伴邀請'), findsOneWidget);
     expect(find.text('系統通知'), findsOneWidget);
     expect(find.text('這些選項是通知偏好；手機系統若關閉 Tripline 通知，仍不會收到通知。'), findsOneWidget);
-    expect(find.byType(TpSettingsGroup), findsOneWidget);
+    expect(find.byType(TpFormSection), findsOneWidget);
     expect(find.byType(Card), findsNothing);
 
     expect(
@@ -239,6 +239,18 @@ void main() {
 
     expect(permissionService.statusCalls, 1);
     expect(find.text('通知權限尚未開啟'), findsOneWidget);
+    final panel = find.ancestor(
+      of: find.text('通知權限尚未開啟'),
+      matching: find.byType(TpFormSection),
+    );
+    expect(panel, findsOneWidget, reason: '與下方設定同一種分組卡片');
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.byKey(const ValueKey('notifications-open-settings')),
+      ),
+      findsOneWidget,
+    );
     expect(permissionService.requestCalls, 0);
 
     permissionService.status = NotificationPermissionStatus.granted;

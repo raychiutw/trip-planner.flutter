@@ -45,6 +45,8 @@ class TripPoiHealthReport {
   final int missing;
   final List<TripPoiHealthItem> items;
 
+  int get attentionCount => closed + missing;
+
   bool get hasIssues => closed > 0 || missing > 0 || items.isNotEmpty;
 
   factory TripPoiHealthReport.fromJson(Map<String, dynamic> json) =>

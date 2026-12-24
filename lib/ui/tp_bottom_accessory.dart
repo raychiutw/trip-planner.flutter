@@ -38,7 +38,6 @@ class TpBottomAccessory extends StatelessWidget {
         height: accessoryHeight,
         child: TpGlassSurface(
           platformViewBackdrop: onMedia,
-          glassSettings: onMedia ? tpMediaTextGlassSettings(context) : null,
           // 與 root tab bar 膠囊同心。
           borderRadius: const BorderRadius.all(Radius.circular(TpSpacing.s7)),
           child: child,

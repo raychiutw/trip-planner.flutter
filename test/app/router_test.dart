@@ -29,6 +29,7 @@ import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/app_lock.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/root_tabs.dart';
+import 'package:tripline/features/map/map_adapter.dart';
 import 'package:tripline/features/expense/expense_screen.dart';
 import 'package:tripline/app/router.dart';
 import 'package:tripline/features/auth/account_flow_screens.dart';
@@ -255,9 +256,6 @@ ProviderContainer _buildContainer({
   ).thenAnswer((_) async => const Trip(id: 'trip-1', name: 'print-trip'));
   when(
     () => mockTripRepository.fetchDays(any()),
-  ).thenAnswer((_) async => <TripDay>[]);
-  when(
-    () => mockTripRepository.fetchDaySummaries(any()),
   ).thenAnswer((_) async => <TripDay>[]);
   when(mockTripRepository.watchMyTrips).thenAnswer(
     (_) => Stream.value(
@@ -498,7 +496,9 @@ void main() {
     );
   });
 
-  testWidgets('停留點新增／編輯／複製／移動是 shell 外整頁 modal,沒有分頁列', (tester) async {
+  testWidgets('停留點的各個工作蓋住分頁列，關閉後回到行程頁', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -517,6 +517,8 @@ void main() {
       '/trip/trip-1/add-stop': EntryAddRouteScreen,
       '/trips/trip-1/entries/11/edit': EntryEditRouteScreen,
       '/trip/trip-1/stop/11/edit': EntryEditRouteScreen,
+      '/trips/trip-1/entries/11/pois': EntryPoiScreen,
+      '/trip/trip-1/stop/11/change-poi': EntryPoiScreen,
       '/trips/trip-1/entries/11/copy': EntryActionRouteScreen,
       '/trip/trip-1/stop/11/copy': EntryActionRouteScreen,
       '/trips/trip-1/entries/11/move': EntryActionRouteScreen,
@@ -525,7 +527,11 @@ void main() {
       router.go(entry.key);
       await tester.pumpAndSettle();
       expect(find.byType(entry.value), findsOneWidget, reason: entry.key);
-      expect(find.byType(AppleRootTabBar), findsNothing, reason: entry.key);
+      expect(
+        find.byType(AppleRootTabBar).hitTestable(),
+        findsNothing,
+        reason: entry.key,
+      );
     }
     // 返回堆疊:push 進來,pop 回到進入前的行程頁(分頁列回來)。
     router.go('/trips/trip-1');
@@ -2061,6 +2067,8 @@ void main() {
   });
 
   testWidgets('分頁順序為行程、地圖、分帳、收藏、Bot，冷啟動停在行程', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2078,10 +2086,10 @@ void main() {
     expect(tabBar.selectedIndex, 0);
     final labels = [
       for (final label in ['行程', '地圖', '分帳', '收藏', 'Bot'])
-        tester.getCenter(find.byKey(ValueKey('regular-root-tab-$label'))).dx,
+        tester.getCenter(find.byKey(ValueKey('root-tab-$label'))).dx,
     ];
     expect(labels, orderedEquals([...labels]..sort()));
-    expect(find.byKey(const ValueKey('regular-root-tab-聊天')), findsNothing);
+    expect(find.byKey(const ValueKey('root-tab-聊天')), findsNothing);
 
     tabBar.onSelected(RootTab.bot.index);
     await tester.pumpAndSettle();
@@ -2186,9 +2194,29 @@ void main() {
 
     expect(find.byType(TripNotesScreen), findsOneWidget);
     expect(find.text('行程筆記'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('notes-tile-lodgings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trip-notes-empty')), findsOneWidget);
+    expect(find.text('住宿'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('行程筆記'), findsOneWidget);
+
+    for (final (path, title) in [
+      ('/trips/trip-1/notes/pretrip', '行前須知'),
+      ('/trip/trip-1/notes/emergency', '緊急聯絡'),
+      ('/trips/trip-1/notes/unknown', '行程筆記'),
+    ]) {
+      container.read(appRouterProvider).go(path);
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget, reason: path);
+    }
   });
 
   testWidgets('已登入可進入 /trips/:tripId/health 與 web alias', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2237,6 +2265,8 @@ void main() {
   });
 
   testWidgets('舊行程 map alias 保留行程與 Day 及停留點並選中 root 地圖', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       days: const [
@@ -2349,6 +2379,8 @@ void main() {
     expect(find.byType(EntryAddRouteScreen), findsOneWidget);
     expect(find.text('搜尋'), findsOneWidget);
 
+    container.read(appRouterProvider).go('/trips/trip-1');
+    await tester.pumpAndSettle();
     container
         .read(appRouterProvider)
         .go('/trip/trip-1/add-stop?day=1&region=%E6%B2%96%E7%B9%A9');
@@ -2358,6 +2390,7 @@ void main() {
       find.byType(EntryAddRouteScreen),
     );
     expect(regionalAddStop.initialRegion, '沖繩');
+    expect(find.text('沖繩'), findsOneWidget);
 
     container
         .read(appRouterProvider)
@@ -2387,6 +2420,8 @@ void main() {
     expect(find.byType(NotificationsScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('app-large-sheet-back')), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
     expect(
@@ -2430,11 +2465,14 @@ void main() {
       expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
       expect(find.byType(target.$2), findsOneWidget);
 
-      if (find
-          .byKey(const ValueKey('app-large-sheet-close'))
-          .evaluate()
-          .isEmpty) {
-        await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+      final close = find.byKey(const ValueKey('app-large-sheet-close'));
+      while (close.evaluate().isEmpty) {
+        final cancel = find.byTooltip('取消');
+        await tester.tap(
+          cancel.evaluate().isNotEmpty
+              ? cancel
+              : find.byKey(const ValueKey('app-large-sheet-back')),
+        );
         await tester.pumpAndSettle();
       }
       await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
@@ -2522,10 +2560,9 @@ void main() {
     verify(auth.currentUser).called(1);
     expect(find.text('無法載入個人資料'), findsNothing);
     expect(find.text('B'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
-    expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
-    await tester.tap(find.text('捨棄'));
+    await tester.tap(find.text('捨棄變更'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileEditScreen), findsNothing);
     expect(find.byType(AccountScreen), findsOneWidget);
@@ -2590,7 +2627,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DeveloperAppNewScreen), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('tp-app-bar-cancel')));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -2609,6 +2646,8 @@ void main() {
   });
 
   testWidgets('帳號 deep link 在每個 root tab 上開啟並返回原 branch', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2655,6 +2694,8 @@ void main() {
   });
 
   testWidgets('行程搜尋、篩選與捲動位置通過 root tab 及詳情往返後仍保留', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final trips = [
       for (var index = 0; index < 24; index++)
         TripSummary(
@@ -2802,7 +2843,13 @@ void main() {
       '沖繩',
     );
     await tester.pumpAndSettle();
-    expect(find.text('沖繩家庭旅行'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TripsListScreen),
+        matching: find.text('沖繩家庭旅行'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     router.go('/trips/trip-1');
@@ -2822,7 +2869,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('shell 外內容頁的帳號按鈕可開啟 Account sheet', (tester) async {
+  testWidgets('共編與分享連結在行程分頁內：手機有分頁列，返回回到行程', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2833,14 +2882,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final router = container.read(appRouterProvider);
 
-    container.read(appRouterProvider).go('/collab/trip-1');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('account-avatar-button')));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AccountScreen), findsOneWidget);
-    expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
+    for (final path in ['/collab/trip-1', '/share-trip/trip-1']) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppleRootTabBar), findsOneWidget, reason: path);
+      await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/trips/trip-1', reason: path);
+    }
   });
 
   testWidgets('關閉 Account sheet 保留目前 branch stack 與 DAY', (tester) async {
@@ -2880,6 +2931,8 @@ void main() {
   });
 
   testWidgets('在分帳 tab 換行程後，地圖與行程 tab 都停在同一趟', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       trips: const [
@@ -2934,6 +2987,8 @@ void main() {
   });
 
   testWidgets('root tab 切到地圖分支並沿用共用選取日，反向亦然', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       days: const [
@@ -2991,6 +3046,8 @@ void main() {
   });
 
   testWidgets('地圖選「全部」後切回時間軸不會被打回第 1 天', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(
       currentUser: _loggedInUser,
       days: const [
@@ -3101,17 +3158,14 @@ void main() {
       expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
       expect(find.byType(AppearanceScreen), findsOneWidget);
 
-      if (alias == '/account/appearance') {
-        await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
-        await tester.pumpAndSettle();
-        expect(find.byType(AccountScreen), findsOneWidget);
-        expect(find.byType(AppearanceScreen), findsNothing);
-      }
+      await tester.tap(find.byKey(const ValueKey('tp-app-bar-back')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(find.byType(AppearanceScreen), findsNothing);
 
-      final closeButtonKey = alias == '/account/appearance'
-          ? const ValueKey('app-sheet-close')
-          : const ValueKey('app-large-sheet-close');
-      final closeButton = find.byKey(closeButtonKey).hitTestable();
+      final closeButton = find
+          .byKey(const ValueKey('app-sheet-close'))
+          .hitTestable();
       expect(closeButton, findsOneWidget);
       await tester.tap(closeButton);
       await tester.pumpAndSettle();
@@ -3144,7 +3198,40 @@ void main() {
     }
   });
 
+  testWidgets('新增行程疊在目前頁面上；直接開網址時關閉後到行程列表', (tester) async {
+    final container = _buildContainer(currentUser: _loggedInUser);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TriplineApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final router = container.read(appRouterProvider);
+    String location() => router.routerDelegate.currentConfiguration.uri.path;
+
+    unawaited(router.push('/new-trip'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsOneWidget);
+    expect(find.byType(TripsListScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsNothing);
+    expect(location(), '/trips');
+
+    router.go('/new-trip');
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsNothing);
+    expect(location(), '/trips');
+  });
+
   testWidgets('已登入可使用 web route aliases', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -3160,21 +3247,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CreateTripScreen), findsOneWidget);
-    final createPage = ModalRoute.of(
-      tester.element(find.byType(CreateTripScreen)),
-    )!.settings;
-    expect(createPage, isA<MaterialPage<void>>());
-    expect((createPage as MaterialPage<void>).fullscreenDialog, isTrue);
+    expect(
+      find.byKey(const ValueKey('app-large-screen-sheet')),
+      findsOneWidget,
+    );
 
     container.read(appRouterProvider).go('/edit-trip/trip-1');
     await tester.pumpAndSettle();
 
     expect(find.byType(EditTripScreen), findsOneWidget);
-    final editPage = ModalRoute.of(
-      tester.element(find.byType(EditTripScreen)),
-    )!.settings;
-    expect(editPage, isA<MaterialPage<void>>());
-    expect((editPage as MaterialPage<void>).fullscreenDialog, isTrue);
+    expect(
+      find.byKey(const ValueKey('app-large-screen-sheet')),
+      findsOneWidget,
+    );
 
     container.read(appRouterProvider).go('/account/sessions');
     await tester.pumpAndSettle();
@@ -3182,6 +3267,8 @@ void main() {
     expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
     expect(find.byType(AccountSessionsScreen), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
     await tester.pumpAndSettle();
 
@@ -3220,7 +3307,7 @@ void main() {
 
     expect(find.byType(AddToTripScreen), findsOneWidget);
     expect(find.byType(AppleRootTabBar), findsOneWidget);
-    expect(find.text('加入行程：美麗海水族館'), findsOneWidget);
+    expect(find.text('美麗海水族館'), findsOneWidget);
 
     container.read(appRouterProvider).go('/trip/trip-1/print');
     await tester.pumpAndSettle();

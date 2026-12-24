@@ -1,9 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart'
-    show CupertinoIcons, CupertinoSearchTextField;
-import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/app/adaptive.dart' show AppKeyboardDismissRegion;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,11 +17,12 @@ import 'package:tripline/features/favorites/explore/explore_controller.dart'
 import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/features/trips/create/create_trip_screen.dart';
 import 'package:tripline/models/destination_input.dart';
+import 'package:tripline/features/trips/create/create_trip_controller.dart';
 import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/poi_search_result.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
-import 'package:tripline/ui/tp_settings_group.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 class _MockTripRepo extends Mock implements TripRepository {}
 
@@ -125,133 +123,259 @@ void main() {
     );
   }
 
-  testWidgets('純圖示的搜尋與天數 stepper 有 tooltip', (tester) async {
-    await tester.pumpWidget(buildApp());
+  Future<void> openStep(WidgetTester tester, String key) async {
+    final row = find.byKey(ValueKey(key));
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-
-    expect(find.byTooltip('搜尋地點'), findsOneWidget);
-  });
-
-  Future<void> completeBasics(WidgetTester tester) async {
-    await tester.enterText(find.byKey(const ValueKey('dest-poi-search')), '東京');
-    await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-result-p1')));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('大概時間'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('大概時間'));
+    await tester.tap(row);
     await tester.pumpAndSettle();
   }
 
-  testWidgets('結束日期選擇器上限不超過開始日 + 29 天（30 天上限）', (tester) async {
-    await tester.pumpWidget(buildApp());
+  Future<void> back(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> searchPlace(WidgetTester tester, String text) async {
+    await tester.enterText(find.byKey(const ValueKey('dest-poi-search')), text);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> addPlace(WidgetTester tester, String text, String id) async {
+    await openStep(tester, 'create-destinations');
+    await searchPlace(tester, text);
+    await tester.tap(find.byKey(ValueKey('poi-result-$id')));
+    await tester.pumpAndSettle();
+    await back(tester);
+  }
+
+  Future<void> addHotPlace(WidgetTester tester, String name) async {
+    await openStep(tester, 'create-destinations');
+    final row = find.byKey(ValueKey('dest-hot-$name'));
     await tester.scrollUntilVisible(
-      find.text('固定日期'),
-      300,
+      row,
+      200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('固定日期'));
+    await tester.tap(row);
     await tester.pumpAndSettle();
+    await back(tester);
+  }
 
-    await tester.tap(find.byKey(const ValueKey('create-date-start')));
+  Future<void> chooseFlexible(WidgetTester tester) async {
+    final option = find.text('大概時間');
+    await tester.ensureVisible(option);
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('完成'));
+    await tester.tap(option);
     await tester.pumpAndSettle();
+  }
+
+  Future<void> completeBasics(WidgetTester tester) async {
+    await addPlace(tester, '東京', 'p1');
+    await chooseFlexible(tester);
+  }
+
+  TpToolbarConfirmButton submitButton(WidgetTester tester) =>
+      tester.widget<TpToolbarConfirmButton>(
+        find.byKey(const ValueKey('create-submit')),
+      );
+
+  TpFormRow row(WidgetTester tester, String key) =>
+      tester.widget<TpFormRow>(find.byKey(ValueKey(key)));
+
+  bool dateEnabled(WidgetTester tester, String key) =>
+      tester.widget<TextButton>(find.byKey(ValueKey(key))).enabled;
+
+  Future<void> pickDay(WidgetTester tester, String key, String day) async {
+    final field = find.byKey(ValueKey(key));
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    final picker = find.byType(CalendarDatePicker);
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    if (day == 'next') {
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.descendant(
+        of: picker,
+        matching: find.text(day == 'next' ? '1' : day),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('日期在欄位下方展開；結束日上限不超過開始日 + 29 天（30 天上限）', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    await pickDay(tester, 'create-date-start', 'next');
+    expect(find.byType(CalendarDatePicker), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('create-date-end')));
     await tester.pumpAndSettle();
     final picker = tester.widget<CalendarDatePicker>(
       find.byType(CalendarDatePicker),
     );
-    expect(picker.lastDate.difference(picker.firstDate).inDays, 29);
+    expect(DateUtils.dateOnly(picker.firstDate).day, 1);
+    expect(picker.lastDate, DateUtils.addDaysToDate(picker.firstDate, 29));
+    expect(find.byKey(const ValueKey('app-date-picker')), findsNothing);
   });
 
-  testWidgets('目的地空 → 送出鈕 disabled', (tester) async {
+  testWidgets('目的地空 → ✓「建立」變灰且留在原位，補齊後可按', (tester) async {
+    final handle = tester.ensureSemantics();
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    final btn = tester.widget<TpToolbarTextButton>(
-      find.byKey(const ValueKey('create-submit')),
-    );
-    expect(btn.onPressed, isNull);
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('新增'), findsOneWidget);
-    expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
+    final submit = find.byKey(const ValueKey('create-submit'));
+    final place = tester.getRect(submit);
+    expect(submitButton(tester).onPressed, isNull);
+    expect(find.bySemanticsLabel('建立'), findsOneWidget);
+    expect(find.bySemanticsLabel('取消'), findsOneWidget);
+    expect(find.text('取消'), findsNothing);
+    expect(find.text('建立'), findsNothing);
+
+    await completeBasics(tester);
+    expect(submitButton(tester).onPressed, isNotNull);
+    expect(tester.getRect(submit), place);
+    handle.dispose();
   });
 
-  testWidgets('首屏只顯示必要欄位，資料有效後才揭露選填設定', (tester) async {
+  testWidgets('首屏只有必要欄位與選填的名稱、更多需求；選了目的地才出現國家與幣別', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('create-next-step-hint')), findsOneWidget);
-    expect(find.text('先選好目的地與日期，接著可補充偏好。'), findsOneWidget);
-    expect(find.byKey(const ValueKey('create-more-needs')), findsNothing);
+    expect(row(tester, 'create-destinations').value, '選擇');
+    expect(find.text('行程名稱（可不填）'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-countries')), findsNothing);
+    expect(find.byKey(const ValueKey('create-currencies')), findsNothing);
     expect(find.byKey(const ValueKey('ai-authorize-card')), findsNothing);
 
     await completeBasics(tester);
 
-    expect(find.byKey(const ValueKey('create-next-step-hint')), findsNothing);
+    expect(row(tester, 'create-destinations').value, '東京');
+    expect(row(tester, 'create-countries').value, '日本');
+    expect(row(tester, 'create-currencies').value, 'JPY');
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('create-more-needs')),
+      find.byKey(const ValueKey('create-desc')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.byKey(const ValueKey('create-more-needs')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-more-needs')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('create-more-needs')));
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('create-desc')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ai-authorize-card')), findsNothing);
   });
 
-  testWidgets('POI 搜尋 → 點結果 → 加入目的地', (tester) async {
+  testWidgets('目的地在同一個視窗推入：搜尋結果打勾，回來後顯示在欄位上', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const ValueKey('dest-poi-search')), '東京');
-    await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
+    await openStep(tester, 'create-destinations');
+    expect(find.text('已選'), findsNothing);
+    await searchPlace(tester, '東京');
+    final result = find.byKey(const ValueKey('poi-result-p1'));
+    await tester.tap(result);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-result-p1')));
-    await tester.pumpAndSettle();
 
-    // 已加入目的地清單(「至少選 1 個」提示消失)
-    expect(find.text('至少選 1 個目的地'), findsNothing);
-    expect(find.text('東京'), findsWidgets);
+    expect(tester.widget<TpFormCheckRow>(result).checked, isTrue);
+    expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
+
+    await tester.tap(result);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TpFormCheckRow>(result).checked, isFalse);
+    expect(find.byKey(const ValueKey('dest-0-東京')), findsNothing);
   });
 
-  testWidgets('POI 搜尋 → 點結果 → 出現在最近搜尋 chips', (tester) async {
+  testWidgets('選過的搜尋結果進最近搜尋，離開這一步再回來還在', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const ValueKey('dest-poi-search')), '東京');
-    await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('poi-result-p1')));
-    await tester.pumpAndSettle();
+    await addPlace(tester, '東京', 'p1');
+    await openStep(tester, 'create-destinations');
 
     expect(find.byKey(const ValueKey('dest-recent-dests')), findsOneWidget);
     expect(find.byKey(const ValueKey('dest-recent-東京')), findsOneWidget);
   });
 
-  testWidgets('切到彈性模式 → 顯示天數 stepper', (tester) async {
+  testWidgets('大概時間：月份用選單挑，天數用加減，到上下限就停用', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
+    await chooseFlexible(tester);
+    final now = DateTime.now();
+    String label(DateTime m) => '${m.year} 年 ${m.month} 月';
+    final next = DateTime(now.year, now.month + 1);
+    final month = find.byKey(const ValueKey('create-flex-month'));
+    expect(
+      find.descendant(of: month, matching: find.text(label(now))),
+      findsOneWidget,
+    );
+
+    await tester.tap(month);
+    await tester.pumpAndSettle();
+    expect(find.text('出發月份'), findsOneWidget);
+    await tester.tap(find.text(label(next)));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: month, matching: find.text(label(next))),
+      findsOneWidget,
+    );
+
+    final minus = find.byKey(const ValueKey('create-flex-minus'));
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(minus);
+      await tester.pump();
+    }
+    expect(find.text('1 天'), findsOneWidget);
+    expect(tester.widget<IconButton>(minus).onPressed, isNull);
+  });
+
+  testWidgets('旅伴列說明建立後再邀請', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+    final companions = find.byKey(const ValueKey('create-companions'));
     await tester.scrollUntilVisible(
-      find.text('大概時間'),
-      300,
+      companions,
+      200,
       scrollable: find.byType(Scrollable).first,
     );
+    expect(row(tester, 'create-companions').label, '旅伴');
+    expect(row(tester, 'create-companions').value, '建立後再邀請');
+    expect(row(tester, 'create-companions').onTap, isNull);
+  });
+
+  testWidgets('每地天數寫出已分配幾天，不能減到負數', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('大概時間'));
+    await completeBasics(tester);
+    await addHotPlace(tester, '京都');
+    expect(find.text('已分配 2 / 5 天'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('增加東京天數'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('create-flex-count')), findsOneWidget);
+    expect(find.text('已分配 3 / 5 天'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('減少東京天數'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('已分配 1 / 5 天'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip('減少東京天數'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('新增送出中暫停日期編輯並宣告進度', (tester) async {
@@ -275,7 +399,8 @@ void main() {
     await tester.pumpAndSettle();
     await completeBasics(tester);
     final count = find.byKey(const ValueKey('create-flex-count'));
-    expect(tester.widget<Text>(count).data, '5');
+    await tester.ensureVisible(count);
+    expect(tester.widget<Text>(count).data, '5 天');
 
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pump();
@@ -283,27 +408,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-flex-plus')));
     await tester.pump();
 
-    expect(tester.widget<Text>(count).data, '5');
-    final progress = find.text('新增中…');
-    expect(progress, findsOneWidget);
-    expect(
-      find.ancestor(
-        of: progress,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Semantics && widget.properties.liveRegion == true,
-        ),
-      ),
-      findsWidgets,
-    );
-    expect(
-      tester
-          .widget<TpToolbarTextButton>(
-            find.byKey(const ValueKey('create-submit')),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(tester.widget<Text>(count).data, '5 天');
+    final progress = tester.getSemantics(find.bySemanticsLabel('建立中'));
+    expect(progress.flagsCollection.isLiveRegion, isTrue);
+    expect(submitButton(tester).busy, isTrue);
 
     pending.complete((
       tripId: 'accepted-trip',
@@ -345,13 +453,11 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await completeBasics(tester);
-    await tester.tap(find.widgetWithText(TpChip, '京都'));
-    await tester.pumpAndSettle();
+    await addHotPlace(tester, '京都');
+    await tester.enterText(find.byKey(const ValueKey('create-name')), ' 關西慢遊 ');
     await tester.tap(find.byKey(const ValueKey('create-flex-plus')));
     await tester.pump();
-    await tester.tap(find.byIcon(CupertinoIcons.add_circled).at(1));
-    await tester.tap(find.byKey(const ValueKey('create-more-needs')));
-    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('增加東京天數'));
     final description = find.byKey(const ValueKey('create-desc'));
     await tester.enterText(description, '拉麵與二手書店');
     await tester.tap(find.byKey(const ValueKey('create-submit')));
@@ -360,21 +466,23 @@ void main() {
     expect(tester.widget<TextField>(description).enabled, isFalse);
     expect(
       tester
-          .widget<CupertinoSearchTextField>(
-            find.byKey(const ValueKey('dest-poi-search')),
-          )
+          .widget<TextField>(find.byKey(const ValueKey('create-name')))
           .enabled,
       isFalse,
     );
-    expect(
-      tester.widget<TpChip>(find.widgetWithText(TpChip, '京都')).onPressed,
-      isNull,
-    );
-    await tester.tap(find.text('取消'));
+    for (final key in [
+      'create-destinations',
+      'create-countries',
+      'create-currencies',
+    ]) {
+      expect(row(tester, key).onTap, isNull, reason: key);
+    }
+    await tester.tap(find.byTooltip('取消'));
     await tester.pump();
-    expect(find.text('捨棄未儲存的變更？'), findsNothing);
+    expect(find.text('捨棄變更'), findsNothing);
+    expect(find.byType(CreateTripScreen), findsOneWidget);
     expect(requests, hasLength(1));
-    expect(requests.single[#name], '東京、京都');
+    expect(requests.single[#name], '關西慢遊');
     expect(requests.single[#description], '拉麵與二手書店');
     expect(
       (requests.single[#destinations] as List<DestinationInput>).first.dayQuota,
@@ -386,15 +494,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('行程新增衝突，請再試一次'), findsOneWidget);
-    expect(find.text('新增中…'), findsNothing);
+    expect(submitButton(tester).busy, isFalse);
     expect(tester.widget<TextField>(description).controller!.text, '拉麵與二手書店');
     expect(tester.widget<TextField>(description).enabled, isTrue);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
-      '6',
+      '6 天',
     );
-    expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
-    expect(find.byKey(const ValueKey('dest-1-京都')), findsOneWidget);
+    expect(row(tester, 'create-destinations').value, '東京、京都');
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
     expect(requests, hasLength(2));
@@ -402,7 +509,7 @@ void main() {
     expect(find.text('TRIP retry-trip'), findsOneWidget);
   });
 
-  testWidgets('固定日期新增中停用日期與目的地，晚到搜尋結果不能加入', (tester) async {
+  testWidgets('目的地可拖曳排序；固定日期送出中停用日期與所有下一步', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final pending =
@@ -422,9 +529,9 @@ void main() {
     ).thenAnswer((_) => pending.future);
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await completeBasics(tester);
-    await tester.tap(find.widgetWithText(TpChip, '京都'));
-    await tester.pumpAndSettle();
+    await addPlace(tester, '東京', 'p1');
+    await addHotPlace(tester, '京都');
+    await openStep(tester, 'create-destinations');
     Future<void> moveFirstAfterSecond(
       String firstName,
       String secondName,
@@ -448,80 +555,20 @@ void main() {
     expect(find.byKey(const ValueKey('dest-0-京都')), findsOneWidget);
     await moveFirstAfterSecond('京都', '東京');
     expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('固定日期'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('固定日期'));
-    await tester.pumpAndSettle();
-    for (final key in ['create-date-start', 'create-date-end']) {
-      await tester.tap(find.byKey(ValueKey(key)));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('完成'));
-      await tester.pumpAndSettle();
-    }
-    final search = Completer<List<PoiSearchResult>>();
-    when(
-      () => poiRepo.searchPois(q: '首爾', region: '全部地區'),
-    ).thenAnswer((_) => search.future);
-    await tester.enterText(find.byKey(const ValueKey('dest-poi-search')), '首爾');
-    await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
-    await tester.pump();
+    await back(tester);
+    expect(row(tester, 'create-destinations').value, '東京、京都');
+    await pickDay(tester, 'create-date-start', 'next');
+    await pickDay(tester, 'create-date-end', '5');
+    expect(find.text('共 5 天'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pump();
-    search.complete(const [
-      PoiSearchResult(placeId: 'seoul', name: '首爾', lat: 37.5, lng: 127),
-    ]);
-    await tester.pumpAndSettle();
     for (final key in ['create-date-start', 'create-date-end']) {
-      expect(
-        tester.widget<OutlinedButton>(find.byKey(ValueKey(key))).onPressed,
-        isNull,
-      );
+      expect(dateEnabled(tester, key), isFalse, reason: key);
     }
-    await tester.scrollUntilVisible(
-      find.text('大概時間'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+    expect(row(tester, 'create-destinations').onTap, isNull);
     await tester.tap(find.text('大概時間'));
     await tester.pump();
     expect(find.byKey(const ValueKey('create-flex-count')), findsNothing);
-    expect(
-      tester
-          .widget<TpChip>(find.byKey(const ValueKey('dest-recent-東京')))
-          .onPressed,
-      isNull,
-    );
-    expect(
-      tester
-          .widget<ListTile>(find.byKey(const ValueKey('poi-result-seoul')))
-          .onTap,
-      isNull,
-    );
-    expect(
-      tester
-          .widget<IconButton>(find.byKey(const ValueKey('dest-poi-search-btn')))
-          .onPressed,
-      isNull,
-    );
-    final first = find.byKey(const ValueKey('dest-0-東京'));
-    expect(
-      tester
-          .widget<IconButton>(
-            find.descendant(of: first, matching: find.byType(IconButton)),
-          )
-          .onPressed,
-      isNull,
-    );
-    // 與可編輯狀態相同的長按排序手勢，送出期間不得改變順序。
-    await moveFirstAfterSecond('東京', '京都');
-    expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
-    expect(find.byKey(const ValueKey('dest-1-京都')), findsOneWidget);
-    expect(find.byKey(const ValueKey('dest-2-首爾')), findsNothing);
     pending.complete((
       tripId: 'fixed-trip',
       daysCreated: 1,
@@ -554,12 +601,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-submit')));
     await tester.pumpAndSettle();
     expect(find.text('新增失敗，請稍後再試'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('dest-0-東京')),
-      -300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.byKey(const ValueKey('dest-0-東京')), findsOneWidget);
+    expect(row(tester, 'create-destinations').value, '東京');
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('create-flex-count')),
       300,
@@ -567,9 +609,15 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
-      '5',
+      '5 天',
     );
-    await tester.tap(find.widgetWithText(TextButton, '重試'));
+    await tester.scrollUntilVisible(
+      find.text('重試'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
     expect(requests, hasLength(2));
     expect(requests.last, requests.first);
@@ -700,7 +748,8 @@ void main() {
       daysCreated: 5,
       destinationsCreated: 1,
     ));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(exits, 1);
     expect(find.byType(CreateTripScreen), findsOneWidget);
     final plus = find.byKey(const ValueKey('create-flex-plus'));
@@ -709,7 +758,7 @@ void main() {
     await tester.pump();
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('create-flex-count'))).data,
-      '5',
+      '5 天',
     );
     await tester.tap(submit);
     await tester.pump();
@@ -805,17 +854,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> revealCountrySection(WidgetTester tester) async {
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('trip-country-section')),
-        -300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> tapInCountrySection(WidgetTester tester, Finder f) async {
-      await revealCountrySection(tester);
+    Future<void> tapInCountryStep(WidgetTester tester, Finder f) async {
+      await openStep(tester, 'create-countries');
       final target = find.descendant(
         of: find.byKey(const ValueKey('trip-country-section')),
         matching: f,
@@ -824,6 +864,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(target.first);
       await tester.pumpAndSettle();
+      await back(tester);
     }
 
     testWidgets('國家從目的地帶入並送出', (tester) async {
@@ -831,7 +872,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
       await completeBasics(tester);
-      await revealCountrySection(tester);
+      await openStep(tester, 'create-countries');
 
       expect(
         find.descendant(
@@ -840,6 +881,7 @@ void main() {
         ),
         findsOneWidget,
       );
+      await back(tester);
       await submit(tester);
       expect(sentCountries(), ['JP', 'JP']);
     });
@@ -854,28 +896,8 @@ void main() {
       ).thenAnswer((_) async => const [naoshima]);
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('dest-poi-search')),
-        '直島',
-      );
-      await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('poi-result-p2')));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('大概時間'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('大概時間'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('大概時間'));
-      await tester.pumpAndSettle();
+      await addPlace(tester, '直島', 'p2');
+      await chooseFlexible(tester);
 
       expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
       await submit(tester);
@@ -892,30 +914,10 @@ void main() {
       ).thenAnswer((_) async => const [naoshima]);
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('dest-poi-search')),
-        '直島',
-      );
-      await tester.tap(find.byKey(const ValueKey('dest-poi-search-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('poi-result-p2')));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('大概時間'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('大概時間'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('大概時間'));
-      await tester.pumpAndSettle();
+      await addPlace(tester, '直島', 'p2');
+      await chooseFlexible(tester);
 
-      await tapInCountrySection(tester, find.text('日本'));
+      await tapInCountryStep(tester, find.text('日本'));
       await submit(tester);
       expect(sentCountries(), ['JP', null]);
     });
@@ -926,8 +928,8 @@ void main() {
       await tester.pumpAndSettle();
       await completeBasics(tester);
 
-      await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
-      await tapInCountrySection(tester, find.text('泰國'));
+      await tapInCountryStep(tester, find.byTooltip('移除國家：日本'));
+      await tapInCountryStep(tester, find.text('泰國'));
       await submit(tester);
       expect(sentCountries(), ['TH', null]);
     });
@@ -936,16 +938,8 @@ void main() {
       stubCreate();
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TpChip, '首爾'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('大概時間'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('大概時間'));
-      await tester.pumpAndSettle();
+      await addHotPlace(tester, '首爾');
+      await chooseFlexible(tester);
       await submit(tester);
       expect(sentCountries(), ['KR', 'KR']);
     });
@@ -984,9 +978,14 @@ void main() {
       await tester.pumpAndSettle();
       await completeBasics(tester);
 
-      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
-      expect(inCurrencySection(find.text('依國家建議')), findsOneWidget);
-      expect(inCurrencySection(find.text('新台幣 TWD')), findsOneWidget);
+      expect(row(tester, 'create-currencies').value, 'JPY');
+      await openStep(tester, 'create-currencies');
+      final jpy = tester.widget<TpFormCheckRow>(
+        find.byKey(const ValueKey('trip-currency-row-JPY')),
+      );
+      expect(jpy.checked, isTrue);
+      expect(jpy.subtitle, '依國家建議');
+      await back(tester);
 
       await submit(tester);
       verify(
@@ -998,22 +997,36 @@ void main() {
       expect(find.text('TRIP t-new'), findsOneWidget);
     });
 
+    testWidgets('自己挑日本時旅行幣別帶入 JPY', (tester) async {
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CreateTripScreen)),
+      );
+      container
+          .read(createTripControllerProvider.notifier)
+          .addDestination(const DestinationInput(name: '某個地方'));
+      await tester.pumpAndSettle();
+      expect(row(tester, 'create-currencies').value, 'TWD');
+
+      container.read(createTripControllerProvider.notifier).addCountry('JP');
+      await tester.pumpAndSettle();
+      expect(row(tester, 'create-currencies').value, 'JPY');
+    });
+
     testWidgets('自己加一個旅行幣別後送出', (tester) async {
       stubCreate();
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
       await completeBasics(tester);
 
-      final add = inCurrencySection(find.text('新增幣別'));
-      await tester.scrollUntilVisible(
-        add,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(add);
+      await openStep(tester, 'create-currencies');
+      final usd = find.byKey(const ValueKey('trip-currency-row-USD'));
+      await tester.ensureVisible(usd);
+      await tester.tap(usd);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('美元 USD'));
-      await tester.pumpAndSettle();
+      await back(tester);
+      expect(row(tester, 'create-currencies').value, 'JPY、USD');
 
       await submit(tester);
       verify(
@@ -1046,15 +1059,16 @@ void main() {
       );
       container.read(deviceOnlineProvider.notifier).set(false);
       await completeBasics(tester);
+      await openStep(tester, 'create-currencies');
 
       expect(
         inCurrencySection(find.text('幣別設定需要連線，恢復連線後才能修改。')),
         findsOneWidget,
       );
-      final add = tester.widget<TpSettingsRow>(
-        find.byKey(const ValueKey('trip-currency-add')),
+      final jpy = tester.widget<TpFormCheckRow>(
+        find.byKey(const ValueKey('trip-currency-row-JPY')),
       );
-      expect(add.onTap, isNull);
+      expect(jpy.onChanged, isNull);
     });
   });
 }

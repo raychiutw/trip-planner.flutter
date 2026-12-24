@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/favorites_repository.dart';
 import 'package:tripline/api/poi_repository.dart';
@@ -614,7 +615,7 @@ void main() {
         endTime: '12:43',
       ),
     ).called(1);
-    expect(dayReads, 2);
+    expect(dayReads, 3, reason: '加入後重新讀取');
     expect(tripReads, 2);
   });
 
@@ -675,7 +676,13 @@ void main() {
       await tester.tap(lastTrip);
       await tester.pumpAndSettle();
       final dayPicker = find.byKey(const ValueKey('add-to-trip-day'));
+      await tester.scrollUntilVisible(
+        dayPicker,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.ensureVisible(dayPicker);
+      await tester.pumpAndSettle();
       await tester.tap(dayPicker);
       await tester.pumpAndSettle();
       final lastDay = find.text('Day 2 · 2026-09-26');
@@ -1024,22 +1031,11 @@ void main() {
       final selector = find.byKey(
         ValueKey(emptyTrips ? 'add-to-trip-trip' : 'add-to-trip-day'),
       );
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.descendant(
-                of: selector,
-                matching: find.byType(OutlinedButton),
-              ),
-            )
-            .onPressed,
-        isNull,
-      );
       await tester.tap(selector);
       await tester.pumpAndSettle();
-      expect(find.text(emptyTrips ? '選擇行程' : '選擇日期'), findsNothing);
+      expect(find.byType(TpActionSheet), findsNothing);
 
-      final button = tester.widget<TpToolbarTextButton>(
+      final button = tester.widget<TpToolbarConfirmButton>(
         find.byKey(const ValueKey('add-to-trip-submit')),
       );
       expect(button.onPressed, isNull);
@@ -1084,11 +1080,11 @@ void main() {
       expect(find.text('沖繩'), findsOneWidget);
       expect(find.text('Day 1'), findsOneWidget);
     }
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('開啟表單'), findsOneWidget);
     expect(find.byType(AddToTripScreen), findsNothing);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpAlertDialog), findsNothing);
   });
 
   testWidgets('重選相同行程與日期不修改乾淨表單或攔截返回', (tester) async {
@@ -1120,11 +1116,11 @@ void main() {
       expect(find.text('沖繩'), findsOneWidget);
       expect(find.text('Day 1'), findsOneWidget);
     }
-    await tester.tap(find.text('取消'));
+    await tester.tap(find.byTooltip('取消'));
     await tester.pumpAndSettle();
     expect(find.text('開啟表單'), findsOneWidget);
     expect(find.byType(AddToTripScreen), findsNothing);
-    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    expect(find.byType(TpAlertDialog), findsNothing);
   });
 
   testWidgets('選單開啟後原表單卸載仍可安全完成選擇', (tester) async {
@@ -1194,9 +1190,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('加入行程：首里城'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('加入'), findsOneWidget);
+    expect(find.text('加入行程'), findsOneWidget);
+    expect(find.text('首里城'), findsOneWidget);
+    expect(find.byTooltip('取消'), findsOneWidget);
+    expect(find.byTooltip('加入'), findsOneWidget);
     expect(find.byKey(const ValueKey('tp-app-bar-back')), findsNothing);
     verify(favRepo.fetchFavorites).called(1);
   });
@@ -1217,7 +1214,7 @@ void main() {
     await tester.pumpWidget(buildScoped(AddToTripRouteScreen(uri: uri)));
     await tester.pumpAndSettle();
 
-    expect(find.text('加入行程：美麗海水族館'), findsOneWidget);
+    expect(find.text('美麗海水族館'), findsOneWidget);
   });
 
   testWidgets('route loader：direct query 缺資料時顯示明確錯誤', (tester) async {
@@ -1265,6 +1262,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('launcher'), findsOneWidget);
     expect(find.text('景點資料缺漏，請從探索頁重新進入'), findsNothing);
+  });
+
+  testWidgets('加入後，已載入的行程重新讀取停留點與交通', (tester) async {
+    var days = 0;
+    var segments = 0;
+    when(() => tripRepo.watchDays('okinawa')).thenAnswer((_) {
+      days++;
+      return Stream.value(_days);
+    });
+    when(() => tripRepo.watchSegments(tripId: 'okinawa')).thenAnswer((_) {
+      segments++;
+      return Stream.value(const []);
+    });
+    when(
+      () => favRepo.addFavoriteToTrip(
+        favoriteId: any(named: 'favoriteId'),
+        tripId: any(named: 'tripId'),
+        dayNum: any(named: 'dayNum'),
+        startTime: any(named: 'startTime'),
+        endTime: any(named: 'endTime'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => tripRepo.recomputeTravel(tripId: 'okinawa', day: '1'),
+    ).thenThrow(Exception('重算失敗也要重新讀取'));
+
+    await tester.pumpWidget(
+      buildScoped(
+        Consumer(
+          builder: (_, ref, _) {
+            ref.watch(tripSegmentsProvider('okinawa'));
+            ref.watch(tripDaysProvider('okinawa'));
+            return const AddToTripScreen(
+              args: AddToTripFavorite(favoriteId: 7, displayName: '首里城'),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect((days, segments), (1, 1));
+    await tester.tap(find.byKey(const ValueKey('add-to-trip-submit')));
+    await tester.pumpAndSettle();
+    expect((days, segments), (2, 2));
   });
 
   testWidgets('favorite mode：選 trip/day(預設)→ 送出呼叫 addFavoriteToTrip', (
@@ -1397,13 +1438,12 @@ void main() {
       buildApp(const AddToTripFavorite(favoriteId: 7, displayName: '首里城')),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('add-to-trip-progress')), findsNothing);
+    expect(find.bySemanticsLabel('正在加入行程'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('add-to-trip-submit')));
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('add-to-trip-progress')), findsOneWidget);
-    expect(find.text('正在加入行程…'), findsOneWidget);
+    expect(find.bySemanticsLabel('正在加入行程'), findsOneWidget);
 
     pending.complete();
     await tester.pumpAndSettle();
@@ -1441,7 +1481,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-to-trip-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.byType(TpAlertDialog), findsOneWidget);
     expect(find.textContaining('午餐'), findsOneWidget); // conflict entry 標題
     // A21：時段併入句首，不用全形括號（括號單獨起行、末行孤字）。
     expect(find.text('10:00-11:00 已有「午餐」，請改選其他時間。'), findsOneWidget);
@@ -1539,7 +1579,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final button = tester.widget<TpToolbarTextButton>(
+    final button = tester.widget<TpToolbarConfirmButton>(
       find.byKey(const ValueKey('add-to-trip-submit')),
     );
     expect(button.onPressed, isNull);

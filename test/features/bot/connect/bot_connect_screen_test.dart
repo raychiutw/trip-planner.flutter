@@ -1,10 +1,10 @@
-import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/api/account_repository.dart';
 import 'package:tripline/api/api_error.dart';
@@ -15,7 +15,7 @@ import 'package:tripline/features/bot/connect/bot_final_step.dart';
 import 'package:tripline/models/access_token.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
-import 'package:tripline/ui/tp_filled_button.dart';
+import 'package:tripline/ui/tp_button.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
 
 class MockAccountRepository extends Mock implements AccountRepository {}
@@ -314,6 +314,26 @@ void main() {
       ).called(1);
     });
 
+    testWidgets('自訂到期日就地展開日期，建立是 ✓', (tester) async {
+      await pumpFlow(tester);
+      await tapKey(tester, 'bot-connect-method-token');
+      await next(tester);
+      await next(tester);
+      expect(
+        find.byKey(const ValueKey('bot-connect-expiry-date')),
+        findsNothing,
+      );
+      await tapKey(tester, 'bot-connect-expiry-custom');
+      final date = find.byKey(const ValueKey('bot-connect-expiry-date'));
+      expect(date, findsOneWidget);
+      await tester.ensureVisible(date);
+      await tester.pumpAndSettle();
+      await tester.tap(date);
+      await tester.pumpAndSettle();
+      expect(find.byType(CalendarDatePicker), findsOneWidget);
+      expect(find.byTooltip('建立'), findsOneWidget);
+    });
+
     Future<void> createToken(WidgetTester tester, {String name = 'x'}) async {
       await pumpFlow(tester);
       await tapKey(tester, 'bot-connect-method-token');
@@ -349,8 +369,8 @@ void main() {
 
       final copyUrl = find.byKey(const ValueKey('bot-connect-copy-url'));
       final copyToken = find.byKey(const ValueKey('bot-connect-copy-token'));
-      expect(tester.widget<TpFilledButton>(copyUrl).tonal, isFalse);
-      expect(tester.widget<TpFilledButton>(copyToken).tonal, isFalse);
+      expect(tester.widget<TpButton>(copyUrl).role, TpButtonRole.primary);
+      expect(tester.widget<TpButton>(copyToken).role, TpButtonRole.primary);
       expect(tester.getSize(copyUrl), tester.getSize(copyToken));
       expect(tester.getTopLeft(copyUrl).dy, lessThan(token));
     });
@@ -381,7 +401,7 @@ void main() {
       expect(find.text('已複製給 Bot 的連線說明'), findsOneWidget);
 
       await tapKey(tester, 'bot-connect-done');
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       expect(find.text('bot-list'), findsOneWidget);
       expect(find.text('tripline_pat_SECRET1234'), findsNothing);
     });
@@ -636,7 +656,7 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(find.byType(TpAlertDialog), findsNothing);
       expect(find.text('bot-list'), findsOneWidget);
     });
 
@@ -646,7 +666,7 @@ void main() {
         find.byKey(const ValueKey('bot-connect-scope-trips:delete')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('取消'));
+      await tester.tap(find.byTooltip('取消'));
       await tester.pumpAndSettle();
 
       expect(find.text('放棄這次設定？'), findsOneWidget);
@@ -725,7 +745,7 @@ void main() {
     expect(inRow('kyoto', 'kyoto'), findsOneWidget);
   });
 
-  testWidgets('名稱欄外框與卡片上下緣留 12pt', (tester) async {
+  testWidgets('名稱欄填滿卡片，文字與上下緣留 14pt', (tester) async {
     await pumpFlow(tester);
     await tapKey(tester, 'bot-connect-method-token');
     await next(tester);
@@ -735,8 +755,11 @@ void main() {
     final card = tester.getRect(
       find.ancestor(of: field, matching: find.byType(TpGroupedSurface)).first,
     );
-    final rect = tester.getRect(field);
-    expect(rect.top - card.top, moreOrLessEquals(12, epsilon: 1));
-    expect(card.bottom - rect.bottom, moreOrLessEquals(12, epsilon: 1));
+    expect(tester.getRect(field).height, moreOrLessEquals(card.height));
+    final text = tester.getRect(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    );
+    expect(text.top - card.top, moreOrLessEquals(14, epsilon: 1));
+    expect(card.bottom - text.bottom, moreOrLessEquals(14, epsilon: 1));
   });
 }

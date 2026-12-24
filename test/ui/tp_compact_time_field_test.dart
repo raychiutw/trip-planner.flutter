@@ -142,7 +142,7 @@ void main() {
     _endChanges.clear();
   });
 
-  testWidgets('值是一顆膠囊按鈕，走品牌柔褐淡底 + 柔褐前景', (tester) async {
+  testWidgets('值是一顆膠囊按鈕，灰底，高 36、點擊區 44', (tester) async {
     final theme = AppTheme.light();
     await _pump(tester, theme: theme);
 
@@ -151,17 +151,28 @@ void main() {
     );
     expect(
       button.style!.backgroundColor!.resolve(<WidgetState>{}),
-      theme.colorScheme.primaryContainer,
+      const Color(0xFFE4DACD),
     );
     expect(
       button.style!.foregroundColor!.resolve(<WidgetState>{}),
       theme.colorScheme.onPrimaryContainer,
     );
-    expect(button.style!.shape!.resolve(<WidgetState>{}), isA<StadiumBorder>());
+    expect(tester.getSize(find.byKey(const ValueKey('start'))).height, 44);
+    expect(
+      tester
+          .getSize(
+            find.descendant(
+              of: find.byKey(const ValueKey('start')),
+              matching: find.byType(Material),
+            ),
+          )
+          .height,
+      36,
+    );
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('start')),
-        matching: find.text('9:00 AM'),
+        matching: find.text('09:00'),
       ),
       findsOneWidget,
     );
@@ -287,12 +298,10 @@ void main() {
     final color = decoration.color!;
     expect(color, isNot(theme.colorScheme.primary));
     expect(color, isNot(theme.colorScheme.primaryContainer));
-    // 中性 = RGB 三個通道相等（品牌柔褐三通道不等）。
-    expect(color.r, color.g);
-    expect(color.g, color.b);
+    expect(color.withValues(alpha: 1), theme.colorScheme.onSurface);
   });
 
-  testWidgets('12 小時制時輪盤跟隨系統，出現 AM／PM 欄', (tester) async {
+  testWidgets('系統是 12 小時制時輪盤仍是 24 小時制，沒有 AM／PM 欄', (tester) async {
     await _pump(tester);
     await tester.tap(find.byKey(const ValueKey('start')));
     await tester.pumpAndSettle();
@@ -300,12 +309,13 @@ void main() {
     final picker = tester.widget<CupertinoDatePicker>(
       find.byType(CupertinoDatePicker),
     );
-    expect(picker.use24hFormat, isFalse);
+    expect(picker.use24hFormat, isTrue);
     expect(picker.minuteInterval, 5);
-    expect(find.text('AM'), findsWidgets);
+    expect(find.text('AM'), findsNothing);
+    expect(find.text('PM'), findsNothing);
   });
 
-  testWidgets('24 小時制時輪盤跟隨系統，沒有 AM／PM 欄', (tester) async {
+  testWidgets('系統是 24 小時制時輪盤沒有 AM／PM 欄', (tester) async {
     await _pump(tester, alwaysUse24HourFormat: true);
     await tester.tap(find.byKey(const ValueKey('start')));
     await tester.pumpAndSettle();
@@ -343,7 +353,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('start')),
-        matching: find.text('9:07 AM'),
+        matching: find.text('09:07'),
       ),
       findsOneWidget,
     );
@@ -380,7 +390,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('start')),
-        matching: find.text('10:10 AM'),
+        matching: find.text('10:10'),
       ),
       findsOneWidget,
     );
@@ -430,7 +440,7 @@ void main() {
         .getSemantics(find.byKey(const ValueKey('start')))
         .getSemanticsData();
     expect(data.flagsCollection.isButton, isTrue);
-    expect(data.label, contains('9:00 AM'));
+    expect(data.label, contains('09:00'));
     expect(data.hint, contains('點兩下展開'));
 
     await tester.tap(find.byKey(const ValueKey('start')));

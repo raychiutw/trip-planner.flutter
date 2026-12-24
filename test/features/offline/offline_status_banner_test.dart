@@ -8,6 +8,7 @@ import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/providers.dart';
+import 'package:tripline/features/expense/expense_providers.dart';
 import 'package:tripline/features/offline/offline_status_banner.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -53,6 +54,7 @@ void main() {
         apiClientProvider.overrideWithValue(
           ApiClient(dio: dio, cacheStore: cache),
         ),
+        expenseCurrenciesProvider.overrideWithValue(const []),
       ],
     );
     addTearDown(container.dispose);
@@ -187,17 +189,17 @@ void main() {
     expect(find.text('檢視'), findsOneWidget);
   });
 
-  testWidgets('點檢視 → 開 bottom sheet,逐筆二選一(用對方的)', (tester) async {
+  testWidgets('點檢視 → 開視窗,逐筆二選一(用對方的)', (tester) async {
     await cache.appendConflict(_conflict('c1'));
     await pump(tester);
 
     await tester.tap(find.text('檢視'));
     await tester.pumpAndSettle();
 
-    // sheet 出現:衝突卡 + 兩顆鈕 + theirs 並排值。
+    // 視窗出現:每筆一組,列出你的與對方的值。
     expect(find.byKey(const ValueKey('conflict-card-c1')), findsOneWidget);
-    expect(find.text('對方標題'), findsOneWidget); // theirs 並排值(唯一)
-    expect(find.text('標題'), findsOneWidget); // 欄位人話標籤
+    expect(find.text('對方的：對方標題'), findsOneWidget);
+    expect(find.textContaining(' · 標題'), findsOneWidget); // 欄位人話標籤
     expect(find.byKey(const ValueKey('conflict-keep-ours-c1')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('conflict-keep-theirs-c1')),

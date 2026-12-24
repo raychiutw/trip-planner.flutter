@@ -7,8 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/adaptive_content.dart';
+import '../../../theme/tokens.dart';
 import '../../../ui/tp_app_bar.dart';
-import '../../../ui/tp_settings_group.dart';
+import '../../../ui/tp_form.dart';
 import 'theme_mode_controller.dart';
 
 String themeModeLabel(ThemeMode mode) => switch (mode) {
@@ -31,17 +32,17 @@ class AppearanceScreen extends ConsumerWidget {
       body: AppAdaptiveContent(
         maxWidth: AppContentWidth.form,
         child: ListView(
+          padding: const EdgeInsets.all(TpSpacing.s4),
           children: [
-            TpSettingsGroup(
-              title: 'App 外觀',
+            TpFormSection(
+              footer: '跟隨系統會依裝置設定切換；淺色與深色會固定顯示。',
               children: [
                 for (final mode in _modes)
-                  TpSettingsRow(
+                  TpFormChoiceRow(
                     key: ValueKey('theme-${mode.name}'),
-                    title: themeModeLabel(mode),
+                    label: themeModeLabel(mode),
                     selected: selectedMode == mode,
-                    inMutuallyExclusiveGroup: true,
-                    onTap: () => unawaited(
+                    onSelected: () => unawaited(
                       ref.read(themeModeProvider.notifier).setMode(mode),
                     ),
                   ),
