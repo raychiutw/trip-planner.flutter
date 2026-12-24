@@ -580,7 +580,6 @@ class _SlideTapRecognizer extends VerticalDragGestureRecognizer {
         case PointerMoveEvent(:final position):
           onSlide?.call(position);
         case PointerUpEvent(:final pointer, :final position):
-          // 不呼叫 super：它會判定手勢落敗，短按就收不到。
           stopTrackingPointer(pointer);
           _pointer = null;
           onRelease?.call(position);

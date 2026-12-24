@@ -404,7 +404,6 @@ class _ShareFormPage extends ConsumerStatefulWidget {
 
 class _ShareFormPageState extends ConsumerState<_ShareFormPage> {
   late final _label = TextEditingController(text: widget.share?.label ?? '');
-  // 新連結預設不公開任何區塊：航班、住宿（含地址電話）、行前須知都屬個資，由使用者勾選。
   late final Set<String> _sections = {...?widget.share?.visibleSections};
   late String _expiry = widget.share?.expiresAt == null ? 'never' : 'custom';
   late DateTime? _date = switch (widget.share?.expiresAt) {

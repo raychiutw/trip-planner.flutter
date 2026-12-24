@@ -28,14 +28,6 @@ import '../add_to_trip/add_to_trip_screen.dart';
 import 'explore_controller.dart';
 import 'poi_search_card.dart';
 
-const List<String> _popularRegions = [
-  kAllRegions,
-  '沖繩',
-  '東京',
-  '京都',
-  '首爾',
-  '台北',
-];
 const String _kCustomRegion = '__custom__';
 
 /// 離清單底部不到這個距離就載入下一頁，與 Web 相同。
@@ -272,7 +264,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   }
 
   Widget _regionPill(String region) {
-    final options = [..._popularRegions];
+    final options = [...kPopularRegions];
     if (region != kAllRegions && !options.contains(region)) {
       options.insert(1, region);
     }

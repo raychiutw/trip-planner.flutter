@@ -205,7 +205,6 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     final sort = TpMoreMenuButton<_FavoriteHeaderAction>(
       key: const ValueKey('favorites-sort-action'),
       tooltip: '收藏清單',
-      // 排序是值選項：只以勾選標示目前排序，不配圖示；選取是動作才有字符。
       items: [
         TpActionItem(
           key: const ValueKey('favorites-sort-newest'),

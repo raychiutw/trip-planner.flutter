@@ -117,13 +117,7 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
   Future<bool> _finishInlineEdit() async {
     if (!_inlineEdit.isActive || await _inlineEdit.close()) return true;
     if (!mounted) return false;
-    final discard = await showAppDestructiveConfirm(
-      context,
-      source: TpDestructiveConfirmSource.direct,
-      title: '捨棄未儲存的變更？',
-      message: '離開後，本次修改不會保留。',
-      confirmLabel: '捨棄',
-    );
+    final discard = await showAppDiscardConfirm(context);
     if (discard) _inlineEdit.discard();
     return discard;
   }
@@ -392,7 +386,6 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
     final currentTrip = trips
         .where((trip) => trip.tripId == tripId)
         .firstOrNull;
-    // 清單還沒載入時先當作可以編輯；真正的權限由伺服器判斷。
     final canEdit = currentTrip?.canEdit ?? true;
     final menu = tripMenuContent(
       trip: currentTrip,

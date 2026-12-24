@@ -170,7 +170,6 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   @override
   void dispose() {
     if (identical(controller._editor, this)) controller._editor = null;
-    // 還開著就被移走（例如換行程）：能存的照樣存。
     if (!_settled && isDirty) unawaited(_saveAfterLeaving());
     super.dispose();
   }

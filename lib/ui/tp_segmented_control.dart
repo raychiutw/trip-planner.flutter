@@ -41,7 +41,6 @@ class TpSegmentedControl<T extends Object> extends StatelessWidget {
     const trackRadius = _trackHeight / 2;
 
     final trackColor = scheme.surfaceContainerHigh;
-    // 選取 thumb 一律比軌道亮：淺色用卡片色，深色在軌道上疊一層前景色。
     final thumbColor = theme.brightness == Brightness.dark
         ? Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.18), trackColor)
         : scheme.surfaceContainerLow;
@@ -138,7 +137,6 @@ class TpSegmentedControl<T extends Object> extends StatelessWidget {
         const trackMargin = (TpSpacing.tapMin - _trackHeight) / 2;
         return Stack(
           children: [
-            // 看得到的軌道高 36，點擊區仍是整段 44。
             Positioned.fill(
               top: trackMargin,
               bottom: trackMargin,

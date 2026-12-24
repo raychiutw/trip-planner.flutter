@@ -62,9 +62,7 @@ enum _TimeSlot {
   };
 }
 
-String _hm(TimeOfDay time) =>
-    '${time.hour.toString().padLeft(2, '0')}:'
-    '${time.minute.toString().padLeft(2, '0')}';
+String _hm(TimeOfDay time) => formatClock(time.hour, time.minute);
 
 int _minutes(TimeOfDay time) => time.hour * 60 + time.minute;
 

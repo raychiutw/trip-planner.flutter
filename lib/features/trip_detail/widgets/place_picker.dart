@@ -22,12 +22,12 @@ import '../../../ui/tp_chip.dart';
 import '../../../ui/tp_form.dart';
 import '../../../ui/tp_picker_field.dart';
 import '../../../ui/tp_progress_bar.dart';
+import '../../favorites/explore/explore_controller.dart'
+    show kAllRegions, kPopularRegions;
 import '../../map/map_adapter.dart';
 
 enum PlaceCategory { all, attraction, food, hotel, shopping }
 
-const _allRegions = '全部地區';
-const _regionOptions = [_allRegions, '沖繩', '東京', '京都', '首爾', '台北'];
 const _categoryChips = [
   (PlaceCategory.all, '全部'),
   (PlaceCategory.attraction, '景點'),
@@ -154,7 +154,7 @@ class PlacePickerController extends ChangeNotifier {
       final results = await _pois().searchPois(
         q: q,
         limit: 20,
-        region: _region == _allRegions ? null : _region,
+        region: _region == kAllRegions ? null : _region,
       );
       if (_disposed || request != _searchRequest) return;
       _results = results;
@@ -582,12 +582,13 @@ class _CategoryFilter extends StatelessWidget {
 
 String _normaliseRegion(String? region) {
   final trimmed = region?.trim();
-  return trimmed == null || trimmed.isEmpty ? _allRegions : trimmed;
+  return trimmed == null || trimmed.isEmpty ? kAllRegions : trimmed;
 }
 
-List<String> _regionOptionsFor(String region) => _regionOptions.contains(region)
-    ? _regionOptions
-    : [region, ..._regionOptions];
+List<String> _regionOptionsFor(String region) =>
+    kPopularRegions.contains(region)
+    ? kPopularRegions
+    : [region, ...kPopularRegions];
 
 bool _matchesCategory(String? rawCategory, PlaceCategory target) {
   final category = rawCategory?.toLowerCase() ?? '';

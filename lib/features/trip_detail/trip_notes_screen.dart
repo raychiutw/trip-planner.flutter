@@ -60,7 +60,6 @@ class _TripNotesScreenState extends ConsumerState<TripNotesScreen> {
   Widget build(BuildContext context) {
     final notesAsync = ref.watch(tripNotesProvider(widget.tripId));
     ref.watch(tripDetailProvider(widget.tripId));
-    // 清單還沒載入時先當作可以編輯；真正的權限由伺服器判斷。
     final canEdit =
         ref
             .watch(myTripsProvider)

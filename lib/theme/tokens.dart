@@ -188,9 +188,6 @@ abstract final class TpDisabled {
   /// 停用文字／符號的 alpha(約 38%)。
   static const contentAlpha = 97;
 
-  /// 停用填色的 alpha(約 12%)。
-  static const fillAlpha = 31;
-
   /// 整個控制項停用時的視覺不透明度。
   static const controlOpacity = 0.4;
 }

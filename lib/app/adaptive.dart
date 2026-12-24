@@ -15,7 +15,6 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../models/display_format.dart';
 import '../theme/tokens.dart';
 import '../ui/size_class.dart';
 import '../ui/tp_action_item.dart';
@@ -56,14 +55,16 @@ class AppKeyboardDismissRegion extends StatelessWidget {
   }
 }
 
-/// 以裝置 locale 顯示完整日期；資料層仍維持 date-only wire format。
-String formatAppFullDate(BuildContext context, DateTime date) =>
-    MaterialLocalizations.of(context).formatFullDate(date);
+final _sheetBarrierColor = Colors.black.withValues(alpha: 0.38);
 
-/// 以裝置 locale 的日期加 24 小時制時間顯示。
-String formatAppDateTime(BuildContext context, DateTime dateTime) =>
-    '${formatAppFullDate(context, dateTime)} '
-    '${formatClock(dateTime.hour, dateTime.minute)}';
+Future<bool> showAppDiscardConfirm(BuildContext context) =>
+    showAppDestructiveConfirm(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '捨棄未儲存的變更？',
+      message: '離開後，本次修改不會保留。',
+      confirmLabel: '捨棄',
+    );
 
 /// 確認框破壞性動作的文字樣式：Tripline 破壞性紅（#551）。
 ///
@@ -379,19 +380,11 @@ class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard>
   Future<void> _requestPop() => _requestPopInFlight ??= _performRequestPop()
       .whenComplete(() => _requestPopInFlight = null);
 
-  Future<bool> _confirmDiscard() => showAppDestructiveConfirm(
-    context,
-    source: TpDestructiveConfirmSource.direct,
-    title: '捨棄未儲存的變更？',
-    message: '離開後，本次修改不會保留。',
-    confirmLabel: '捨棄',
-  );
-
   @override
   Future<bool> confirmLeave() async {
     if (!mounted || _allowPop) return true;
     if (!widget.dismissalEnabled) return false;
-    return !widget.hasChanges || await _confirmDiscard();
+    return !widget.hasChanges || await showAppDiscardConfirm(context);
   }
 
   Future<void> _performRequestPop() async {
@@ -404,7 +397,7 @@ class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard>
       ask();
       return;
     }
-    final discard = await _confirmDiscard();
+    final discard = await showAppDiscardConfirm(context);
     if (!mounted || !discard) return;
     await _discardAndPop();
   }
@@ -464,7 +457,7 @@ Future<T?> _showAppSheet<T>({
     useRootNavigator: true,
     barrierDismissible: false,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.38),
+    barrierColor: _sheetBarrierColor,
     transitionDuration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 300),
@@ -678,13 +671,7 @@ Future<T?> showAppSelectionSheet<T>(
         : () async {
             if (dismissalLocked?.value ?? false) return false;
             if (!(hasUnsavedChanges?.value ?? false)) return true;
-            return showAppDestructiveConfirm(
-              context,
-              source: TpDestructiveConfirmSource.direct,
-              title: '捨棄未儲存的變更？',
-              message: '離開後，本次修改不會保留。',
-              confirmLabel: '捨棄',
-            );
+            return showAppDiscardConfirm(context);
           },
     builder: (sheetContext, close) => Material(
       color: Colors.transparent,
@@ -732,7 +719,7 @@ Future<T?> showAppContentSheet<T>(
       context: context,
       useRootNavigator: true,
       barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.38),
+      barrierColor: _sheetBarrierColor,
       builder: (dialogContext) => _RegularAppSheet<T>(
         navigatorKey: sheetNavigatorKey,
         dismissible: dismissible,
@@ -941,7 +928,7 @@ class _AppTaskSheetRoute<T> extends RawDialogRoute<T> {
          barrierLabel: MaterialLocalizations.of(
            context,
          ).modalBarrierDismissLabel,
-         barrierColor: Colors.black.withValues(alpha: 0.38),
+         barrierColor: _sheetBarrierColor,
          transitionDuration: MediaQuery.disableAnimationsOf(context)
              ? Duration.zero
              : const Duration(milliseconds: 300),

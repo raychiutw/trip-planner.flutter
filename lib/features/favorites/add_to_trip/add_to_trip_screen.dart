@@ -142,8 +142,7 @@ class _AddToTripScreenState extends ConsumerState<AddToTripScreen> {
     AddToTripDirect(:final poi) => poi.category,
   });
 
-  String _fmt(TimeOfDay t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  String _fmt(TimeOfDay t) => formatClock(t.hour, t.minute);
 
   /// 結束須晚於開始（避免零長度或負區間 entry）。
   bool get _timeValid => isAddToTripTimeValid(_start, _end);

@@ -123,7 +123,6 @@ class TimelineEntryTile extends StatelessWidget {
     final note = entry.master?.note?.trim() ?? '';
     final reservation = entry.master?.reservation?.trim() ?? '';
     final hasNote = note.isNotEmpty || onEditNote != null;
-    // 沒有東西可展開時，不留下可點但展不開的空殼。
     final expandable =
         onTap != null &&
         (details.isNotEmpty ||
@@ -454,7 +453,6 @@ class _EntryTime extends StatelessWidget {
     final theme = Theme.of(context);
     final editable = onEdit != null;
     final shown = editable && label == _kNoTime ? '設定時間' : label;
-    // 起訖時間維持一行；只有無障礙字級真的撐破卡片寬度時才等比縮小。
     final text = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: AlignmentDirectional.centerStart,

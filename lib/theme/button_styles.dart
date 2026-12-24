@@ -66,8 +66,6 @@ ButtonStyle tpButtonStyle(
     TpButtonRole.destructive => scheme.surfaceContainerHigh,
     TpButtonRole.plain => Colors.transparent,
   };
-  // 比 44 矮的膠囊靠 padded 補足點擊區；padded 的下限是 48，密度 -1 收成 44，
-  // 密度也會從最小高度與內距各扣 4，所以先加回來。
   final padded = size.height < TpSpacing.tapMin;
   final density = padded ? 4.0 : 0.0;
   final vertical = (size.height - size.lineHeight) / 2 - 2;
@@ -106,8 +104,6 @@ ButtonStyle tpButtonStyle(
     tapTargetSize: padded
         ? MaterialTapTargetSize.padded
         : MaterialTapTargetSize.shrinkWrap,
-    // 用圓角矩形而不是 StadiumBorder：單行時看起來就是膠囊，大字級換行後
-    // 圓角不會跟著變大吃到文字。
     shape: WidgetStatePropertyAll(
       RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(size.height / 2),

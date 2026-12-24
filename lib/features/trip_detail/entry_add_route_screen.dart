@@ -125,7 +125,6 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
     });
     if (!saved) return;
     HapticFeedback.lightImpact();
-    // 等離開保護依最新狀態重建，再真的離開。
     await WidgetsBinding.instance.endOfFrame;
     if (mounted) unawaited(closeAppRouteOrSheet(context));
   }
@@ -194,7 +193,6 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
           : '已加入 $added 個，還有 $left 個沒有加入。';
       return false;
     } finally {
-      // 只加入一部分也要重算並重抓，否則時間軸看不到已加入的停留點。
       if (added > 0) {
         await mutations.record(EntryMutation.added, dayNum: dayNum);
       }
@@ -362,10 +360,8 @@ class _EntryAddRouteScreenState extends ConsumerState<EntryAddRouteScreen> {
   }
 }
 
-String? _formatTime(TimeOfDay? time) => time == null
-    ? null
-    : '${time.hour.toString().padLeft(2, '0')}:'
-          '${time.minute.toString().padLeft(2, '0')}';
+String? _formatTime(TimeOfDay? time) =>
+    time == null ? null : formatClock(time.hour, time.minute);
 
 /// 批次加入進度：第 n／m 筆，供 VoiceOver 朗讀。
 class _CustomNotice extends StatelessWidget {

@@ -229,9 +229,8 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
     return TimeOfDay(hour: h, minute: m);
   }
 
-  static String? _fmt(TimeOfDay? t) => t == null
-      ? null
-      : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  static String? _fmt(TimeOfDay? t) =>
+      t == null ? null : formatClock(t.hour, t.minute);
 
   bool get _canSubmit =>
       !_submitting &&

@@ -99,8 +99,6 @@ class ExploreState {
     return sorted;
   }
 
-  String get activeCategoryLabel => category == 'all' ? '全部' : category;
-
   /// category client-side filter（精確比對顯示中的 Google 細分類）。
   List<PoiSearchResult> get filteredResults {
     if (category == 'all') return results;
@@ -166,6 +164,7 @@ class ExploreState {
 String _savedKey(PoiSearchResult poi) => poi.name.trim();
 
 const kAllRegions = '全部地區';
+const kPopularRegions = [kAllRegions, '沖繩', '東京', '京都', '首爾', '台北'];
 const _searchFailed = '請稍後再試';
 const _offline = '目前無法連線，請檢查網路後再試';
 

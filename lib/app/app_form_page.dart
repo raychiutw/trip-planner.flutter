@@ -336,7 +336,6 @@ class _AppFormPageState extends State<AppFormPage> {
                   ),
                   child: body,
                 ),
-                // 清單自己讓出標題列與底部；再傳下去會讓卡片裡的月曆、清單多一段空白。
                 null => MediaQuery.removePadding(
                   context: context,
                   removeTop: true,

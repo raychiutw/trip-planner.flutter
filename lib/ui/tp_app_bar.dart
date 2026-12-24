@@ -141,7 +141,6 @@ class TpToolbarConfirmButton extends StatelessWidget {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        // 長按已由放大提示使用，這裡只給指標停留。
         triggerMode: TooltipTriggerMode.manual,
         child: Semantics(
           container: true,
