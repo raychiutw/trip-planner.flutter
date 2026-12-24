@@ -29,6 +29,7 @@ import 'package:tripline/api/oauth/oauth_login_service.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/settings_store.dart';
 import 'package:tripline/api/share_repository.dart';
+import 'package:tripline/app/notification_permission.dart';
 import 'package:tripline/app/app_form_page.dart';
 import 'package:tripline/app/accessibility_scope.dart';
 import 'package:tripline/app/app_feedback.dart' show showAppError;
@@ -372,6 +373,9 @@ class HigFakes {
         mapRepositoryProvider.overrideWithValue(f.map),
         expenseRepositoryProvider.overrideWithValue(f.expense),
         settingsStoreProvider.overrideWithValue(InMemorySettingsStore()),
+        notificationPermissionServiceProvider.overrideWithValue(
+          const _NotificationsDenied(),
+        ),
         tripMapCanvasBuilderProvider.overrideWithValue(f.mapCanvasBuilder),
         appNetworkAvailabilityProvider.overrideWithValue(network),
         appVersionProvider.overrideWith(
@@ -601,6 +605,20 @@ class HigScene {
 
   /// 證明場景真的渲染出預期畫面（不是空白或錯誤頁）。截圖前會斷言它至少找到一個 widget。
   final Finder Function()? proof;
+}
+
+class _NotificationsDenied implements NotificationPermissionService {
+  const _NotificationsDenied();
+
+  @override
+  Future<NotificationPermissionStatus> getStatus() async =>
+      NotificationPermissionStatus.denied;
+
+  @override
+  Future<NotificationPermissionStatus> request() => getStatus();
+
+  @override
+  Future<void> openSettings() async {}
 }
 
 Future<void> higSettle(WidgetTester tester, {bool settle = true}) async {
@@ -2982,10 +3000,11 @@ List<HigScene> higScenes() => [
     act: (tester, f) async => _tapKey(tester, 'settings-change-password'),
     proof: () => find.byKey(const ValueKey('change-password-current')),
   ),
-  const HigScene(
+  HigScene(
     'account-settings-notifications',
     '#425',
     location: '/trips?account=notifications',
+    proof: () => find.text('通知權限尚未開啟'),
   ),
   HigScene(
     'account-delete-dialog',
@@ -4639,11 +4658,12 @@ List<HigScene> higScenes() => [
     location: '/trips?account=appearance',
     textScale: 2.0,
   ),
-  const HigScene(
+  HigScene(
     'ax-account-notifications-2x',
     '#422',
     location: '/trips?account=notifications',
     textScale: 2.0,
+    proof: () => find.text('通知權限尚未開啟'),
   ),
 
   // ── 接上新的 Bot（flutter#665）──
