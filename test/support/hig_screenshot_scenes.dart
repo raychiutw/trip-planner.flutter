@@ -2761,6 +2761,9 @@ List<HigScene> higScenes() => [
               createdAt: '2026-10-10T00:00:00Z',
               recordId: 11,
               changedBy: 'ray@example.com',
+              diffJson:
+                  '{"end_time":{"old":"12:30","new":"13:00"},'
+                  '"note":{"old":"帶傘","new":null}}',
             ),
             TripAuditRow(
               id: 2,

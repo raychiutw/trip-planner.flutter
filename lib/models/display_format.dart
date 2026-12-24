@@ -45,15 +45,18 @@ String dayLabel(int dayNum, {String? title}) {
 /// 已帶 `Z` 或 `±hh:mm` 的 ISO 字串照該時區換算；解析不了就原樣回傳。
 /// [localOffset] 供測試固定時區，正式使用留空走裝置時區。
 String formatUtcTimestamp(String value, {Duration? localOffset}) {
-  final iso = value.trim().replaceFirst(' ', 'T');
-  final hasZone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(iso);
-  final parsed = DateTime.tryParse(hasZone ? iso : '${iso}Z');
-  if (parsed == null) return value;
-  final utc = parsed.toUtc();
+  final utc = parseUtcTimestamp(value);
+  if (utc == null) return value;
   final local = localOffset == null ? utc.toLocal() : utc.add(localOffset);
   String two(int n) => n.toString().padLeft(2, '0');
   return '${local.year.toString().padLeft(4, '0')}-${two(local.month)}-${two(local.day)} '
       '${two(local.hour)}:${two(local.minute)}';
+}
+
+DateTime? parseUtcTimestamp(String value) {
+  final iso = value.trim().replaceFirst(' ', 'T');
+  final hasZone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(iso);
+  return DateTime.tryParse(hasZone ? iso : '${iso}Z')?.toUtc();
 }
 
 String formatClock(int hour, int minute) =>
