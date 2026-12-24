@@ -89,6 +89,19 @@ void _expectSidebarSelected(WidgetTester tester, String tripId) {
   );
 }
 
+void _stubExplore(AppFlowFixture fixture) {
+  when(
+    fixture.favorites.fetchFavorites,
+  ).thenAnswer((_) async => releaseSmokeFavorites);
+  when(
+    () => fixture.apiClient.get(
+      '/poi-search',
+      query: any(named: 'query'),
+      cancelToken: any(named: 'cancelToken'),
+    ),
+  ).thenAnswer((_) async => <String, dynamic>{'results': const <dynamic>[]});
+}
+
 Future<void> _openEntryEdit(WidgetTester tester, int entryId) async {
   final more = find.byKey(ValueKey('entry-more-$entryId'));
   await tester.ensureVisible(more);
@@ -554,9 +567,7 @@ void main() {
     _setView(tester, _padLandscape);
     final semantics = tester.ensureSemantics();
     final fixture = _signedInFixture();
-    when(
-      fixture.favorites.fetchFavorites,
-    ).thenAnswer((_) async => releaseSmokeFavorites);
+    _stubExplore(fixture);
     await _pumpApp(tester, fixture);
     final router = _routerOf(tester);
     void expectSelected(String key, {required bool selected}) => expect(
@@ -599,9 +610,7 @@ void main() {
   testWidgets('收起側欄時，子頁不用先返回就能叫出側欄', (tester) async {
     _setView(tester, _padPortrait);
     final fixture = _signedInFixture();
-    when(
-      fixture.favorites.fetchFavorites,
-    ).thenAnswer((_) async => releaseSmokeFavorites);
+    _stubExplore(fixture);
     when(
       () => fixture.trips.fetchAuditLog(any(), limit: any(named: 'limit')),
     ).thenAnswer((_) async => const []);
