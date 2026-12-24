@@ -7,13 +7,18 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/button_styles.dart';
 import '../theme/tokens.dart';
+import 'tp_activity_indicator.dart';
 import 'tp_glass_surface.dart';
 import 'tp_large_content_viewer.dart';
 import 'tp_more_menu.dart';
 
 export 'tp_more_menu.dart';
 export 'tp_glass_surface.dart'
-    show TpHeaderTitle, TpToolbarActionGroup, TpToolbarGlassButton;
+    show
+        TpHeaderTitle,
+        TpToolbarActionGroup,
+        TpToolbarGlassButton,
+        tpBarForeground;
 
 enum TpAppBarRole {
   standalone,
@@ -48,6 +53,8 @@ class TpToolbarTextButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.prominent = false,
+    this.busy = false,
+    this.busyLabel,
   });
 
   final String label;
@@ -57,11 +64,18 @@ class TpToolbarTextButton extends StatelessWidget {
   /// 一列只能有一個，且置於尾端。
   final bool prominent;
 
+  /// 送出中：停用並換成進度圈，寬度不跳動。
+  final bool busy;
+
+  /// 進行中由讀屏宣告的名稱。
+  final String? busyLabel;
+
   @override
   Widget build(BuildContext context) {
+    final action = busy ? null : onPressed;
     return TpLargeContentViewer(
       label: label,
-      onActivate: onPressed,
+      onActivate: action,
       child: ConstrainedBox(
         constraints: const BoxConstraints(
           minWidth: TpSpacing.tapMin,
@@ -73,59 +87,109 @@ class TpToolbarTextButton extends StatelessWidget {
             size: TpButtonSize.capsule,
             role: prominent ? TpButtonRole.primary : TpButtonRole.secondary,
           ),
-          onPressed: onPressed,
-          child: Text(label, maxLines: 1),
+          onPressed: action,
+          child: busy ? _busyLabel(context) : Text(label, maxLines: 1),
+        ),
+      ),
+    );
+  }
+
+  Widget _busyLabel(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: busyLabel ?? label,
+    excludeSemantics: true,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Opacity(opacity: 0, child: Text(label, maxLines: 1)),
+        TpActivityIndicator(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ],
+    ),
+  );
+}
+
+/// 「完成」確認動作的標準文字；頂列看到這個標籤時改畫成打勾圖示（#1877）。
+const kToolbarDoneLabel = '完成';
+
+/// 頂列的 ✓：44pt 柔褐實底圓鈕，讀屏念 [label]（「完成」「儲存」「加入」「建立」）。
+///
+/// [onPressed] 為 null 時原位變灰；[busy] 時換成進度圈並停用。
+class TpToolbarConfirmButton extends StatelessWidget {
+  const TpToolbarConfirmButton({
+    super.key,
+    this.label = kToolbarDoneLabel,
+    required this.onPressed,
+    this.busy = false,
+    this.busyLabel,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  /// 進行中由讀屏宣告的名稱；省略時維持 [label]。
+  final String? busyLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final action = busy ? null : onPressed;
+    final name = busy ? busyLabel ?? label : label;
+    return TpLargeContentViewer(
+      label: name,
+      icon: CupertinoIcons.checkmark_alt,
+      onActivate: action,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        // 長按已由放大提示使用，這裡只給指標停留。
+        triggerMode: TooltipTriggerMode.manual,
+        child: Semantics(
+          container: true,
+          label: name,
+          button: true,
+          enabled: action != null,
+          liveRegion: busy,
+          excludeSemantics: true,
+          onTap: action,
+          child: SizedBox.square(
+            dimension: TpSpacing.tapMin,
+            child: IconButton(
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(TpSpacing.tapMin),
+                backgroundColor: scheme.tintFill,
+                foregroundColor: scheme.onPrimary,
+                disabledBackgroundColor: busy
+                    ? scheme.tintFill
+                    : scheme.surfaceContainerHigh,
+                disabledForegroundColor: scheme.onSurfaceVariant,
+                shape: const CircleBorder(),
+              ),
+              onPressed: action,
+              icon: busy
+                  ? TpActivityIndicator(color: scheme.onPrimary)
+                  : const Icon(CupertinoIcons.checkmark_alt, size: 20),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// 「完成」確認動作的標準文字；頂列看到這個標籤時改畫成打勾圖示（#1877）。
-const kToolbarDoneLabel = '完成';
-
 /// 頂列「完成」：主色打勾圖示按鈕，輔助技術仍讀出「完成」，停用時語意也是停用。
 ///
-/// iOS 26 起系統 App 的確認動作用打勾；沒有通用符號的動作（加入、儲存、建立）
-/// 仍維持文字，見 [TpToolbarPrimaryButton]。鍵盤上方工具列的「完成」是收鍵盤，不走這裡。
+/// 還沒換到新標題列的畫面用；鍵盤上方工具列的「完成」是收鍵盤，不走這裡。
 class TpToolbarDoneButton extends StatelessWidget {
   const TpToolbarDoneButton({super.key, required this.onPressed});
 
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return TpLargeContentViewer(
-      label: kToolbarDoneLabel,
-      icon: CupertinoIcons.checkmark_alt,
-      onActivate: onPressed,
-      child: Semantics(
-        container: true,
-        label: kToolbarDoneLabel,
-        button: true,
-        enabled: onPressed != null,
-        excludeSemantics: true,
-        onTap: onPressed,
-        child: SizedBox(
-          width: TpSpacing.tapMin,
-          height: TpSpacing.tapMin,
-          child: IconButton(
-            style: IconButton.styleFrom(
-              minimumSize: const Size(TpSpacing.tapMin, TpSpacing.tapMin),
-              backgroundColor: scheme.tintFill,
-              foregroundColor: scheme.onPrimary,
-              disabledBackgroundColor: scheme.surfaceContainerHigh,
-              disabledForegroundColor: scheme.onSurfaceVariant,
-              shape: const CircleBorder(),
-            ),
-            onPressed: onPressed,
-            icon: const Icon(CupertinoIcons.checkmark_alt, size: 20),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      TpToolbarConfirmButton(onPressed: onPressed);
 }
 
 /// 頂列主要動作：「完成」畫成打勾圖示，其餘維持文字。

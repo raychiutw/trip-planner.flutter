@@ -5,12 +5,14 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/tokens.dart';
@@ -470,8 +472,12 @@ class AppSheetFormController extends ChangeNotifier {
 /// Connects a routed form's explicit Cancel action to the shared dirty guard.
 class AppUnsavedChangesController {
   Future<void> Function()? _requestPop;
+  Future<void> Function()? _discard;
 
   Future<void> requestPop() => _requestPop?.call() ?? Future<void>.value();
+
+  /// 使用者已同意捨棄：不再詢問，直接離開。
+  Future<void> discard() => _discard?.call() ?? Future<void>.value();
 }
 
 /// Protects routed task pages from losing edits through Cancel or system Back.
@@ -481,12 +487,17 @@ class AppUnsavedChangesGuard extends StatefulWidget {
     required this.controller,
     required this.hasChanges,
     this.dismissalEnabled = true,
+    this.onAskDiscard,
     required this.child,
   });
 
   final AppUnsavedChangesController controller;
   final bool hasChanges;
   final bool dismissalEnabled;
+
+  /// 自己呈現捨棄詢問（例如從 ✕ 展開的選單），同意後呼叫
+  /// [AppUnsavedChangesController.discard]；省略時用共用確認框。
+  final VoidCallback? onAskDiscard;
   final Widget child;
 
   @override
@@ -502,22 +513,32 @@ class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard>
   @override
   void initState() {
     super.initState();
-    widget.controller._requestPop = _requestPop;
+    _attach(widget.controller);
     _rightPane = AppRightPane.contentOf(context)?..registerGuard(this);
+  }
+
+  void _attach(AppUnsavedChangesController controller) {
+    controller._requestPop = _requestPop;
+    controller._discard = _discardAndPop;
+  }
+
+  void _detach(AppUnsavedChangesController controller) {
+    controller._requestPop = null;
+    controller._discard = null;
   }
 
   @override
   void didUpdateWidget(covariant AppUnsavedChangesGuard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
-      oldWidget.controller._requestPop = null;
-      widget.controller._requestPop = _requestPop;
+      _detach(oldWidget.controller);
+      _attach(widget.controller);
     }
   }
 
   @override
   void dispose() {
-    widget.controller._requestPop = null;
+    _detach(widget.controller);
     _rightPane?.unregisterGuard(this);
     super.dispose();
   }
@@ -546,8 +567,16 @@ class _AppUnsavedChangesGuardState extends State<AppUnsavedChangesGuard>
       await _popOrCloseSheet();
       return;
     }
+    if (widget.onAskDiscard case final ask?) {
+      ask();
+      return;
+    }
     final discard = await _confirmDiscard();
     if (!mounted || !discard) return;
+    await _discardAndPop();
+  }
+
+  Future<void> _discardAndPop() async {
     setState(() => _allowPop = true);
     // 等 PopScope 重建並更新 canPop，再返回真正 push 的內層子頁。
     await WidgetsBinding.instance.endOfFrame;
@@ -884,11 +913,18 @@ Future<T?> showAppContentSheet<T>(
       context: context,
       useRootNavigator: true,
       barrierDismissible: false,
-      builder: (_) => _RegularAppContentSheet<T>(
-        title: title,
-        contentBuilder: builder,
+      builder: (dialogContext) => _RegularAppSheet<T>(
         navigatorKey: sheetNavigatorKey,
         dismissible: dismissible,
+        onClosed: (value) =>
+            Navigator.of(dialogContext, rootNavigator: true).pop(value),
+        builder: (_, close) => _AppContentSheet<T>(
+          title: title,
+          contentBuilder: builder,
+          onClose: close,
+          navigatorKey: sheetNavigatorKey,
+          dismissible: dismissible,
+        ),
       ),
     );
   }
@@ -911,35 +947,42 @@ Future<T?> showAppContentSheet<T>(
   );
 }
 
-class _RegularAppContentSheet<T> extends StatefulWidget {
-  const _RegularAppContentSheet({
-    required this.title,
-    required this.contentBuilder,
+/// 往下滑超過這個距離就視為要關閉置中視窗。
+const _kSwipeDismissDistance = 100.0;
+const _kSwipeDismissVelocity = 700.0;
+
+class _RegularAppSheet<T> extends StatefulWidget {
+  const _RegularAppSheet({
     required this.navigatorKey,
-    required this.dismissible,
+    required this.onClosed,
+    required this.builder,
+    this.dismissible = true,
+    this.swipeToDismiss = false,
   });
 
-  final String title;
-  final WidgetBuilder contentBuilder;
   final GlobalKey<NavigatorState> navigatorKey;
+  final ValueChanged<T?> onClosed;
+  final _AppSheetBuilder<T> builder;
   final bool dismissible;
+  final bool swipeToDismiss;
 
   @override
-  State<_RegularAppContentSheet<T>> createState() =>
-      _RegularAppContentSheetState<T>();
+  State<_RegularAppSheet<T>> createState() => _RegularAppSheetState<T>();
 }
 
-class _RegularAppContentSheetState<T>
-    extends State<_RegularAppContentSheet<T>> {
+class _RegularAppSheetState<T> extends State<_RegularAppSheet<T>> {
   bool _closing = false;
   bool _handlingBack = false;
+  bool _dragging = false;
+  double _dragOffset = 0;
+  double _overscroll = 0;
 
   Future<void> _close([T? result]) async {
     if (_closing) return;
     setState(() => _closing = true);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop(result);
+    widget.onClosed(result);
   }
 
   Future<void> _handleBack([T? result]) async {
@@ -951,8 +994,68 @@ class _RegularAppContentSheetState<T>
     await _close(result);
   }
 
+  void _endDrag(double velocity) {
+    final dismiss =
+        _dragOffset > _kSwipeDismissDistance ||
+        (_dragOffset > 0 && velocity > _kSwipeDismissVelocity);
+    setState(() {
+      _dragging = false;
+      _dragOffset = 0;
+    });
+    if (dismiss) unawaited(_handleBack());
+  }
+
+  /// 清單已在頂端時繼續往下拉，放手後視同往下滑關閉。
+  bool _trackOverscroll(ScrollUpdateNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (notification.dragDetails != null) {
+      _overscroll =
+          notification.metrics.minScrollExtent - notification.metrics.pixels;
+      return false;
+    }
+    final released = _overscroll;
+    _overscroll = 0;
+    if (released > _kSwipeDismissDistance) unawaited(_handleBack());
+    return false;
+  }
+
+  Widget _swipeable(Widget child) => GestureDetector(
+    onVerticalDragStart: (_) => setState(() => _dragging = true),
+    onVerticalDragUpdate: (details) => setState(
+      () => _dragOffset = math.max(0, _dragOffset + details.delta.dy),
+    ),
+    onVerticalDragEnd: (details) => _endDrag(details.primaryVelocity ?? 0),
+    onVerticalDragCancel: () => _endDrag(0),
+    child: NotificationListener<ScrollUpdateNotification>(
+      onNotification: _trackOverscroll,
+      child: AnimatedContainer(
+        duration: _dragging
+            ? Duration.zero
+            : TpMotion.resolve(context, TpMotion.normal),
+        curve: TpMotion.appleEase,
+        transform: Matrix4.translationValues(0, _dragOffset, 0),
+        child: child,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final window = SizedBox(
+      key: const ValueKey('app-regular-content-sheet'),
+      width: 560,
+      height: 720,
+      child: GlassContainer(
+        useOwnLayer: true,
+        shape: const LiquidRoundedSuperellipse(borderRadius: TpRadius.hero),
+        clipBehavior: Clip.antiAlias,
+        settings: tpSheetGlassSettings(context),
+        quality: tpGlassQuality(context),
+        child: widget.builder(context, _close),
+      ),
+    );
     return _withEscapeDismiss(
       PopScope<T>(
         canPop: _closing,
@@ -965,28 +1068,146 @@ class _RegularAppContentSheetState<T>
           elevation: 0,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
-            child: SizedBox(
-              key: const ValueKey('app-regular-content-sheet'),
-              width: 560,
-              height: 720,
-              child: GlassContainer(
-                useOwnLayer: true,
-                clipBehavior: Clip.antiAlias,
-                settings: tpSheetGlassSettings(context),
-                quality: tpGlassQuality(context),
-                child: _AppContentSheet<T>(
-                  title: widget.title,
-                  contentBuilder: widget.contentBuilder,
-                  onClose: _close,
-                  navigatorKey: widget.navigatorKey,
-                  dismissible: widget.dismissible,
-                ),
-              ),
-            ),
+            child: widget.swipeToDismiss ? _swipeable(window) : window,
           ),
         ),
       ),
       _handleBack,
+    );
+  }
+}
+
+/// 建立與編輯用的視窗：手機從底部升起，iPad 置中，都能往下滑關閉。
+/// 內容用 `AppFormPage`，下一步用 `pushAppFormStep` 推入同一個視窗。
+Future<T?> showAppTaskSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) => Navigator.of(
+  context,
+  rootNavigator: true,
+).push<T>(_AppTaskSheetRoute<T>(context: context, builder: builder));
+
+/// 有網址的建立與編輯視窗，疊在目前頁面上；直接開網址而底下沒有頁面時，
+/// 關閉後改到 [fallbackLocation]。
+class AppTaskSheetPage<T> extends Page<T> {
+  const AppTaskSheetPage({
+    super.key,
+    required this.fallbackLocation,
+    required this.child,
+  });
+
+  final String fallbackLocation;
+  final Widget child;
+
+  @override
+  Route<T> createRoute(BuildContext context) => _AppTaskSheetRoute<T>(
+    context: context,
+    settings: this,
+    fallbackLocation: fallbackLocation,
+    builder: (_) => child,
+  );
+}
+
+class _AppTaskSheetRoute<T> extends RawDialogRoute<T> {
+  _AppTaskSheetRoute({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    String? fallbackLocation,
+    super.settings,
+  }) : super(
+         barrierDismissible: false,
+         barrierLabel: MaterialLocalizations.of(
+           context,
+         ).modalBarrierDismissLabel,
+         barrierColor: Colors.black.withValues(alpha: 0.38),
+         transitionDuration: MediaQuery.disableAnimationsOf(context)
+             ? Duration.zero
+             : const Duration(milliseconds: 300),
+         transitionBuilder: (context, animation, _, child) {
+           final curved = CurvedAnimation(
+             parent: animation,
+             curve: Curves.easeOutQuart,
+           );
+           return appIsRegularSizeClass(context)
+               ? FadeTransition(opacity: curved, child: child)
+               : SlideTransition(
+                   position: Tween(
+                     begin: const Offset(0, 1),
+                     end: Offset.zero,
+                   ).animate(curved),
+                   child: child,
+                 );
+         },
+         pageBuilder: (_, _, _) => _AppTaskSheet<T>(
+           contentBuilder: builder,
+           fallbackLocation: fallbackLocation,
+         ),
+       );
+}
+
+class _AppTaskSheet<T> extends StatefulWidget {
+  const _AppTaskSheet({
+    required this.contentBuilder,
+    required this.fallbackLocation,
+  });
+
+  final WidgetBuilder contentBuilder;
+  final String? fallbackLocation;
+
+  @override
+  State<_AppTaskSheet<T>> createState() => _AppTaskSheetState<T>();
+}
+
+class _AppTaskSheetState<T> extends State<_AppTaskSheet<T>> {
+  /// 兩種視窗共用同一個 Navigator，旋轉或調整分割畫面換版面時保留輸入。
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  final _controller = GlassModalSheetController();
+
+  void _closed(T? value) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (navigator.canPop() || widget.fallbackLocation == null) {
+      navigator.pop(value);
+    } else {
+      context.go(widget.fallbackLocation!);
+    }
+  }
+
+  Widget _content(
+    BuildContext context,
+    Future<void> Function([T? result]) close,
+  ) => _AppScreenSheet<T>(
+    contentBuilder: widget.contentBuilder,
+    onClose: close,
+    navigatorKey: _navigatorKey,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = appIsRegularSizeClass(context)
+        ? _RegularAppSheet<T>(
+            navigatorKey: _navigatorKey,
+            onClosed: _closed,
+            swipeToDismiss: true,
+            builder: (context, close) => MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: _content(context, close),
+            ),
+          )
+        : _ThemeAwareAppSheet<T>(
+            controller: _controller,
+            initialState: GlassSheetState.full,
+            resizable: false,
+            canDismiss: null,
+            onSystemBack: () async =>
+                await _navigatorKey.currentState?.maybePop() ?? false,
+            onClosed: _closed,
+            builder: _content,
+          );
+    if (!(ModalRoute.of(context)?.isFirst ?? false)) return sheet;
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      child: sheet,
     );
   }
 }

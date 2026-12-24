@@ -6,7 +6,8 @@ enum _HeaderContract {
   root,
   authenticatedDetail,
   modalForm,
-  instantSave,
+  taskForm,
+  taskAutoSave,
   accountException,
   authException,
   publicException,
@@ -120,10 +121,10 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'CollabScreen': _HeaderContract.authenticatedDetail,
   },
   'lib/features/trips/create/create_trip_screen.dart': {
-    'CreateTripScreen': _HeaderContract.modalForm,
+    'CreateTripScreen': _HeaderContract.taskForm,
   },
   'lib/features/trips/edit/edit_trip_screen.dart': {
-    'EditTripScreen': _HeaderContract.instantSave,
+    'EditTripScreen': _HeaderContract.taskAutoSave,
   },
   'lib/features/trips/health/trip_health_screen.dart': {
     'TripHealthScreen': _HeaderContract.authenticatedDetail,
@@ -243,9 +244,19 @@ void main() {
           !source.contains('TpAppBarRole.modalForm')) {
         violations.add('${entry.key}: modal/form 缺少 modalForm TpAppBar');
       }
-      if (contracts.contains(_HeaderContract.instantSave) &&
-          !source.contains('TpAppBarRole.modalInstant')) {
-        violations.add('${entry.key}: 即時儲存頁缺少 modalInstant TpAppBar');
+      if (contracts.contains(_HeaderContract.taskForm) &&
+          !(source.contains('AppFormPage(') &&
+              source.contains('AppFormAction('))) {
+        violations.add('${entry.key}: 填完才送出的頁缺少 AppFormPage');
+      }
+      if (contracts.contains(_HeaderContract.taskAutoSave) &&
+          !source.contains('AppFormPage.autoSave(')) {
+        violations.add('${entry.key}: 即時儲存頁缺少 AppFormPage.autoSave');
+      }
+      if ((contracts.contains(_HeaderContract.taskForm) ||
+              contracts.contains(_HeaderContract.taskAutoSave)) &&
+          source.contains('TpAppBar(')) {
+        violations.add('${entry.key}: 新標題列不得與 TpAppBar 並存');
       }
       if (contracts.contains(_HeaderContract.root) &&
           source.contains('SliverAppBar')) {
@@ -255,7 +266,8 @@ void main() {
             (contract) =>
                 contract == _HeaderContract.authenticatedDetail ||
                 contract == _HeaderContract.modalForm ||
-                contract == _HeaderContract.instantSave,
+                contract == _HeaderContract.taskForm ||
+                contract == _HeaderContract.taskAutoSave,
           ) &&
           source.contains('SliverAppBar')) {
         violations.add('${entry.key}: 不得使用 Large Title');

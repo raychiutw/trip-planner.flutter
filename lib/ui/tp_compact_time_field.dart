@@ -1,13 +1,11 @@
 import 'package:flutter/cupertino.dart'
-    show
-        CupertinoDatePicker,
-        CupertinoDatePickerMode,
-        CupertinoIcons,
-        CupertinoTheme;
+    show CupertinoDatePicker, CupertinoDatePickerMode, CupertinoTheme;
 import 'package:flutter/material.dart';
 
-import '../theme/button_styles.dart';
 import '../theme/tokens.dart';
+import 'tp_inline_picker_field.dart';
+
+export 'tp_inline_picker_field.dart' show TpTimeFieldGroup;
 
 /// 輪盤的分鐘間隔 —— 維持 5 分鐘。
 ///
@@ -28,15 +26,6 @@ const _kBaseWheelHeight = 196.0;
 /// 會讓單一欄位吃掉超過一屏,表單其餘欄位被推到看不見。收在 2× 仍滿足「大字級
 /// 跟著放大」,又不會讓展開區塊爆版。
 const _kMaxWheelScale = 2.0;
-
-/// 同一張表單上的 compact 時間欄位共用的展開群組。
-///
-/// 值是「目前展開的那一顆」的識別權杖;`null` 表示全部收合。共用同一個
-/// instance 的欄位因此不可能同時展開 —— 展開第二顆時第一顆自動收起,否則版面
-/// 會被兩座輪盤推到看不見。
-class TpTimeFieldGroup extends ValueNotifier<Object?> {
-  TpTimeFieldGroup() : super(null);
-}
 
 /// HIG compact 時間選擇：標籤與值膠囊隨可用寬度換列，點膠囊在原地展開輪盤。
 ///
@@ -96,21 +85,8 @@ class TpCompactTimeField extends StatefulWidget {
 }
 
 class _TpCompactTimeFieldState extends State<TpCompactTimeField> {
-  TpTimeFieldGroup? _ownedGroup;
-
   /// 這次展開時輪盤停的位置。展開期間固定不動,避免回寫新值後輪盤被重設。
   DateTime? _wheelInitial;
-
-  TpTimeFieldGroup get _group =>
-      widget.group ?? (_ownedGroup ??= TpTimeFieldGroup());
-
-  bool get _isExpanded => _group.value == this;
-
-  @override
-  void dispose() {
-    _ownedGroup?.dispose();
-    super.dispose();
-  }
 
   /// 輪盤起始位置 —— **只寫進輪盤,絕不回寫給呼叫端**。
   ///
@@ -130,105 +106,22 @@ class _TpCompactTimeFieldState extends State<TpCompactTimeField> {
   void _commit(DateTime value) =>
       widget.onChanged(TimeOfDay(hour: value.hour, minute: value.minute));
 
-  void _toggle() {
-    if (_isExpanded) {
-      _group.value = null;
-      return;
-    }
-    _wheelInitial = _wheelSeed(widget.value ?? widget.fallbackValue);
-    _group.value = this;
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<Object?>(
-      valueListenable: _group,
-      builder: (context, _, _) {
-        final theme = Theme.of(context);
-        final expanded = _isExpanded && widget.enabled;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildRow(context, expanded: expanded),
-            AnimatedSize(
-              duration: TpMotion.resolve(context, TpMotion.normal),
-              curve: TpMotion.appleEase,
-              alignment: Alignment.topCenter,
-              child: expanded
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Divider(
-                          key: const ValueKey('tp-compact-time-hairline'),
-                          height: TpSpacing.s2,
-                          thickness: 0.5,
-                          color: theme.colorScheme.outlineVariant,
-                        ),
-                        _buildWheel(context),
-                      ],
-                    )
-                  : const SizedBox(width: double.infinity),
-            ),
-            if (widget.errorText case final error?)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: TpSpacing.s2,
-                  top: TpSpacing.s1,
-                ),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    error,
-                    key: widget.errorKey,
-                    style: TextStyle(
-                      color: theme.colorScheme.error,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildRow(BuildContext context, {required bool expanded}) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final display = widget.value?.format(context) ?? widget.emptyLabel;
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: TpSpacing.s2,
-      runSpacing: TpSpacing.s2,
-      children: [
-        Text(widget.label, style: theme.textTheme.bodyLarge),
-        if (widget.onCleared != null && widget.value != null)
-          IconButton(
-            key: widget.clearKey,
-            onPressed: widget.enabled ? widget.onCleared : null,
-            tooltip: '清除${widget.label}時間',
-            icon: const Icon(CupertinoIcons.xmark_circle_fill, size: 18),
-            color: scheme.onSurfaceVariant,
-          ),
-        TextButton(
-          key: widget.buttonKey,
-          onPressed: widget.enabled ? _toggle : null,
-          style: tpButtonStyle(
-            theme,
-            size: TpButtonSize.value,
-            role: TpButtonRole.secondary,
-          ),
-          child: Semantics(
-            hint: expanded ? '點兩下收合時間選擇' : '點兩下展開時間選擇',
-            child: Text(display),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TpInlinePickerField(
+    label: widget.label,
+    display: widget.value?.format(context) ?? widget.emptyLabel,
+    pickerName: '時間',
+    group: widget.group,
+    enabled: widget.enabled,
+    buttonKey: widget.buttonKey,
+    clearKey: widget.clearKey,
+    onCleared: widget.value == null ? null : widget.onCleared,
+    errorKey: widget.errorKey,
+    errorText: widget.errorText,
+    onExpand: () =>
+        _wheelInitial = _wheelSeed(widget.value ?? widget.fallbackValue),
+    pickerBuilder: _buildWheel,
+  );
 
   Widget _buildWheel(BuildContext context) {
     final cupertino = CupertinoTheme.of(context);

@@ -28,7 +28,7 @@ import 'package:tripline/models/expense_settings.dart';
 import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_picker_field.dart';
-import 'package:tripline/ui/tp_settings_group.dart';
+import 'package:tripline/ui/tp_form.dart';
 
 class _MockTripRepo extends Mock implements TripRepository {}
 
@@ -173,6 +173,14 @@ void main() {
     );
   }
 
+  Future<void> openStep(WidgetTester tester, String key) async {
+    final row = find.byKey(ValueKey(key));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+  }
+
   Widget buildSheetApp() => ProviderScope(
     overrides: [
       tripRepositoryProvider.overrideWithValue(tripRepo),
@@ -184,7 +192,7 @@ void main() {
       home: Builder(
         builder: (context) => Scaffold(
           body: FilledButton(
-            onPressed: () => showAppScreenSheet<void>(
+            onPressed: () => showAppTaskSheet<void>(
               context,
               builder: (_) => const EditTripScreen(tripId: 'okinawa'),
             ),
@@ -313,14 +321,15 @@ void main() {
     ),
   );
 
-  testWidgets('行程標題欄位在目的地上方', (tester) async {
+  testWidgets('行程標題欄位在目的地上方，讀屏念得出欄位名稱', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    final titleTop = tester.getTopLeft(find.text('行程標題')).dy;
+    final titleTop = tester.getTopLeft(find.text('原標題')).dy;
     final destinationTop = tester.getTopLeft(find.text('目的地')).dy;
 
     expect(titleTop, lessThan(destinationTop));
+    expect(find.bySemanticsLabel('行程標題'), findsOneWidget);
   });
 
   testWidgets('標題打字中不送出，失焦才送出 updateTrip(title)', (tester) async {
@@ -411,7 +420,8 @@ void main() {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(CupertinoIcons.xmark).first); // 移除「那霸」
+    await openStep(tester, 'edit-destinations');
+    await tester.tap(find.byTooltip('移除那霸'));
     await tester.pumpAndSettle();
 
     verify(() => tripRepo.updateTrip('okinawa', destinations: [])).called(1);
@@ -499,10 +509,10 @@ void main() {
 
       expect(find.text('保留這個標題'), findsOneWidget);
       expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
-      // 錯誤就在標題欄位下方，而不是頁面最底。
+      // 錯誤就在標題所在的卡片下方，而不是頁面最底。
       expect(
         tester.getTopLeft(find.text('儲存失敗，請稍後再試')).dy,
-        lessThan(tester.getTopLeft(find.text('目的地')).dy),
+        lessThan(tester.getTopLeft(find.text('日期')).dy),
       );
       // 只有失敗的欄位有重試；描述沒有被送過，不顯示。
       expect(find.byKey(const ValueKey('edit-retry-title')), findsOneWidget);
@@ -528,7 +538,7 @@ void main() {
           description: any(named: 'description'),
         ),
       ).thenAnswer((_) async => throw Exception('暫時無法連線'));
-      tester.view.physicalSize = const Size(800, 6000);
+      tester.view.physicalSize = const Size(500, 6000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await openSheet(tester);
@@ -682,7 +692,7 @@ void main() {
     });
   });
 
-  testWidgets('平移出發日期 → shiftDays 並更新日期摘要', (tester) async {
+  testWidgets('在欄位下方選開始日期 → shiftDays 整趟平移並更新起訖', (tester) async {
     when(
       () => tripRepo.shiftDays(
         tripId: any(named: 'tripId'),
@@ -690,52 +700,34 @@ void main() {
       ),
     ).thenAnswer(
       (_) async => (
-        newStartDate: '2026-05-01',
-        newEndDate: '2026-05-05',
-        daysShifted: 8,
+        newStartDate: '2026-04-28',
+        newEndDate: '2026-05-02',
+        daysShifted: 5,
       ),
     );
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('edit-shift-days')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('edit-shift-days'));
+    await scrollTo(tester, field);
+    final localizations = MaterialLocalizations.of(tester.element(field));
+    String full(DateTime date) => localizations.formatFullDate(date);
+    expect(find.text(full(DateTime(2026, 4, 23))), findsOneWidget);
+    expect(find.text(full(DateTime(2026, 4, 27))), findsOneWidget);
 
-    final localizations = MaterialLocalizations.of(
-      tester.element(find.byKey(const ValueKey('edit-shift-days'))),
-    );
-    expect(
-      find.text(
-        '${localizations.formatFullDate(DateTime(2026, 4, 23))} → '
-        '${localizations.formatFullDate(DateTime(2026, 4, 27))}',
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('edit-shift-days')));
+    await tester.tap(field);
     await tester.pumpAndSettle();
-    final picker = tester.widget<CalendarDatePicker>(
-      find.byType(CalendarDatePicker),
-    );
-    picker.onDateChanged(DateTime(2026, 5));
-    await tester.pump();
-    // 日期選擇器自己也有「完成」,取最上層那個。
-    await tester.tap(find.bySemanticsLabel('完成').last);
+    final picker = find.byType(CalendarDatePicker);
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: picker, matching: find.text('28')));
     await tester.pumpAndSettle();
 
     verify(
-      () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-05-01'),
+      () => tripRepo.shiftDays(tripId: 'okinawa', startDate: '2026-04-28'),
     ).called(1);
-    expect(
-      find.text(
-        '${localizations.formatFullDate(DateTime(2026, 5, 1))} → '
-        '${localizations.formatFullDate(DateTime(2026, 5, 5))}',
-      ),
-      findsOneWidget,
-    );
+    expect(picker, findsNothing);
+    expect(find.text(full(DateTime(2026, 4, 28))), findsOneWidget);
+    expect(find.text(full(DateTime(2026, 5, 2))), findsOneWidget);
     expect(find.text('出發日期已變更'), findsOneWidget);
   });
 
@@ -759,7 +751,8 @@ void main() {
     });
 
     await openSheet(tester);
-    final immediateNotice = find.text('日期平移與天數新增、刪除會立即生效；刪除天數無法復原。');
+    final immediateNotice = find.text('新增與刪除天數會立即生效；刪除天數無法復原。');
+    await scrollTo(tester, find.textContaining('整趟平移，停留點順序不變，立即生效'));
     await scrollTo(tester, immediateNotice);
     expect(immediateNotice, findsOneWidget);
     await scrollTo(tester, find.byKey(const ValueKey('edit-add-day-end')));
@@ -1445,11 +1438,7 @@ void main() {
         of: find.byKey(const ValueKey('trip-country-section')),
         matching: f,
       );
-      await tester.scrollUntilVisible(
-        target.first,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(target.first);
       await tester.pumpAndSettle();
       await tester.tap(target.first);
       await tester.pumpAndSettle();
@@ -1459,11 +1448,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('trip-country-hint')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await openStep(tester, 'edit-countries');
       expect(find.textContaining('抓不到目的地所在的國家'), findsOneWidget);
       await tapInCountrySection(tester, find.text('日本'));
 
@@ -1489,6 +1474,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
 
+      await openStep(tester, 'edit-countries');
       await tapInCountrySection(tester, find.byTooltip('移除國家：日本'));
 
       verify(
@@ -1507,14 +1493,18 @@ void main() {
       matching: f,
     );
 
+    Finder usable(String code) =>
+        find.byKey(ValueKey('trip-currency-row-$code'));
+    TpFormCheckRow usableRow(WidgetTester tester, String code) =>
+        tester.widget<TpFormCheckRow>(usable(code));
+    TpPickerField<String> homeField(WidgetTester tester) =>
+        tester.widget<TpPickerField<String>>(
+          find.byKey(const ValueKey('trip-currency-home')),
+        );
+
     Future<void> showCurrencySection(WidgetTester tester) async {
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('trip-currency-home')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+      await openStep(tester, 'edit-currencies');
     }
 
     Future<void> tapInSection(WidgetTester tester, Finder f) async {
@@ -1551,8 +1541,8 @@ void main() {
         inCurrencySection(find.text('這趟行程還沒設定旅行幣別。以下依國家建議，確認後就能開始記帳。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
-      expect(inCurrencySection(find.text('依國家建議')), findsOneWidget);
+      expect(usableRow(tester, 'JPY').checked, isTrue);
+      expect(usableRow(tester, 'JPY').subtitle, '日圓，依國家建議');
       verifyNever(() => expenseRepo.updateSettings(any(), any()));
 
       await tapInSection(tester, find.text('確認幣別'));
@@ -1564,19 +1554,17 @@ void main() {
         }),
       ).called(1);
       expect(inCurrencySection(find.text('確認幣別')), findsNothing);
-      expect(inCurrencySection(find.text('依國家建議')), findsNothing);
+      expect(usableRow(tester, 'JPY').subtitle, '日圓');
     });
 
-    testWidgets('按「編輯」才能移除，移除後立即帶 version 寫入', (tester) async {
+    testWidgets('取消勾選就移除，立即帶 version 寫入', (tester) async {
       when(
         () => expenseRepo.updateSettings(any(), any()),
       ).thenAnswer((_) async => _settings(travel: const ['JPY'], version: 4));
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      expect(find.byTooltip('移除幣別：歐元 EUR'), findsNothing);
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       verify(
         () => expenseRepo.updateSettings('okinawa', {
@@ -1584,18 +1572,17 @@ void main() {
           'travelCurrencies': ['JPY'],
         }),
       ).called(1);
-      expect(inCurrencySection(find.text('歐元 EUR')), findsNothing);
+      expect(usableRow(tester, 'EUR').checked, isFalse);
     });
 
-    testWidgets('編輯時可以調整順序', (tester) async {
+    testWidgets('「設為預設」把幣別移到第一個', (tester) async {
       when(() => expenseRepo.updateSettings(any(), any())).thenAnswer(
         (_) async => _settings(travel: const ['EUR', 'JPY'], version: 4),
       );
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('上移：歐元 EUR'));
+      await tapInSection(tester, find.text('設為預設'));
 
       verify(
         () => expenseRepo.updateSettings('okinawa', {
@@ -1623,14 +1610,13 @@ void main() {
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       expect(
         inCurrencySection(find.text('歐元 EUR 已有支出或還款使用，不能移除。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('歐元 EUR')), findsOneWidget);
+      expect(usableRow(tester, 'EUR').checked, isTrue);
     });
 
     testWidgets('版本衝突：說明原因並改成顯示最新的設定', (tester) async {
@@ -1646,15 +1632,14 @@ void main() {
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       expect(
         inCurrencySection(find.text('幣別設定已被其他人更新，已改成顯示最新的設定，請再改一次。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('美元 USD')), findsOneWidget);
-      expect(inCurrencySection(find.text('歐元 EUR')), findsNothing);
+      expect(usableRow(tester, 'USD').checked, isTrue);
+      expect(usableRow(tester, 'EUR').checked, isFalse);
     });
 
     testWidgets('移除結算幣別：不送出，請使用者先改結算幣別', (tester) async {
@@ -1664,8 +1649,7 @@ void main() {
       await tester.pumpWidget(buildApp());
       await showCurrencySection(tester);
 
-      await tapInSection(tester, find.text('編輯'));
-      await tapInSection(tester, find.byTooltip('移除幣別：歐元 EUR'));
+      await tapInSection(tester, usable('EUR'));
 
       verifyNever(() => expenseRepo.updateSettings(any(), any()));
       expect(
@@ -1676,7 +1660,7 @@ void main() {
       );
     });
 
-    testWidgets('viewer 唯讀：沒有編輯、新增與確認', (tester) async {
+    testWidgets('viewer 唯讀：不能勾選、改預設與確認', (tester) async {
       stubCountries('JP');
       when(
         () => expenseRepo.fetchSettings(any()),
@@ -1688,32 +1672,27 @@ void main() {
         inCurrencySection(find.text('這趟行程還沒設定旅行幣別，以下是依國家的建議。')),
         findsOneWidget,
       );
-      expect(inCurrencySection(find.text('日圓 JPY')), findsOneWidget);
-      expect(inCurrencySection(find.text('編輯')), findsNothing);
-      expect(inCurrencySection(find.text('新增幣別')), findsNothing);
+      expect(usableRow(tester, 'JPY').checked, isTrue);
+      expect(usableRow(tester, 'JPY').onChanged, isNull);
+      expect(inCurrencySection(find.text('設為預設')), findsNothing);
       expect(inCurrencySection(find.text('確認幣別')), findsNothing);
-      final home = tester.widget<TpPickerField<String>>(
-        find.byKey(const ValueKey('trip-currency-home')),
-      );
-      expect(home.onChanged, isNull);
+      expect(homeField(tester).onChanged, isNull);
     });
 
     testWidgets('寫入權限看帳本不看行程角色：owner 但帳本說不能寫就唯讀', (tester) async {
       await tester.pumpWidget(buildApp(role: 'owner', ledgerCanWrite: false));
       await showCurrencySection(tester);
 
-      expect(inCurrencySection(find.text('編輯')), findsNothing);
-      final home = tester.widget<TpPickerField<String>>(
-        find.byKey(const ValueKey('trip-currency-home')),
-      );
-      expect(home.onChanged, isNull);
+      expect(usableRow(tester, 'JPY').onChanged, isNull);
+      expect(inCurrencySection(find.text('設為預設')), findsNothing);
+      expect(homeField(tester).onChanged, isNull);
     });
 
     testWidgets('寫入權限看帳本不看行程角色：viewer 但帳本說能寫就可以改', (tester) async {
       await tester.pumpWidget(buildApp(role: 'viewer', ledgerCanWrite: true));
       await showCurrencySection(tester);
 
-      expect(inCurrencySection(find.text('編輯')), findsOneWidget);
+      expect(usableRow(tester, 'JPY').onChanged, isNotNull);
     });
 
     testWidgets('離線時停用並說明需要連線', (tester) async {
@@ -1728,14 +1707,8 @@ void main() {
         inCurrencySection(find.text('幣別設定需要連線，恢復連線後才能修改。')),
         findsOneWidget,
       );
-      final add = tester.widget<TpSettingsRow>(
-        find.byKey(const ValueKey('trip-currency-add')),
-      );
-      expect(add.onTap, isNull);
-      final home = tester.widget<TpPickerField<String>>(
-        find.byKey(const ValueKey('trip-currency-home')),
-      );
-      expect(home.onChanged, isNull);
+      expect(usableRow(tester, 'JPY').onChanged, isNull);
+      expect(homeField(tester).onChanged, isNull);
     });
   });
 }

@@ -39,6 +39,7 @@ import '../features/trips/health/trip_health_screen.dart';
 import '../features/trips/share/share_screen.dart';
 import '../features/trips/trips_list_screen.dart';
 import '../models/add_to_trip.dart';
+import 'adaptive.dart' show AppTaskSheetPage;
 import 'auth_redirect_policy.dart';
 import 'legacy_aliases.dart';
 import 'right_pane.dart';
@@ -118,15 +119,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // 建立/編輯行程:shell 外全螢幕表單(避開 /trips/:tripId 衝突)
       GoRoute(
         path: '/new-trip',
-        pageBuilder: (context, state) => const MaterialPage<void>(
-          fullscreenDialog: true,
-          child: CreateTripScreen(),
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          key: state.pageKey,
+          fallbackLocation: '/trips',
+          child: const CreateTripScreen(),
         ),
       ),
       GoRoute(
         path: '/edit-trip/:tripId',
-        pageBuilder: (context, state) => MaterialPage<void>(
-          fullscreenDialog: true,
+        pageBuilder: (context, state) => AppTaskSheetPage<void>(
+          key: state.pageKey,
+          fallbackLocation:
+              '/trips/${Uri.encodeComponent(state.pathParameters['tripId']!)}',
           child: EditTripScreen(tripId: state.pathParameters['tripId']!),
         ),
       ),
