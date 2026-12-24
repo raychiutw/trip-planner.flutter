@@ -106,6 +106,7 @@ const releaseSmokeTrips = [
     title: '沖繩家族之旅',
     totalDays: 2,
     countries: 'JP',
+    role: 'owner',
   ),
   TripSummary(
     tripId: 'tokyo',
@@ -113,6 +114,7 @@ const releaseSmokeTrips = [
     title: '東京週末旅行',
     totalDays: 1,
     countries: 'JP',
+    role: 'owner',
   ),
 ];
 
@@ -1114,11 +1116,11 @@ Future<void> runAppOwnedVisualEvidenceFlow(
   await _signInFromWelcome(tester, fixture, captureState: (_) async {});
   await scene('light/trips-list');
 
-  // 行程卡「⋯」與長按開同一份錨定玻璃選單；選「共編」只推一個 route（一次 callback）。
+  // 行程卡「⋯」是完整選單，長按從同一個位置展開常用的幾項；選「共編」只推一個 route（一次 callback）。
   await tripCardMenuScene('light/trip-card-menu');
   await tester.longPress(find.text('沖繩家族之旅').first);
   await tester.pumpAndSettle();
-  _expectTripCardMenu(present: true);
+  _expectTripCardMenu(present: true, held: true);
   await scene('light/trip-card-long-press-menu');
   await tester.tap(find.byKey(const ValueKey('trip-menu-collab-okinawa')));
   await tester.pumpAndSettle();
@@ -1456,8 +1458,14 @@ Future<void> _pumpUntil(
   }
 }
 
-void _expectTripCardMenu({required bool present}) {
-  for (final action in ['share', 'collab', 'health', 'export', 'delete']) {
+void _expectTripCardMenu({required bool present, bool held = false}) {
+  for (final action in [
+    'share',
+    'collab',
+    'health',
+    if (!held) 'export',
+    'delete',
+  ]) {
     expect(
       find.byKey(ValueKey('trip-menu-$action-okinawa')),
       present ? findsOneWidget : findsNothing,

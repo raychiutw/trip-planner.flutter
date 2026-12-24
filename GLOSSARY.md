@@ -46,11 +46,11 @@ _避免_: 底部工具列、bottom bar、floating bar
 _避免_: day tab、日期 tab、segmented control
 
 **選單**:
-由 bar button 或卡片上的「⋯」觸發、由觸發點展開的下拉動作清單(對應 iOS pull-down menu)。長按同一對象開的是同一份選單。
+由 bar button 或卡片上的「⋯」觸發、由觸發點展開的下拉動作清單(對應 iOS pull-down menu)。長按同一對象開的是其中常用的幾項，每一項都在「⋯」裡找得到。
 _避免_: popup menu、dropdown、context menu(後者專指長按觸發的那一種)、action sheet(一般動作不再用底部純文字動作表;它只承載破壞性確認)
 
 **快捷動作**:
-選單上排字符在上、短文字在下的動作格,最多三格並排;放不下時改為同順序直列。行程卡的三格是分享／共編／行程健檢。
+選單上排字符在上、短文字在下的動作格,最多三格並排;放不下時改為同順序直列。行程卡與行程詳情的三格是分享／共編／健檢。
 _避免_: quick action、shortcut、icon grid、工具列
 
 **值選項**:

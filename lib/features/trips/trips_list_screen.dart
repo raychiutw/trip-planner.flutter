@@ -25,7 +25,6 @@ import '../../theme/tokens.dart';
 import '../../ui/tp_action_item.dart';
 import '../../ui/tp_app_bar.dart';
 import '../../ui/tp_brand_hero.dart';
-import '../../ui/tp_more_menu.dart';
 import '../../ui/tp_root_scaffold.dart';
 import '../../ui/tp_segmented_control.dart';
 import '../../ui/swipe_to_delete.dart';
@@ -33,6 +32,8 @@ import 'current_trip_provider.dart';
 import 'next_trip.dart';
 import 'trip_archive.dart';
 import 'trip_card.dart';
+import 'trip_download.dart';
+import 'trip_menu.dart';
 import 'trip_search.dart';
 
 const int _maxTripImportChars = 512 * 1024;
@@ -40,11 +41,6 @@ const int _maxTripImportChars = 512 * 1024;
 /// 匯入 JSON 檔案選擇器；widget test 以 provider override 注入假檔案。
 final tripImportFilePickerProvider = Provider<TripImportFilePicker>(
   (ref) => const FileSelectorTripImportFilePicker(),
-);
-
-/// 匯出 JSON 檔案寫入器；widget test 以 provider override 避免原生 save dialog。
-final tripExportFileWriterProvider = Provider<TripExportFileWriter>(
-  (ref) => const FileSelectorTripExportFileWriter(),
 );
 
 class TripImportFile {
@@ -88,41 +84,6 @@ class FileSelectorTripImportFilePicker implements TripImportFilePicker {
   }
 }
 
-abstract class TripExportFileWriter {
-  const TripExportFileWriter();
-
-  Future<bool> save({required String suggestedName, required String content});
-}
-
-class FileSelectorTripExportFileWriter implements TripExportFileWriter {
-  const FileSelectorTripExportFileWriter();
-
-  @override
-  Future<bool> save({
-    required String suggestedName,
-    required String content,
-  }) async {
-    final location = await getSaveLocation(
-      suggestedName: suggestedName,
-      acceptedTypeGroups: const [
-        XTypeGroup(
-          label: 'JSON',
-          extensions: ['json'],
-          mimeTypes: ['application/json'],
-        ),
-      ],
-    );
-    if (location == null) return false;
-    final file = XFile.fromData(
-      Uint8List.fromList(utf8.encode(content)),
-      mimeType: 'application/json',
-      name: suggestedName,
-    );
-    await file.saveTo(location.path);
-    return true;
-  }
-}
-
 /// 行程清單排序方式。
 enum TripSortOrder {
   /// 預設：保留伺服器回傳順序。
@@ -163,7 +124,7 @@ enum _TripsToolbarAction {
 
 /// 行程清單（root tab「行程」分頁）：搜尋框 + 分段篩選
 /// + 下拉更新 + 單欄卡片清單。搜尋/篩選在內容最上方,隨內容捲動(Notes/Mail 慣例)。
-/// 點卡片進詳情；「⋯」與長按開同一份錨定選單（分享/共編/健檢、匯出、刪除須二次確認）。
+/// 點卡片進詳情；「⋯」開完整選單，長按開常用的幾項（刪除須二次確認）。
 class TripsListScreen extends ConsumerStatefulWidget {
   const TripsListScreen({super.key});
 
@@ -175,11 +136,10 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
   TripSortOrder _sortOrder = TripSortOrder.defaultOrder;
   TripFilter _filterTab = TripFilter.all;
   bool _isImporting = false;
-  String? _exportingTripId;
   final Set<String> _deletingTripIds = {};
   final Set<String> _hiddenTripIds = {};
 
-  /// 每張卡一份，讓「⋯」與長按開同一份選單。
+  /// 每張卡一份，讓「⋯」與長按從同一個位置展開。
   final Map<String, TpMoreMenuController> _tripMenuControllers = {};
 
   /// 篩選分頁:全部 / 我的(ownerUserId == 當前 user)/ 共編(ownerUserId != 當前 user)
@@ -574,32 +534,6 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
     }
   }
 
-  Future<void> _exportTripToJson(TripSummary trip) async {
-    if (_exportingTripId != null) return;
-    setState(() => _exportingTripId = trip.tripId);
-    try {
-      final export = await ref
-          .read(tripRepositoryProvider)
-          .exportTripJson(trip.tripId);
-      final saved = await ref
-          .read(tripExportFileWriterProvider)
-          .save(suggestedName: export.fileName, content: export.content);
-      if (!mounted) return;
-      _showActionMessage(saved ? '匯出成功' : '已取消匯出');
-    } on Exception {
-      if (!mounted) return;
-      showAppError(
-        context,
-        '匯出失敗，請稍後再試',
-        onRetry: () => unawaited(_exportTripToJson(trip)),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _exportingTripId = null);
-      }
-    }
-  }
-
   void _showActionMessage(String message) {
     showAppNotice(context, message);
   }
@@ -666,6 +600,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
       trip.tripId,
       TpMoreMenuController.new,
     );
+    final downloading = ref.watch(tripDownloadingProvider);
     final countdownStat = tripCountdownStat(countdown);
     final subtitle = formatTripDatesWithCompanions(
       trip.startDate,
@@ -689,14 +624,14 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
             ].join('，'),
             excludeSemantics: true,
             onTap: isDeleting ? null : () => _openTrip(context, trip),
-            onLongPress: isDeleting ? null : menuController.open,
+            onLongPress: isDeleting ? null : menuController.openContext,
             child: Material(
               type: MaterialType.transparency,
               borderRadius: BorderRadius.circular(TpRadius.hero),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => _openTrip(context, trip),
-                onLongPress: menuController.open,
+                onLongPress: menuController.openContext,
                 child: TpBrandHero(
                   eyebrowIcon: CupertinoIcons.location_solid,
                   eyebrow: [
@@ -728,8 +663,8 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
               context,
               trip,
               menuController,
-              isOwner:
-                  currentUserId != null && trip.ownerUserId == currentUserId,
+              currentUserId,
+              downloading: downloading,
             ),
           ),
           if (isDeleting)
@@ -772,6 +707,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
     required DateTime now,
     required double topPadding,
   }) {
+    final downloading = ref.watch(tripDownloadingProvider);
     // 底部淨空由 TpRootScrollView 統一提供，這裡不再自行處理。
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
@@ -791,108 +727,72 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
             trip.tripId,
             TpMoreMenuController.new,
           );
+          final card = Stack(
+            children: [
+              TripCard(
+                trip: trip,
+                currentUserId: currentUserId,
+                ended: tripSummaryCountdown(trip, now) is TripCountdownEnded,
+                onTap: isDeleting ? null : () => _openTrip(context, trip),
+                onLongPress: isDeleting ? null : menuController.openContext,
+                moreMenu: isDeleting
+                    ? null
+                    : _tripMenu(
+                        context,
+                        trip,
+                        menuController,
+                        currentUserId,
+                        downloading: downloading,
+                      ),
+              ),
+              if (isDeleting)
+                Positioned.fill(
+                  child: _deletingOverlay(context, trip, TpRadius.grouped),
+                ),
+            ],
+          );
           return IgnorePointer(
             ignoring: isDeleting,
-            child: SwipeToDelete(
-              dismissKey: ValueKey('trip-dismiss-${trip.tripId}'),
-              onDelete: () => _confirmAndDeleteTrip(
-                context,
-                trip,
-                source: TpDestructiveConfirmSource.direct,
-              ),
-              child: Stack(
-                children: [
-                  TripCard(
-                    trip: trip,
-                    currentUserId: currentUserId,
-                    ended:
-                        tripSummaryCountdown(trip, now) is TripCountdownEnded,
-                    onTap: isDeleting ? null : () => _openTrip(context, trip),
-                    onLongPress: isDeleting ? null : menuController.open,
-                    moreMenu: isDeleting
-                        ? null
-                        : _tripMenu(
-                            context,
-                            trip,
-                            menuController,
-                            isOwner:
-                                currentUserId != null &&
-                                trip.ownerUserId == currentUserId,
-                          ),
-                  ),
-                  if (isDeleting)
-                    Positioned.fill(
-                      child: _deletingOverlay(context, trip, TpRadius.grouped),
+            child: trip.isOwnedBy(currentUserId)
+                ? SwipeToDelete(
+                    dismissKey: ValueKey('trip-dismiss-${trip.tripId}'),
+                    onDelete: () => _confirmAndDeleteTrip(
+                      context,
+                      trip,
+                      source: TpDestructiveConfirmSource.direct,
                     ),
-                ],
-              ),
-            ),
+                    child: card,
+                  )
+                : card,
           );
         },
       ),
     );
   }
 
-  /// 卡片「⋯」與長按共用的錨定選單：上排分享／共編／行程健檢，下方匯出與分組刪除。
+  /// 卡片「⋯」的完整選單；長按從同一個位置展開常用的幾項。
   Widget _tripMenu(
     BuildContext context,
     TripSummary trip,
-    TpMoreMenuController menuController, {
-    required bool isOwner,
+    TpMoreMenuController menuController,
+    String? currentUserId, {
+    required bool downloading,
   }) {
-    return TpMoreMenuButton<_TripListAction>(
+    final menu = tripMenuContent(
+      trip: trip,
+      currentUserId: currentUserId,
+      keyOf: (name) => ValueKey('trip-menu-$name-${trip.tripId}'),
+      downloading: downloading,
+      canDelete: true,
+    );
+    return TpMoreMenuButton<TripMenuAction>(
       key: ValueKey('trip-card-more-${trip.tripId}'),
       controller: menuController,
       tooltip: '行程選項',
       plain: true,
-      quickActions: [
-        TpActionItem(
-          key: ValueKey('trip-menu-share-${trip.tripId}'),
-          label: '分享',
-          value: _TripListAction.share,
-          icon: CupertinoIcons.share,
-        ),
-        TpActionItem(
-          key: ValueKey('trip-menu-collab-${trip.tripId}'),
-          label: '共編',
-          semanticLabel: '共編設定',
-          value: _TripListAction.collab,
-          icon: CupertinoIcons.person_2,
-        ),
-        TpActionItem(
-          key: ValueKey('trip-menu-health-${trip.tripId}'),
-          label: '行程健檢',
-          value: _TripListAction.health,
-          icon: CupertinoIcons.sparkles,
-        ),
-      ],
-      items: [
-        if (_exportingTripId == null)
-          TpActionItem(
-            key: ValueKey('trip-menu-export-${trip.tripId}'),
-            label: '匯出 JSON',
-            value: _TripListAction.exportJson,
-            icon: CupertinoIcons.square_arrow_down,
-          ),
-        // 歸檔只有擁有者能做；旅伴的選單不出現（不放無權限的動作）。
-        if (isOwner)
-          TpActionItem(
-            key: ValueKey('trip-menu-archive-${trip.tripId}'),
-            label: trip.isArchived ? '取消歸檔' : '歸檔行程',
-            value: _TripListAction.archive,
-            icon: trip.isArchived
-                ? CupertinoIcons.arrow_up_bin
-                : CupertinoIcons.archivebox,
-          ),
-        TpActionItem(
-          key: ValueKey('trip-menu-delete-${trip.tripId}'),
-          label: '刪除行程',
-          value: _TripListAction.delete,
-          dividerBefore: true,
-          role: TpActionRole.destructive,
-          icon: CupertinoIcons.delete,
-        ),
-      ],
+      quickActions: menu.quickActions,
+      items: menu.items,
+      contextItems: menu.contextItems,
       onSelected: (action) =>
           unawaited(_handleTripAction(context, trip, action)),
     );
@@ -901,22 +801,42 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
   Future<void> _handleTripAction(
     BuildContext context,
     TripSummary trip,
-    _TripListAction action,
+    TripMenuAction action,
   ) async {
+    final tripPath = '/trips/${Uri.encodeComponent(trip.tripId)}';
     switch (action) {
-      case _TripListAction.share:
+      case TripMenuAction.share:
         if (AppRightPane.isAvailable(context)) {
           context.go(tripPaneLocation(trip.tripId, TripPaneTask.share));
         } else {
           context.push('/share-trip/${trip.tripId}');
         }
-      case _TripListAction.collab:
+      case TripMenuAction.collab:
         context.push('/collab/${trip.tripId}');
-      case _TripListAction.health:
-        context.push('/trips/${Uri.encodeComponent(trip.tripId)}/health');
-      case _TripListAction.exportJson:
-        await _exportTripToJson(trip);
-      case _TripListAction.archive:
+      case TripMenuAction.health:
+        context.push('$tripPath/health');
+      case TripMenuAction.edit:
+        context.push('/edit-trip/${Uri.encodeComponent(trip.tripId)}');
+      case TripMenuAction.reorder:
+        unawaited(ref.read(currentTripIdProvider.notifier).select(trip.tripId));
+        context.go(tripSortLocation(trip.tripId));
+      case TripMenuAction.notes:
+        context.push('$tripPath/notes');
+      case TripMenuAction.print:
+        context.push('$tripPath/print');
+      case TripMenuAction.audit:
+        context.push('$tripPath/audit');
+      case TripMenuAction.pdf:
+      case TripMenuAction.exportJson:
+        await downloadTrip(
+          context,
+          ref,
+          tripId: trip.tripId,
+          format: action == TripMenuAction.pdf
+              ? TripDownloadFormat.pdf
+              : TripDownloadFormat.json,
+        );
+      case TripMenuAction.archive:
         await confirmAndSetTripArchived(
           context,
           ref,
@@ -925,7 +845,7 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
           archived: trip.isArchived,
           onChanged: () => ref.invalidate(myTripsProvider),
         );
-      case _TripListAction.delete:
+      case TripMenuAction.delete:
         await _confirmAndDeleteTrip(
           context,
           trip,
@@ -977,8 +897,6 @@ class _TripsListScreenState extends ConsumerState<TripsListScreen> {
     }
   }
 }
-
-enum _TripListAction { share, collab, health, exportJson, archive, delete }
 
 /// 空清單 hero 文案。
 class _EmptyHero extends StatelessWidget {

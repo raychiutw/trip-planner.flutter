@@ -550,7 +550,45 @@ void main() {
     });
   });
 
-  testWidgets('檢視成員只能看：時間與備註不可點，沒有新增、選單、設為正選、左滑刪除與交通編輯', (tester) async {
+  testWidgets('選單的編輯備註：展開卡片並直接開始輸入', (tester) async {
+    final repo = _repo();
+    await _pump(tester, repo, server: _days);
+    await _tap(tester, find.byKey(const ValueKey('entry-more-11')));
+    await tester.tap(find.byKey(const ValueKey('entry-edit-note-11')));
+    await tester.pumpAndSettle();
+
+    expect(_noteField, findsOneWidget);
+    expect(
+      tester
+          .state<EditableTextState>(
+            find.descendant(
+              of: _noteField,
+              matching: find.byType(EditableText),
+            ),
+          )
+          .widget
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+
+    // 編輯中再選一次：先存好，再重新開始，不會把卡片收合。
+    await tester.enterText(_noteField, '改走小路');
+    await _tap(tester, find.byKey(const ValueKey('entry-more-11')));
+    await tester.tap(find.byKey(const ValueKey('entry-edit-note-11')));
+    await tester.pumpAndSettle();
+    expect(_noteField, findsOneWidget);
+    verify(
+      () => repo.updateEntryPoi(
+        tripId: 't1',
+        entryId: 11,
+        poiId: 101,
+        note: '改走小路',
+      ),
+    ).called(1);
+  });
+
+  testWidgets('檢視成員只能看：時間與備註不可點，沒有新增、設為正選、左滑刪除與交通編輯', (tester) async {
     await _pump(tester, _repo(), server: _days, role: 'viewer');
     await _tap(tester, _time);
     expect(_editor, findsNothing);
@@ -561,7 +599,7 @@ void main() {
     expect(find.text('玉陵'), findsOneWidget);
     expect(find.text('設為正選'), findsNothing);
     expect(find.text('設定時間'), findsNothing);
-    expect(find.byKey(const ValueKey('entry-more-11')), findsNothing);
+    expect(find.byKey(const ValueKey('entry-edit-11')), findsNothing);
     expect(find.byKey(const ValueKey('add-entry-1')), findsNothing);
     expect(find.byKey(const ValueKey('travel-create-11-12')), findsNothing);
     expect(find.byType(SwipeToDelete), findsNothing);
@@ -570,6 +608,6 @@ void main() {
     expect(find.text('換景點'), findsNothing);
     await _tap(tester, find.byKey(const ValueKey('trip-actions-menu')));
     expect(find.text('調整順序'), findsNothing);
-    expect(find.text('筆記'), findsOneWidget);
+    expect(find.text('行程筆記'), findsOneWidget);
   });
 }
