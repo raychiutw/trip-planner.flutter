@@ -29,6 +29,7 @@ import '../trips/current_trip_shell.dart';
 import '../trips/trip_title_button.dart';
 import '../../app/my_trips.dart';
 import 'expense_form_sheet.dart';
+import 'expense_ledger_table.dart';
 import 'expense_pane_link.dart';
 import 'expense_providers.dart';
 import 'expense_rates_sheet.dart';
@@ -325,41 +326,55 @@ class _LedgerBody extends ConsumerWidget {
                   : null,
             ),
           ],
-          for (final (date, rows) in _byDate(expenses))
-            TpFormSection(
-              title: dateLabel(date),
-              children: [
-                for (final expense in rows)
-                  ExpenseLedgerRow(
-                    key: ValueKey('expense-row-${expense.id}'),
-                    ledger: ledger,
-                    expense: expense,
-                    onOpen: () => unawaited(
-                      openExpensePane(
-                        context,
-                        ledger.tripId,
-                        expenseId: expense.id,
-                      ),
-                    ),
-                    onEdit: () => unawaited(
-                      showExpenseFormSheet(
-                        context,
-                        ledger: ledger,
-                        expense: expense,
-                      ),
-                    ),
-                    onCopy: () => unawaited(
-                      showExpenseFormSheet(
-                        context,
-                        ledger: ledger,
-                        copyFrom: expense,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          if (expenses.isNotEmpty) _expenses(context, ref),
         ],
       ),
+    );
+  }
+
+  Widget _expenses(BuildContext context, WidgetRef ref) {
+    final groups = _byDate(ledger.expenses);
+    void open(LedgerExpense expense) => unawaited(
+      openExpensePane(context, ledger.tripId, expenseId: expense.id),
+    );
+    void edit(LedgerExpense expense) => unawaited(
+      showExpenseFormSheet(context, ledger: ledger, expense: expense),
+    );
+    void copy(LedgerExpense expense) => unawaited(
+      showExpenseFormSheet(context, ledger: ledger, copyFrom: expense),
+    );
+    Widget list({Set<String> conflicted = const {}}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (date, rows) in groups)
+          TpFormSection(
+            title: dateLabel(date),
+            children: [
+              for (final expense in rows)
+                ExpenseLedgerRow(
+                  key: ValueKey('expense-row-${expense.id}'),
+                  ledger: ledger,
+                  expense: expense,
+                  conflicted: conflicted.contains(expense.id),
+                  onOpen: () => open(expense),
+                  onEdit: () => edit(expense),
+                  onCopy: () => copy(expense),
+                ),
+            ],
+          ),
+      ],
+    );
+    final layout = AppRightPaneScope.maybeOf(context)?.layout;
+    if (layout == null || layout == AppPaneLayout.compact) return list();
+    return ExpenseLedgerTable(
+      key: const ValueKey('expense-table'),
+      ledger: ledger,
+      expenses: [for (final (_, rows) in groups) ...rows],
+      onOpen: open,
+      onEdit: edit,
+      onCopy: copy,
+      fallback: (_) =>
+          list(conflicted: ref.watch(ledgerConflictIdsProvider(ledger.tripId))),
     );
   }
 

@@ -207,11 +207,13 @@ class ApiClient {
   Future<dynamic> patch(String path, {Object? body}) =>
       _send('PATCH', path, body: body);
 
+  /// [resend] 為 false 時（body 帶密碼）任何情況都不自動重送；401 仍會先換 token。
   Future<dynamic> delete(
     String path, {
     Object? body,
     Map<String, dynamic>? query,
-  }) => _send('DELETE', path, body: body, query: query);
+    bool resend = true,
+  }) => _send('DELETE', path, body: body, query: query, resend: resend);
 
   /// SWR 讀取:先 emit 本機快取(stale),再抓網路;fresh 到達後套用尚未 flush 的
   /// 樂觀 patch(維持「快取 = server 真相 + pending patch」不變式)再 emit。
@@ -357,6 +359,7 @@ class ApiClient {
     Object? body,
     CancelToken? cancelToken,
     bool isRetryAttempt = false,
+    bool resend = true,
     CacheReadPolicy policy = CacheReadPolicy.cached,
     bool evictMutationCache = true,
   }) async {
@@ -386,7 +389,10 @@ class ApiClient {
       rethrow;
     }
 
-    if (!isRetryAttempt && auth.useDpop && _adoptServerClock(response)) {
+    if (!isRetryAttempt &&
+        auth.useDpop &&
+        _adoptServerClock(response) &&
+        resend) {
       return _send(
         method,
         path,
@@ -405,7 +411,7 @@ class ApiClient {
       isRetryAttempt: isRetryAttempt,
       cancelToken: cancelToken,
     );
-    if (decision is! retry.NoRetry) {
+    if (decision is! retry.NoRetry && resend) {
       return _send(
         method,
         path,
