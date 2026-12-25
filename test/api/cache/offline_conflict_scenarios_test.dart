@@ -139,6 +139,15 @@ void main() {
         expect((await sim.conflicts()).single.ours['title'], '我2');
       });
 
+      test('修正後存好、紀錄移除：第二筆仍先問', () async {
+        await sim.store.appendMutation(secondEdit());
+        await sim.engine.resolveConflictFixed((await sim.conflicts()).single);
+        await sim.engine.flushQueue();
+
+        expect(sim.row!['title'], '旅伴');
+        expect((await sim.conflicts()).single.ours['title'], '我2');
+      });
+
       test('刪除衝突選「仍要刪除」：帶看過的版本，不會一直重問', () async {
         await sim.store.appendConflict(
           ConflictRecord.fromMap({
