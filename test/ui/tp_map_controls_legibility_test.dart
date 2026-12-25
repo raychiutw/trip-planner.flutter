@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/map_repository.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/my_trips.dart';
@@ -397,7 +398,7 @@ void main() {
           timeline: _routedStops,
         );
         await _expectReadable(tester, boundary, scene, {
-          '路線錯誤': find.text('部分路線無法載入'),
+          '路線錯誤': find.text('地圖查詢暫停中，請稍後再試'),
           '重試': find.text('重試'),
         });
       });
@@ -486,7 +487,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     for (final (message, timeline) in [
       ('此範圍尚無地點座標', const <TimelineEntry>[]),
-      ('部分路線無法載入', _routedStops),
+      ('地圖查詢暫停中，請稍後再試', _routedStops),
     ]) {
       await _pumpMapWithStops(
         tester,
@@ -613,7 +614,10 @@ class _PendingMapRepository implements MapRepository {
 
 class _FailingMapRepository implements MapRepository {
   @override
-  dynamic noSuchMethod(Invocation invocation) => throw StateError('route');
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw ApiError.fromResponse(503, {
+        'error': {'code': 'MAPS_LOCKED', 'message': '地圖查詢暫停中，請稍後再試'},
+      });
 }
 
 Future<GlobalKey> _pumpMapWithStops(
