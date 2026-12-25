@@ -6,6 +6,7 @@ import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/expense_offline_ops.dart';
 import 'package:tripline/api/cache/offline_op.dart';
 import 'package:tripline/api/cache/offline_sync_engine.dart';
+import 'package:tripline/api/cache/trip_offline_ops.dart';
 import 'package:tripline/models/expense_ledger.dart';
 
 import 'sync_simulation.dart';
@@ -75,6 +76,49 @@ void main() {
       expect(conflicts.map((c) => c.kind).toSet(), {ConflictKind.rejected});
       expect(conflicts.map((c) => c.errorCode).toSet(), {'PERM_DENIED'});
     });
+
+    for (final (method, op) in [
+      (
+        'POST',
+        OfflineOp(TripOfflineOps.entryAdd, 'A', const {
+          'dayNum': 1,
+          'title': '首里城',
+        }),
+      ),
+      (
+        'POST',
+        OfflineOp(TripOfflineOps.noteCreate, 'A', const {
+          'sectionKey': 'flights',
+          'fields': {'flight_no': 'NH1'},
+        }),
+      ),
+      (
+        'DELETE',
+        OfflineOp(TripOfflineOps.noteDelete, 'A', const {
+          'sectionKey': 'flights',
+          'rowId': 9,
+        }),
+      ),
+    ]) {
+      test('${op.type} 沒有權限：同樣留在被拒絕清單', () async {
+        store = InMemoryCacheStore();
+        online = false;
+        engine = OfflineSyncEngine(
+          store: store,
+          registry: TripOfflineOps.registry,
+          send: (method, path, {body, query}) async =>
+              online ? throw failure(403, 'PERM_DENIED') : offline(),
+        );
+        await engine.sendMutation(method, '/trips/A/x', optimistic: op);
+        online = true;
+        await engine.flushQueue();
+        expect(await left(), isEmpty);
+        final conflict = (await store.readConflicts()).single;
+        expect(conflict.type, op.type);
+        expect(conflict.args, {...conflict.args, ...op.args});
+        expect(conflict.errorCode, 'PERM_DENIED');
+      });
+    }
 
     test('登入過期（401）：整輪停止，全部留著', () async {
       failing = () => failure(401, 'AUTH_EXPIRED');
@@ -162,6 +206,15 @@ void main() {
           expect(sim.saved.length, lessThanOrEqualTo(1));
         });
       }
+
+      test('登出後的修改不以前一個帳號看過的畫面為底', () async {
+        final seen = (await sim.look())!;
+        await sim.store.clear();
+        await sim.whileOffline(
+          () => subject.patch(sim.engine, seen, {f: '乙的內容'}),
+        );
+        expect((await sim.store.readQueue()).single.base, isNull);
+      });
 
       test('連線儲存途中登出又斷線：不排進下一個帳號的佇列', () async {
         final seen = (await sim.look())!;
