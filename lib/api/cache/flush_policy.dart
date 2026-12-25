@@ -1,10 +1,8 @@
-/// flush 時的純決策:單筆失敗該怎麼辦、衝突裡哪些欄位會自動合併。
+/// flush 時的純決策:單筆失敗該怎麼辦。
 /// 不碰 store 也不碰網路,直接 unit test。
 library;
 
 import '../api_error.dart';
-import 'cache_store.dart';
-import 'rebase_merge.dart';
 
 enum FlushErrorAction {
   /// 409 STALE_ENTRY 且型別可 rebase → 重抓 server 真相三方 merge。
@@ -14,12 +12,14 @@ enum FlushErrorAction {
   /// → 中止保留佇列、待重試,避免永久遺失離線編輯。
   retryLater,
 
+  /// 要刪的那筆已經不在 → 視為刪除成功。
   synced,
 
   /// 其他 4xx(409 非 STALE / 400 / 404 等永久無效)→ 上報並移除。
   drop,
 }
 
+/// 依錯誤決定單筆的下一步；[rebasable] 是可三方比對的類型，[deleting] 是刪除。
 FlushErrorAction classifyFlushError(
   ApiError e, {
   required bool rebasable,
@@ -38,11 +38,3 @@ FlushErrorAction classifyFlushError(
   if (deleting && e.status == 404) return FlushErrorAction.synced;
   return FlushErrorAction.drop;
 }
-
-/// 衝突裡只有我改到、對方沒動的欄位；沒有 base 時分不出來，視為沒有。
-List<String> autoMergedFields(ConflictRecord c) => c.base == null
-    ? const []
-    : [
-        for (final field in dirtyFields(c.base, c.ours))
-          if (!c.conflictFields.contains(field)) field,
-      ];

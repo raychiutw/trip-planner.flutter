@@ -5,6 +5,10 @@
 /// 一律回傳新結構、不就地改原 cached(避免污染共用的快取物件)。
 library;
 
+import '../../models/field_merge.dart' show snakeToCamel;
+
+export '../../models/field_merge.dart' show snakeToCamel;
+
 typedef OptimisticPatcher =
     Object? Function(Object? cached, Map<String, dynamic> args);
 
@@ -37,6 +41,7 @@ Map<String, dynamic> _asMap(Object? o) => Map<String, dynamic>.from(o as Map);
 int _tempIdFrom(Map<String, dynamic> args) =>
     (args['tempId'] as int?) ?? -DateTime.now().microsecondsSinceEpoch;
 
+/// 待送修改蓋在 [row] 上時，版本停在修改時看到的那一版。
 Map<String, dynamic> withSeenVersion(
   Map<String, dynamic> row,
   Map<String, dynamic> args,
@@ -230,13 +235,3 @@ Object? _noteDelete(Object? cached, Map<String, dynamic> args) {
 Map<String, dynamic> _camelKeys(Map<dynamic, dynamic> src) => {
   for (final e in src.entries) snakeToCamel(e.key as String): e.value,
 };
-
-String snakeToCamel(String s) {
-  final parts = s.split('_');
-  if (parts.length == 1) return s;
-  return parts.first +
-      parts
-          .skip(1)
-          .map((p) => p.isEmpty ? '' : p[0].toUpperCase() + p.substring(1))
-          .join();
-}

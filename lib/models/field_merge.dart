@@ -80,3 +80,14 @@ bool _same(Object? a, Object? b) {
   }
   return a == b;
 }
+
+/// 送出欄位名（snake_case）轉成回應欄位名（camelCase）；已是 camelCase 的不變。
+String snakeToCamel(String s) {
+  final parts = s.split('_');
+  if (parts.length == 1) return s;
+  return parts.first +
+      parts
+          .skip(1)
+          .map((p) => p.isEmpty ? '' : p[0].toUpperCase() + p.substring(1))
+          .join();
+}

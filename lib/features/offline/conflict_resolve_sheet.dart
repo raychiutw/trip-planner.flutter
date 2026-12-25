@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/cache/cache_store.dart';
-import '../../api/cache/flush_policy.dart' show autoMergedFields;
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_form_page.dart';
@@ -39,9 +38,10 @@ Future<void> showConflictResolveSheet(BuildContext context, WidgetRef ref) =>
 
 String _fieldLabel(ConflictRecord conflict, String field) {
   if (_noteSection(conflict) case final section?) {
-    return noteSectionSpecs(
-          section,
-        ).where((spec) => _camel(spec.key) == field).firstOrNull?.fullName ??
+    return noteSectionSpecs(section)
+            .where((spec) => snakeToCamel(spec.key) == field)
+            .firstOrNull
+            ?.fullName ??
         field;
   }
   switch (field) {
@@ -59,9 +59,6 @@ String _fieldLabel(ConflictRecord conflict, String field) {
 }
 
 final _stopPath = RegExp(r'^/trips/([^/]+)/entries/(\d+)$');
-
-String _camel(String key) =>
-    key.replaceAllMapped(RegExp(r'_([a-z])'), (m) => m[1]!.toUpperCase());
 
 NoteSection? _noteSection(ConflictRecord conflict) {
   final name = RegExp(r'/notes/([^/]+)/').firstMatch(conflict.path)?.group(1);
@@ -400,7 +397,7 @@ class _ConflictSection extends StatelessWidget {
         ];
     final first = groups.firstOrNull;
     final theirsLabel = view?.theirsLabel ?? '對方的';
-    final merged = autoMergedFields(conflict);
+    final merged = conflict.autoMergedFields;
     final autoMerged = view == null && merged.isNotEmpty
         ? '${merged.map((f) => _fieldLabel(conflict, f)).join('、')}只有你改到，會自動合併。'
         : view?.autoMerged;

@@ -18,8 +18,11 @@ class OfflineRebaseSpec {
   pick;
   final Map<String, dynamic> Function(Map<String, dynamic> args) ours;
   final List<Set<String>> fieldGroups;
+
+  /// args 裡放送出欄位的鍵；null 表示欄位直接放在 args。
   final String? fieldsKey;
 
+  /// 把 [args] 裡的修改欄位換成 [fields]（送出名稱的版本是 [wire]）。
   Map<String, dynamic> argsWith(
     Map<String, dynamic> args, {
     required Map<String, dynamic> fields,

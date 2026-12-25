@@ -2,7 +2,6 @@
 library;
 
 import '../../api/cache/cache_store.dart';
-import '../../api/cache/flush_policy.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
@@ -234,7 +233,7 @@ LedgerConflictView? describeLedgerConflict(
         for (final f in c.conflictFields)
           if (_moneyFields.contains(f)) f,
       ];
-      final merged = autoMergedFields(c);
+      final merged = c.autoMergedFields;
       return LedgerConflictView(
         tripId: tripId,
         entity: entity,
