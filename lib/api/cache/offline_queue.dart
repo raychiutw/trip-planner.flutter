@@ -60,6 +60,15 @@ class OfflineQueue {
     }
   }
 
+  /// 同 [locked]，但快取在 [generation] 之後清掉過（登出）就不執行並回傳 null。
+  Future<T?> lockedSince<T>(
+    int generation,
+    Future<T> Function(LockedQueue queue) action,
+  ) => locked(
+    (queue) async =>
+        _store.generation == generation ? await action(queue) : null,
+  );
+
   /// 執行 [round]，期間有新操作就再跑一次。已有一輪進行中時不執行，等它結束後
   /// 回傳 false。
   Future<bool> flush(Future<void> Function() round) async {

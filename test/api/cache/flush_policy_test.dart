@@ -21,15 +21,23 @@ void main() {
   );
 
   test(
-    'classifyFlushError:5xx / 401 / 403 / 429 → retryLater;其他 4xx → drop',
+    'classifyFlushError:5xx / 不明的 403 / 429 → retryLater;401 → stop;其他 4xx → drop',
     () {
-      for (final status in [500, 502, 503, 401, 403, 429]) {
+      for (final status in [500, 502, 503, 403, 429]) {
         expect(
           classifyFlushError(err(status), rebasable: true),
           FlushErrorAction.retryLater,
           reason: '$status',
         );
       }
+      expect(
+        classifyFlushError(err(401), rebasable: true),
+        FlushErrorAction.stop,
+      );
+      expect(
+        classifyFlushError(err(403, 'PERM_DENIED'), rebasable: true),
+        FlushErrorAction.drop,
+      );
       for (final status in [400, 404, 409, 422]) {
         expect(
           classifyFlushError(err(status), rebasable: true),

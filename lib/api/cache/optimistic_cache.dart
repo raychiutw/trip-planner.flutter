@@ -16,6 +16,7 @@ class OptimisticCache {
   final CacheStore _store;
   final OfflineOpRegistry _registry;
   final List<(String, Object?)> _shown = [];
+  int _shownGeneration = 0;
 
   /// 讀 stale，並補回當機前已入隊但尚未寫入快取的 patch。
   Future<CacheEntry?> read(LockedQueue queue, String key) async {
@@ -137,6 +138,7 @@ class OptimisticCache {
       return base;
     }
     if (expected == null) return null;
+    _forgetCleared();
     for (final (key, data) in _shown) {
       if (key != op.cacheKey) continue;
       final shown = rebase.pick(data, op.args);
@@ -150,7 +152,14 @@ class OptimisticCache {
     _remember(key, data);
   }
 
+  void _forgetCleared() {
+    if (_shownGeneration == _store.generation) return;
+    _shown.clear();
+    _shownGeneration = _store.generation;
+  }
+
   void _remember(String key, Object? data) {
+    _forgetCleared();
     _shown.insert(0, (key, data));
     if (_shown.length > _maxShown) _shown.removeLast();
   }

@@ -85,11 +85,17 @@ class OfflineSyncEngine {
       _queue.locked((queue) => _cache.read(queue, key));
 
   /// 將網路 fresh 與仍在佇列中的 patch 合成同一份畫面及快取資料。
+  /// 請求送出後快取清掉過（[generation] 已不同）就不寫入。
   Future<Object?> reconcileFresh(
     String key,
     Object? fresh, {
     int? generation,
-  }) => _queue.locked((queue) => _cache.reconcile(queue, key, fresh));
+  }) async =>
+      await _queue.lockedSince<Object?>(
+        generation ?? _store.generation,
+        (queue) => _cache.reconcile(queue, key, fresh),
+      ) ??
+      fresh;
 
   /// 寫入:線上直送(成功即依失效表 evict);離線且帶 [optimistic] → 入持久化佇列
   /// + 對 op.cacheKey 套樂觀 patch + 回 null(樂觀成功)。非離線錯誤往上拋。
@@ -103,6 +109,7 @@ class OfflineSyncEngine {
     if (!_registry.contains(optimistic.spec)) {
       throw ArgumentError.value(optimistic.type, 'optimistic', '未註冊的離線操作');
     }
+    final generation = _store.generation;
     // 只有等待同資源前一筆寫入時才預先保存快取；一般 enqueue 仍在
     // queue lock 內讀取，避免與 flush 收尾的 eviction 交錯。
     final cachedBeforeWait =
@@ -111,6 +118,7 @@ class OfflineSyncEngine {
         : null;
     return _withMutationResourceLock(optimistic.cacheKey, () async {
       final fallback = await cachedBeforeWait;
+      if (_store.generation != generation) throw _signedOut;
       Future<void> enqueue(LockedQueue queue) => _cache.enqueue(
         queue,
         method: method,
@@ -132,7 +140,7 @@ class OfflineSyncEngine {
       }
       try {
         final result = await _send(method, path, body: body, query: query);
-        await _queue.locked((queue) async {
+        await _queue.lockedSince(generation, (queue) async {
           if (method == 'DELETE') return _saved.deleted(queue, path);
           if ((await queue.conflictsAt(path)).isEmpty) return;
           await _saved.direct(
@@ -150,12 +158,20 @@ class OfflineSyncEngine {
         await evictForMutation(_store, method, path, body);
         return result;
       } on OfflineSendFailure catch (e) {
-        if (!e.isOffline) Error.throwWithStackTrace(e.cause, e.stackTrace);
-        await _queue.locked(enqueue);
+        if (!e.isOffline || _store.generation != generation) {
+          Error.throwWithStackTrace(e.cause, e.stackTrace);
+        }
+        await _queue.lockedSince(generation, enqueue);
         return null;
       }
     });
   }
+
+  static const _signedOut = ApiError(
+    status: 401,
+    code: 'AUTH_REQUIRED',
+    message: '已登出，這次的變更沒有送出。',
+  );
 
   /// 同一 optimistic cache 的網路寫入依序執行，避免一筆成功 eviction 與另一筆
   /// 離線入佇列交錯，清掉後者用來擷取 rebase base 的快取。
@@ -182,8 +198,9 @@ class OfflineSyncEngine {
   /// 409 STALE_ENTRY 且規格可 rebase → 重抓 server 真相
   /// 三方 merge:無衝突重送(帶新 version)、有衝突入 conflict store 並上報;
   /// 其他 HTTP 錯誤(409 非 STALE / 400 / 404 等永久無效)→ 上報並移除;
-  /// 5xx / 401 / 403 / 連線錯誤 → 中止並保留剩餘佇列(下次再試)。重入時等進行中的那一輪
-  /// 結束再回 empty。
+  /// 5xx / 429 → 同一個 cacheKey 後面的先保留,其他行程照送;401 / 連線錯誤 → 中止並
+  /// 保留剩餘佇列(下次再試)。途中快取被清掉(登出)時,之後才到的結果一律不寫入。
+  /// 重入時等進行中的那一輪結束再回 empty。
   Future<FlushResult> flushQueue() async {
     // [P1] 同一輪 flush 內,同 cacheKey 的整包重抓只打一次(同 trip 多筆 STALE 共用)。
     final refetchCache = <String, Future<Object?>>{};
@@ -191,16 +208,20 @@ class OfflineSyncEngine {
     var synced = 0;
     await _queue.flush(() async {
       refetchCache.clear();
+      final waiting = <String>{};
       for (final queued in await _store.readQueue()) {
-        final m = await _queue.locked((queue) async {
+        if (waiting.contains(queued.cacheKey)) continue;
+        final generation = _store.generation;
+        final m = await _queue.lockedSince(generation, (queue) async {
           final now = (await queue.mutations())
               .where((q) => q.id == queued.id)
               .firstOrNull;
           return now == null ? null : _unsaved.withKnownVersion(queue, now);
         });
         if (m == null) continue;
-        final delivery = await _deliver(m, refetchCache);
-        if (delivery == Delivery.retryLater) break;
+        final delivery = await _deliver(m, generation, refetchCache);
+        if (delivery == Delivery.stopped) break;
+        if (delivery == Delivery.retryLater) waiting.add(m.cacheKey);
         if (delivery == Delivery.synced) synced++;
         if (delivery == Delivery.conflict) conflicts.add(m);
       }
@@ -210,36 +231,61 @@ class OfflineSyncEngine {
 
   Future<Delivery> _deliver(
     QueuedMutation m,
+    int generation,
     Map<String, Future<Object?>> refetchCache, {
     bool rebased = false,
   }) async {
+    if (_store.generation != generation) return Delivery.stopped;
     try {
       final saved = await _send(m.method, m.path, body: m.body, query: m.query);
-      if (await _queue.locked((q) => _saved.fromQueue(q, m, saved))) {
-        refetchCache.remove(m.cacheKey);
-      }
+      final more = await _queue.lockedSince(
+        generation,
+        (q) => _saved.fromQueue(q, m, saved),
+      );
+      if (more ?? false) refetchCache.remove(m.cacheKey);
       return Delivery.synced;
     } on ApiError catch (e) {
-      await _queue.locked((q) => _unsaved.holdVersion(q, m));
-      final action = classifyFlushError(
-        e,
-        rebasable: _registry[m.type]?.rebase != null,
-        deleting: m.method == 'DELETE',
-      );
-      switch (action) {
-        case FlushErrorAction.retryLater:
-          return Delivery.retryLater;
-        case FlushErrorAction.synced:
-          await _queue.locked((q) => _saved.fromQueue(q, m, null));
-          return Delivery.synced;
-        case FlushErrorAction.rebase:
-          return rebased ? Delivery.retryLater : _rebase(m, refetchCache);
-        case FlushErrorAction.drop:
-          return _queue.locked((q) => _unsaved.rejected(q, m, e));
-      }
+      await _queue.lockedSince(generation, (q) => _unsaved.holdVersion(q, m));
+      return _notSaved(m, e, generation, refetchCache, rebased: rebased);
     } on OfflineSendFailure catch (e) {
-      if (e.isOffline) return Delivery.retryLater;
+      if (e.isOffline) return Delivery.stopped;
       Error.throwWithStackTrace(e.cause, e.stackTrace);
+    }
+  }
+
+  Future<Delivery> _notSaved(
+    QueuedMutation m,
+    ApiError e,
+    int generation,
+    Map<String, Future<Object?>> refetchCache, {
+    required bool rebased,
+  }) async {
+    final action = classifyFlushError(
+      e,
+      rebasable: _registry[m.type]?.rebase != null,
+      deleting: m.method == 'DELETE',
+    );
+    switch (action) {
+      case FlushErrorAction.stop:
+        return Delivery.stopped;
+      case FlushErrorAction.retryLater:
+        return Delivery.retryLater;
+      case FlushErrorAction.synced:
+        await _queue.lockedSince(
+          generation,
+          (q) => _saved.fromQueue(q, m, null),
+        );
+        return Delivery.synced;
+      case FlushErrorAction.rebase:
+        return rebased
+            ? Delivery.retryLater
+            : _rebase(m, generation, refetchCache);
+      case FlushErrorAction.drop:
+        final outcome = await _queue.lockedSince(
+          generation,
+          (q) => _unsaved.rejected(q, m, e),
+        );
+        return outcome ?? Delivery.stopped;
     }
   }
 
@@ -250,6 +296,7 @@ class OfflineSyncEngine {
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
   Future<Delivery> _rebase(
     QueuedMutation m,
+    int generation,
     Map<String, Future<Object?>> refetchCache,
   ) async {
     final rebase = _registry[m.type]!.rebase!;
@@ -260,15 +307,25 @@ class OfflineSyncEngine {
         final refetch = rebase.refetch(tripId);
         return _send('GET', refetch.path, query: refetch.query);
       });
-    } on OfflineSendFailure {
-      return Delivery.retryLater;
+    } on OfflineSendFailure catch (e) {
+      return e.isOffline ? Delivery.stopped : Delivery.retryLater;
+    } on ApiError catch (e) {
+      return _notSaved(m, e, generation, refetchCache, rebased: true);
     }
-    final (:outcome, :resend) = await _queue.locked(
+    final compared = await _queue.lockedSince(
+      generation,
       (queue) => _unsaved.stale(queue, m, fresh, rebase),
     );
-    return resend == null
-        ? outcome
-        : _deliver(resend, refetchCache, rebased: true);
+    return switch (compared) {
+      null => Delivery.stopped,
+      (:final outcome, resend: null) => outcome,
+      (outcome: _, :final resend?) => _deliver(
+        resend,
+        generation,
+        refetchCache,
+        rebased: true,
+      ),
+    };
   }
 
   static final _tripIdRe = RegExp(r'/trips/([^/]+)/');

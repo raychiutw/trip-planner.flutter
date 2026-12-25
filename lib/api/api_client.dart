@@ -238,6 +238,7 @@ class ApiClient {
   Stream<dynamic> getStream(String path, {Map<String, dynamic>? query}) async* {
     final store = _cacheStore;
     final key = cacheKeyFor('GET', path, query);
+    final generation = store?.generation;
     var yieldedStale = false;
     if (store != null) {
       final stale = await _offline!.readStale(key);
@@ -258,7 +259,11 @@ class ApiClient {
       if (store == null) {
         yield fresh;
       } else {
-        final patched = await _offline!.reconcileFresh(key, fresh);
+        final patched = await _offline!.reconcileFresh(
+          key,
+          fresh,
+          generation: generation,
+        );
         if (patched != null && !(patched is String && patched.isEmpty)) {
           final capacity = _capacityFor(path);
           if (capacity != null) {
@@ -380,6 +385,7 @@ class ApiClient {
     CacheReadPolicy policy = CacheReadPolicy.cached,
     bool evictMutationCache = true,
   }) async {
+    final generation = _cacheStore?.generation;
     final auth = await _authHeadersFor(method, path);
 
     final Response<dynamic> response;
@@ -456,7 +462,7 @@ class ApiClient {
     if (method == 'GET') {
       if (policy.writesCache && !isEmpty) {
         final store = _cacheStore;
-        if (store != null) {
+        if (store != null && store.generation == generation) {
           await store.writeResponse(
             cacheKeyFor('GET', path, query),
             responseData,

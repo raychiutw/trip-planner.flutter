@@ -6,12 +6,14 @@ import 'dart:math';
 import '../api_error.dart';
 import 'cache_store.dart';
 import 'conflict_merge.dart';
+import 'flush_policy.dart' show permissionDenied;
 import 'offline_op.dart';
 import 'offline_queue.dart';
 import 'saved_edits.dart';
 
-/// 送出單筆的結果：已存好 / 進同步衝突 / 併進後面的刪除 / 留在佇列等下次。
-enum Delivery { synced, conflict, merged, retryLater }
+/// 送出單筆的結果：已存好 / 進同步衝突 / 併進後面的刪除 / 同行程的留著等下次 /
+/// 整輪停止。
+enum Delivery { synced, conflict, merged, retryLater, stopped }
 
 /// 處理被雲端版本擋下、被拒絕或已找不到的修改；同一筆的多次修改合成一次判斷。
 class UnsavedEdits {
@@ -133,7 +135,8 @@ class UnsavedEdits {
   }
 
   /// 宣告「被拒絕時入庫」的類型存進衝突待處理；刪除撞到 STALE 且回應附上
-  /// 伺服器目前那筆時，存成「刪除與修改衝突」讓人選仍要刪除或保留對方的。
+  /// 伺服器目前那筆時，存成「刪除與修改衝突」讓人選仍要刪除或保留對方的。沒有權限時
+  /// 不分類型都入庫。
   Future<Delivery> rejected(
     LockedQueue queue,
     QueuedMutation m,
@@ -162,7 +165,7 @@ class UnsavedEdits {
       }
       kept = _withLaterFields(m, later);
     }
-    if (spec != null && spec.keepWhenRejected) {
+    if (spec != null && (spec.keepWhenRejected || e.code == permissionDenied)) {
       if (m.method != 'PATCH') {
         await _saved.clearRejected(queue, m.path, m.method);
       }
