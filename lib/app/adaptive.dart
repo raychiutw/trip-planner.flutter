@@ -1142,7 +1142,6 @@ class AppSearchField extends StatefulWidget {
     this.semanticLabel,
     this.onChanged,
     this.onSubmitted,
-    this.debounce,
     this.autofocus = false,
     this.enabled = true,
     this.trailing,
@@ -1157,7 +1156,6 @@ class AppSearchField extends StatefulWidget {
   final String? semanticLabel;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final Duration? debounce;
   final bool autofocus;
   final bool enabled;
 
@@ -1172,11 +1170,9 @@ class _AppSearchFieldState extends State<AppSearchField> {
   static const _iconSize = 20.0;
 
   final _focusNode = FocusNode();
-  Timer? _debounceTimer;
 
   @override
   void dispose() {
-    _debounceTimer?.cancel();
     _focusNode.dispose();
     super.dispose();
   }
@@ -1184,23 +1180,8 @@ class _AppSearchFieldState extends State<AppSearchField> {
   void _end() {
     final hadText = widget.controller.text.isNotEmpty;
     widget.controller.clear();
-    if (hadText) _changed('');
+    if (hadText) widget.onChanged?.call('');
     _focusNode.unfocus();
-  }
-
-  void _changed(String value) {
-    _debounceTimer?.cancel();
-    final debounce = widget.debounce;
-    if (debounce == null || value.isEmpty) {
-      widget.onChanged?.call(value);
-      return;
-    }
-    _debounceTimer = Timer(debounce, () => widget.onChanged?.call(value));
-  }
-
-  void _submitted(String value) {
-    _debounceTimer?.cancel();
-    widget.onSubmitted?.call(value);
   }
 
   @override
@@ -1227,8 +1208,8 @@ class _AppSearchFieldState extends State<AppSearchField> {
         suffixIcon: _SearchClearIcon(
           semanticLabel: CupertinoLocalizations.of(context).clearButtonLabel,
         ),
-        onChanged: _changed,
-        onSubmitted: _submitted,
+        onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
         autofocus: widget.autofocus,
         enabled: widget.enabled,
         backgroundColor: scheme.surfaceContainerHigh,

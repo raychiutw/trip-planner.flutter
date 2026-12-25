@@ -999,7 +999,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       query,
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
   }
 
