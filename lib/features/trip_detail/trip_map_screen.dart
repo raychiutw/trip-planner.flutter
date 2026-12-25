@@ -388,6 +388,7 @@ class _TripMapView extends ConsumerStatefulWidget {
 
 class _TripMapViewState extends ConsumerState<_TripMapView> {
   static const _focusZoom = 13.0;
+  static const _maxFitZoom = 15.0;
 
   final TripMapController _mapController = TripMapController();
   late final PageController _pageController;
@@ -748,7 +749,7 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
             // 單段失敗只略過該段（spec：保留 marker／卡片）。這裡必須攔下 Error
             // 而不只是 Exception —— Future.wait 是 fail-fast，漏出去會讓整趟路線
             // 全滅且 _loadingRoutes 永遠卡在 true。
-            routeError = mapsQuotaMessage(error) ?? routeError ?? '部分路線無法載入';
+            routeError = mapsQuotaMessage(error) ?? routeError;
             return null;
           }
         }(),
@@ -795,9 +796,18 @@ class _TripMapViewState extends ConsumerState<_TripMapView> {
   }
 
   void _focusDay(List<_MapStop> pins) {
-    final center = _centerForPins(pins);
-    if (!_mapIsReady || center == null) return;
-    _mapController.move(center, _focusZoom);
+    if (!_mapIsReady || pins.isEmpty) return;
+    if (pins.length == 1) {
+      _focusStop(pins.single);
+      return;
+    }
+    unawaited(
+      _mapController.fitPoints(
+        [for (final pin in pins) pin.point!],
+        padding: _mapPadding(hasAccessory: !widget.embedded),
+        maxZoom: _maxFitZoom,
+      ),
+    );
   }
 
   void _focusStop(_MapStop stop) {

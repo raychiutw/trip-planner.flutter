@@ -2713,7 +2713,11 @@ List<HigScene> higScenes() => [
           toLng: any(named: 'toLng'),
           cancelToken: any(named: 'cancelToken'),
         ),
-      ).thenAnswer((_) async => throw _failure);
+      ).thenAnswer(
+        (_) async => throw ApiError.fromResponse(503, {
+          'error': {'code': 'MAPS_LOCKED', 'message': '地圖查詢暫停中，請稍後再試'},
+        }),
+      );
     },
     proof: () => find.byKey(const ValueKey('trip-map-route-error')),
   ),

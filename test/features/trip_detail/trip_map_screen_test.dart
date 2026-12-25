@@ -186,6 +186,7 @@ class _RecordedMove {
 
 class _FakeTripMapPlatformController implements TripMapPlatformController {
   final moves = <_RecordedMove>[];
+  final fits = <List<TripMapPoint>>[];
 
   @override
   Future<void> fitPoints(
@@ -193,7 +194,9 @@ class _FakeTripMapPlatformController implements TripMapPlatformController {
     required double padding,
     required bool animate,
     double? maxZoom,
-  }) async {}
+  }) async {
+    fits.add(points);
+  }
 
   @override
   Future<void> move(
@@ -236,6 +239,17 @@ TimelineEntry _entry({
           ),
   );
 }
+
+final _flightDay = TripDay(
+  id: 9,
+  dayNum: 1,
+  version: 1,
+  timeline: [
+    _entry(id: 91, title: '桃園機場', lat: 25.08, lng: 121.23),
+    _entry(id: 92, title: '中部國際機場', lat: 34.86, lng: 136.81),
+    _entry(id: 93, title: '名古屋車站', lat: 35.17, lng: 136.88),
+  ],
+);
 
 final _dayOne = TripDay(
   id: 1,
@@ -917,8 +931,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('preview-entry-card-11')), findsOneWidget);
     expect(find.byKey(const ValueKey('active-entry-card-11')), findsNothing);
-    expect(nativeController.moves, isNotEmpty);
-    nativeController.moves.clear();
+    expect(nativeController.fits, isNotEmpty);
+    nativeController.fits.clear();
 
     source.add([
       TripDay(
@@ -935,6 +949,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(nativeController.moves, isEmpty);
+    expect(nativeController.fits, isEmpty);
     expect(find.byKey(const ValueKey('preview-entry-card-11')), findsOneWidget);
     expect(find.byKey(const ValueKey('active-entry-card-11')), findsNothing);
     await tester.drag(find.byType(PageView), const Offset(-500, 0));
@@ -1561,8 +1576,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_mapSelectorTabIndex(tester), 1);
-    expect(nativeController.moves, isNotEmpty);
-    expect(nativeController.moves.last.point.latitude, lessThan(26.3));
+    expect(nativeController.fits, isNotEmpty);
+    expect(
+      nativeController.fits.last.map((point) => point.latitude),
+      everyElement(lessThan(26.3)),
+    );
   });
 
   testWidgets('地圖行程標題採用詳情標題，與時間軸一致', (tester) async {
@@ -1733,32 +1751,37 @@ void main() {
     expect(find.byKey(const ValueKey('map-route-day-route-0')), findsOneWidget);
   });
 
-  testWidgets('路線載入失敗顯示可重試提示，重試成功後提示消失', (tester) async {
+  testWidgets('部分路線載入失敗不顯示提示，其他路線照常顯示', (tester) async {
     final repository = _FlakyMapRepository();
-    await tester.pumpWidget(_buildScreen([_dayOne], mapRepository: repository));
+    await tester.pumpWidget(
+      _buildScreen([_flightDay], mapRepository: repository),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('部分路線無法載入'), findsOneWidget);
-    expect(
-      tester.getRect(find.byKey(const ValueKey('trip-map-route-retry'))).left -
-          tester.getRect(find.text('部分路線無法載入')).right,
-      greaterThanOrEqualTo(8),
-    );
-    expect(find.textContaining('SECRET-route-trace'), findsNothing);
+    expect(repository.calls, 2);
+    expect(find.byKey(const ValueKey('trip-map-route-error')), findsNothing);
+    expect(find.text('重試'), findsNothing);
     expect(find.byKey(const ValueKey('map-route-day-route-0')), findsNothing);
-    expect(
-      tester
-          .getSemantics(find.byKey(const ValueKey('trip-map-route-error')))
-          .flagsCollection
-          .isLiveRegion,
-      isTrue,
-    );
+    expect(find.byKey(const ValueKey('map-route-day-route-1')), findsOneWidget);
+  });
 
-    await tester.tap(find.byKey(const ValueKey('trip-map-route-retry')));
+  testWidgets('一天跨兩國時框住所有地點，不停在平均位置', (tester) async {
+    final nativeController = _FakeTripMapPlatformController();
+    await tester.pumpWidget(
+      _buildScreen(
+        [_flightDay],
+        initialDayNum: 1,
+        nativeController: nativeController,
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('部分路線無法載入'), findsNothing);
-    expect(find.byKey(const ValueKey('map-route-day-route-0')), findsOneWidget);
+    expect(nativeController.moves, isEmpty);
+    expect(nativeController.fits.last, const [
+      TripMapPoint(25.08, 121.23),
+      TripMapPoint(34.86, 136.81),
+      TripMapPoint(35.17, 136.88),
+    ]);
   });
 
   testWidgets('路線遇地圖查詢額度用完時提示額度訊息與恢復日期', (tester) async {
@@ -1767,7 +1790,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('本月查詢額度已用完，1 月 1 日恢復'), findsOneWidget);
-    expect(find.text('部分路線無法載入'), findsNothing);
   });
 
   testWidgets('路線載入圈帶有語意標籤', (tester) async {
@@ -2584,13 +2606,12 @@ void main() {
     );
     expect(sheet.showDragIndicator, isFalse);
 
-    nativeController.moves.clear();
+    nativeController.fits.clear();
     await tester.tap(find.byKey(const ValueKey('trip-picker-item-trip-2')));
     await tester.pumpAndSettle();
 
     expect(find.text('東京週末'), findsOneWidget);
-    expect(nativeController.moves, isNotEmpty);
-    expect(nativeController.moves.last.zoom, 13);
+    expect(nativeController.fits, isNotEmpty);
   });
 
   testWidgets('全部 entry 無座標：仍渲染地圖與 POI page', (tester) async {
