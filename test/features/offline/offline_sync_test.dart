@@ -156,12 +156,13 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(await cache.readQueue(), hasLength(1));
 
+    final finished = Completer<void>();
+    container.listen(offlineSyncControllerProvider, (_, state) {
+      if (!state.isLoading && !finished.isCompleted) finished.complete();
+    });
     controller.handleNetworkAvailability(false);
     controller.handleNetworkAvailability(true);
-    for (var attempt = 0; attempt < 20; attempt++) {
-      if ((await cache.readQueue()).isEmpty) break;
-      await Future<void>.delayed(Duration.zero);
-    }
+    await finished.future;
 
     expect(await cache.readQueue(), isEmpty);
   });
@@ -179,7 +180,10 @@ void main() {
       ),
       data: Matchers.any,
     );
-    container.read(offlineSyncControllerProvider.notifier);
+    final failed = Completer<void>();
+    container.listen(offlineSyncControllerProvider, (_, state) {
+      if (state.hasError && !failed.isCompleted) failed.complete();
+    });
 
     await container
         .read(apiClientProvider)
@@ -192,10 +196,7 @@ void main() {
             'title': 'later',
           }),
         );
-    for (var attempt = 0; attempt < 20; attempt++) {
-      if (container.read(offlineSyncControllerProvider).hasError) break;
-      await Future<void>.delayed(const Duration(milliseconds: 1));
-    }
+    await failed.future;
 
     expect(container.read(offlineSyncControllerProvider).hasError, isTrue);
     expect(await cache.readQueue(), hasLength(2));
