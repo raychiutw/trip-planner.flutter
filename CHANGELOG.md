@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.54.1] - 2026-12-25
+
+### 變更
+
+- 新增停留點與換景點的地點搜尋，改成按「搜尋」才查詢，和探索一致；查過的關鍵字與地區會直接顯示結果（#776）。
+
 ## [0.54.0] - 2026-12-25
 
 整個 App 的外觀與操作對齊 Apple 內建 App，並與網頁一致（trip-planner#1908）。
