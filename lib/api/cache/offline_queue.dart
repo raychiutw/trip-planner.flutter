@@ -45,15 +45,18 @@ class OfflineQueue {
 
   /// 將 queue 的「檢查 → 寫入」與 flush 的「移除 → cache eviction → 收尾」
   /// 線性化。鎖只包本機持久化，不包網路請求，避免慢網路阻塞使用者編輯。
+  /// [action] 的寫入是同一個交易：中途 App 被關掉就全部不算數。
   Future<T> locked<T>(Future<T> Function(LockedQueue queue) action) async {
     final previous = _tail;
     final release = Completer<void>();
     _tail = release.future;
     if (previous != null) await previous;
+    final queue = LockedQueue._(this);
     try {
-      return await action(LockedQueue._(this));
+      return await _store.transaction(() => action(queue));
     } finally {
       release.complete();
+      if (queue._needsFlush) requestFlush();
     }
   }
 
@@ -96,6 +99,7 @@ class LockedQueue {
   LockedQueue._(this._queue);
 
   final OfflineQueue _queue;
+  bool _needsFlush = false;
 
   CacheStore get _store => _queue._store;
 
@@ -163,7 +167,7 @@ class LockedQueue {
   /// 以新編號重新排進佇列，並確保會有一輪同步送出它。
   Future<void> requeue(QueuedMutation m) async {
     await append(m.copyWith(id: newStamp().id));
-    if (!flushing) _queue.requestFlush();
+    if (!flushing) _needsFlush = true;
   }
 
   /// 換掉同編號那筆的內容，位置不變。
@@ -183,13 +187,19 @@ class LockedQueue {
     }
   }
 
-  /// 存進衝突區；取代 [replacing] 時沿用第一筆的位置，其餘移除。
+  /// 存進衝突區；取代 [replacing] 時沿用第一筆的位置，其餘移除。編號和別筆重複時
+  /// 換新的。
   Future<void> saveConflict(
     ConflictRecord record, {
     List<ConflictRecord> replacing = const [],
   }) async {
-    if (replacing.isEmpty) return _store.appendConflict(record);
-    await _store.replaceConflict(replacing.first.id, record);
+    final taken = (await _store.readConflicts()).map((c) => c.id).toSet()
+      ..removeAll(replacing.map((c) => c.id));
+    final unique = taken.contains(record.id)
+        ? record.copyWith(id: newStamp().id)
+        : record;
+    if (replacing.isEmpty) return _store.appendConflict(unique);
+    await _store.replaceConflict(replacing.first.id, unique);
     await removeConflicts(replacing.skip(1));
   }
 

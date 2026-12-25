@@ -209,30 +209,30 @@ class ConflictRecord {
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
   final QueuedMutation? editToRestore;
 
-  /// 換掉刪除前的修改；用函式傳入，才能換成 null。
-  ConflictRecord copyWith({QueuedMutation? Function()? editToRestore}) =>
-      ConflictRecord(
-        id: id,
-        kind: kind,
-        errorCode: errorCode,
-        reason: reason,
-        method: method,
-        type: type,
-        path: path,
-        body: body,
-        args: args,
-        cacheKey: cacheKey,
-        ours: ours,
-        theirs: theirs,
-        newVersion: newVersion,
-        conflictFields: conflictFields,
-        createdAt: createdAt,
-        base: base,
-        entered: entered,
-        editToRestore: editToRestore == null
-            ? this.editToRestore
-            : editToRestore(),
-      );
+  /// 換掉指定的內容；[editToRestore] 用函式傳入，才能換成 null。
+  ConflictRecord copyWith({
+    String? id,
+    QueuedMutation? Function()? editToRestore,
+  }) => ConflictRecord(
+    id: id ?? this.id,
+    kind: kind,
+    errorCode: errorCode,
+    reason: reason,
+    method: method,
+    type: type,
+    path: path,
+    body: body,
+    args: args,
+    cacheKey: cacheKey,
+    ours: ours,
+    theirs: theirs,
+    newVersion: newVersion,
+    conflictFields: conflictFields,
+    createdAt: createdAt,
+    base: base,
+    entered: entered,
+    editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
+  );
 
   /// 還原成可重新送出的佇列操作；[base] 沿用離線當時的，dirty 判斷才會正確。
   /// 不含 [editToRestore]。
@@ -327,6 +327,12 @@ class ConflictRecord {
 
 /// 回應快取 + 離線寫入佇列介面。
 abstract class CacheStore {
+  /// 期間的寫入一起生效，完成後才通知 [changes]；[action] 丟例外就全部取消。
+  Future<T> transaction<T>(Future<T> Function() action);
+
+  /// 每次 [clear] 就換一個值，讓登出前開始的工作認得出資料已經清掉。
+  int get generation;
+
   // 回應快取
   Future<CacheEntry?> readResponse(String key);
   Future<void> writeResponse(String key, Object? data, {DateTime? cachedAt});
@@ -372,6 +378,52 @@ class InMemoryCacheStore implements CacheStore {
   @override
   Stream<void> get changes => _changes.stream;
 
+  Future<void>? _transaction;
+  bool _inTransaction = false;
+  bool _changed = false;
+  int _generation = 0;
+
+  @override
+  int get generation => _generation;
+
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) async {
+    while (_transaction != null) {
+      await _transaction;
+    }
+    final done = Completer<void>();
+    _transaction = done.future;
+    final entries = {..._entries};
+    final queue = [..._queue];
+    final conflicts = [..._conflicts];
+    _inTransaction = true;
+    try {
+      return await action();
+    } catch (_) {
+      _entries
+        ..clear()
+        ..addAll(entries);
+      _queue
+        ..clear()
+        ..addAll(queue);
+      _conflicts
+        ..clear()
+        ..addAll(conflicts);
+      _changed = false;
+      rethrow;
+    } finally {
+      _inTransaction = false;
+      _transaction = null;
+      done.complete();
+      if (_changed) _notify();
+    }
+  }
+
+  void _notify() {
+    _changed = _inTransaction;
+    if (!_inTransaction) _changes.add(null);
+  }
+
   @override
   Future<CacheEntry?> readResponse(String key) async => _entries[key];
 
@@ -413,13 +465,13 @@ class InMemoryCacheStore implements CacheStore {
   @override
   Future<void> appendMutation(QueuedMutation mutation) async {
     _queue.add(mutation);
-    _changes.add(null);
+    _notify();
   }
 
   @override
   Future<void> removeMutation(String id) async {
     _queue.removeWhere((m) => m.id == id);
-    _changes.add(null);
+    _notify();
   }
 
   @override
@@ -427,7 +479,7 @@ class InMemoryCacheStore implements CacheStore {
     final index = _queue.indexWhere((m) => m.id == mutation.id);
     if (index < 0) return;
     _queue[index] = mutation;
-    _changes.add(null);
+    _notify();
   }
 
   @override
@@ -437,13 +489,13 @@ class InMemoryCacheStore implements CacheStore {
   @override
   Future<void> appendConflict(ConflictRecord conflict) async {
     _conflicts.add(conflict);
-    _changes.add(null);
+    _notify();
   }
 
   @override
   Future<void> removeConflict(String id) async {
     _conflicts.removeWhere((c) => c.id == id);
-    _changes.add(null);
+    _notify();
   }
 
   @override
@@ -451,14 +503,18 @@ class InMemoryCacheStore implements CacheStore {
     final index = _conflicts.indexWhere((c) => c.id == id);
     if (index < 0) return;
     _conflicts[index] = conflict;
-    _changes.add(null);
+    _notify();
   }
 
   @override
   Future<void> clear() async {
+    _generation++;
+    while (_transaction != null) {
+      await _transaction;
+    }
     _entries.clear();
     _queue.clear();
     _conflicts.clear();
-    _changes.add(null);
+    _notify();
   }
 }

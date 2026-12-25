@@ -48,6 +48,51 @@ void cacheStoreContract(
     setUp(() => store = create());
     tearDown(() async => dispose == null ? null : await dispose(store));
 
+    group('transaction', () {
+      test('中途失敗：佇列、衝突區與回應快取都回到原本的內容', () async {
+        await store.appendMutation(_mutation('m1'));
+        await store.writeResponse('GET /x', 1);
+        await expectLater(
+          store.transaction(() async {
+            await store.appendConflict(_conflict('c1'));
+            await store.removeMutation('m1');
+            await store.evictByPrefix('GET /x');
+            throw StateError('關掉');
+          }),
+          throwsStateError,
+        );
+        expect(await store.readConflicts(), isEmpty);
+        expect((await store.readQueue()).single.id, 'm1');
+        expect((await store.readResponse('GET /x'))!.data, 1);
+      });
+
+      test('完成後才通知變動，而且讀得到全部內容', () async {
+        await store.appendMutation(_mutation('m1'));
+        final seen = <(int, int)>[];
+        final listening = store.changes.listen((_) async {
+          seen.add((
+            (await store.readQueue()).length,
+            (await store.readConflicts()).length,
+          ));
+        });
+        final result = await store.transaction(() async {
+          await store.appendConflict(_conflict('c1'));
+          await store.removeMutation('m1');
+          return 'ok';
+        });
+        await pumpEventQueue();
+        await listening.cancel();
+        expect(result, 'ok');
+        expect(seen.toSet(), {(0, 1)});
+      });
+    });
+
+    test('clear 之後 generation 不同', () async {
+      final before = store.generation;
+      await store.clear();
+      expect(store.generation, isNot(before));
+    });
+
     group('回應快取', () {
       test('write 後 read 回 data + cachedAt', () async {
         final at = DateTime.utc(2026, 7, 16, 8, 30);
