@@ -4,56 +4,28 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/providers.dart';
-import 'widgets/entry_field_merge.dart';
+import 'inline_draft.dart';
+import 'widgets/entry_field_merge.dart' show EntryFields;
 
 enum InlineEditField { time, note }
 
+/// 備註另外記住屬於哪個地點。
 typedef UnsavedInlineEditKey = ({
   String tripId,
   int entryId,
   InlineEditField field,
+  int? poiId,
 });
 
 class UnsavedInlineEdit {
   const UnsavedInlineEdit({
-    required this.base,
-    required this.ours,
-    required this.version,
-    this.poiId,
-    this.stale = false,
+    required this.draft,
     this.error,
-    this.order = 0,
     this.dismissNotice,
   });
 
-  /// 同樣的輸入，改用 [dismiss] 收掉橫幅。
-  UnsavedInlineEdit _dismissedBy(void Function() dismiss) => UnsavedInlineEdit(
-    base: base,
-    ours: ours,
-    version: version,
-    poiId: poiId,
-    stale: stale,
-    error: error,
-    order: order,
-    dismissNotice: dismiss,
-  );
-
-  /// 開始編輯時伺服器的值。
-  final EntryFields base;
-
-  /// 使用者輸入的值。
-  final EntryFields ours;
-  final int version;
-
-  /// 備註屬於哪個地點。
-  final int? poiId;
-
-  /// [version] 已知過期，要等新版到了才能再送。
-  final bool stale;
+  final InlineDraft draft;
   final String? error;
-
-  /// 輸入的先後，越晚越大。
-  final int order;
 
   /// 收掉離開時顯示的錯誤橫幅。
   final void Function()? dismissNotice;
@@ -62,6 +34,8 @@ class UnsavedInlineEdit {
 /// 只放記憶體；換帳號或登出就清空。
 class UnsavedInlineEdits
     extends Notifier<Map<UnsavedInlineEditKey, UnsavedInlineEdit>> {
+  final _saved = <UnsavedInlineEditKey, SavedDraft>{};
+
   String? get owner => ref.read(authStateProvider).value?.id;
 
   @override
@@ -69,12 +43,56 @@ class UnsavedInlineEdits
     ref.listen(
       authStateProvider.select((state) => state.value?.id),
       weak: true,
-      (_, _) => state = const {},
+      (_, _) {
+        _saved.clear();
+        state = const {};
+      },
     );
     return const {};
   }
 
-  /// 編輯者已經登出或換人時不留，回 false。已有較晚輸入的內容時留著較晚的。
+  /// 從第 [version] 版的 [cloud] 開始編輯；自己存好過更新的內容時以那份為準。
+  InlineDraft start(UnsavedInlineEditKey key, EntryFields cloud, int? version) {
+    final saved = _saved[key];
+    final draft = InlineDraft(
+      cloud: cloud,
+      version: version,
+      savedSerial: saved?.serial ?? 0,
+    );
+    return saved != null && (saved.version ?? 0) > (version ?? 0)
+        ? draft.onto(saved.cloud, saved.version)
+        : draft;
+  }
+
+  /// 算進這段期間自己存好的內容。
+  InlineDraft update(UnsavedInlineEditKey key, InlineDraft draft) {
+    final saved = _saved[key];
+    return saved == null ? draft : draft.afterSaved(saved);
+  }
+
+  /// [sent] 存成第 [version] 版；留著的較早輸入不必再存。
+  void saved(UnsavedInlineEditKey key, InlineDraft sent, int? version) {
+    if (!ref.mounted) return;
+    _saved[key] = sent.savedAs(version, _saved[key]);
+    final kept = state[key];
+    if (kept == null) return;
+    final left = update(key, kept.draft).unsavedOnly();
+    if (!left.isDirty) return remove(key);
+    state = {
+      ...state,
+      key: UnsavedInlineEdit(
+        draft: left,
+        error: kept.error,
+        dismissNotice: kept.dismissNotice,
+      ),
+    };
+  }
+
+  /// [draft] 裡還需要留住的輸入；已經存好或有較晚輸入的不算。
+  InlineDraft unsaved(UnsavedInlineEditKey key, InlineDraft draft) =>
+      update(key, draft).unsavedOnly();
+
+  /// 編輯者已經登出或換人時不留，回 false。每欄留較晚輸入的。
   bool keep(
     UnsavedInlineEditKey key,
     UnsavedInlineEdit edit, {
@@ -82,14 +100,17 @@ class UnsavedInlineEdits
   }) {
     if (!ownedBy(owner)) return false;
     final kept = state[key];
+    final left = unsaved(key, edit.draft);
     state = {
       ...state,
-      key: kept == null || kept.order <= edit.order
-          ? edit
-          : kept._dismissedBy(() {
-              kept.dismissNotice?.call();
-              edit.dismissNotice?.call();
-            }),
+      key: UnsavedInlineEdit(
+        draft: kept == null ? left : left.mergedWith(kept.draft),
+        error: edit.error,
+        dismissNotice: () {
+          kept?.dismissNotice?.call();
+          edit.dismissNotice?.call();
+        },
+      ),
     };
     return true;
   }

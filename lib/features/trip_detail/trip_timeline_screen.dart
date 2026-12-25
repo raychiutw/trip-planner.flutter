@@ -755,20 +755,14 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     });
   }
 
-  /// 晚到的讀取若比剛存好的版本舊，保留剛存好的時間與版本。
+  /// 晚到的讀取若比剛存好的版本舊，保留剛存好的內容與版本。
   _EntriesSnapshot _keepNewerSaves(_EntriesSnapshot loaded) {
     TimelineEntry newest(TimelineEntry entry) {
       final saved = _savedEntries[entry.id];
       if (saved == null) return entry;
-      if (entry.version >= saved.version) {
-        _savedEntries.remove(entry.id);
-        return entry;
-      }
-      return entry.withTimes(
-        startTime: saved.startTime,
-        endTime: saved.endTime,
-        version: saved.version,
-      );
+      final kept = entry.keepingNewerOf(saved);
+      if (identical(kept, entry)) _savedEntries.remove(entry.id);
+      return kept;
     }
 
     return {
@@ -780,13 +774,15 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   /// 存檔成功後立刻換上新值；伺服器的內容隨後重新讀取。
   void _replaceEntry(TimelineEntry saved) {
     if (!mounted) return;
-    _savedEntries[saved.id] = saved;
+    TimelineEntry replace(TimelineEntry entry) {
+      if (entry.id != saved.id) return entry;
+      return _savedEntries[entry.id] = saved.keepingNewerOf(entry);
+    }
+
     setState(() {
       _visibleEntriesByDayId = {
         for (final day in _visibleEntriesByDayId.entries)
-          day.key: [
-            for (final entry in day.value) entry.id == saved.id ? saved : entry,
-          ],
+          day.key: [for (final entry in day.value) replace(entry)],
       };
     });
   }

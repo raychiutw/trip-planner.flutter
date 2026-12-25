@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/providers.dart';
+import 'package:tripline/features/trip_detail/inline_draft.dart';
 import 'package:tripline/features/trip_detail/unsaved_inline_edits.dart';
 import 'package:tripline/models/user.dart';
 
@@ -12,11 +13,17 @@ class _Auth extends AuthNotifier {
 }
 
 void main() {
-  const key = (tripId: 't1', entryId: 11, field: InlineEditField.note);
-  const edit = UnsavedInlineEdit(
-    base: {'note': ''},
-    ours: {'note': '私人備註'},
-    version: 3,
+  const key = (
+    tripId: 't1',
+    entryId: 11,
+    field: InlineEditField.note,
+    poiId: 101,
+  );
+  final edit = UnsavedInlineEdit(
+    draft: const InlineDraft(
+      cloud: {'note': ''},
+      version: 3,
+    ).typed('note', '私人備註', 1),
   );
 
   test('登出或換帳號後清空，也不再收下前一個人的輸入', () async {
