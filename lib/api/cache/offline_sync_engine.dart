@@ -298,16 +298,27 @@ class OfflineSyncEngine {
             ifAbsent: () => 1,
           );
         }
-        for (final m in queued) {
+        for (final queuedMutation in queued) {
+          final m = (await store.readQueue())
+              .where((q) => q.id == queuedMutation.id)
+              .firstOrNull;
+          if (m == null) continue;
           remainingByPath[m.path] = remainingByPath[m.path]! - 1;
           try {
-            await _send(m.method, m.path, body: m.body, query: m.query);
+            final saved = await _send(
+              m.method,
+              m.path,
+              body: m.body,
+              query: m.query,
+            );
+            await _continueFrom(m, m.expectedVersion, saved);
             await _removeQueuedMutation(store, m);
             synced++;
             if (remainingByPath[m.path]! > 0) {
               refetchCache.remove(m.cacheKey);
             }
           } on ApiError catch (e) {
+            await _notSaved(m);
             final action = classifyFlushError(
               e,
               rebasable: _registry[m.type]?.rebase != null,
@@ -362,6 +373,39 @@ class OfflineSyncEngine {
       rethrow;
     }
   }
+
+  Future<void> _continueFrom(QueuedMutation m, int? sent, Object? saved) async {
+    final version = saved is Map ? (saved['version'] as num?)?.toInt() : null;
+    if (version == null || sent == null) return;
+    await _updateLater(
+      m,
+      (later) => later.expectedVersion == sent
+          ? later.withExpectedVersion(version)
+          : null,
+    );
+  }
+
+  Future<void> _notSaved(QueuedMutation m) async {
+    final seen = m.expectedVersion;
+    if (seen == null) return;
+    await _updateLater(
+      m,
+      (later) => (later.expectedVersion ?? seen) > seen
+          ? later.withExpectedVersion(seen)
+          : null,
+    );
+  }
+
+  Future<void> _updateLater(
+    QueuedMutation m,
+    QueuedMutation? Function(QueuedMutation later) update,
+  ) => _withQueueLock(() async {
+    final queue = await _store.readQueue();
+    for (final later in queue.skipWhile((q) => q.id != m.id).skip(1)) {
+      if (later.path != m.path) continue;
+      if (update(later) case final next?) await _store.replaceMutation(next);
+    }
+  });
 
   /// queue mutation（成功或永久拒絕）先在同一臨界區移除；只有該 cacheKey
   /// 已沒有後續 pending 時才 eviction。如此同資源新編輯能先從完整樂觀 cache
@@ -432,12 +476,13 @@ class OfflineSyncEngine {
     }
     if (conflictFields.isEmpty) {
       try {
-        await _send(
+        final saved = await _send(
           m.method,
           m.path,
           body: rebasedBody(m.base, ours, m.body, newVersion),
           query: m.query,
         );
+        await _continueFrom(m, newVersion, saved);
         if (evictAfterSuccess) {
           await evictForMutation(store, m.method, m.path, m.body);
         }

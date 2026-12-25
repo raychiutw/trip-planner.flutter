@@ -41,6 +41,22 @@ class QueuedMutation {
   /// rebase 三方比對用:離線寫入當下受影響欄位的原始值,缺漏舊資料降級為 null。
   final Map<String, dynamic>? base;
 
+  int? get expectedVersion => switch (body) {
+    {'expectedVersion': final num version} => version.toInt(),
+    _ => (query?['expectedVersion'] as num?)?.toInt(),
+  };
+
+  QueuedMutation withExpectedVersion(int version) => QueuedMutation.fromMap({
+    ...toMap(),
+    if (body case final Map<dynamic, dynamic> body
+        when body.containsKey('expectedVersion'))
+      'body': <String, dynamic>{...body, 'expectedVersion': version},
+    if (query case final query? when query.containsKey('expectedVersion'))
+      'query': {...query, 'expectedVersion': version},
+    if (args.containsKey('expectedVersion'))
+      'args': {...args, 'expectedVersion': version},
+  });
+
   Map<String, Object?> toMap() => {
     'id': id,
     'method': method,
@@ -171,6 +187,8 @@ abstract class CacheStore {
   Future<void> appendMutation(QueuedMutation mutation);
   Future<void> removeMutation(String id);
 
+  Future<void> replaceMutation(QueuedMutation mutation);
+
   // 衝突區(待使用者解決;1A 獨立於主佇列)
   Future<List<ConflictRecord>> readConflicts();
   Future<void> appendConflict(ConflictRecord conflict);
@@ -240,6 +258,14 @@ class InMemoryCacheStore implements CacheStore {
   @override
   Future<void> removeMutation(String id) async {
     _queue.removeWhere((m) => m.id == id);
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> replaceMutation(QueuedMutation mutation) async {
+    final index = _queue.indexWhere((m) => m.id == mutation.id);
+    if (index < 0) return;
+    _queue[index] = mutation;
     _changes.add(null);
   }
 

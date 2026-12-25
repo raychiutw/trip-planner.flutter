@@ -211,6 +211,16 @@ void cacheStoreContract(
         expect((await store.readQueue()).map((m) => m.id), ['m1', 'm3']);
       });
 
+      test('replace 換掉內容但不換位置；已移除的不會再出現', () async {
+        await store.appendMutation(_mutation('m1'));
+        await store.appendMutation(_mutation('m2'));
+        await store.replaceMutation(_mutation('m1', base: {'title': 'new'}));
+        await store.replaceMutation(_mutation('m3'));
+        final queue = await store.readQueue();
+        expect(queue.map((m) => m.id), ['m1', 'm2']);
+        expect(queue.first.base, {'title': 'new'});
+      });
+
       test('round-trip 保留 base(rebase 三方比對靠它)', () async {
         await store.appendMutation(_mutation('m1', base: {'title': 'old'}));
         expect((await store.readQueue()).single.base, {'title': 'old'});

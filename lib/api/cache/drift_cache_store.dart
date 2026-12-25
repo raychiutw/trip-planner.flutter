@@ -190,6 +190,16 @@ class DriftCacheStore implements CacheStore {
     _changes.add(null);
   }
 
+  @override
+  Future<void> replaceMutation(QueuedMutation mutation) async {
+    await (_db.update(
+      _db.mutationQueueRows,
+    )..where((t) => t.mutationId.equals(mutation.id))).write(
+      MutationQueueRowsCompanion(payload: Value(jsonEncode(mutation.toMap()))),
+    );
+    _changes.add(null);
+  }
+
   // ── 衝突區 ────────────────────────────────────────────────────────────────
 
   @override

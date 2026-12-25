@@ -1,0 +1,335 @@
+import 'package:tripline/api/api_error.dart';
+import 'package:tripline/api/cache/cache_store.dart';
+import 'package:tripline/api/cache/expense_offline_ops.dart';
+import 'package:tripline/api/cache/offline_op.dart';
+import 'package:tripline/api/cache/offline_sync_engine.dart';
+import 'package:tripline/api/cache/optimistic_patchers.dart' show snakeToCamel;
+import 'package:tripline/api/cache/trip_offline_ops.dart';
+import 'package:tripline/models/expense_ledger.dart';
+
+typedef Row = Map<String, dynamic>;
+
+abstract class Subject {
+  const Subject();
+
+  String get name;
+  String get path;
+  String get listPath;
+  Map<String, dynamic>? get listQuery => null;
+  Row get original;
+  List<String> get fields;
+
+  String get cacheKey => listQuery == null
+      ? 'GET $listPath'
+      : 'GET $listPath?${listQuery!.entries.map((e) => '${e.key}=${e.value}').join('&')}';
+
+  Object snapshot(Row? row);
+  Row? rowIn(Object? snapshot);
+
+  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes);
+  Future<Object?> delete(OfflineSyncEngine engine, Row seen);
+}
+
+class ExpenseSubject extends Subject {
+  const ExpenseSubject();
+
+  @override
+  String get name => '支出';
+  @override
+  String get path => '/trips/t/expenses/e1';
+  @override
+  String get listPath => '/trips/t/ledger';
+  @override
+  List<String> get fields => const ['title', 'category', 'note'];
+  @override
+  Row get original => {
+    'id': 'e1',
+    'currency': 'JPY',
+    'amount': 100,
+    'payerId': 'm1',
+    'splitMethod': 'equal',
+    'splits': [
+      {'memberId': 'm1'},
+      {'memberId': 'm2'},
+    ],
+    'title': 'title0',
+    'date': '2027-01-01',
+    'category': 'category0',
+    'note': 'note0',
+    'version': 1,
+  };
+
+  @override
+  Object snapshot(Row? row) => {
+    'tripId': 't',
+    'members': <Object>[],
+    'expenses': [?row],
+    'repayments': <Object>[],
+  };
+
+  @override
+  Row? rowIn(Object? snapshot) =>
+      ((snapshot as Map?)?['expenses'] as List?)?.firstOrNull as Row?;
+
+  @override
+  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
+    final version = seen['version'] as int;
+    return engine.sendMutation(
+      'PATCH',
+      path,
+      body: {...changes, 'expectedVersion': version},
+      optimistic: ExpenseOfflineOps.forOp(
+        't',
+        LedgerOp.patch(LedgerCollection.expenses, 'e1', version, changes),
+      ),
+    );
+  }
+
+  @override
+  Future<Object?> delete(OfflineSyncEngine engine, Row seen) {
+    final version = seen['version'] as int;
+    return engine.sendMutation(
+      'DELETE',
+      path,
+      query: {'expectedVersion': version},
+      optimistic: ExpenseOfflineOps.forOp(
+        't',
+        LedgerOp.delete(LedgerCollection.expenses, 'e1', version),
+      ),
+    );
+  }
+}
+
+class EntrySubject extends Subject {
+  const EntrySubject();
+
+  @override
+  String get name => '停留點';
+  @override
+  String get path => '/trips/t/entries/5';
+  @override
+  String get listPath => '/trips/t/days';
+  @override
+  Map<String, dynamic> get listQuery => const {'all': '1'};
+  @override
+  List<String> get fields => const ['description', 'startTime', 'endTime'];
+  @override
+  Row get original => {
+    'id': 5,
+    'title': '首里城',
+    'description': 'description0',
+    'startTime': 'startTime0',
+    'endTime': 'endTime0',
+    'version': 1,
+  };
+
+  @override
+  Object snapshot(Row? row) => [
+    {
+      'dayNum': 1,
+      'timeline': [?row],
+    },
+  ];
+
+  @override
+  Row? rowIn(Object? snapshot) =>
+      (((snapshot as List?)?.first as Map?)?['timeline'] as List?)?.firstOrNull
+          as Row?;
+
+  @override
+  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
+    final all = {for (final f in fields) f: seen[f], ...changes};
+    return engine.sendMutation(
+      'PATCH',
+      path,
+      body: {
+        'description': all['description'],
+        'start_time': all['startTime'],
+        'end_time': all['endTime'],
+        'expectedVersion': seen['version'],
+      },
+      optimistic: OfflineOp(TripOfflineOps.entryUpdate, 't', {
+        'entryId': 5,
+        ...all,
+      }),
+    );
+  }
+
+  @override
+  Future<Object?> delete(OfflineSyncEngine engine, Row seen) =>
+      engine.sendMutation(
+        'DELETE',
+        path,
+        optimistic: OfflineOp(TripOfflineOps.entryDelete, 't', const {
+          'entryId': 5,
+        }),
+      );
+}
+
+class NoteSubject extends Subject {
+  const NoteSubject();
+
+  static const _wire = {
+    'note': 'note',
+    'flightNo': 'flight_no',
+    'airline': 'airline',
+  };
+
+  @override
+  String get name => '筆記';
+  @override
+  String get path => '/trips/t/notes/flights/9';
+  @override
+  String get listPath => '/trips/t/notes';
+  @override
+  List<String> get fields => const ['note', 'flightNo', 'airline'];
+  @override
+  Row get original => {
+    'id': 9,
+    'note': 'note0',
+    'flightNo': 'flightNo0',
+    'airline': 'airline0',
+    'version': 1,
+  };
+
+  @override
+  Object snapshot(Row? row) => {
+    'flights': [?row],
+  };
+
+  @override
+  Row? rowIn(Object? snapshot) =>
+      ((snapshot as Map?)?['flights'] as List?)?.firstOrNull as Row?;
+
+  @override
+  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
+    final body = {
+      for (final f in fields)
+        _wire[f]!: changes.containsKey(f) ? changes[f] : seen[f],
+    };
+    return engine.sendMutation(
+      'PATCH',
+      path,
+      body: {...body, 'expectedVersion': seen['version']},
+      optimistic: OfflineOp(TripOfflineOps.noteUpdate, 't', {
+        'sectionKey': 'flights',
+        'rowId': 9,
+        'fields': body,
+      }),
+    );
+  }
+
+  @override
+  Future<Object?> delete(OfflineSyncEngine engine, Row seen) =>
+      engine.sendMutation(
+        'DELETE',
+        path,
+        optimistic: OfflineOp(TripOfflineOps.noteDelete, 't', const {
+          'sectionKey': 'flights',
+          'rowId': 9,
+        }),
+      );
+}
+
+const subjects = <Subject>[ExpenseSubject(), EntrySubject(), NoteSubject()];
+
+Never offline() => throw OfflineSendFailure(
+  cause: Exception('離線'),
+  stackTrace: StackTrace.current,
+  isOffline: true,
+);
+
+ApiError failure(int status, String code, [Row extra = const {}]) =>
+    ApiError.fromResponse(status, {
+      'error': {'code': code, 'message': code, ...extra},
+    });
+
+class SyncSimulation {
+  SyncSimulation(this.subject, {CacheStore? store})
+    : store = store ?? InMemoryCacheStore() {
+    row = {...subject.original};
+    engine = openEngine();
+  }
+
+  final Subject subject;
+  final CacheStore store;
+  late OfflineSyncEngine engine;
+  Row? row;
+  bool online = true;
+  final List<Row> saved = [];
+
+  void Function(String method)? beforeRequest;
+  void Function(Row changes)? onSave;
+
+  OfflineSyncEngine openEngine() => engine = OfflineSyncEngine(
+    send: send,
+    store: store,
+    registry: OfflineOpRegistry([
+      ...TripOfflineOps.specs,
+      ...ExpenseOfflineOps.specs,
+    ]),
+  );
+
+  Future<Object?> send(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, dynamic>? query,
+  }) async {
+    if (!online) offline();
+    beforeRequest?.call(method);
+    if (method == 'GET') {
+      return subject.snapshot(row == null ? null : {...row!});
+    }
+    final now = row;
+    if (now == null) throw failure(404, 'DATA_NOT_FOUND');
+    if (path != subject.path) throw failure(404, 'DATA_NOT_FOUND');
+    if (method == 'DELETE') {
+      final expected = query?['expectedVersion'];
+      if (expected != null && expected != now['version']) throw stale(now);
+      row = null;
+      return {'ok': true};
+    }
+    final changes = <String, dynamic>{
+      for (final e in (body as Map).entries)
+        if (e.key != 'expectedVersion') snakeToCamel(e.key as String): e.value,
+    };
+    if (body['expectedVersion'] != now['version']) throw stale(now);
+    onSave?.call(changes);
+    saved.add(changes);
+    return {
+      ...row = {...now, ...changes, 'version': (now['version'] as int) + 1},
+    };
+  }
+
+  ApiError stale(Row now) => failure(409, 'STALE_ENTRY', {
+    if (subject is ExpenseSubject) 'current': {...now},
+  });
+
+  void partner(Row changes) =>
+      row = {...row!, ...changes, 'version': (row!['version'] as int) + 1};
+
+  Future<Row?> look() async => subject.rowIn(
+    online
+        ? await engine.reconcileFresh(
+            subject.cacheKey,
+            await send('GET', subject.listPath),
+          )
+        : (await engine.readStale(subject.cacheKey))?.data,
+  );
+
+  Future<void> edit(Row changes) async {
+    final seen = await look();
+    await subject.patch(engine, seen!, changes);
+  }
+
+  Future<void> remove() async => subject.delete(engine, (await look())!);
+
+  Future<void> whileOffline(Future<void> Function() action) async {
+    online = false;
+    await action();
+    online = true;
+  }
+
+  Future<List<ConflictRecord>> conflicts() => store.readConflicts();
+}
