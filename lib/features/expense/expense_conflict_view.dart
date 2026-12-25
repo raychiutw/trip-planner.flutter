@@ -5,43 +5,29 @@ import '../../api/cache/cache_store.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
+import '../offline/conflict_view.dart';
 import 'expense_providers.dart' show kMemberInUseAlternative;
 
 enum LedgerConflictEntity { expense, member, repayment }
 
-class LedgerConflictGroup {
-  const LedgerConflictGroup(this.label, this.mine, this.theirs);
-
-  final String label;
-  final List<String> mine;
-  final List<String> theirs;
-}
-
-class LedgerConflictView {
+/// 分帳衝突的呈現內容，另帶打開編輯修正需要的對象。
+class LedgerConflictView extends ConflictView {
   const LedgerConflictView({
     required this.tripId,
     required this.entity,
     required this.entityId,
-    required this.title,
-    this.theirsLabel = '對方的',
-    this.groups = const [],
-    this.autoMerged,
-    this.summary,
-    this.message,
+    required super.title,
+    super.theirsLabel,
+    super.groups,
+    super.autoMerged,
+    super.summary,
+    super.message,
     this.fixable = false,
-  });
+  }) : super(summaryCaption: '你離線時記的');
 
   final String tripId;
   final LedgerConflictEntity entity;
   final String entityId;
-  final String title;
-
-  /// 「小美的」；查不到最後修改的人時是「對方的」。
-  final String theirsLabel;
-  final List<LedgerConflictGroup> groups;
-  final String? autoMerged;
-  final String? summary;
-  final String? message;
 
   /// 被拒絕的新增或修改可以打開編輯修正。
   final bool fixable;
@@ -223,7 +209,7 @@ LedgerConflictView? describeLedgerConflict(
         title: title,
         theirsLabel: theirsLabel,
         groups: [
-          LedgerConflictGroup('', const [
+          ConflictGroup('', const [
             '刪除這筆',
           ], lines.isEmpty ? const ['保留這筆'] : lines),
         ],
@@ -233,7 +219,6 @@ LedgerConflictView? describeLedgerConflict(
         for (final f in c.conflictFields)
           if (_moneyFields.contains(f)) f,
       ];
-      final merged = c.autoMergedFields;
       return LedgerConflictView(
         tripId: tripId,
         entity: entity,
@@ -242,7 +227,7 @@ LedgerConflictView? describeLedgerConflict(
         theirsLabel: theirsLabel,
         groups: [
           if (money.isNotEmpty)
-            LedgerConflictGroup(
+            ConflictGroup(
               money.length > 1
                   ? '金額與分攤（一起選）'
                   : _fieldLabels[money.first] ?? money.first,
@@ -251,15 +236,15 @@ LedgerConflictView? describeLedgerConflict(
             ),
           for (final f in c.conflictFields)
             if (!money.contains(f))
-              LedgerConflictGroup(
+              ConflictGroup(
                 _fieldLabels[f] ?? f,
                 [value(f, mine[f])],
                 [value(f, theirs[f])],
               ),
         ],
-        autoMerged: merged.isEmpty
-            ? null
-            : '${merged.map((f) => _fieldLabels[f] ?? f).join('、')}只有你改到，會自動合併。',
+        autoMerged: autoMergedMessage(
+          c.autoMergedFields.map((f) => _fieldLabels[f] ?? f),
+        ),
       );
   }
 }

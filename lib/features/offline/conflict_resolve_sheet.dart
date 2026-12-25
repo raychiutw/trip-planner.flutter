@@ -10,8 +10,6 @@ import '../../api/cache/cache_store.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_form_page.dart';
-import '../../models/field_merge.dart';
-import '../../models/note_section.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
 import '../../ui/tp_form.dart';
@@ -24,8 +22,9 @@ import '../expense/expense_members_screen.dart' show showMemberFormSheet;
 import '../expense/expense_providers.dart';
 import '../expense/repayment_form_sheet.dart';
 import '../trip_detail/entry_mutations.dart';
-import '../trip_detail/notes/note_field_spec.dart';
+import '../trip_detail/trip_conflict_view.dart';
 import '../trip_detail/trip_providers.dart';
+import 'conflict_view.dart';
 import 'offline_sync.dart';
 
 enum _ConflictChoice { ours, theirs, discard }
@@ -35,75 +34,6 @@ Future<void> showConflictResolveSheet(BuildContext context, WidgetRef ref) =>
       context,
       builder: (_) => const _ConflictResolveForm(),
     );
-
-String _fieldLabel(ConflictRecord conflict, String field) {
-  if (_noteSection(conflict) case final section?) {
-    return noteSectionSpecs(section)
-            .where((spec) => snakeToCamel(spec.key) == field)
-            .firstOrNull
-            ?.fullName ??
-        field;
-  }
-  switch (field) {
-    case 'title':
-      return '標題';
-    case 'description':
-      return '說明';
-    case 'startTime':
-      return '開始時間';
-    case 'endTime':
-      return '結束時間';
-    default:
-      return field;
-  }
-}
-
-final _stopPath = RegExp(r'^/trips/([^/]+)/entries/(\d+)$');
-
-NoteSection? _noteSection(ConflictRecord conflict) {
-  final name = RegExp(r'/notes/([^/]+)/').firstMatch(conflict.path)?.group(1);
-  return NoteSection.values.where((s) => s.name == name).firstOrNull;
-}
-
-String? _tripRejectionMessage(ConflictRecord conflict) {
-  final target = switch (conflict.type) {
-    'entry.update' => '這個停留點',
-    'note.update' => '這則筆記',
-    _ => null,
-  };
-  if (target == null) return null;
-  return conflict.errorCode == 'DATA_NOT_FOUND'
-      ? '$target已被刪除，這次的修改沒有存進去。'
-      : '伺服器不接受這次修改，沒有存進去。';
-}
-
-String? _changedSummary(ConflictRecord conflict) {
-  final changed = dirtyFields(conflict.base, conflict.ours);
-  if (changed.isEmpty) return null;
-  return [
-    for (final field in changed)
-      '${_fieldLabel(conflict, field)}：${_displayValue(conflict.ours[field])}',
-  ].join('，');
-}
-
-String _conflictTitle(ConflictRecord conflict, String? stopName) {
-  final argTitle = conflict.args['title'];
-  if (argTitle is String && argTitle.isNotEmpty) return argTitle;
-  final oursTitle = conflict.ours['title'];
-  if (oursTitle is String && oursTitle.isNotEmpty) return oursTitle;
-  if (_noteSection(conflict) case final section?) {
-    return noteSectionTitles[section]!;
-  }
-  return conflict.type == 'entry.update'
-      ? stopName ?? '停留點'
-      : '${conflict.type} · ${conflict.path}';
-}
-
-String _displayValue(Object? value) {
-  if (value == null) return '(空)';
-  final text = value.toString();
-  return text.isEmpty ? '(空)' : text;
-}
 
 class _ConflictResolveForm extends ConsumerStatefulWidget {
   const _ConflictResolveForm();
@@ -242,25 +172,17 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
     final secondary = theme.colorScheme.onSurfaceVariant;
     final conflicts = ref.watch(syncConflictRecordsProvider).value ?? const [];
     final currencies = ref.watch(expenseCurrenciesProvider);
-    LedgerConflictView? viewOf(ConflictRecord c) {
-      final tripId = ledgerConflictTripId(c);
-      if (tripId == null) return null;
-      final ledger = ref.watch(expenseLedgerProvider(tripId)).value;
-      return describeLedgerConflict(c, ledger, currencies);
-    }
-
-    String? stopNameOf(ConflictRecord c) {
-      final stop = _stopPath.firstMatch(c.path);
-      if (stop == null || c.args['title'] is String) return null;
-      final entryId = int.parse(stop.group(2)!);
-      final days = ref
-          .watch(tripDaysProvider(Uri.decodeComponent(stop.group(1)!)))
-          .value;
-      final entry = days
-          ?.expand((day) => day.timeline)
-          .where((e) => e.id == entryId)
-          .firstOrNull;
-      return entry?.master?.name ?? entry?.title;
+    ConflictView viewOf(ConflictRecord c) {
+      if (ledgerConflictTripId(c) case final tripId?) {
+        final ledger = ref.watch(expenseLedgerProvider(tripId)).value;
+        final view = describeLedgerConflict(c, ledger, currencies);
+        if (view != null) return view;
+      }
+      final tripId = stopConflictTripId(c);
+      return describeTripConflict(
+        c,
+        tripId == null ? null : ref.watch(tripDaysProvider(tripId)).value,
+      );
     }
 
     final current = {
@@ -316,7 +238,6 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
               key: ValueKey('conflict-card-${conflict.id}'),
               conflict: conflict,
               view: viewOf(conflict),
-              stopName: stopNameOf(conflict),
               choice: current[conflict.id],
               onChoose: (choice) => _choose(conflict, choice),
               onFix: (view) => unawaited(_fix(conflict, view)),
@@ -340,35 +261,31 @@ class _ConflictSection extends StatelessWidget {
     super.key,
     required this.conflict,
     required this.view,
-    required this.stopName,
     required this.choice,
     required this.onChoose,
     required this.onFix,
   });
 
   final ConflictRecord conflict;
-  final LedgerConflictView? view;
-  final String? stopName;
+  final ConflictView view;
   final _ConflictChoice? choice;
   final ValueChanged<_ConflictChoice> onChoose;
   final ValueChanged<LedgerConflictView> onFix;
 
   @override
   Widget build(BuildContext context) {
-    final title = view?.title ?? _conflictTitle(conflict, stopName);
     return conflict.kind == ConflictKind.rejected
-        ? _rejected(title)
-        : _choiceOfTwo(title);
+        ? _rejected()
+        : _choiceOfTwo();
   }
 
-  Widget _rejected(String title) => TpFormSection(
-    title: '$title · 被拒絕、請修正',
-    footer: view == null ? _tripRejectionMessage(conflict) : view?.message,
+  Widget _rejected() => TpFormSection(
+    title: '${view.title} · 被拒絕、請修正',
+    footer: view.message,
     children: [
-      if (view == null ? _changedSummary(conflict) : view?.summary
-          case final summary?)
-        TpFormRow(label: summary, subtitle: view == null ? '你離線時改的' : '你離線時記的'),
-      if (view case final view? when view.fixable)
+      if (view.summary case final summary?)
+        TpFormRow(label: summary, subtitle: view.summaryCaption),
+      if (view case final LedgerConflictView view when view.fixable)
         TpFormRow(
           key: ValueKey('conflict-fix-${conflict.id}'),
           label: '修正…',
@@ -384,26 +301,12 @@ class _ConflictSection extends StatelessWidget {
     ],
   );
 
-  Widget _choiceOfTwo(String title) {
-    final groups =
-        view?.groups ??
-        [
-          for (final field in conflict.conflictFields)
-            LedgerConflictGroup(
-              _fieldLabel(conflict, field),
-              [_displayValue(conflict.ours[field])],
-              [_displayValue(conflict.theirs[field])],
-            ),
-        ];
+  Widget _choiceOfTwo() {
+    final ConflictView(:groups, :theirsLabel, :autoMerged) = view;
     final first = groups.firstOrNull;
-    final theirsLabel = view?.theirsLabel ?? '對方的';
-    final merged = conflict.autoMergedFields;
-    final autoMerged = view == null && merged.isNotEmpty
-        ? '${merged.map((f) => _fieldLabel(conflict, f)).join('、')}只有你改到，會自動合併。'
-        : view?.autoMerged;
     if (conflict.kind == ConflictKind.deleteStale) {
       return TpFormSection(
-        title: '$title · 刪除與修改衝突',
+        title: '${view.title} · 刪除與修改衝突',
         children: [
           _option(_ConflictChoice.ours, '仍要刪除'),
           _option(
@@ -414,7 +317,7 @@ class _ConflictSection extends StatelessWidget {
         ],
       );
     }
-    String? others(List<String> Function(LedgerConflictGroup) side) =>
+    String? others(List<String> Function(ConflictGroup) side) =>
         groups.length < 2
         ? null
         : [
@@ -423,7 +326,7 @@ class _ConflictSection extends StatelessWidget {
     String main(List<String>? lines, String fallback) =>
         lines == null || lines.isEmpty ? fallback : lines.join('，');
     return TpFormSection(
-      title: '$title · ${first?.label ?? '雙方都改到'}',
+      title: '${view.title} · ${first?.label ?? '雙方都改到'}',
       footer: autoMerged,
       children: [
         _option(
