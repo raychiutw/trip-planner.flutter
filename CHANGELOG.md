@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.55.4] - 2026-12-25
+
+### 修正
+
+- 停留點沒有存到時會說明真正原因；沒有權限或停留點已刪除時，不再請人重試（#790）。
+
 ## [0.55.2] - 2026-12-25
 
 ### 修正
