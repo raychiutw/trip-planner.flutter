@@ -9,6 +9,87 @@ import 'package:tripline/models/expense_ledger.dart';
 import 'sync_simulation.dart';
 
 void main() {
+  group('這個分支先前的格式：底含有自己先前輸入的值', () {
+    late SyncSimulation sim;
+    late Row old;
+
+    Map<String, Object?> edit(
+      String id,
+      Row changes,
+      Row base, {
+      int entered = 0,
+    }) => {
+      'id': id,
+      'path': sim.subject.path,
+      'body': {...changes, 'expectedVersion': 1},
+      'type': 'expense.patch',
+      'cacheKey': sim.subject.cacheKey,
+      'args': {'id': 'e1', 'body': changes, 'expectedVersion': 1},
+      'createdAt': '2026-12-0${id}T00:00:00.000',
+      'base': {...old, ...base},
+      'entered': {for (final f in changes.keys) f: entered},
+    };
+
+    Future<void> append(Map<String, Object?> m) => sim.store.appendMutation(
+      QueuedMutation.fromMap({...m, 'method': 'PATCH'}),
+    );
+
+    setUp(() {
+      sim = SyncSimulation(const ExpenseSubject());
+      old = {...sim.subject.original}..remove('id');
+    });
+
+    test('佇列裡改兩次，旅伴改成我第一次輸入的值：先問', () async {
+      await append(edit('1', {'title': 'A'}, {}, entered: 1));
+      await append(edit('2', {'title': 'B'}, {'title': 'A'}, entered: 2));
+      sim.partner({'title': 'A'});
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('title', 'A'));
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.ours['title'], 'B');
+      expect(conflict.theirs['title'], 'A');
+    });
+
+    test('已有衝突又改一次，旅伴改成我第一次輸入的值：先問', () async {
+      await sim.store.appendConflict(
+        ConflictRecord.fromMap({
+          ...edit('1', {'title': 'A'}, {}, entered: 1),
+          'ours': {'title': 'A'},
+          'theirs': {'title': 'C'},
+          'newVersion': 2,
+          'conflictFields': ['title'],
+        }),
+      );
+      await append(edit('2', {'title': 'B'}, {'title': 'A'}, entered: 2));
+      sim
+        ..partner({'title': 'C'})
+        ..partner({'title': 'A'});
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('title', 'A'));
+      expect((await sim.conflicts()).single.ours['title'], 'B');
+    });
+
+    test('只有衝突：選「你的」照樣存好', () async {
+      sim.partner({'title': 'C'});
+      await sim.store.appendConflict(
+        ConflictRecord.fromMap({
+          ...edit('1', {'title': 'A', 'amount': 200}, {}, entered: 1),
+          'ours': {'title': 'A', 'amount': 200},
+          'theirs': {...old, 'title': 'C'},
+          'newVersion': 2,
+          'conflictFields': ['title'],
+        }),
+      );
+      await sim.engine.resolveConflictKeepOurs((await sim.conflicts()).single);
+
+      expect(sim.row, containsPair('title', 'A'));
+      expect(sim.row, containsPair('amount', 200));
+      expect(await sim.conflicts(), isEmpty);
+    });
+  });
+
   group('從 0.55.4 升級：佇列裡的版本是猜的，已有同一筆的衝突', () {
     late SyncSimulation sim;
     late Row old;
