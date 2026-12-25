@@ -2,6 +2,13 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.55.2] - 2026-12-25
+
+### 修正
+
+- 停留點、時間或備註沒有存到時，會說明輸入的內容還在（#788）。
+- 離線同步途中關閉不再出錯（#788）。
+
 ## [0.55.0] - 2026-12-25
 
 ### 移除
