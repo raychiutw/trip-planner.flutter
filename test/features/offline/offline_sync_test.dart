@@ -241,6 +241,34 @@ void main() {
     );
   });
 
+  test('同步還沒回來就關閉：不丟錯誤，也不補跑', () async {
+    for (final fails in [false, true]) {
+      final client = _ControlledApiClient();
+      final response = Completer<FlushResult>();
+      client.responses.add(response);
+      final closing = ProviderContainer(
+        overrides: [
+          cacheStoreProvider.overrideWithValue(cache),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      final controller = closing.read(offlineSyncControllerProvider.notifier);
+      final syncing = controller.sync();
+      await controller.sync();
+
+      closing.dispose();
+      if (fails) {
+        response.completeError(Exception('offline'));
+      } else {
+        response.complete(FlushResult.empty);
+      }
+
+      await expectLater(syncing, completes, reason: '同步失敗：$fails');
+      await Future<void>.delayed(Duration.zero);
+      expect(client.flushCalls, 1);
+    }
+  });
+
   // 衝突真相源改為持久化 conflict store(flushQueue/_tryRebase 寫入,api 層測試覆蓋);
   // 此處驗證 syncConflictRecordsProvider 反應式反映 store 內容與變動。
   test('syncConflictRecordsProvider 反映 conflict store 並反應式更新', () async {
