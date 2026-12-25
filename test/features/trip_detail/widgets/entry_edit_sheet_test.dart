@@ -1058,6 +1058,35 @@ void main() {
     expect(submitButton.onPressed, isNull);
   });
 
+  for (final (status, message) in [
+    (403, '停留點沒有存到，輸入的內容還在。你沒有編輯這趟行程的權限。'),
+    (404, '此停留點已被刪除，無法再儲存；你的修改仍保留。'),
+  ]) {
+    testWidgets('儲存收到 $status：說明真正原因，不請人重試', (tester) async {
+      final repo = _MockTripRepository();
+      when(
+        () => repo.updateEntry(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          expectedVersion: any(named: 'expectedVersion'),
+          description: any(named: 'description'),
+          startTime: any(named: 'startTime'),
+          endTime: any(named: 'endTime'),
+        ),
+      ).thenThrow(ApiError(status: status, code: 'X', message: 'x'));
+
+      await _open(tester, repo, const EntryEditExisting(_entry));
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-edit-desc')),
+        '草稿',
+      );
+      await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(find.textContaining('可以再試一次'), findsNothing);
+    });
+  }
+
   testWidgets('非 STALE_ENTRY 的 409 不會卡在等待 fresh version', (tester) async {
     final repo = _MockTripRepository();
     when(

@@ -65,6 +65,7 @@ class EntryEditSheet extends ConsumerStatefulWidget {
 
 class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
   static const _saveFailed = '停留點沒有存到，輸入的內容還在。可以再試一次。';
+  static const _deletedMessage = '此停留點已被刪除，無法再儲存；你的修改仍保留。';
 
   late final TextEditingController _desc;
   TimeOfDay? _start;
@@ -337,7 +338,11 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
       }
       setState(() {
         _submitting = false;
-        _saveError = _saveFailed;
+        _saveError = switch (error.status) {
+          403 => '停留點沒有存到，輸入的內容還在。你沒有編輯這趟行程的權限。',
+          404 => _deletedMessage,
+          _ => _saveFailed,
+        };
       });
       return false;
     } on Exception {
@@ -471,7 +476,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
       if (refreshError != null)
         TpInlineBanner(
           key: const ValueKey('entry-edit-refresh-error'),
-          message: _deleted ? '此停留點已被刪除，無法再儲存；你的修改仍保留。' : '無法載入最新版本；你的修改仍保留。',
+          message: _deleted ? _deletedMessage : '無法載入最新版本；你的修改仍保留。',
           action: _deleted
               ? null
               : Padding(
