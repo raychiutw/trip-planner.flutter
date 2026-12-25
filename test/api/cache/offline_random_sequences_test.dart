@@ -169,8 +169,9 @@ class _Player {
         for (final mine in {key, _key(f, _last[f])}) {
           (_allowed[mine] ??= {}).add(_key(f, c.theirs[f]));
         }
+        final sawNewer = _enteredAt.containsKey(_key(f, c.theirs[f]));
         if (chosen != c.theirs[f] &&
-            (c.base == null || !c.ours.containsKey(f))) {
+            (c.base == null || !c.ours.containsKey(f) || sawNewer)) {
           _enteredAt[key] = ++_clock;
         }
       }
