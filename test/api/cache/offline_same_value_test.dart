@@ -81,6 +81,29 @@ void main() {
       expect(sim.row, containsPair('currency', 'JPY'));
     });
 
+    test('較晚的輸入和雲端相同而不必送出：刪除待恢復的較舊輸入也不留', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'title': 'B'});
+        await sim.remove();
+      });
+      sim.partner({'title': '旅伴'});
+      await sim.engine.flushQueue();
+      await sim.look();
+      await sim.whileOffline(() => sim.edit({'title': 'A', 'note': '我的'}));
+      sim.partner({'title': 'A'});
+      await sim.whileOffline(
+        () async =>
+            sim.engine.resolveConflictKeepOurs((await sim.conflicts()).single),
+      );
+      await sim.engine.flushQueue();
+
+      final asking = (await sim.conflicts()).single;
+      await sim.engine.resolveConflictMergeTheirs(asking);
+      await sim.engine.flushQueue();
+      expect(sim.row, containsPair('title', 'A'));
+      expect(await sim.conflicts(), isEmpty);
+    });
+
     test('先存好金額再改幣別，旅伴改別欄：不用問', () async {
       await sim.whileOffline(() async {
         await sim.edit({'amount': 200});

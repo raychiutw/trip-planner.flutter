@@ -164,6 +164,16 @@ class SavedEdits {
       (seen.without(same), false),
     ]) {
       for (final q in await queue.after(m)) {
+        if (q.editToRestore case final edit?) {
+          final left = _withoutSettled(
+            edit,
+            settled,
+            orSame: true,
+            wholeGroups: wholeGroups,
+          );
+          await queue.replace(q.copyWith(editToRestore: () => left));
+          continue;
+        }
         final rebase = _registry[q.type]?.rebase;
         if (q.method != 'PATCH' || rebase == null) continue;
         final left = FieldEdit.of(q, rebase).withoutSettledBy(
