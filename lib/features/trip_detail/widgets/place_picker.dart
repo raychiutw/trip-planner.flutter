@@ -36,6 +36,8 @@ const _categoryChips = [
   (PlaceCategory.shopping, '購物'),
 ];
 
+typedef _PlaceQuery = ({String text, String region});
+
 class PlacePickerController extends ChangeNotifier {
   PlacePickerController({
     required PoiRepository Function() pois,
@@ -44,7 +46,9 @@ class PlacePickerController extends ChangeNotifier {
     String? region,
   }) : _pois = pois,
        _favoritesRepository = favorites,
-       _region = _normaliseRegion(region);
+       _region = _normaliseRegion(region) {
+    search.addListener(_searchTextChanged);
+  }
 
   final PoiRepository Function() _pois;
   final FavoritesRepository Function() _favoritesRepository;
@@ -53,11 +57,11 @@ class PlacePickerController extends ChangeNotifier {
   final search = TextEditingController();
   final favoriteSearch = TextEditingController();
 
-  List<PoiSearchResult> _results = const [];
-  bool _searching = false;
-  int _searchRequest = 0;
-  bool _searchedEmpty = false;
-  String? _searchError;
+  final _found = <_PlaceQuery, List<PoiSearchResult>>{};
+  final _pending = <_PlaceQuery>{};
+  _PlaceQuery? _submitted;
+  ({_PlaceQuery query, String message})? _searchFailure;
+  late String _searchText = _query.text;
   final _selectedPois = <String, PoiSearchResult>{};
   final _typeOverrides = <String, String>{};
   List<PoiFavorite> _favorites = const [];
@@ -75,6 +79,22 @@ class PlacePickerController extends ChangeNotifier {
   List<PoiFavorite> get selectedFavorites => _favorites
       .where((favorite) => _selectedFavoriteIds.contains(favorite.id))
       .toList(growable: false);
+
+  _PlaceQuery get _query => (text: search.text.trim(), region: _region);
+
+  bool get _canSearch => _query.text.length >= 2;
+
+  List<PoiSearchResult> get _results => _found[_shown] ?? const [];
+
+  _PlaceQuery? get _shown => _submitted == _query ? _submitted : null;
+
+  bool get _searching => _pending.contains(_shown);
+
+  String? get _searchError => _shown != null && _searchFailure?.query == _shown
+      ? _searchFailure!.message
+      : null;
+
+  bool get _searchedEmpty => _found[_shown]?.isEmpty ?? false;
 
   int get selectedCount => _selectedPois.length + _selectedFavoriteIds.length;
 
@@ -101,8 +121,14 @@ class PlacePickerController extends ChangeNotifier {
   void _setRegion(String region) {
     if (region == _region) return;
     _region = region;
-    _results = const [];
-    unawaited(searchPois());
+    if (_found.containsKey(_query)) _submitted = _query;
+    notifyListeners();
+  }
+
+  void _searchTextChanged() {
+    if (_query.text == _searchText) return;
+    _searchText = _query.text;
+    notifyListeners();
   }
 
   void _setCategory(PlaceCategory category) {
@@ -138,33 +164,29 @@ class PlacePickerController extends ChangeNotifier {
   }
 
   Future<void> searchPois() async {
-    final q = search.text.trim();
-    final request = ++_searchRequest;
-    _searchError = null;
-    _searchedEmpty = false;
-    if (q.length < 2) {
-      _results = const [];
-      _searching = false;
+    if (!_canSearch) return;
+    final query = _query;
+    _submitted = query;
+    _searchFailure = null;
+    if (_found.containsKey(query) || !_pending.add(query)) {
       notifyListeners();
       return;
     }
-    _searching = true;
     notifyListeners();
     try {
-      final results = await _pois().searchPois(
-        q: q,
+      _found[query] = await _pois().searchPois(
+        q: query.text,
         limit: 20,
-        region: _region == kAllRegions ? null : _region,
+        region: query.region == kAllRegions ? null : query.region,
       );
-      if (_disposed || request != _searchRequest) return;
-      _results = results;
-      _searchedEmpty = results.isEmpty;
     } on Exception catch (error) {
-      if (_disposed || request != _searchRequest) return;
-      _searchError = mapsQuotaMessage(error) ?? '搜尋失敗，請稍後再試';
+      _searchFailure = (
+        query: query,
+        message: mapsQuotaMessage(error) ?? '搜尋失敗，請稍後再試',
+      );
     }
-    _searching = false;
-    notifyListeners();
+    _pending.remove(query);
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> loadFavorites({bool force = false}) async {
@@ -241,8 +263,6 @@ class PlaceSearchList extends StatelessWidget {
             controller: controller.search,
             placeholder: '搜尋地點',
             enabled: enabled,
-            debounce: const Duration(milliseconds: 300),
-            onChanged: (_) => controller.searchPois(),
             onSubmitted: (_) => controller.searchPois(),
           ),
           if (controller._searching) ...[
@@ -264,10 +284,14 @@ class PlaceSearchList extends StatelessWidget {
             )
           else if (controller._searchedEmpty)
             const PlaceListMessage('找不到符合的地點，可以改用「自訂」。')
-          else if (controller._results.isEmpty && !controller._searching)
+          else if (!controller._canSearch)
             PlaceListMessage(
-              controller.single ? '輸入至少 2 個字開始搜尋。' : '輸入至少 2 個字開始搜尋，可以一次選好幾個。',
+              controller.single
+                  ? '輸入至少 2 個字，再按「搜尋」。'
+                  : '輸入至少 2 個字，再按「搜尋」。可以一次選好幾個。',
             )
+          else if (controller._shown == null)
+            _submitButton()
           else if (visible.isEmpty && !controller._searching)
             const PlaceListMessage('沒有符合分類的搜尋結果'),
           if (visible.isNotEmpty)
@@ -286,6 +310,23 @@ class PlaceSearchList extends StatelessWidget {
       );
     },
   );
+
+  Widget _submitButton() {
+    final query = controller._query;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: TpSpacing.s4),
+      child: TextButton(
+        key: const ValueKey('place-search-submit'),
+        onPressed: enabled ? controller.searchPois : null,
+        child: Text(
+          query.region == kAllRegions
+              ? '搜尋「${query.text}」'
+              : '在「${query.region}」搜尋「${query.text}」',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
 
   Widget _poiRow(PoiSearchResult poi) {
     final selected = controller._selectedPois.containsKey(poi.placeId);

@@ -392,7 +392,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '沖繩',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.pump();
@@ -749,7 +749,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '水族館',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
     expect(find.text('地圖查詢暫停中，請稍後再試'), findsOneWidget);
@@ -818,7 +818,7 @@ void main() {
       '水族館',
     );
     expect(find.byKey(const ValueKey('entry-add-search-submit')), findsNothing);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('entry-add-poi-p1')), findsOneWidget);
     expect(
@@ -843,7 +843,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '水族館',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.pump();
@@ -854,7 +854,7 @@ void main() {
 
     verify(
       () => poiRepo.searchPois(q: '水族館', limit: 20, region: null),
-    ).called(2);
+    ).called(1);
     verify(() => poiRepo.resolvePlace('p1')).called(1);
     verify(
       () => repo.addEntryToDay(
@@ -921,7 +921,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '水族館',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.pump();
@@ -1001,7 +1001,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '沖繩',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p2')));
@@ -1112,7 +1112,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '沖繩',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p2')));
@@ -1191,7 +1191,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '沖繩',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p2')));
@@ -1210,7 +1210,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('搜尋後切換地區：清掉舊結果並用新地區重查，已選的留著', (tester) async {
+  testWidgets('打字與換地區都不自動查詢，按「搜尋」才查；查過的不重查，已選的留著', (tester) async {
     final poiRepo = _MockPoiRepository();
     PoiSearchResult poi(String id, String name) => PoiSearchResult(
       placeId: id,
@@ -1246,8 +1246,30 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '咖啡',
     );
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 1));
+    void expectSearches(int count) => expect(
+      verify(
+        () => poiRepo.searchPois(
+          q: captureAny(named: 'q'),
+          limit: any(named: 'limit'),
+          region: any(named: 'region'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).callCount,
+      count,
+    );
+    verifyNever(
+      () => poiRepo.searchPois(
+        q: any(named: 'q'),
+        limit: any(named: 'limit'),
+        region: any(named: 'region'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    );
+    expect(find.text('在「沖繩」搜尋「咖啡」'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
+    expectSearches(1);
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-a')));
     await tester.pumpAndSettle();
     expect(find.text('沖繩茶館'), findsOneWidget);
@@ -1257,14 +1279,32 @@ void main() {
     await tester.tap(find.text('東京'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('沖繩茶館'), findsNothing, reason: '查詢中不留舊地區的結果');
+    expect(find.text('沖繩茶館'), findsNothing, reason: '不把舊地區的結果當成新地區的');
     expect(find.text('沖繩咖啡'), findsOneWidget, reason: '已選的地點不會不見');
     expect(find.text('其他已選的地點'), findsOneWidget);
 
+    await tester.tap(find.text('在「東京」搜尋「咖啡」'));
+    await tester.pump();
+    expect(find.text('在「東京」搜尋「咖啡」'), findsNothing);
+    expectSearches(1);
     tokyo.complete([poi('c', '東京咖啡')]);
     await tester.pumpAndSettle();
     expect(find.text('東京咖啡'), findsOneWidget);
     expect(find.text('沖繩茶館'), findsNothing);
+
+    await tester.tap(find.byTooltip('切換搜尋地區'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('沖繩'));
+    await tester.pumpAndSettle();
+    expect(find.text('沖繩茶館'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('entry-add-search-field')),
+      '咖啡廳',
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('沖繩茶館'), findsNothing);
+    expect(find.text('在「沖繩」搜尋「咖啡廳」'), findsOneWidget);
+    verifyNoMoreInteractions(poiRepo);
   });
 
   testWidgets('新增停留點地區選單標示目前選取並更新查詢', (tester) async {
@@ -1333,7 +1373,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '水族館',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
     verify(
@@ -1369,7 +1409,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '水族館',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
     verify(
@@ -1429,7 +1469,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '沖繩',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
     expect(find.text('牧志市場'), findsOneWidget);
@@ -1509,7 +1549,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '市場',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('entry-add-poi-p1')));
     await tester.pumpAndSettle();
@@ -1585,7 +1625,7 @@ void main() {
       find.byKey(const ValueKey('entry-add-search-field')),
       '市場',
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     final card = find.byKey(const ValueKey('entry-add-poi-p1'));
     await tester.tap(card);
@@ -2120,7 +2160,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final q in ['首里', '那霸']) {
       await _enter(tester, 'entry-add-search-field', q);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('entry-add-poi-$q')));
       await tester.pump();
@@ -2206,7 +2246,7 @@ void main() {
 
     Future<void> pickPlaces(WidgetTester tester) async {
       await _enter(tester, 'entry-add-search-field', '水族館');
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       await tester.tap(find.text('美麗海水族館'));
       await tester.pump();
