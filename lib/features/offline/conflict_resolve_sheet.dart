@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/cache/cache_store.dart';
+import '../../api/cache/flush_policy.dart' show autoMergedFields;
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_form_page.dart';
@@ -116,16 +117,25 @@ class _ConflictResolveForm extends ConsumerStatefulWidget {
 }
 
 class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
-  final Map<String, _ConflictChoice> _choices = {};
+  final Map<String, ({ConflictRecord seen, _ConflictChoice choice})> _choices =
+      {};
   bool _busy = false;
   bool _failed = false;
 
-  void _choose(String id, _ConflictChoice choice) => setState(() {
+  List<ConflictRecord> get _records =>
+      ref.read(syncConflictRecordsProvider).value ?? const [];
+
+  bool _isCurrent(ConflictRecord seen, List<ConflictRecord> records) =>
+      records.any((c) => c.id == seen.id && c.sameContent(seen));
+
+  void _choose(ConflictRecord conflict, _ConflictChoice choice) => setState(() {
     _failed = false;
-    if (_choices[id] == choice) {
-      _choices.remove(id);
+    final records = _records;
+    _choices.removeWhere((_, pick) => !_isCurrent(pick.seen, records));
+    if (_choices[conflict.id]?.choice == choice) {
+      _choices.remove(conflict.id);
     } else {
-      _choices[id] = choice;
+      _choices[conflict.id] = (seen: conflict, choice: choice);
     }
   });
 
@@ -139,20 +149,18 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
       _failed = false;
     });
     final client = ref.read(apiClientProvider);
-    final conflicts = ref.read(syncConflictRecordsProvider).value ?? const [];
     try {
-      for (final conflict in conflicts) {
-        switch (_choices[conflict.id]) {
-          case _ConflictChoice.ours:
-            await client.resolveConflictKeepOurs(conflict);
-          case _ConflictChoice.theirs
-              when ledgerConflictTripId(conflict) != null:
-            await client.resolveConflictMergeTheirs(conflict);
-          case _ConflictChoice.theirs || _ConflictChoice.discard:
-            await client.resolveConflictKeepTheirs(conflict);
-          case null:
-            continue;
-        }
+      for (final (:seen, :choice) in [..._choices.values]) {
+        final applied = switch (choice) {
+          _ConflictChoice.ours => await client.resolveConflictKeepOurs(seen),
+          _ConflictChoice.theirs => await client.resolveConflictMergeTheirs(
+            seen,
+          ),
+          _ConflictChoice.discard => await client.resolveConflictKeepTheirs(
+            seen,
+          ),
+        };
+        if (applied) _choices.remove(seen.id);
       }
     } on Exception {
       if (!mounted) return;
@@ -167,10 +175,8 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
     if (!mounted) return;
     invalidateTripFamilies(ref);
     ref.invalidate(expenseLedgerProvider);
-    setState(() {
-      _busy = false;
-      _choices.clear();
-    });
+    setState(() => _busy = false);
+    if (_choices.isNotEmpty) return;
     await WidgetsBinding.instance.endOfFrame;
     if (mounted) await closeAppRouteOrSheet(context);
   }
@@ -184,7 +190,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
     };
     final correction = (id: view.entityId, body: body);
     Future<void> resolved() async {
-      await ref.read(apiClientProvider).resolveConflictKeepTheirs(conflict);
+      await ref.read(apiClientProvider).resolveConflictFixed(conflict);
       if (mounted) setState(() => _choices.remove(conflict.id));
     }
 
@@ -251,7 +257,12 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
       return entry?.master?.name ?? entry?.title;
     }
 
-    final picked = conflicts.where((c) => _choices.containsKey(c.id)).length;
+    final current = {
+      for (final pick in _choices.values)
+        if (_isCurrent(pick.seen, conflicts)) pick.seen.id: pick.choice,
+    };
+    final picked = current.length;
+    final outdated = !_busy && !_failed && picked < _choices.length;
     return AppFormPage.autoSave(
       title: '同步衝突',
       doneKey: const ValueKey('conflict-apply'),
@@ -263,6 +274,11 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
           const Padding(
             padding: EdgeInsets.only(bottom: TpSpacing.s4),
             child: TpInlineBanner(message: '有變更沒處理成功，請再試一次。'),
+          ),
+        if (outdated)
+          const Padding(
+            padding: EdgeInsets.only(bottom: TpSpacing.s4),
+            child: TpInlineBanner(message: '內容剛有更新，請重新選擇。'),
           ),
         if (conflicts.isEmpty)
           const TpStateView(
@@ -290,8 +306,8 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
               conflict: conflict,
               view: viewOf(conflict),
               stopName: stopNameOf(conflict),
-              choice: _choices[conflict.id],
-              onChoose: (choice) => _choose(conflict.id, choice),
+              choice: current[conflict.id],
+              onChoose: (choice) => _choose(conflict, choice),
               onFix: (view) => unawaited(_fix(conflict, view)),
             ),
           Semantics(
@@ -370,7 +386,10 @@ class _ConflictSection extends StatelessWidget {
         ];
     final first = groups.firstOrNull;
     final theirsLabel = view?.theirsLabel ?? '對方的';
-    final autoMerged = view?.autoMerged;
+    final merged = autoMergedFields(conflict);
+    final autoMerged = view == null && merged.isNotEmpty
+        ? '${merged.map((f) => _fieldLabel(conflict, f)).join('、')}只有你改到，會自動合併。'
+        : view?.autoMerged;
     if (conflict.kind == ConflictKind.deleteStale) {
       return TpFormSection(
         title: '$title · 刪除與修改衝突',

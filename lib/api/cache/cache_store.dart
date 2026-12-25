@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'cache_keys.dart';
 
@@ -151,6 +152,17 @@ class ConflictRecord {
 
   ConflictRecord withUndone(QueuedMutation? undone) =>
       ConflictRecord.fromMap({...toMap(), 'undone': undone?.toMap()});
+
+  bool sameContent(ConflictRecord other) => _content == other._content;
+
+  String get _content => jsonEncode([
+    kind.name,
+    method,
+    body is Map ? {...body as Map, 'expectedVersion': null} : body,
+    ours,
+    {...theirs, 'version': null},
+    undone?.args,
+  ]);
 
   Map<String, Object?> toMap() => {
     'id': id,

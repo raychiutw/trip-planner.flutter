@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import '../../helpers/semantics_flags.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -41,6 +44,21 @@ class _OfflineClient extends ApiClient {
         requestOptions: RequestOptions(path: c.path),
         type: DioExceptionType.connectionError,
       );
+}
+
+class _NoNetwork implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) => throw DioException(
+    requestOptions: options,
+    type: DioExceptionType.connectionError,
+  );
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _MockExpenseRepo extends Mock implements ExpenseRepository {}
@@ -179,6 +197,7 @@ void main() {
             {'memberId': 'm-b'},
           ],
           'title': '拉麵',
+          'date': '2027-03-12',
           'version': 2,
           'updatedBy': 'u-b',
         },
@@ -200,6 +219,7 @@ void main() {
       WidgetTester tester,
       ConflictRecord conflict, {
       ApiClient Function(CacheStore cache)? client,
+      Stream<ExpenseLedger>? ledgers,
     }) async {
       tester.view.physicalSize = const Size(390, 844) * 3;
       tester.view.devicePixelRatio = 3;
@@ -208,7 +228,9 @@ void main() {
       await cache.appendConflict(conflict);
       repo = _MockExpenseRepo();
       submitted = [];
-      when(() => repo.watchLedger('t')).thenAnswer((_) => Stream.value(ledger));
+      when(
+        () => repo.watchLedger('t'),
+      ).thenAnswer((_) => ledgers ?? Stream.value(ledger));
       when(() => repo.submit(any(), any())).thenAnswer((inv) async {
         submitted.add(inv.positionalArguments[1] as LedgerOp);
       });
@@ -351,6 +373,166 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('conflict-card-s2')), findsNothing);
       expect(await cache.readConflicts(), hasLength(1));
+    });
+
+    ConflictRecord stopConflict({
+      Map<String, dynamic> ours = const {
+        'description': '我的說明',
+        'startTime': '10:00',
+      },
+      Map<String, dynamic> theirs = const {
+        'description': '對方的說明',
+        'startTime': '09:00',
+      },
+    }) => ConflictRecord(
+      id: 'n1',
+      type: 'entry.update',
+      path: '/trips/t/entries/7',
+      body: {
+        'description': ours['description'],
+        'start_time': ours['startTime'],
+        'expectedVersion': 1,
+      },
+      args: {'entryId': 7, ...ours},
+      cacheKey: cacheKeyFor('GET', '/trips/t/days', const {'all': '1'}),
+      ours: ours,
+      theirs: theirs,
+      base: const {'description': '原本', 'startTime': '09:00'},
+      newVersion: 2,
+      conflictFields: const ['description'],
+      createdAt: 't',
+    );
+
+    testWidgets('停留點選「對方的」：說明用對方的，只有我改到的時間照樣送出', (tester) async {
+      await open(
+        tester,
+        stopConflict(),
+        client: (cache) => ApiClient(
+          cacheStore: cache,
+          dio: Dio()..httpClientAdapter = _NoNetwork(),
+        ),
+      );
+
+      expect(inCard('n1', '首里城 · 說明'), findsOneWidget);
+      expect(inCard('n1', '開始時間只有你改到，會自動合併。'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('conflict-keep-theirs-n1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+      await tester.pumpAndSettle();
+
+      expect(await cache.readConflicts(), isEmpty);
+      expect((await cache.readQueue()).single.body, {
+        'start_time': '10:00',
+        'expectedVersion': 2,
+      });
+    });
+
+    testWidgets('選好後內容被背景同步換掉：取消選擇並請使用者重選，不套用到沒看過的內容', (tester) async {
+      await open(tester, stopConflict());
+      await tester.tap(find.byKey(const ValueKey('conflict-keep-ours-n1')));
+      await tester.pump();
+      expect(find.text('已選 1 / 1 筆'), findsOneWidget);
+
+      await cache.replaceConflict(
+        'n1',
+        stopConflict(
+          theirs: const {'description': '對方又改了', 'startTime': '09:00'},
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('內容剛有更新，請重新選擇。'), findsOneWidget);
+      expect(find.text('已選 0 / 1 筆'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+      await tester.pumpAndSettle();
+      expect(
+        (await cache.readConflicts()).single.theirs['description'],
+        '對方又改了',
+      );
+      expect(await cache.readQueue(), isEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('conflict-keep-ours-n1')));
+      await tester.pumpAndSettle();
+      expect(find.text('內容剛有更新，請重新選擇。'), findsNothing);
+      expect(find.text('已選 1 / 1 筆'), findsOneWidget);
+    });
+
+    ConflictRecord rejectedTitle() => ConflictRecord(
+      id: 'r2',
+      kind: ConflictKind.rejected,
+      errorCode: 'DATA_VALIDATION',
+      type: 'expense.patch',
+      path: '/trips/t/expenses/e-1',
+      body: const {'title': '一蘭', 'expectedVersion': 2},
+      args: const {
+        'id': 'e-1',
+        'body': {'title': '一蘭'},
+        'expectedVersion': 2,
+      },
+      cacheKey: ledgerKey,
+      ours: const {'title': '一蘭'},
+      theirs: const {},
+      base: const {'title': '拉麵'},
+      newVersion: null,
+      conflictFields: const [],
+      createdAt: 't',
+    );
+
+    testWidgets('修正到一半紀錄消失：打好的字還在，照樣可以儲存', (tester) async {
+      await open(tester, rejectedTitle());
+      await tester.tap(find.byKey(const ValueKey('conflict-fix-r2')));
+      await tester.pumpAndSettle();
+      final title = find.byKey(const ValueKey('expense-title-field'));
+      await tester.enterText(title, '一蘭本店');
+
+      await cache.removeConflict('r2');
+      await tester.pumpAndSettle();
+
+      expect(find.text('一蘭本店'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+      expect(submitted.single.body, {'title': '一蘭本店'});
+    });
+
+    testWidgets('修正到一半旅伴又改了：帶打開時看到的版本送出，由伺服器擋下', (tester) async {
+      final ledgers = StreamController<ExpenseLedger>();
+      addTearDown(ledgers.close);
+      ledgers.add(ledger);
+      await open(tester, rejectedTitle(), ledgers: ledgers.stream);
+      await tester.tap(find.byKey(const ValueKey('conflict-fix-r2')));
+      await tester.pumpAndSettle();
+
+      final json = {
+        'tripId': 't',
+        'canWrite': true,
+        'members': const [
+          {'id': 'm-a', 'name': '阿明'},
+          {'id': 'm-b', 'name': '小美', 'userId': 'u-b'},
+        ],
+        'expenses': const [
+          {
+            'id': 'e-1',
+            'currency': 'JPY',
+            'amount': 9999,
+            'payerId': 'm-a',
+            'splitMethod': 'equal',
+            'splits': [
+              {'memberId': 'm-a'},
+              {'memberId': 'm-b'},
+            ],
+            'title': '旅伴改的',
+            'version': 3,
+          },
+        ],
+      };
+      ledgers.add(ExpenseLedger.fromJson(json));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.expectedVersion, 2);
+      expect(op.body, {'title': '一蘭'});
     });
 
     testWidgets('被拒絕、請修正：說明原因，「修正…」打開編輯，送出後移除這筆衝突', (tester) async {

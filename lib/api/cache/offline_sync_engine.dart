@@ -6,7 +6,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 
 import '../api_error.dart';
@@ -1034,7 +1033,7 @@ class OfflineSyncEngine {
       )).where((c) => c.id == seen.id).firstOrNull;
       if (now == null) return;
       final rebase = _registry[now.type]?.rebase;
-      if (rebase == null || _contentOf(now) == _contentOf(seen)) {
+      if (rebase == null || now.sameContent(seen)) {
         return _store.removeConflict(now.id);
       }
       final fixed = FieldEdit.ofConflict(seen);
@@ -1063,7 +1062,7 @@ class OfflineSyncEngine {
       final now = (await _conflictsAt(
         seen.path,
       )).where((c) => c.id == seen.id).firstOrNull;
-      if (now == null || _contentOf(now) != _contentOf(seen)) return false;
+      if (now == null || !now.sameContent(seen)) return false;
       if (choose(now) case final chosen?) {
         await _store.appendMutation(
           QueuedMutation.fromMap({...chosen.toMap(), 'id': _newId()}),
@@ -1073,18 +1072,14 @@ class OfflineSyncEngine {
       await _store.removeConflict(now.id);
       return true;
     });
-    if (queued) await flushQueue();
+    if (!queued) return applied;
+    try {
+      await flushQueue();
+    } on Exception {
+      _queueFlushRequests.add(null);
+    }
     return applied;
   }
-
-  static String _contentOf(ConflictRecord c) => jsonEncode([
-    c.kind.name,
-    c.method,
-    c.body is Map ? {...c.body as Map, 'expectedVersion': null} : c.body,
-    c.ours,
-    {...c.theirs, 'version': null},
-    c.undone?.args,
-  ]);
 
   /// ConflictRecord → QueuedMutation(重新 rebase / 入佇列用)。
   /// base 沿用原始離線 base,讓重新 rebase 的 dirty 判斷正確(只比對/重送使用者
