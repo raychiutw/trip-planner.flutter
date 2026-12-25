@@ -1681,7 +1681,7 @@ void main() {
     },
   );
 
-  test('updateEntryPoi：PATCH /pois/:poiId 只送有值欄位（無 OCC）', () async {
+  test('updateEntryPoi：PATCH /pois/:poiId 只送有值欄位', () async {
     dioAdapter.onPatch(
       '/trips/okinawa/entries/11/pois/501',
       (server) => server.reply(200, {'entryId': 11, 'poiId': 501}),
@@ -1697,6 +1697,26 @@ void main() {
         poiType: 'restaurant',
       ),
       completes,
+    );
+  });
+
+  test('updateEntryPoi：帶看過的版本，回傳存好後的版本', () async {
+    dioAdapter.onPatch(
+      '/trips/okinawa/entries/11/pois/501',
+      (server) =>
+          server.reply(200, {'entryId': 11, 'poiId': 501, 'version': 4}),
+      data: {'note': '記得訂位', 'expectedVersion': 3},
+    );
+
+    await expectLater(
+      tripRepository.updateEntryPoi(
+        tripId: 'okinawa',
+        entryId: 11,
+        poiId: 501,
+        note: '記得訂位',
+        expectedVersion: 3,
+      ),
+      completion(4),
     );
   });
 

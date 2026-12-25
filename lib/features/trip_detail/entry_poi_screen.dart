@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/api_error.dart';
 import '../../api/providers.dart';
+import '../../api/trip_repository.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
 import '../../app/app_form_page.dart';
@@ -14,6 +15,7 @@ import '../../app/app_loading_skeleton.dart';
 import '../../app/irreversible_action.dart';
 import '../../models/day.dart';
 import '../../models/entry.dart';
+import '../../models/field_merge.dart';
 import '../../models/poi_type.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
@@ -26,6 +28,7 @@ import '../../ui/tp_picker_field.dart';
 import 'entry_mutations.dart';
 import 'entry_place_picker_screen.dart';
 import 'trip_providers.dart';
+import 'widgets/keep_my_version_confirm.dart';
 import 'widgets/note_link_text.dart';
 
 enum _AlternateAction { edit, moveUp, moveDown, remove }
@@ -385,24 +388,88 @@ class EntryPoiScreen extends ConsumerWidget {
     context,
     (_) => _PoiInfoPage(
       poi: poi,
-      onSubmit: (result) => _run(
+      onSubmit: (formContext, result) => _run(
         context,
         ref,
-        () => ref
-            .read(tripRepositoryProvider)
-            .updateEntryPoi(
-              tripId: tripId,
-              entryId: entryId,
-              poiId: poi.poiId,
-              note: result.note,
-              poiType: result.type,
-              reservation: result.reservation,
-            ),
+        () => _savePoiInfo(
+          formContext,
+          ref.read(tripRepositoryProvider),
+          poi,
+          result,
+        ),
         success: '已儲存',
         showFailure: false,
       ),
     ),
   );
+
+  /// 帶看過的版本送出；旅伴改過時合併，改到同一項先問。
+  Future<void> _savePoiInfo(
+    BuildContext context,
+    TripRepository repository,
+    EntryPoiInfo seen,
+    _PoiInfoValue mine,
+  ) async {
+    Future<void> send(Map<String, dynamic> fields, int? version) =>
+        repository.updateEntryPoi(
+          tripId: tripId,
+          entryId: entryId,
+          poiId: seen.poiId,
+          note: fields['note'] as String,
+          poiType: fields['type'] as String,
+          reservation: fields['reservation'] as String,
+          expectedVersion: version,
+        );
+    final ours = {
+      'note': mine.note,
+      'type': mine.type,
+      'reservation': mine.reservation,
+    };
+    try {
+      await send(ours, seen.version);
+    } on ApiError catch (error) {
+      if (error.status != 409 || error.code != 'STALE_ENTRY') rethrow;
+      final entry = await repository.fetchEntry(
+        tripId: tripId,
+        entryId: entryId,
+      );
+      final latest = [
+        ?entry.master,
+        ...entry.alternates,
+      ].where((poi) => poi.poiId == seen.poiId).firstOrNull;
+      if (latest == null) rethrow;
+      final theirs = _poiInfoFields(latest);
+      final (mine: changes, :clashes) = reapplyFields(
+        base: _poiInfoFields(seen),
+        ours: ours,
+        current: theirs,
+      );
+      if (clashes.isNotEmpty) {
+        if (!context.mounted) rethrow;
+        final keep = await confirmKeepMyVersion(
+          context,
+          what: [
+            for (final MapEntry(:key, :value) in _poiInfoLabels.entries)
+              if (clashes.contains(key)) value,
+          ].join('、'),
+        );
+        if (!keep) rethrow;
+      }
+      await send({...theirs, ...changes}, latest.version);
+    }
+  }
+
+  static const _poiInfoLabels = {
+    'type': '分類',
+    'reservation': '訂位資訊',
+    'note': '備註',
+  };
+
+  static Map<String, dynamic> _poiInfoFields(EntryPoiInfo poi) => {
+    'note': poi.note?.trim() ?? '',
+    'type': poi.type ?? 'attraction',
+    'reservation': poi.reservation?.trim() ?? '',
+  };
 
   Future<void> _moveAlternate(
     BuildContext context,
@@ -584,7 +651,7 @@ class _PoiInfoPage extends StatefulWidget {
   const _PoiInfoPage({required this.poi, required this.onSubmit});
 
   final EntryPoiInfo poi;
-  final Future<bool> Function(_PoiInfoValue) onSubmit;
+  final Future<bool> Function(BuildContext, _PoiInfoValue) onSubmit;
 
   @override
   State<_PoiInfoPage> createState() => _PoiInfoPageState();
@@ -626,7 +693,7 @@ class _PoiInfoPageState extends State<_PoiInfoPage> {
       _submitting = true;
       _error = null;
     });
-    final saved = await widget.onSubmit((
+    final saved = await widget.onSubmit(context, (
       note: _note.text.trim(),
       type: _type,
       reservation: _reservation.text.trim(),

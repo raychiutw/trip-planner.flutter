@@ -897,19 +897,27 @@ class TripRepository {
     );
   }
 
-  /// PATCH /trips/:id/entries/:eid/pois/:poiId（per-POI 備註/分類/訂位;LWW 無 OCC）。
-  Future<void> updateEntryPoi({
+  /// PATCH /trips/:id/entries/:eid/pois/:poiId（per-POI 備註/分類/訂位;OCC 為該地點自己的 version）。
+  /// 回傳存好後的版本。
+  Future<int?> updateEntryPoi({
     required String tripId,
     required int entryId,
     required int poiId,
     String? note,
     String? poiType,
     String? reservation,
-  }) {
-    return _client.patch(
+    int? expectedVersion,
+  }) async {
+    final body = await _client.patch(
       '/trips/${Uri.encodeComponent(tripId)}/entries/$entryId/pois/$poiId',
-      body: {'note': ?note, 'poi_type': ?poiType, 'reservation': ?reservation},
+      body: {
+        'note': ?note,
+        'poi_type': ?poiType,
+        'reservation': ?reservation,
+        'expectedVersion': ?expectedVersion,
+      },
     );
+    return body is Map ? (body['version'] as num?)?.toInt() : null;
   }
 
   /// GET /share/:token（公開分享頁,不需登入）。

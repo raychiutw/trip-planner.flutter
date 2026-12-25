@@ -52,6 +52,7 @@ class EntryPoiInfo {
     this.reservationUrl,
     this.description,
     this.sortOrder,
+    this.version,
   });
 
   final int poiId;
@@ -71,7 +72,10 @@ class EntryPoiInfo {
   final String? description;
   final int? sortOrder;
 
-  EntryPoiInfo withNote(String? note) => EntryPoiInfo(
+  /// 這個停留點下該地點的版本，和停留點的版本各自計算。
+  final int? version;
+
+  EntryPoiInfo withNote(String? note, {int? version}) => EntryPoiInfo(
     poiId: poiId,
     name: name,
     lat: lat,
@@ -86,6 +90,7 @@ class EntryPoiInfo {
     reservationUrl: reservationUrl,
     description: description,
     sortOrder: sortOrder,
+    version: version ?? this.version,
   );
 
   factory EntryPoiInfo.fromJson(Map<String, dynamic> json) {
@@ -104,6 +109,7 @@ class EntryPoiInfo {
       reservationUrl: json['reservationUrl'] as String?,
       description: json['description'] as String?,
       sortOrder: (json['sortOrder'] as num?)?.toInt(),
+      version: (json['version'] as num?)?.toInt(),
     );
   }
 }
@@ -160,12 +166,30 @@ class TimelineEntry {
   );
 
   /// 只換正選景點的備註；沒有正選時原樣回傳。
-  TimelineEntry withMasterNote(String? note) => _with(
+  TimelineEntry withMasterNote(String? note, {int? version}) => _with(
     time: time,
     startTime: startTime,
     endTime: endTime,
-    master: master?.withNote(note),
+    master: master?.withNote(note, version: version),
   );
+
+  /// 時間或正選景點在 [other] 是較新版本的，換成 [other] 的；都沒有就回傳自己。
+  TimelineEntry keepingNewerOf(TimelineEntry other) {
+    final theirs = other.master;
+    final newerMaster =
+        theirs != null &&
+        theirs.poiId == master?.poiId &&
+        (theirs.version ?? 0) > (master?.version ?? 0);
+    final newerTimes = other.version > version;
+    if (!newerMaster && !newerTimes) return this;
+    return _with(
+      time: newerTimes ? other.time : time,
+      startTime: newerTimes ? other.startTime : startTime,
+      endTime: newerTimes ? other.endTime : endTime,
+      version: newerTimes ? other.version : version,
+      master: newerMaster ? theirs : master,
+    );
+  }
 
   TimelineEntry _with({
     required String? time,
