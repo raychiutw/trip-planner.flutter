@@ -213,10 +213,10 @@ class OfflineSyncEngine {
         if (waiting.contains(queued.cacheKey)) continue;
         final generation = _store.generation;
         final m = await _queue.lockedSince(generation, (queue) async {
-          final now = (await queue.mutations())
+          await _unsaved.adoptOlderFormat(queue, queued.path);
+          return (await queue.mutations())
               .where((q) => q.id == queued.id)
               .firstOrNull;
-          return now == null ? null : _unsaved.withKnownVersion(queue, now);
         });
         if (m == null) continue;
         final delivery = await _deliver(m, generation, refetchCache);
@@ -337,7 +337,7 @@ class OfflineSyncEngine {
   /// 衝突解決：用離線版本。選擇先排進佇列再送出，離線或中途關閉都不會遺失；
   /// 紀錄在選擇之後換過內容就不套用並回傳 false。
   Future<bool> resolveConflictKeepOurs(ConflictRecord seen) =>
-      _resolve(seen, keepOurs);
+      _resolve(seen, keepOurs, mine: true);
 
   /// 衝突解決：衝突的欄位採用對方的，只有我改到的欄位照樣送出；刪除衝突則保留
   /// 那筆，刪除前的修改重新送出。
@@ -351,31 +351,35 @@ class OfflineSyncEngine {
   /// 修正後另外存好了：移除看過的內容，之後才併進來的修改留著。
   Future<void> resolveConflictFixed(ConflictRecord seen) =>
       _queue.locked((queue) async {
-        await _unsaved.keepKnownVersions(queue, seen.path);
+        await _unsaved.adoptOlderFormat(queue, seen.path);
         await _saved.corrected(queue, seen);
+        await _cache.forget(seen);
       });
 
   Future<bool> _resolve(
     ConflictRecord seen,
     QueuedMutation? Function(ConflictRecord now, OfflineRebaseSpec? rebase)
-    choose,
-  ) async {
+    choose, {
+    bool mine = false,
+  }) async {
     var queued = false;
     final applied = await _queue.locked((queue) async {
       final now = await queue.current(seen);
       if (now == null || !now.sameContent(seen)) return false;
-      await _unsaved.keepKnownVersions(queue, now.path);
+      await _unsaved.adoptOlderFormat(queue, now.path);
       final chosen = choose(now, _registry[now.type]?.rebase);
+      await queue.removeConflicts([now]);
+      if (mine) await _saved.keptMine(queue, now);
       if (chosen != null) {
         await queue.append(
           chosen.copyWith(
             id: queue.newStamp().id,
-            entered: chosen.entered ?? const {},
+            entered: chosen.method == 'PATCH' ? null : const {},
           ),
         );
         queued = true;
       }
-      await queue.removeConflicts([now]);
+      await _cache.forget(now);
       return true;
     });
     if (!queued) return applied;

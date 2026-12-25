@@ -14,7 +14,6 @@ class FieldEdit {
     required this.base,
     required this.entered,
     this.wire = const {},
-    this.baseFromOwnEdits = const {},
   });
 
   factory FieldEdit._changed({
@@ -24,12 +23,9 @@ class FieldEdit {
     required String createdAt,
     required Object? body,
   }) {
-    final changed = {
-      ...dirtyFields(base, ours),
-      if (base != null && entered != null)
-        for (final f in ours.keys)
-          if (!base.containsKey(f) && entered.containsKey(f)) f,
-    };
+    final changed = entered == null
+        ? dirtyFields(base, ours)
+        : ours.keys.where(entered.containsKey).toList();
     final fallback = DateTime.tryParse(createdAt)?.microsecondsSinceEpoch ?? 0;
     return FieldEdit(
       ours: {for (final f in changed) f: ours[f]},
@@ -65,7 +61,7 @@ class FieldEdit {
   /// 改到的欄位與新值。
   final Map<String, dynamic> ours;
 
-  /// 修改時看到的內容；null 表示不知道。
+  /// 修改時的雲端內容，不含自己還沒送出的修改；null 或缺少的欄位表示不知道。
   final Map<String, dynamic>? base;
 
   /// 各欄位的輸入時間（微秒）。
@@ -74,25 +70,17 @@ class FieldEdit {
   /// 欄位在送出內容裡的名稱。
   final Map<String, String> wire;
 
-  /// [base] 裡其實是自己前一筆待送修改的欄位，不算看過雲端內容。
-  final Set<String> baseFromOwnEdits;
-
   /// 最晚的輸入時間。
   int get latest => entered.values.fold(0, max);
 
   /// 換掉部分內容；沒有輸入時間的欄位記為 0，不會被當成較新的輸入。
-  FieldEdit copyWith({
-    Map<String, dynamic>? ours,
-    Map<String, dynamic>? base,
-    Set<String>? baseFromOwnEdits,
-  }) {
+  FieldEdit copyWith({Map<String, dynamic>? ours, Map<String, dynamic>? base}) {
     final next = ours ?? this.ours;
     return FieldEdit(
       ours: next,
       base: base ?? this.base,
       entered: {for (final f in next.keys) f: entered[f] ?? 0},
       wire: wire,
-      baseFromOwnEdits: baseFromOwnEdits ?? this.baseFromOwnEdits,
     );
   }
 
@@ -109,7 +97,11 @@ class FieldEdit {
       only(ours.keys.where((f) => !fields.contains(f)));
 
   /// 只留和 [base] 不同的欄位。
-  FieldEdit changedOnly() => only(dirtyFields(base, ours));
+  FieldEdit changedOnly() => only(
+    ours.keys.where(
+      (f) => !(base?.containsKey(f) ?? false) || !sameValue(ours[f], base![f]),
+    ),
+  );
 
   /// 以雲端內容 [theirs] 為底，只留還需要送出的欄位。
   FieldEdit ontoCloud(Map<String, dynamic> theirs) =>
@@ -146,58 +138,40 @@ class FieldEdit {
     }.toList();
   }
 
-  /// 去掉已被 [saved] 較新的值取代的欄位；沒有變動時回傳 null。
+  /// 去掉已被 [saved] 較新的值取代的欄位，[groups] 裡整組都較舊時一起去掉；沒有變動時
+  /// 回傳 null。
   FieldEdit? withoutSettledBy(
     FieldEdit saved, {
     Map<String, dynamic>? seen,
     bool orSame = false,
+    List<Set<String>> groups = const [],
   }) {
     final changed = saved.base == null && seen != null
         ? dirtyFields(seen, saved.ours)
         : saved.ours.keys.toSet();
+    bool replaced(Iterable<String> older, String by) =>
+        changed.contains(by) &&
+        older.every(
+          (f) =>
+              entered[f]! < saved.entered[by]! ||
+              orSame && entered[f] == saved.entered[by],
+        );
     final settled = {
       for (final f in ours.keys)
-        if (changed.contains(f) &&
-            (entered[f]! < saved.entered[f]! ||
-                orSame && entered[f] == saved.entered[f]))
+        if (replaced([f], f) ||
+            groups.any(
+              (g) =>
+                  g.contains(f) &&
+                  g.any((by) => replaced(ours.keys.where(g.contains), by)),
+            ))
           f,
     };
-    if (settled.isEmpty) return null;
-    return without(settled).copyWith(
-      base: base == null
-          ? null
-          : {...base!, for (final f in settled) f: saved.ours[f]},
-    );
+    return settled.isEmpty ? null : without(settled).afterSaved(saved);
   }
 
-  /// 前一筆 [rejected] 沒存進去時，把底還原成它之前的內容；沒有變動時回傳 null。
-  FieldEdit? afterRejected(FieldEdit rejected) {
-    final before = rejected.base;
-    final unsaved = {
-      for (final f in baseFromOwnEdits)
-        if (rejected.ours.containsKey(f) &&
-            sameValue(rejected.ours[f], base?[f]))
-          f,
-    };
-    if (before == null || base == null || unsaved.isEmpty) return null;
-    return copyWith(
-      base: {...base!, for (final f in unsaved) f: before[f]},
-      baseFromOwnEdits: baseFromOwnEdits.difference(
-        unsaved.difference(rejected.baseFromOwnEdits),
-      ),
-    ).changedOnly();
-  }
-
-  bool _enteredBefore(
-    FieldEdit other,
-    String field, {
-    required bool listedBefore,
-  }) {
-    final at = entered[field];
-    if (at == null) return false;
-    final later = other.latest;
-    return at < later || at == later && listedBefore;
-  }
+  /// [saved] 已經是雲端的內容；它的欄位改以存好的值為底。
+  FieldEdit afterSaved(FieldEdit saved) =>
+      base == null ? this : copyWith(base: {...base!, ...saved.ours});
 
   Map<String, dynamic> _wireFields() => {
     for (final e in ours.entries) wire[e.key] ?? e.key: e.value,
@@ -231,32 +205,34 @@ class FieldEdit {
   }
 }
 
-/// 標出 [edits] 裡哪些底其實是自己先前輸入的值；以輸入時間為準，與排列順序無關。
-List<FieldEdit> markOwnBases(Iterable<FieldEdit> edits) {
-  final all = edits.toList();
-  return [
-    for (final (i, edit) in all.indexed)
-      edit.copyWith(
-        baseFromOwnEdits: {
-          for (final f in edit.base?.keys ?? const <String>[])
-            if (all.indexed.any(
-              (other) =>
-                  other.$1 != i &&
-                  other.$2._enteredBefore(
-                    edit,
-                    f,
-                    listedBefore: other.$1 < i,
-                  ) &&
-                  sameValue(other.$2.ours[f], edit.base![f]),
-            ))
-              f,
-        },
-      ),
-  ];
+/// 換成雲端內容當底：[base] 裡被 [unsent]（依輸入順序）蓋住的欄位，改用最早那筆的底；
+/// 那筆也不知道時就去掉。
+Map<String, dynamic>? cloudBase(
+  Map<String, dynamic>? base,
+  Iterable<FieldEdit> unsent,
+) {
+  if (base == null) return null;
+  final hidden = <String, FieldEdit>{
+    for (final e in unsent.toList().reversed)
+      for (final f in e.ours.keys) f: e,
+  };
+  return {
+    for (final f in base.keys)
+      if (hidden[f] case final e?) ...{
+        if (e.base?.containsKey(f) ?? false) f: e.base![f],
+      } else
+        f: base[f],
+  };
 }
 
-/// 多次修改合成一次，每欄以最晚輸入的為準。
-FieldEdit combineEdits(Iterable<FieldEdit> edits) {
+/// 多次修改合成一次，每欄的值與底都以最晚輸入的為準；沒改到的欄位，底以改到同一組
+/// [groups] 的為準。改回原值的欄位不必送出；
+/// [asked] 是還沒看過雲端內容的欄位，仍要留著，底視為未知。
+FieldEdit combineEdits(
+  Iterable<FieldEdit> edits, {
+  List<Set<String>> groups = const [],
+  Set<String> asked = const {},
+}) {
   final all = edits.toList();
   final ours = <String, dynamic>{};
   final entered = <String, int>{};
@@ -265,45 +241,40 @@ FieldEdit combineEdits(Iterable<FieldEdit> edits) {
     for (final e in all) ...{...e.ours.keys, ...?e.base?.keys},
   };
   for (final f in fields) {
-    final editing = all.where((e) => e.ours.containsKey(f)).toList();
-    final history = editing.isEmpty ? all : editing;
+    final together = {
+      for (final group in groups)
+        if (group.contains(f)) ...group,
+    };
     int at(FieldEdit e) => e.entered[f] ?? e.latest;
-    final order = List.generate(history.length, (i) => i)
-      ..sort((a, b) {
-        final byTime = at(history[a]).compareTo(at(history[b]));
-        return byTime != 0 ? byTime : a.compareTo(b);
-      });
-    for (final e in order.map((i) => history[i])) {
-      if (e.ours.containsKey(f)) {
-        ours[f] = e.ours[f];
-        entered[f] = e.entered[f]!;
-      }
-      final seen = e.base;
-      if (seen == null && e.ours.containsKey(f)) base.remove(f);
-      if (seen == null || !seen.containsKey(f)) continue;
-      if (!base.containsKey(f) || !e.baseFromOwnEdits.contains(f))
-        base[f] = seen[f];
+    final last =
+        [
+              all.where((e) => e.ours.containsKey(f)),
+              all.where((e) => e.ours.keys.any(together.contains)),
+              all,
+            ]
+            .firstWhere((edits) => edits.isNotEmpty)
+            .reduce((a, b) => at(b) >= at(a) ? b : a);
+    if (last.ours.containsKey(f)) {
+      ours[f] = last.ours[f];
+      entered[f] = last.entered[f]!;
     }
+    if (last.base?.containsKey(f) ?? false) base[f] = last.base![f];
   }
-  final known = all.any((e) => e.base != null) ? base : null;
-  return FieldEdit(
-    ours: {
-      for (final f in ours.keys)
-        if (known == null ||
-            !known.containsKey(f) ||
-            dirtyFields(known, {f: ours[f]}).isNotEmpty)
-          f: ours[f],
-    },
-    base: known,
+  base.removeWhere(
+    (f, value) => asked.contains(f) && sameValue(ours[f], value),
+  );
+  final combined = FieldEdit(
+    ours: ours,
+    base: all.any((e) => e.base != null) ? base : null,
     entered: entered,
     wire: {for (final e in all) ...e.wire},
-  ).copyWith();
+  );
+  return combined.changedOnly();
 }
 
 /// 合成後和雲端衝突的欄位；[asked] 是已經問過、還沒選的欄位。
 List<String> combinedConflicts(
   FieldEdit combined,
-  Iterable<FieldEdit> edits,
   Map<String, dynamic> theirs,
   List<Set<String>> groups, {
   Set<String> asked = const {},
@@ -312,18 +283,6 @@ List<String> combinedConflicts(
   final found = {
     ...combined.conflictsWith(theirs, groups),
     ...asked.where(unsent.contains),
-    for (final e in edits)
-      if (e.base case final base?)
-        ...e
-            .only(e.ours.keys.where((f) => combined.entered[f] == e.entered[f]))
-            .copyWith(
-              base: {
-                ...base,
-                for (final f in e.baseFromOwnEdits)
-                  f: combined.base?[f] ?? theirs[f],
-              },
-            )
-            .conflictsWith(theirs, groups),
   };
   return {
     ...found,

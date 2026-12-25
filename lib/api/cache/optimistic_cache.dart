@@ -2,9 +2,10 @@
 library;
 
 import 'cache_store.dart';
+import 'conflict_merge.dart';
 import 'offline_op.dart';
 import 'offline_queue.dart';
-import 'rebase_merge.dart' show dirtyFields;
+import 'rebase_merge.dart' show dirtyFields, sameValue;
 
 /// 快取與待送修改合成的畫面資料；排入修改時據此記下它的底。
 class OptimisticCache {
@@ -100,7 +101,9 @@ class OptimisticCache {
   }) async {
     final stamp = queue.newStamp();
     final rebase = op.spec.rebase;
-    final base = rebase == null ? null : _seenBase(op, rebase, body, cached);
+    final (shown, :latest) = rebase == null
+        ? (null, latest: false)
+        : _seenBase(op, rebase, body, cached);
     final entered = rebase == null ? 0 : await queue.newInputTime();
     return QueuedMutation(
       id: stamp.id,
@@ -114,17 +117,96 @@ class OptimisticCache {
           ? op.args
           : {...op.args, 'tempId': stamp.tempId},
       createdAt: stamp.at.toIso8601String(),
-      base: base,
+      base: cloudBase(
+        shown,
+        await _unsentAt(queue, path, shown, latest: latest),
+      ),
       entered: rebase == null
           ? const {}
           : {
-              for (final f in dirtyFields(base, rebase.ours(op.args)))
+              for (final f in dirtyFields(shown, rebase.ours(op.args)))
                 f: entered,
             },
     );
   }
 
-  Map<String, dynamic>? _seenBase(
+  /// [shown] 的畫面上蓋住雲端內容的修改，依輸入順序：還在佇列裡的，以及以那一版或更新的
+  /// 版本改、已經進衝突區的。畫面上不是衝突裡的值時：[latest] 的是雲端內容，先前的畫面分不
+  /// 出來，底視為未知。
+  Future<List<FieldEdit>> _unsentAt(
+    LockedQueue queue,
+    String path,
+    Map<String, dynamic>? shown, {
+    required bool latest,
+  }) async {
+    final seen = (shown?['version'] as num?)?.toInt() ?? 0;
+    FieldEdit? edit(QueuedMutation? m) {
+      final rebase = m?.method == 'PATCH' ? _registry[m!.type]?.rebase : null;
+      return rebase == null ? null : FieldEdit.of(m!, rebase);
+    }
+
+    FieldEdit asked(FieldEdit edit) {
+      final other = [
+        for (final f in edit.ours.keys)
+          if (!sameValue(edit.ours[f], shown?[f])) f,
+      ];
+      return latest
+          ? edit.without(other)
+          : edit.copyWith(
+              base: {...?edit.base}..removeWhere((f, _) => other.contains(f)),
+            );
+    }
+
+    return [
+      for (final c in await queue.conflictsAt(path))
+        if ((c.expectedVersion ?? 0) >= seen)
+          if (c.method == 'PATCH')
+            asked(FieldEdit.ofConflict(c))
+          else if (edit(c.editToRestore) case final restore?)
+            asked(restore),
+      for (final m in await queue.mutations())
+        if (m.path == path) ...[?edit(m), ?edit(m.editToRestore)],
+    ];
+  }
+
+  /// 使用者處理完 [c]：先前畫面上我的值換成已看過的對方內容，沒有時換回原值；沒存成的
+  /// 值之後才不會被當成看過的雲端內容。
+  Future<void> forget(ConflictRecord c) async {
+    final spec = _registry[c.type];
+    final rebase = spec?.rebase;
+    final cloud = {...?c.base, ...c.theirs};
+    if (rebase == null || cloud.isEmpty) return;
+    final edit = FieldEdit.ofConflict(c);
+    final args = edit
+        .copyWith(
+          ours: {
+            for (final f in {...edit.ours.keys, ...c.conflictFields})
+              if (cloud.containsKey(f)) f: cloud[f],
+          },
+        )
+        .toMutation(c.toMutation(), rebase)
+        .args;
+    Object? restored(Object? data) {
+      final version = rebase.pick(data, c.args)?['version'];
+      return version is num && version <= (c.expectedVersion ?? 0)
+          ? spec!.patch(data, {...args}..remove('expectedVersion'))
+          : data;
+    }
+
+    _forgetCleared();
+    for (final (i, (key, data)) in _shown.indexed) {
+      if (key == c.cacheKey) _shown[i] = (key, restored(data));
+    }
+    if (await _store.readResponse(c.cacheKey) case final cached?) {
+      await _store.writeResponse(
+        c.cacheKey,
+        restored(cached.data),
+        cachedAt: cached.cachedAt,
+      );
+    }
+  }
+
+  (Map<String, dynamic>?, {bool latest}) _seenBase(
     OfflineOp op,
     OfflineRebaseSpec rebase,
     Object? body,
@@ -135,16 +217,16 @@ class OptimisticCache {
     final version = base?['version'];
     if (base != null &&
         (expected == null || version == null || expected == version)) {
-      return base;
+      return (base, latest: true);
     }
-    if (expected == null) return null;
+    if (expected == null) return (null, latest: false);
     _forgetCleared();
     for (final (key, data) in _shown) {
       if (key != op.cacheKey) continue;
       final shown = rebase.pick(data, op.args);
-      if (shown?['version'] == expected) return shown;
+      if (shown?['version'] == expected) return (shown, latest: false);
     }
-    return null;
+    return (null, latest: false);
   }
 
   Future<void> _show(String key, Object? data) async {

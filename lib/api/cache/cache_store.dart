@@ -236,6 +236,13 @@ class ConflictRecord {
     editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
   );
 
+  /// 離線送出時帶的 OCC 版本。
+  int? get expectedVersion => switch (body) {
+    {'expectedVersion': final num version} => version.toInt(),
+    _ when method == 'DELETE' => (args['expectedVersion'] as num?)?.toInt(),
+    _ => null,
+  };
+
   /// 還原成可重新送出的佇列操作；[base] 沿用離線當時的，dirty 判斷才會正確。
   /// 不含 [editToRestore]。
   QueuedMutation toMutation() {

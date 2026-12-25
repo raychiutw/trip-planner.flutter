@@ -78,6 +78,32 @@ class SavedEdits {
     await _settleConflict(queue, now, FieldEdit.ofConflict(seen), rebase);
   }
 
+  /// 使用者看過 [c] 的對方內容後仍用自己的：還在等的修改改以對方的為底，已經和對方相同的
+  /// 欄位也不用再問。
+  Future<void> keptMine(LockedQueue queue, ConflictRecord c) async {
+    final rebase = _registry[c.type]?.rebase;
+    if (rebase == null || c.kind != ConflictKind.stale) return;
+    final mine = FieldEdit.ofConflict(c).copyWith(base: c.theirs);
+    final seen = mine.copyWith(
+      ours: {
+        for (final f in c.conflictFields)
+          if (c.theirs.containsKey(f)) f: c.theirs[f],
+      },
+    );
+    for (final q in await queue.mutations()) {
+      if (q.path != c.path || q.method != 'PATCH') continue;
+      await queue.replace(
+        FieldEdit.of(q, rebase).afterSaved(seen).toMutation(q, rebase),
+      );
+    }
+    await sameAsCloud(
+      queue,
+      c.toMutation(),
+      mine.without(mine.unsent(c.theirs)),
+      c.theirs,
+    );
+  }
+
   /// 移除這筆以 [method] 送出而被拒絕的紀錄。
   Future<void> clearRejected(
     LockedQueue queue,
@@ -100,26 +126,83 @@ class SavedEdits {
     QueuedMutation m,
     FieldEdit saved, {
     bool orSame = false,
+    bool wholeGroups = true,
   }) {
     final rebase = _registry[m.type]?.rebase;
     if (rebase == null) return m;
-    final left = FieldEdit.of(
-      m,
-      rebase,
-    ).withoutSettledBy(saved, orSame: orSame);
-    if (left == null) return m;
+    final edit = FieldEdit.of(m, rebase);
+    final left =
+        edit.withoutSettledBy(
+          saved,
+          orSame: orSame,
+          groups: wholeGroups ? rebase.fieldGroups : const [],
+        ) ??
+        edit.afterSaved(saved);
     return left.ours.isEmpty ? null : left.toMutation(m, rebase);
+  }
+
+  /// [m] 的 [dropped] 欄位不必送出：同一筆的衝突與後面的操作去掉這些欄位較舊的輸入。改成和雲端 [theirs]
+  /// 相同的等於存好了，同組的一起去掉；改回原值的不是。[except] 由呼叫的人另外處理。
+  Future<void> sameAsCloud(
+    LockedQueue queue,
+    QueuedMutation m,
+    FieldEdit dropped,
+    Map<String, dynamic> theirs, {
+    List<ConflictRecord> except = const [],
+  }) async {
+    final changed = dropped.changedOnly();
+    final same = changed.without(changed.unsent(theirs)).ours.keys;
+    final seen = dropped.copyWith(
+      ours: {
+        for (final f in dropped.ours.keys)
+          if (theirs.containsKey(f)) f: theirs[f],
+      },
+      base: theirs,
+    );
+    for (final (settled, wholeGroups) in [
+      (seen.only(same), true),
+      (seen.without(same), false),
+    ]) {
+      for (final q in await queue.after(m)) {
+        final rebase = _registry[q.type]?.rebase;
+        if (q.method != 'PATCH' || rebase == null) continue;
+        final left = FieldEdit.of(q, rebase).withoutSettledBy(
+          settled,
+          groups: wholeGroups ? rebase.fieldGroups : const [],
+        );
+        if (left == null) continue;
+        left.ours.isEmpty
+            ? await queue.drop([q])
+            : await queue.replace(left.toMutation(q, rebase));
+      }
+      await _settleConflicts(
+        queue,
+        m.path,
+        settled,
+        wholeGroups: wholeGroups,
+        except: except,
+      );
+    }
   }
 
   Future<void> _settleConflicts(
     LockedQueue queue,
     String path,
-    FieldEdit saved,
-  ) async {
+    FieldEdit saved, {
+    bool wholeGroups = true,
+    List<ConflictRecord> except = const [],
+  }) async {
+    final skipped = {for (final c in except) c.id};
     for (final c in await queue.conflictsAt(path)) {
+      if (skipped.contains(c.id)) continue;
       final rebase = _registry[c.type]?.rebase;
       if (c.editToRestore case final edit?) {
-        final left = _withoutSettled(edit, saved, orSame: true);
+        final left = _withoutSettled(
+          edit,
+          saved,
+          orSame: true,
+          wholeGroups: wholeGroups,
+        );
         await queue.saveConflict(
           c.copyWith(editToRestore: () => left),
           replacing: [c],
@@ -131,6 +214,7 @@ class SavedEdits {
           saved,
           rebase,
           seen: c.kind == ConflictKind.stale ? c.theirs : c.base,
+          wholeGroups: wholeGroups && c.kind == ConflictKind.stale,
         );
       }
     }
@@ -142,10 +226,14 @@ class SavedEdits {
     FieldEdit saved,
     OfflineRebaseSpec rebase, {
     Map<String, dynamic>? seen,
+    bool wholeGroups = false,
   }) async {
-    final left = FieldEdit.ofConflict(
-      c,
-    ).withoutSettledBy(saved, seen: seen, orSame: true);
+    final left = FieldEdit.ofConflict(c).withoutSettledBy(
+      saved,
+      seen: seen,
+      orSame: true,
+      groups: wholeGroups ? rebase.fieldGroups : const [],
+    );
     if (left == null) return;
     if (left.ours.isEmpty) return queue.removeConflicts([c]);
     final edit = left.toMutation(c.toMutation(), rebase);
@@ -161,12 +249,7 @@ class SavedEdits {
         replacing: [c],
       );
     }
-    final theirs = {
-      ...c.theirs,
-      for (final f in c.ours.keys)
-        if (!left.ours.containsKey(f) && saved.ours.containsKey(f))
-          f: saved.ours[f],
-    };
+    final theirs = {...c.theirs, ...saved.ours};
     final conflicts = left.conflictsWith(theirs, rebase.fieldGroups);
     if (conflicts.isEmpty) {
       await queue.requeue(

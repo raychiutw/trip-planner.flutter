@@ -19,6 +19,7 @@ abstract class Subject {
   Row get original;
   List<String> get fields;
   bool get needsVersion => false;
+  List<Set<String>> get groups => const [];
 
   String get cacheKey => listQuery == null
       ? 'GET $listPath'
@@ -33,6 +34,9 @@ abstract class Subject {
 
 class ExpenseSubject extends Subject {
   const ExpenseSubject();
+
+  @override
+  List<Set<String>> get groups => LedgerCollection.expenses.fieldGroups;
 
   @override
   String get name => '支出';
@@ -267,14 +271,13 @@ class SyncSimulation {
   bool Function()? loseResponse;
   Future<void> Function(String method)? hold;
 
-  OfflineSyncEngine openEngine() => engine = OfflineSyncEngine(
-    send: send,
-    store: store,
-    registry: OfflineOpRegistry([
-      ...TripOfflineOps.specs,
-      ...ExpenseOfflineOps.specs,
-    ]),
-  );
+  static final registry = OfflineOpRegistry([
+    ...TripOfflineOps.specs,
+    ...ExpenseOfflineOps.specs,
+  ]);
+
+  OfflineSyncEngine openEngine() =>
+      engine = OfflineSyncEngine(send: send, store: store, registry: registry);
 
   Future<Object?> send(
     String method,

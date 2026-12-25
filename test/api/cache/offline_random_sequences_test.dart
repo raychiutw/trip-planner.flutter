@@ -3,18 +3,54 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
+import 'package:tripline/api/cache/conflict_merge.dart';
 import 'package:tripline/api/cache/offline_sync_engine.dart';
 
 import 'stopping_store.dart';
 import 'sync_simulation.dart';
 
+typedef _Values = Map<String, Set<Object?>>;
+
+/// 各欄還留在裝置上的值與輸入時間。
+typedef _Held = Map<String, Map<Object?, int>>;
+
+/// 我的一次輸入，以及輸入當下各欄看過的雲端內容。
+class _Input {
+  _Input(
+    this.id,
+    this.value,
+    this.seen,
+    this.screen, {
+    this.restores = false,
+    this.saves = 0,
+  }) : rank = id;
+
+  final int id;
+  final Object? value;
+  final _Values seen;
+
+  /// 輸入當下畫面上各欄的值，含我還沒存好的。
+  final _Values screen;
+
+  /// 改回當時的雲端內容；之前的修改都沒存的話，等於沒改。
+  final bool restores;
+  final int saves;
+
+  /// 先後；看過較新的內容後仍選它時會往後排。
+  int rank;
+}
+
 class _Player {
-  _Player(this.subject, int seed, {required this.stops})
+  _Player(this.subject, int seed, {required this.stops, required this.repeats})
     : random = Random(seed) {
     sim = SyncSimulation(subject, store: store);
     sim.onSave = _checkSave;
     sim.beforeRequest = _onRequest;
-    sim.loseResponse = () => _chance(_bumpy, 12);
+    sim.loseResponse = () {
+      if (!_chance(_bumpy, 12)) return false;
+      _unconfirmed.addAll(_justSaved);
+      return true;
+    };
   }
 
   final Subject subject;
@@ -22,6 +58,9 @@ class _Player {
 
   /// 任一次寫入都可能讓 App 被關掉。
   final bool stops;
+
+  /// 每欄只有三種值，我和旅伴常輸入相同的內容。
+  final bool repeats;
   final StoppingStore store = StoppingStore();
   late final SyncSimulation sim;
   final List<String> log = [];
@@ -32,37 +71,132 @@ class _Player {
   bool _deleting = false;
   bool _finished = false;
   int _clock = 0;
-  final Map<String, int> _enteredAt = {};
-  final Map<String, String> _last = {};
-  final Set<String> _partners = {};
-  final Map<String, Set<String>> _seen = {};
-  final Map<String, Set<String>> _allowed = {};
-  final Set<String> _saved = {};
-  final Set<String> _given = {};
+
+  /// 畫面背後的雲端內容，不含蓋在上面的自己的修改。
+  final Row _cloud = {};
+  int _cloudVersion = 0;
+  final Map<String, List<_Input>> _inputs = {};
+  final Map<String, _Input> _last = {};
+  final Set<String> _byPartner = {};
+  final Map<String, int> _byMe = {};
+
+  /// 我存好的內容；還沒確認存好前，之前存的也算看過。
+  final _Values _mySaved = {};
+  final Map<String, int> _saves = {};
+  final Map<String, int> _savedUpTo = {};
+  final Map<String, int> _givenUpTo = {};
+  final Map<String, int> _sameAsPartner = {};
+  final Set<String> _asking = {};
+
+  /// 雲端存好了但 App 沒收到回應的欄位；後來又被旅伴改掉就無從得知存過。
+  final Set<String> _unconfirmed = {};
+  Set<String> _justSaved = const {};
+
+  /// 處理衝突時，還要送出的修改背後的雲端內容。
+  final Row _seenBehind = {};
+  final _Values _seenAtDelete = {};
 
   bool _chance(bool when, int oneIn) => when && random.nextInt(oneIn) == 0;
 
-  String _key(String field, Object? value) => '$field=$value';
+  Object? _value(String field, String who, Object? not) {
+    if (!repeats) return '$who${++_clock}';
+    final values = [subject.original[field], 'A', 'B']..remove(not);
+    return values[random.nextInt(values.length)];
+  }
+
+  _Values _seenNow() => {
+    for (final f in subject.fields)
+      f: {if (_cloud.containsKey(f)) _cloud[f], ...?_mySaved[f]},
+  };
+
+  /// 還沒存好就又改同一欄：底仍是第一次改時看到的內容。
+  Iterable<Object?> _seenBefore(String f) {
+    final last = _last[f];
+    final done = max(_savedUpTo[f] ?? 0, _givenUpTo[f] ?? 0);
+    return last == null || last.id <= done ? const [] : last.seen[f]!;
+  }
+
+  _Input? _inputOf(String field, Object? value) =>
+      _inputs[field]?.where((i) => i.value == value).lastOrNull;
+
+  /// 送出的是哪一次輸入：同樣的值輸入過多次時，取不早於雲端那次的第一個。
+  _Input? _sent(String field, Object? value) => _inputs[field]
+      ?.where((i) => i.value == value && i.rank >= (_byMe[field] ?? 0))
+      .firstOrNull;
+
+  Iterable<String> _together(String field) => {
+    field,
+    for (final group in subject.groups)
+      if (group.contains(field)) ...group.where(subject.fields.contains),
+  };
+
+  Never _fail(String message) => fail('$message\n${log.join('\n')}');
+
+  void _raise(Map<String, int> to, String field, int id) =>
+      to[field] = max(to[field] ?? 0, id);
 
   void _checkSave(Row changes) {
+    final row = sim.row!;
     for (final MapEntry(key: f, :value) in changes.entries) {
-      final before = sim.row![f];
-      if (before == value) continue;
-      final mine = _key(f, value);
-      final current = _key(f, before);
-      if (_partners.contains(current) &&
-          !(_allowed[mine]?.contains(current) ?? false)) {
-        fail('沒問就蓋掉旅伴的 $current，改成 $value\n${log.join('\n')}');
+      final input = _inputOf(f, value);
+      if (row[f] == value) continue;
+      for (final g in _together(f)) {
+        if (!_byPartner.contains(g) || g != f && changes.containsKey(g)) {
+          continue;
+        }
+        final seen = {
+          ...?input?.seen[g],
+          for (final other in _together(f))
+            if (changes.containsKey(other))
+              ...?_inputOf(other, changes[other])?.seen[g],
+          for (final other in _together(f)) ...?_last[other]?.seen[g],
+          if (g != f && _last.containsKey(g)) _last[g]!.value,
+          ...?_mySaved[g],
+        };
+        if (!seen.contains(row[g])) {
+          _fail('存 $f=$value 時沒看過旅伴的 $g=${row[g]}');
+        }
       }
-      final older = _enteredAt[mine];
-      final newer = _enteredAt[current];
-      if (older != null && newer != null && older < newer) {
-        fail('較舊的 $mine 蓋掉較新的 $current\n${log.join('\n')}');
+      if (input != null &&
+          _together(f).any(
+            (g) => !changes.containsKey(g) && (_byMe[g] ?? 0) > input.rank,
+          )) {
+        _fail('較舊的 $f=$value 拆開配上較新的同組內容');
+      }
+      if (input != null && _sent(f, value) == null) {
+        _fail('較舊的 $f=$value 蓋掉較新的 ${row[f]}');
       }
     }
-    for (final e in changes.entries) {
-      _saved.add(_key(e.key, e.value));
+    bool together(String f, String g) =>
+        _inputs[f]?.any(
+          (i) =>
+              i.value == changes[f] &&
+              (i.id == 0 || (i.screen[g]?.contains(changes[g]) ?? true)),
+        ) ??
+        true;
+    for (final f in changes.keys) {
+      for (final g in _together(f).where(changes.containsKey)) {
+        if (g != f && !together(f, g) && !together(g, f)) {
+          _fail('$f=${changes[f]} 配上輸入時沒看到的 $g=${changes[g]}');
+        }
+      }
     }
+    for (final MapEntry(key: f, :value) in changes.entries) {
+      final input = _sent(f, value) ?? _inputOf(f, value);
+      _byPartner.remove(f);
+      (_mySaved[f] ??= {})
+        ..remove(value)
+        ..add(value);
+      _saves[f] = (_saves[f] ?? 0) + 1;
+      if (input == null) continue;
+      _byMe[f] = input.rank;
+      _raise(_savedUpTo, f, input.id);
+      for (final g in _together(f).where(_asking.contains)) {
+        _raise(_givenUpTo, g, _inputOf(f, value)!.id);
+      }
+    }
+    _justSaved = changes.keys.toSet();
+    _unconfirmed.removeAll(_justSaved);
     log.add('    存好 $changes');
   }
 
@@ -72,7 +206,7 @@ class _Player {
     if (method == 'GET' || !_bumpy) return;
     if (_chance(sim.row != null, 6)) partner();
     if (method == 'DELETE' && sim.row != null) _atDelete = {...sim.row!};
-    if (_chance(true, 12)) {
+    if (_chance(true, 12) && _unconfirmed.isEmpty) {
       log.add('    拒絕 $method');
       throw failure(400, 'DATA_VALIDATION');
     }
@@ -83,21 +217,29 @@ class _Player {
     sim.online = false;
     final cached = await sim.look();
     sim.online = online;
+    var fresh = online;
     try {
       screen = online ? await sim.look() : cached;
     } on OfflineSendFailure {
       screen = cached;
+      fresh = false;
     }
-    if (screen == null) return;
+    if (screen == null || !fresh) return;
+    final mine = await _held(conflicts: false);
     for (final f in subject.fields) {
-      (_seen[f] ??= {}).add(_key(f, screen?[f]));
+      if (!mine.containsKey(f)) _cloud[f] = screen![f];
     }
+    _cloudVersion = sim.row?['version'] as int? ?? 0;
   }
 
   void partner() {
-    final f = subject.fields[random.nextInt(3)];
-    final value = 'P${++_clock}';
-    _partners.add(_key(f, value));
+    final f = subject.fields[random.nextInt(subject.fields.length)];
+    final value = _value(f, 'P', sim.row![f]);
+    if (_last[f] case final mine? when mine.value == sim.row![f]) {
+      _sameAsPartner[f] = mine.id;
+    }
+    _byPartner.add(f);
+    _byMe.remove(f);
     log.add('  旅伴 $f=$value');
     sim.partner({f: value});
   }
@@ -107,23 +249,42 @@ class _Player {
     if (seen == null) return;
     final fields = [...subject.fields]..shuffle(random);
     final changes = {
-      for (final f in fields.take(1 + random.nextInt(2))) f: 'M${++_clock}',
+      for (final f in fields.take(1 + random.nextInt(2)))
+        f: _value(f, 'M', seen[f]),
     };
     log.add('改 $changes（看到 v${seen['version']}，${sim.online ? '連線' : '離線'}）');
     final before = {..._last};
     for (final MapEntry(key: f, :value) in changes.entries) {
-      _enteredAt[_key(f, value)] = _clock;
-      _allowed[_key(f, value)] = {...?_seen[f]};
-      _last[f] = value;
+      final input = _Input(
+        ++_clock,
+        value,
+        _seenNow()..[f]!.addAll(_seenBefore(f)),
+        {
+          for (final g in subject.fields) g: {seen[g], changes[g] ?? seen[g]},
+        },
+        restores:
+            _seenNow()[f]!.contains(value) ||
+            _seenBehind.containsKey(f) && _seenBehind[f] == value,
+        saves: _saves[f] ?? 0,
+      );
+      (_inputs[f] ??= []).add(input);
+      _last[f] = input;
     }
     try {
       await subject.patch(sim.engine, seen, changes);
       await look();
     } on ApiError catch (e) {
       log.add('  表單顯示 ${e.code}');
-      _last
-        ..clear()
-        ..addAll(before);
+      _undo(before);
+    }
+  }
+
+  void _undo(Map<String, _Input> before, [bool Function(String f)? when]) {
+    for (final f in _last.keys.toList()) {
+      final older = before[f];
+      if (identical(older, _last[f]) || !(when?.call(f) ?? true)) continue;
+      _inputs[f]!.remove(_last[f]);
+      older == null ? _last.remove(f) : _last[f] = older;
     }
   }
 
@@ -132,6 +293,7 @@ class _Player {
     if (seen == null) return;
     log.add('刪除（看到 v${seen['version']}）');
     _deleting = true;
+    _seenAtDelete.addAll(_seenNow());
     try {
       await subject.delete(sim.engine, seen);
       await look();
@@ -154,43 +316,64 @@ class _Player {
       await sim.engine.resolveConflictKeepTheirs(c);
       return;
     }
-    if (c.kind == ConflictKind.deleteStale || choice) {
-      for (final f in subject.fields) {
-        if (c.theirs.containsKey(f)) {
-          (_seen[f] ??= {}).add(_key(f, c.theirs[f]));
-        }
+    final asked = c.kind == ConflictKind.deleteStale
+        ? subject.fields
+        : c.conflictFields.where(subject.fields.contains);
+    for (final f in asked.where(c.theirs.containsKey)) {
+      if ((c.newVersion ?? 0) >= _cloudVersion) _cloud[f] = c.theirs[f];
+      (_seenAtDelete[f] ??= {}).add(c.theirs[f]);
+      if (!choice) continue;
+      for (final input in _inputs.values.expand((inputs) => inputs)) {
+        (input.seen[f] ??= {}).add(c.theirs[f]);
       }
     }
-    if (choice) {
-      for (final f in {...c.ours.keys, ...c.conflictFields}) {
-        final chosen = c.ours.containsKey(f) ? c.ours[f] : c.base?[f];
-        final key = _key(f, chosen);
-        (_seen[f] ??= {}).add(_key(f, c.theirs[f]));
-        final asked =
-            c.kind == ConflictKind.deleteStale || c.conflictFields.contains(f);
-        if (asked) {
-          for (final mine in {key, _key(f, _last[f])}) {
-            (_allowed[mine] ??= {}).add(_key(f, c.theirs[f]));
-          }
-        }
-        final sawNewer =
-            c.conflictFields.contains(f) &&
-            _enteredAt.containsKey(_key(f, c.theirs[f]));
-        if (chosen != c.theirs[f] &&
-            (c.base == null || !c.ours.containsKey(f) || sawNewer)) {
-          _enteredAt[key] = ++_clock;
-        }
-      }
-      await sim.engine.resolveConflictKeepOurs(c);
-    } else {
-      _give(c.ours.entries.where((e) => c.conflictFields.contains(e.key)));
-      if (c.base == null) _give(c.ours.entries);
+    if (c.kind == ConflictKind.stale) {
+      _seenBehind.addAll({
+        for (final f in c.ours.keys)
+          if (c.theirs.containsKey(f)) f: c.theirs[f],
+      });
+    }
+    if (!choice) {
+      _give(
+        c.ours.entries.where(
+          (e) => c.base == null || c.conflictFields.contains(e.key),
+        ),
+      );
       await sim.engine.resolveConflictMergeTheirs(c);
+      return;
     }
+    if (c.kind == ConflictKind.stale) {
+      for (final f in asked) {
+        final chosen = c.ours.containsKey(f) ? c.ours[f] : c.base?[f];
+        for (final input in _inputs.values.expand((inputs) => inputs)) {
+          (input.screen[f] ??= {}).add(chosen);
+        }
+        if (!c.ours.containsKey(f) && _last.containsKey(f)) {
+          _raise(_givenUpTo, f, _last[f]!.id);
+        }
+        if (_last[f] case final last? when last.value == c.theirs[f]) {
+          _sameAsPartner[f] = last.id;
+        }
+        if (chosen == c.theirs[f]) continue;
+        final input = _inputOf(f, chosen);
+        if (input == null) {
+          (_inputs[f] ??= []).add(
+            _Input(0, chosen, _seenNow(), {})..rank = ++_clock,
+          );
+        } else if (_together(f).any(_byMe.containsKey) ||
+            !c.ours.containsKey(f)) {
+          input.rank = ++_clock;
+        }
+      }
+    }
+    await sim.engine.resolveConflictKeepOurs(c);
   }
 
-  void _give(Iterable<MapEntry<String, dynamic>> values) =>
-      _given.addAll(values.map((e) => _key(e.key, e.value)));
+  void _give(Iterable<MapEntry<String, dynamic>> values) {
+    for (final MapEntry(key: f, :value) in values) {
+      if (_inputOf(f, value) case final input?) _raise(_givenUpTo, f, input.id);
+    }
+  }
 
   Future<void> flush() async {
     log.add('同步');
@@ -201,8 +384,10 @@ class _Player {
   Future<void> step() async {
     if (!stops || random.nextInt(5) != 0) return act();
     final before = {..._last};
-    final given = {..._given};
+    final given = {..._givenUpTo};
+    final heldBefore = await _held();
     store.writesLeft = random.nextInt(8);
+    _justSaved = const {};
     try {
       await act();
     } on StoppedApp {
@@ -212,18 +397,24 @@ class _Player {
       store.restart();
       return;
     }
+    _unconfirmed.addAll(_justSaved);
     await pumpEventQueue();
     store.restart();
     sim.openEngine();
-    final kept = await _kept();
-    _given.removeWhere(
-      (key) => !given.contains(key) && _holds(kept, key.split('=').last),
-    );
-    for (final MapEntry(key: f, :value) in _last.entries.toList()) {
-      final older = before[f];
-      if (older == value || _found(f, value, kept)) continue;
-      older == null ? _last.remove(f) : _last[f] = older;
+    final held = await _held();
+    for (final f in _givenUpTo.keys.toList()) {
+      if (held[f]?.containsKey(_last[f]?.value) ?? false) {
+        _givenUpTo[f] = given[f] ?? 0;
+      }
     }
+    int newest(Iterable<Map<Object?, int>?> values) =>
+        [0, for (final v in values) ...?v?.values].reduce(max);
+    final earlier = newest(heldBefore.values);
+    _undo(
+      before,
+      (f) =>
+          newest([held[f]]) <= earlier && (_savedUpTo[f] ?? 0) < _last[f]!.id,
+    );
     await look();
   }
 
@@ -248,6 +439,7 @@ class _Player {
         await look();
       case 18:
         await resolve();
+        await look();
       default:
         if (random.nextInt(4) == 0) await remove();
     }
@@ -273,28 +465,59 @@ class _Player {
     expect(await sim.store.readQueue(), isEmpty, reason: log.join('\n'));
   }
 
-  Future<String> _kept() async =>
-      '${[
-        for (final q in await sim.store.readQueue()) ...[q.args, q.editToRestore?.args],
-        for (final c in await sim.conflicts()) ...[c.ours, c.editToRestore?.args],
-      ]}';
+  /// 還沒存好、仍留在裝置上的各欄內容。
+  Future<_Held> _held({bool conflicts = true}) async {
+    final _Held held = {};
+    void add(Map<String, dynamic> ours, Map<String, int> entered) =>
+        ours.forEach((f, value) {
+          final times = held[f] ??= {};
+          times[value] = max(times[value] ?? 0, entered[f] ?? 0);
+        });
+    void addEdit(QueuedMutation? m) {
+      final rebase = m?.method == 'PATCH'
+          ? SyncSimulation.registry[m!.type]?.rebase
+          : null;
+      if (rebase == null) return;
+      final edit = FieldEdit.of(m!, rebase);
+      add(edit.ours, edit.entered);
+    }
 
-  bool _holds(String kept, String value) =>
-      RegExp('\\b$value\\b').hasMatch(kept);
+    for (final q in await sim.store.readQueue()) {
+      addEdit(q);
+      if (conflicts) addEdit(q.editToRestore);
+    }
+    if (!conflicts) return held;
+    for (final c in await sim.conflicts()) {
+      add(c.ours, c.entered ?? const {});
+      if (c.kind == ConflictKind.stale) {
+        add({
+          for (final f in c.conflictFields)
+            if (!c.ours.containsKey(f) && (c.base?.containsKey(f) ?? false))
+              f: c.base![f],
+        }, const {});
+      }
+      addEdit(c.editToRestore);
+    }
+    return held;
+  }
 
-  bool _found(String field, String value, String kept) {
-    final key = _key(field, value);
-    return _saved.contains(key) || _given.contains(key) || _holds(kept, value);
+  bool _isSafe(String f, _Held held) {
+    final last = _last[f]!;
+    return (_savedUpTo[f] ?? 0) >= last.id ||
+        (_givenUpTo[f] ?? 0) >= last.id ||
+        (held[f]?.containsKey(last.value) ?? false) ||
+        last.restores &&
+            (last.saves == (_saves[f] ?? 0) ||
+                _unconfirmed.contains(f) && _byPartner.contains(f));
   }
 
   Future<void> _checkNothingLost() async {
     if (_deleting && sim.row == null) {
       if (subject.needsVersion) {
-        for (final f in subject.fields) {
-          final deleted = _key(f, _atDelete?[f]);
-          if (_partners.contains(deleted) &&
-              !(_seen[f]?.contains(deleted) ?? false)) {
-            fail('刪掉沒看過的旅伴 $deleted\n${log.join('\n')}');
+        for (final f in _byPartner) {
+          final seen = {...?_seenAtDelete[f], ...?_mySaved[f]};
+          if (!seen.contains(_atDelete?[f])) {
+            _fail('刪掉沒看過的旅伴 $f=${_atDelete?[f]}');
           }
         }
       }
@@ -302,15 +525,31 @@ class _Player {
       return;
     }
     final conflicts = await sim.conflicts();
-    final kept = await _kept();
-    for (final MapEntry(key: f, :value) in _last.entries) {
-      if (!_found(f, value, kept)) {
-        fail('${_key(f, value)} 不見了\n${log.join('\n')}');
+    final held = await _held();
+    for (final MapEntry(key: f, value: values) in _mySaved.entries) {
+      if (!held.containsKey(f)) _mySaved[f] = {values.last};
+    }
+    for (final MapEntry(key: f, value: last) in _last.entries) {
+      final same = sim.row?[f] == last.value || _sameAsPartner[f] == last.id;
+      if (same &&
+          !held.containsKey(f) &&
+          (_givenUpTo[f] ?? 0) < last.id &&
+          (_savedUpTo[f] ?? 0) < last.id) {
+        _raise(_savedUpTo, f, last.id);
+        _mySaved[f] = {last.value};
       }
+      if (!_isSafe(f, held)) _fail('$f=${last.value} 不見了');
     }
     final asking = conflicts.where((c) => c.kind != ConflictKind.rejected);
     expect(asking.length, lessThanOrEqualTo(1), reason: log.join('\n'));
+    _asking.clear();
+    for (final m in await sim.store.readQueue()) {
+      _asking.addAll((m.entered ?? const {}).keys);
+      _asking.addAll((m.editToRestore?.entered ?? const {}).keys);
+    }
     for (final c in asking) {
+      _asking.addAll(c.ours.keys);
+      _asking.addAll((c.editToRestore?.entered ?? const {}).keys);
       expect(
         c.kind == ConflictKind.deleteStale || c.conflictFields.isNotEmpty,
         isTrue,
@@ -324,28 +563,49 @@ class _MoneySubject extends ExpenseSubject {
   const _MoneySubject();
 
   @override
-  String get name => '支出的金額與分攤';
+  String get name => '支出的金額與幣別';
   @override
-  List<String> get fields => const ['title', 'amount', 'splitMethod'];
+  List<String> get fields => const [
+    'title',
+    'amount',
+    'currency',
+    'splitMethod',
+  ];
 }
 
 void main() {
+  void run(
+    Subject subject,
+    String when, {
+    required bool Function(int seed) stops,
+    bool repeats = false,
+  }) => test(
+    '${subject.name}$when：固定種子的隨機操作，我最後輸入的值不會不見，旅伴的值不會沒問就被蓋掉或刪掉',
+    () async {
+      for (var seed = 1; seed <= 300; seed++) {
+        final player = _Player(
+          subject,
+          seed,
+          stops: stops(seed),
+          repeats: repeats,
+        );
+        try {
+          await player.play(30);
+        } on TestFailure catch (e) {
+          fail('種子 $seed：${e.message}');
+        }
+      }
+    },
+  );
+
   for (final subject in const [...subjects, _MoneySubject()]) {
-    for (final stops in [false, true]) {
-      final when = stops ? '（隨時可能被關掉）' : '';
-      test(
-        '${subject.name}$when：固定種子的隨機操作，我最後輸入的值不會不見，旅伴的值不會沒問就被蓋掉或刪掉',
-        () async {
-          for (var seed = 1; seed <= 300; seed++) {
-            final player = _Player(subject, seed, stops: stops);
-            try {
-              await player.play(30);
-            } on TestFailure catch (e) {
-              fail('種子 $seed：${e.message}');
-            }
-          }
-        },
-      );
-    }
+    run(subject, '', stops: (_) => false);
+    run(subject, '（隨時可能被關掉）', stops: (_) => true);
+    run(
+      subject,
+      '（常輸入相同的值，一半會被關掉）',
+      stops: (seed) => seed.isEven,
+      repeats: true,
+    );
   }
 }

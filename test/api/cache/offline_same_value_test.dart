@@ -1,0 +1,183 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'sync_simulation.dart';
+
+void main() {
+  group('支出的金額與幣別', () {
+    late SyncSimulation sim;
+
+    setUp(() async {
+      sim = SyncSimulation(const ExpenseSubject());
+      await sim.look();
+    });
+
+    test('改金額再改幣別，旅伴改成同樣金額：先問，選「你的」是兩個都改', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'amount': 200});
+        await sim.edit({'currency': 'TWD'});
+      });
+      sim.partner({'amount': 200});
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('currency', 'JPY'));
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.conflictFields, containsAll(['amount', 'currency']));
+      await sim.engine.resolveConflictKeepOurs(conflict);
+      expect(sim.row, containsPair('amount', 200));
+      expect(sim.row, containsPair('currency', 'TWD'));
+    });
+
+    test('有未解的金額衝突時另外改金額存好：整組收尾，幣別不會自己送出', () async {
+      await sim.whileOffline(
+        () => sim.edit({'amount': 200, 'currency': 'TWD'}),
+      );
+      sim.partner({'amount': 300});
+      await sim.engine.flushQueue();
+      expect(await sim.conflicts(), hasLength(1));
+
+      await sim.edit({'amount': 400});
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('amount', 400));
+      expect(sim.row, containsPair('currency', 'JPY'));
+      expect(await sim.conflicts(), isEmpty);
+      expect(await sim.store.readQueue(), isEmpty);
+    });
+
+    for (final (how, mine) in [('你的', true), ('對方的', false)]) {
+      test('標題有衝突時另外存好較新的金額，標題選「$how」：舊幣別不會一起送出', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({'title': 'A'});
+          await sim.edit({'amount': 150, 'currency': 'TWD'});
+        });
+        sim.partner({'title': 'B'});
+        await sim.engine.flushQueue();
+        await sim.edit({'amount': 200});
+        final conflict = (await sim.conflicts()).single;
+        await (mine
+            ? sim.engine.resolveConflictKeepOurs(conflict)
+            : sim.engine.resolveConflictMergeTheirs(conflict));
+        await sim.engine.flushQueue();
+
+        expect(sim.row, containsPair('title', mine ? 'A' : 'B'));
+        expect(sim.row, containsPair('amount', 200));
+        expect(sim.row, containsPair('currency', 'JPY'));
+      });
+    }
+
+    test('刪除衝突時另外存好較新的金額，保留後恢復的修改不含舊幣別', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'amount': 150, 'currency': 'TWD', 'title': 'A'});
+        await sim.remove();
+      });
+      sim.partner({'title': 'B'});
+      await sim.engine.flushQueue();
+      await sim.edit({'amount': 200});
+      final conflict = (await sim.conflicts()).single;
+      await sim.engine.resolveConflictMergeTheirs(conflict);
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('amount', 200));
+      expect(sim.row, containsPair('currency', 'JPY'));
+    });
+
+    test('先存好金額再改幣別，旅伴改別欄：不用問', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'amount': 200});
+        await sim.edit({'currency': 'TWD'});
+      });
+      sim.partner({'title': '旅伴'});
+      await sim.engine.flushQueue();
+
+      expect(await sim.conflicts(), isEmpty);
+      expect(sim.row, containsPair('amount', 200));
+      expect(sim.row, containsPair('currency', 'TWD'));
+      expect(sim.row, containsPair('title', '旅伴'));
+    });
+  });
+
+  for (final subject in subjects) {
+    group(subject.name, () {
+      final [f, g, _] = subject.fields;
+      late SyncSimulation sim;
+
+      setUp(() => sim = SyncSimulation(subject));
+
+      Future<void> expectAsked(String mine) async {
+        expect(sim.row, containsPair(f, 'A'));
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.ours[f], mine);
+        expect(conflict.theirs[f], 'A');
+      }
+
+      test('第一次改時不知道原值，旅伴改成我第一次輸入的值：先問', () async {
+        await sim.whileOffline(
+          () => subject.patch(sim.engine, subject.original, {f: 'A'}),
+        );
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({f: 'B'}));
+        sim.partner({f: 'A'});
+        await sim.engine.flushQueue();
+        await expectAsked('B');
+      });
+
+      test('已有衝突，用先前的畫面再改，旅伴改成我第一次輸入的值：先問', () async {
+        await sim.look();
+        late Row screen;
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          screen = (await sim.look())!;
+        });
+        sim.partner({f: 'C'});
+        await sim.engine.flushQueue();
+        expect(await sim.conflicts(), hasLength(1));
+
+        await sim.whileOffline(
+          () => subject.patch(sim.engine, screen, {f: 'B'}),
+        );
+        sim.partner({f: 'A'});
+        await sim.engine.flushQueue();
+        await expectAsked('B');
+      });
+
+      test('放棄衝突後用先前的畫面再改，旅伴改成我放棄的值：先問', () async {
+        await sim.look();
+        late Row screen;
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          screen = (await sim.look())!;
+        });
+        sim.partner({f: 'C'});
+        await sim.engine.flushQueue();
+        await sim.engine.resolveConflictMergeTheirs(
+          (await sim.conflicts()).single,
+        );
+
+        await sim.whileOffline(
+          () => subject.patch(sim.engine, screen, {f: 'B'}),
+        );
+        sim.partner({f: 'A'});
+        await sim.engine.flushQueue();
+        await expectAsked('B');
+      });
+
+      test('第一次的修改被拒絕，之後改回原值：不再送出，也不蓋掉旅伴', () async {
+        await sim.look();
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({f: subject.original[f], g: 'G'});
+        });
+        var rejected = false;
+        sim.beforeRequest = (method) {
+          if (method != 'PATCH' || rejected) return;
+          rejected = true;
+          sim.partner({f: 'P'});
+          throw failure(400, 'DATA_VALIDATION');
+        };
+        await sim.engine.flushQueue();
+        expect(sim.row, containsPair(f, 'P'));
+        expect(sim.row, containsPair(g, 'G'));
+      });
+    });
+  }
+}

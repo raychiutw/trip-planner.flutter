@@ -23,28 +23,44 @@ class UnsavedEdits {
   final OfflineOpRegistry _registry;
   final SavedEdits _saved;
 
-  /// 送出前的 [m]：0.55.4 以前排入的版本可能是猜的，同一筆還有衝突或被拒絕的紀錄時改帶
-  /// 當時看到的版本，讓伺服器擋下來重新比對。
-  Future<QueuedMutation> withKnownVersion(
-    LockedQueue queue,
-    QueuedMutation m,
-  ) async {
-    final guessed = m.expectedVersion;
-    if (m.entered != null || guessed == null) return m;
-    final seen = [
-      for (final c in await queue.conflictsAt(m.path))
-        ?c.toMutation().expectedVersion,
+  /// 0.55.4 以前排入的操作換成目前的格式。那時的底含有自己先前輸入的值，版本也可能是
+  /// 猜的；改用同一筆較早的修改與紀錄裡看過的，讓伺服器擋下來重新比對。紀錄移除後就無從
+  /// 得知，所以移除前也要先換。
+  Future<void> adoptOlderFormat(LockedQueue queue, String path) async {
+    final row = [
+      for (final m in await queue.mutations())
+        if (m.path == path && m.method != 'POST') m,
     ];
-    if (seen.isEmpty || seen.reduce(min) >= guessed) return m;
-    final known = m.withExpectedVersion(seen.reduce(min));
-    await queue.replace(known);
-    return known;
-  }
-
-  /// 移除 [path] 的紀錄之前，先讓佇列裡猜的版本改帶紀錄裡看過的，移除後就無從得知。
-  Future<void> keepKnownVersions(LockedQueue queue, String path) async {
-    for (final m in await queue.mutations()) {
-      if (m.path == path) await withKnownVersion(queue, m);
+    if (row.every((m) => m.entered != null)) return;
+    final conflicts = await queue.conflictsAt(path);
+    final versions = [
+      for (final c in conflicts) ?c.expectedVersion,
+      for (final m in row) ?m.expectedVersion,
+    ];
+    final version = versions.isEmpty ? null : versions.reduce(min);
+    final earlier = [
+      for (final c in conflicts)
+        if (c.method == 'PATCH') FieldEdit.ofConflict(c),
+    ];
+    for (final m in row) {
+      final rebase = m.method == 'PATCH' ? _registry[m.type]?.rebase : null;
+      if (m.entered == null) {
+        final known = version == null || m.expectedVersion == null
+            ? m
+            : m.withExpectedVersion(version);
+        if (rebase == null) {
+          await queue.replace(known.copyWith(entered: const {}));
+        } else {
+          final edit = FieldEdit.of(m, rebase);
+          final base = cloudBase(edit.base, earlier);
+          await queue.replace(
+            edit.copyWith(base: base).toMutation(known, rebase),
+          );
+          earlier.add(edit.copyWith(base: base));
+        }
+      } else if (rebase != null) {
+        earlier.add(FieldEdit.of(m, rebase));
+      }
     }
   }
 
@@ -71,24 +87,32 @@ class UnsavedEdits {
       return (outcome: await _gone(queue, m, 'DATA_NOT_FOUND'), resend: null);
     }
     final version = (picked.remove('version') as num?)?.toInt();
-    final edit = FieldEdit.of(m, rebase);
-    final same = edit.without(edit.unsent(picked)).ours.keys;
-    final editedAgain = _ownEdits(
-      await _editsFrom(queue, m),
-      rebase,
-    ).skip(1).any((e) => same.any(e.ours.containsKey));
-    if (version != null &&
-        !editedAgain &&
-        edit.conflictsWith(picked, rebase.fieldGroups).isEmpty) {
-      return _resend(queue, m, edit, picked, version, rebase);
-    }
     final row = await _gather(
       queue,
       m,
       rebase,
       (c) => c.kind == ConflictKind.stale,
     );
-    if (await _attachToDeletion(queue, row)) {
+    final own = FieldEdit.of(m, rebase);
+    final edit = own.changedOnly();
+    final settled = own.without(edit.unsent(picked)).ours.keys.toSet();
+    Set<String> withGroups(Iterable<String> fields) => {
+      ...fields,
+      for (final group in rebase.fieldGroups)
+        if (fields.any(group.contains)) ...group,
+    };
+    final together = withGroups(settled);
+    final touched = withGroups(own.ours.keys);
+    final editedAgain = row.edits
+        .skip(1)
+        .any((q) => FieldEdit.of(q, rebase).ours.keys.any(together.contains));
+    if (version != null &&
+        !editedAgain &&
+        !row.asked.any(touched.contains) &&
+        edit.conflictsWith(picked, rebase.fieldGroups).isEmpty) {
+      return _resend(queue, m, own, edit, picked, version, rebase);
+    }
+    if (await _attachToDeletion(queue, row, picked)) {
       return (outcome: Delivery.merged, resend: null);
     }
     final theirs = <String, dynamic>{
@@ -99,18 +123,19 @@ class UnsavedEdits {
       ])
         ...?rebase.pick(fresh, args),
     }..remove('version');
-    final combined = row.combined;
+    final typed = _combine(
+      row.edits,
+      row.conflicts,
+      rebase,
+      asked: theirs.keys.toSet(),
+    );
+    final asked = {...row.asked, ..._alreadyCloud(row.all, theirs)};
+    final combined = _combine(row.edits, row.conflicts, rebase, asked: asked);
     final conflicts = combinedConflicts(
       combined,
-      _ownEdits(row.edits, rebase),
       theirs,
       rebase.fieldGroups,
-      asked: {
-        for (final c in row.conflicts)
-          if (FieldEdit.ofConflict(c) case final asked)
-            for (final f in c.conflictFields)
-              if (combined.entered[f] == asked.entered[f]) f,
-      },
+      asked: asked,
     );
     // newVersion 缺失(server row 無 version,異常)→ 無法安全重送(會送回舊
     // expectedVersion 造成永久 STALE livelock)→ 當衝突上報,交使用者處理。
@@ -119,18 +144,25 @@ class UnsavedEdits {
       conflicts.addAll(combined.ours.keys);
     }
     if (version != null && conflicts.isEmpty) {
-      final next = await _resend(queue, m, combined, theirs, version, rebase);
       await queue.removeConflicts(row.conflicts);
       await queue.drop(row.edits.skip(1).toList());
-      return next;
+      return _resend(queue, m, typed, combined, theirs, version, rebase);
     }
-    final asked = combined
+    final unresolved = combined
         .only({...conflicts, ...combined.unsent(theirs)})
         .toMutation(m, rebase);
+    await _settleUnlisted(
+      queue,
+      m,
+      typed,
+      FieldEdit.of(unresolved, rebase),
+      theirs,
+      except: row.conflicts,
+    );
     await queue.saveConflict(
       ConflictRecord.of(
-        asked,
-        ours: rebase.ours(asked.args),
+        unresolved,
+        ours: rebase.ours(unresolved.args),
         theirs: theirs,
         newVersion: version ?? 0,
         conflictFields: conflicts,
@@ -172,10 +204,25 @@ class UnsavedEdits {
       }
       kept = _withLaterFields(m, later);
     }
-    if (spec != null && (spec.keepWhenRejected || e.code == permissionDenied)) {
+    final keep =
+        spec != null && (spec.keepWhenRejected || e.code == permissionDenied);
+    if (keep) {
       if (m.method == 'PUT' || m.method == 'DELETE') {
         await _saved.clearRejected(queue, m.path, m.method);
       }
+    }
+    if (m.editToRestore case final edit?) await queue.requeue(edit);
+    if (m.method == 'PATCH' && rebase != null) {
+      final reverted = await _dropReverted(queue, m, rebase);
+      final edit = FieldEdit.of(m, rebase);
+      final left = edit.without(reverted);
+      if (left.ours.isEmpty) {
+        await queue.drop(dropped);
+        return Delivery.merged;
+      }
+      kept = left.toMutation(m, rebase);
+    }
+    if (keep) {
       await queue.saveConflict(
         ConflictRecord.of(
           kept,
@@ -186,10 +233,6 @@ class UnsavedEdits {
         ),
       );
     }
-    if (m.editToRestore case final edit?) await queue.requeue(edit);
-    if (m.method == 'PATCH' && rebase != null) {
-      await _rebaseLaterEdits(queue, m, rebase);
-    }
     await queue.drop(dropped);
     return Delivery.conflict;
   }
@@ -197,19 +240,38 @@ class UnsavedEdits {
   Future<({Delivery outcome, QueuedMutation? resend})> _resend(
     LockedQueue queue,
     QueuedMutation m,
+    FieldEdit typed,
     FieldEdit edit,
     Map<String, dynamic> theirs,
     int version,
     OfflineRebaseSpec rebase,
   ) async {
     final next = edit.ontoCloud(theirs).toMutation(m, rebase, version: version);
-    await queue.replace(next);
-    if (rebase.ours(next.args).isNotEmpty) {
-      return (outcome: Delivery.synced, resend: next);
+    final resent = FieldEdit.of(next, rebase);
+    await _settleUnlisted(queue, m, typed, resent, theirs);
+    if (resent.ours.isEmpty) {
+      await queue.drop([m]);
+      return (outcome: Delivery.synced, resend: null);
     }
-    await _saved.fromQueue(queue, m, null);
-    return (outcome: Delivery.synced, resend: null);
+    await queue.replace(next);
+    return (outcome: Delivery.synced, resend: next);
   }
+
+  /// [typed] 裡不在 [left] 的欄位不必再送，較舊的輸入也就不用再問。
+  Future<void> _settleUnlisted(
+    LockedQueue queue,
+    QueuedMutation m,
+    FieldEdit typed,
+    FieldEdit left,
+    Map<String, dynamic> theirs, {
+    List<ConflictRecord> except = const [],
+  }) => _saved.sameAsCloud(
+    queue,
+    m,
+    typed.without(left.ours.keys),
+    theirs,
+    except: except,
+  );
 
   Future<Delivery> _gone(
     LockedQueue queue,
@@ -267,43 +329,76 @@ class UnsavedEdits {
       for (final c in await queue.conflictsAt(m.path))
         if (c.method == 'PATCH' && include(c)) c,
     ];
+    final again = {for (final q in edits) ...FieldEdit.of(q, rebase).ours.keys};
+    final asked = {
+      for (final c in conflicts) ...[
+        for (final f in c.conflictFields)
+          if (!edits.any(
+            (q) =>
+                (q.expectedVersion ?? 0) >= (c.newVersion ?? 0) &&
+                FieldEdit.of(q, rebase).ours.containsKey(f),
+          ))
+            f,
+        for (final group in rebase.fieldGroups)
+          if (group.any(again.contains)) ...c.ours.keys.where(group.contains),
+      ],
+    };
     return _RowEdits(
+      all: [
+        ...conflicts.map(FieldEdit.ofConflict),
+        for (final q in edits) FieldEdit.of(q, rebase),
+      ],
+      asked: asked,
       edits: edits,
       deletion: (await queue.after(
         m,
       )).where((q) => q.method == 'DELETE').firstOrNull,
       conflicts: conflicts,
-      combined: _combine(edits, conflicts, rebase),
+      combined: _combine(edits, conflicts, rebase, asked: asked),
     );
   }
-
-  List<FieldEdit> _ownEdits(
-    Iterable<QueuedMutation> edits,
-    OfflineRebaseSpec rebase,
-  ) => markOwnBases(edits.map((q) => FieldEdit.of(q, rebase)));
 
   FieldEdit _combine(
     List<QueuedMutation> edits,
     List<ConflictRecord> conflicts,
-    OfflineRebaseSpec rebase,
-  ) => combineEdits([
-    ...conflicts.map(FieldEdit.ofConflict),
-    ..._ownEdits(edits, rebase),
-  ]);
+    OfflineRebaseSpec rebase, {
+    Set<String> asked = const {},
+  }) => combineEdits(
+    [
+      ...conflicts.map(FieldEdit.ofConflict),
+      for (final q in edits) FieldEdit.of(q, rebase),
+    ],
+    groups: rebase.fieldGroups,
+    asked: asked,
+  );
 
-  Future<bool> _attachToDeletion(LockedQueue queue, _RowEdits row) async {
+  /// 送出過或旅伴剛好也改成的欄位：雲端已經是 [edits] 其中一次的值，分不出是誰改的。
+  Set<String> _alreadyCloud(
+    Iterable<FieldEdit> edits,
+    Map<String, dynamic> theirs,
+  ) => {
+    for (final edit in edits.map((e) => e.changedOnly()))
+      ...edit.without(edit.unsent(theirs)).ours.keys,
+  };
+
+  Future<bool> _attachToDeletion(
+    LockedQueue queue,
+    _RowEdits row,
+    Map<String, dynamic> theirs,
+  ) async {
     if (row.deletion case final deletion?) {
-      await _moveInto(queue, deletion, row);
+      await _moveInto(queue, deletion, row, theirs);
       return true;
     }
     final asking = (await queue.conflictsAt(
       row.edits.first.path,
     )).where((c) => c.kind == ConflictKind.deleteStale).firstOrNull;
     if (asking == null) return false;
-    final restore = _editToRestore([
-      ?asking.editToRestore,
-      ...row.edits,
-    ], row.conflicts);
+    final restore = _editToRestore(
+      [?asking.editToRestore, ...row.edits],
+      row.conflicts,
+      theirs,
+    );
     await queue.saveConflict(
       asking.copyWith(editToRestore: () => restore),
       replacing: [asking, ...row.conflicts],
@@ -315,14 +410,16 @@ class UnsavedEdits {
   Future<void> _moveInto(
     LockedQueue queue,
     QueuedMutation deletion,
-    _RowEdits row,
-  ) async {
+    _RowEdits row, [
+    Map<String, dynamic> theirs = const {},
+  ]) async {
     final version = row.edits.first.expectedVersion;
     var next = deletion.copyWith(
-      editToRestore: () => _editToRestore([
-        ...row.edits,
-        ?deletion.editToRestore,
-      ], row.conflicts),
+      editToRestore: () => _editToRestore(
+        [...row.edits, ?deletion.editToRestore],
+        row.conflicts,
+        theirs,
+      ),
     );
     if (version != null && next.expectedVersion != null) {
       next = next.withExpectedVersion(version);
@@ -335,12 +432,18 @@ class UnsavedEdits {
   QueuedMutation? _editToRestore(
     List<QueuedMutation> edits,
     List<ConflictRecord> conflicts,
+    Map<String, dynamic> theirs,
   ) {
     final all = [for (final c in conflicts) c.toMutation(), ...edits];
     final like = all.firstOrNull;
     final rebase = like == null ? null : _registry[like.type]?.rebase;
     if (like == null || rebase == null) return null;
-    final combined = _combine(edits, conflicts, rebase);
+    final combined = _combine(
+      edits,
+      conflicts,
+      rebase,
+      asked: _alreadyCloud(all.map((q) => FieldEdit.of(q, rebase)), theirs),
+    );
     if (combined.ours.isEmpty) return null;
     final versions = [for (final q in all) ?q.expectedVersion];
     return combined.toMutation(
@@ -373,6 +476,7 @@ class UnsavedEdits {
             for (final c in replaced)
               if (c.kind == ConflictKind.stale) c,
           ],
+          current,
         ),
       ),
       replacing: replaced,
@@ -395,33 +499,47 @@ class UnsavedEdits {
     );
   }
 
-  Future<void> _rebaseLaterEdits(
+  /// [m] 沒存成，後面又改回原值的欄位不必送出，回傳這些欄位。
+  Future<Set<String>> _dropReverted(
     LockedQueue queue,
     QueuedMutation m,
     OfflineRebaseSpec rebase,
   ) async {
-    final edits = await _editsFrom(queue, m);
-    final fields = _ownEdits(edits, rebase);
-    for (var i = 1; i < edits.length; i++) {
-      final next = fields[i].afterRejected(fields.first);
-      if (next == null) continue;
-      if (next.ours.isEmpty) {
-        await queue.drop([edits[i]]);
-      } else {
-        await queue.replace(next.toMutation(edits[i], rebase));
+    final reverted = <String>{};
+    final restored = FieldEdit.of(m, rebase).ours.keys.toSet();
+    for (final q in (await _editsFrom(queue, m)).skip(1)) {
+      final edit = FieldEdit.of(q, rebase);
+      final back = edit.ours.keys
+          .toSet()
+          .difference(edit.changedOnly().ours.keys.toSet())
+          .intersection(restored);
+      reverted.addAll(back);
+      final left = edit.without(back);
+      restored.removeAll(edit.ours.keys);
+      if (left.ours.isEmpty) {
+        await queue.drop([q]);
+      } else if (left.ours.length < edit.ours.length) {
+        await queue.replace(left.toMutation(q, rebase));
       }
     }
+    return reverted;
   }
 }
 
 class _RowEdits {
   const _RowEdits({
+    required this.all,
+    required this.asked,
     required this.edits,
     required this.deletion,
     required this.conflicts,
     required this.combined,
   });
 
+  final List<FieldEdit> all;
+
+  /// 正在問、使用者還沒看過對方內容就又改的欄位。
+  final Set<String> asked;
   final List<QueuedMutation> edits;
   final QueuedMutation? deletion;
   final List<ConflictRecord> conflicts;
