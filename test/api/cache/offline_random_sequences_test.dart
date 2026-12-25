@@ -5,11 +5,13 @@ import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/offline_sync_engine.dart';
 
+import 'stopping_store.dart';
 import 'sync_simulation.dart';
 
 class _Player {
-  _Player(this.subject, int seed) : random = Random(seed) {
-    sim = SyncSimulation(subject);
+  _Player(this.subject, int seed, {required this.stops})
+    : random = Random(seed) {
+    sim = SyncSimulation(subject, store: store);
     sim.onSave = _checkSave;
     sim.beforeRequest = _onRequest;
     sim.loseResponse = () => _chance(_bumpy, 12);
@@ -17,10 +19,15 @@ class _Player {
 
   final Subject subject;
   final Random random;
+
+  /// 任一次寫入都可能讓 App 被關掉。
+  final bool stops;
+  final StoppingStore store = StoppingStore();
   late final SyncSimulation sim;
   final List<String> log = [];
 
   Row? screen;
+  Row? _atDelete;
   bool _bumpy = false;
   bool _deleting = false;
   bool _finished = false;
@@ -61,8 +68,10 @@ class _Player {
 
   void _onRequest(String method) {
     if (_chance(_bumpy, 12)) offline();
+    if (method == 'DELETE' && sim.row != null) _atDelete = {...sim.row!};
     if (method == 'GET' || !_bumpy) return;
     if (_chance(sim.row != null, 6)) partner();
+    if (method == 'DELETE' && sim.row != null) _atDelete = {...sim.row!};
     if (_chance(true, 12)) {
       log.add('    拒絕 $method');
       throw failure(400, 'DATA_VALIDATION');
@@ -145,6 +154,13 @@ class _Player {
       await sim.engine.resolveConflictKeepTheirs(c);
       return;
     }
+    if (c.kind == ConflictKind.deleteStale || choice) {
+      for (final f in subject.fields) {
+        if (c.theirs.containsKey(f)) {
+          (_seen[f] ??= {}).add(_key(f, c.theirs[f]));
+        }
+      }
+    }
     if (choice) {
       for (final f in {...c.ours.keys, ...c.conflictFields}) {
         final chosen = c.ours.containsKey(f) ? c.ours[f] : c.base?[f];
@@ -176,6 +192,35 @@ class _Player {
   }
 
   Future<void> step() async {
+    if (!stops || random.nextInt(5) != 0) return act();
+    final before = {..._last};
+    final given = {..._given};
+    store.writesLeft = random.nextInt(8);
+    try {
+      await act();
+    } on StoppedApp {
+      log.add('  App 被關掉');
+    }
+    if (!store.stopped) {
+      store.restart();
+      return;
+    }
+    await pumpEventQueue();
+    store.restart();
+    sim.openEngine();
+    final kept = await _kept();
+    _given.removeWhere(
+      (key) => !given.contains(key) && _holds(kept, key.split('=').last),
+    );
+    for (final MapEntry(key: f, :value) in _last.entries.toList()) {
+      final older = before[f];
+      if (older == value || _found(f, value, kept)) continue;
+      older == null ? _last.remove(f) : _last[f] = older;
+    }
+    await look();
+  }
+
+  Future<void> act() async {
     switch (random.nextInt(20)) {
       case < 6:
         await edit();
@@ -189,9 +234,7 @@ class _Player {
       case < 16:
         await flush();
       case 16:
-        final flushing = flush();
-        await edit();
-        await flushing;
+        await Future.wait([flush(), edit()]);
       case 17:
         log.add('重開 App');
         sim.openEngine();
@@ -223,23 +266,39 @@ class _Player {
     expect(await sim.store.readQueue(), isEmpty, reason: log.join('\n'));
   }
 
+  Future<String> _kept() async =>
+      '${[
+        for (final q in await sim.store.readQueue()) ...[q.args, q.editToRestore?.args],
+        for (final c in await sim.conflicts()) ...[c.ours, c.editToRestore?.args],
+      ]}';
+
+  bool _holds(String kept, String value) =>
+      RegExp('\\b$value\\b').hasMatch(kept);
+
+  bool _found(String field, String value, String kept) {
+    final key = _key(field, value);
+    return _saved.contains(key) || _given.contains(key) || _holds(kept, value);
+  }
+
   Future<void> _checkNothingLost() async {
     if (_deleting && sim.row == null) {
+      if (subject.needsVersion) {
+        for (final f in subject.fields) {
+          final deleted = _key(f, _atDelete?[f]);
+          if (_partners.contains(deleted) &&
+              !(_seen[f]?.contains(deleted) ?? false)) {
+            fail('刪掉沒看過的旅伴 $deleted\n${log.join('\n')}');
+          }
+        }
+      }
       _finished = true;
       return;
     }
-    final queue = await sim.store.readQueue();
     final conflicts = await sim.conflicts();
-    final kept =
-        '${[
-          for (final q in queue) ...[q.args, q.editToRestore?.args],
-          for (final c in conflicts) ...[c.ours, c.editToRestore?.args],
-        ]}';
+    final kept = await _kept();
     for (final MapEntry(key: f, :value) in _last.entries) {
-      final key = _key(f, value);
-      if (_saved.contains(key) || _given.contains(key)) continue;
-      if (!RegExp('\\b$value\\b').hasMatch(kept)) {
-        fail('$key 不見了\n${log.join('\n')}');
+      if (!_found(f, value, kept)) {
+        fail('${_key(f, value)} 不見了\n${log.join('\n')}');
       }
     }
     final asking = conflicts.where((c) => c.kind != ConflictKind.rejected);
@@ -265,15 +324,21 @@ class _MoneySubject extends ExpenseSubject {
 
 void main() {
   for (final subject in const [...subjects, _MoneySubject()]) {
-    test('${subject.name}：固定種子的隨機操作，我最後輸入的值不會不見，旅伴的值不會沒問就被蓋掉', () async {
-      for (var seed = 1; seed <= 300; seed++) {
-        final player = _Player(subject, seed);
-        try {
-          await player.play(30);
-        } on TestFailure catch (e) {
-          fail('種子 $seed：${e.message}');
-        }
-      }
-    });
+    for (final stops in [false, true]) {
+      final when = stops ? '（隨時可能被關掉）' : '';
+      test(
+        '${subject.name}$when：固定種子的隨機操作，我最後輸入的值不會不見，旅伴的值不會沒問就被蓋掉或刪掉',
+        () async {
+          for (var seed = 1; seed <= 300; seed++) {
+            final player = _Player(subject, seed, stops: stops);
+            try {
+              await player.play(30);
+            } on TestFailure catch (e) {
+              fail('種子 $seed：${e.message}');
+            }
+          }
+        },
+      );
+    }
   }
 }
