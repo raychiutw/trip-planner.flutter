@@ -248,8 +248,8 @@ void main() {
     expect(adapter.countOf('PATCH', '/trips/t/entries/5'), 2);
   });
 
-  test('5. 非 STALE 的 409(type 非 rebasable)→ 維持上報 + drop(回歸)', () async {
-    // entry.add 不在 rebasable 集合,即使 code 是 STALE_ENTRY 也走舊行為。
+  test('5. type 非 rebasable 的 409 → 不重抓，上報並移出佇列，內容留在衝突清單', () async {
+    // entry.add 不在 rebasable 集合,即使 code 是 STALE_ENTRY 也不重抓。
     await cache.appendMutation(
       QueuedMutation(
         id: '1',
@@ -273,7 +273,9 @@ void main() {
     expect(r.synced, 0);
     expect(r.conflicts.map((m) => m.id), ['1']);
     expect(await cache.readQueue(), isEmpty); // 上報並移除
-    expect(await cache.readConflicts(), isEmpty); // 走舊路徑、不入 conflict store
+    final kept = (await cache.readConflicts()).single;
+    expect(kept.kind, ConflictKind.rejected);
+    expect(kept.body, {'title': 'x'});
     // 沒有任何重抓(沒打 GET /days)。
     expect(adapter.countOf('GET', '/trips/t/days'), 0);
   });

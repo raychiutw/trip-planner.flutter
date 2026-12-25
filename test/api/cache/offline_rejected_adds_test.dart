@@ -70,7 +70,10 @@ void main() {
           c.args['title'] ?? (c.args['fields'] as Map)['note'],
       ];
 
-      for (final (status, code) in [(403, 'PERM_DENIED')]) {
+      for (final (status, code) in [
+        (403, 'PERM_DENIED'),
+        (400, 'DATA_VALIDATION'),
+      ]) {
         test('$code：同一天多個停留點、同類多則筆記全部留在清單', () async {
           for (final title in ['首里城', '牧志市場', '國際通']) {
             await addStop(title);

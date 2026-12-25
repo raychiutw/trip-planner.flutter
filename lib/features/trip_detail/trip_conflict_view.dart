@@ -16,6 +16,7 @@ const _stopFieldLabels = {
   'description': '說明',
   'startTime': '開始時間',
   'endTime': '結束時間',
+  'note': '備註',
 };
 
 /// 需要從行程天數查停留點名稱時，回傳所屬的行程；否則是 null。
@@ -62,13 +63,19 @@ String? _summary(ConflictRecord c, String Function(String field) label) {
         : [for (final f in changed) '${label(f)}：${_value(ours[f])}'].join('，');
   }
 
+  String added(String what, Map<String, dynamic> fields) =>
+      [what, ?list(const {}, fields)].join('：');
+
   return switch (c.type) {
     'entry.delete' => '刪除這個停留點',
     'note.delete' => '刪除這則筆記',
-    'entry.add' =>
-      '新增停留點：${list(const {}, {for (final f in _stopFieldLabels.keys) f: c.args[f]})}',
-    'note.create' =>
-      '新增筆記：${list(const {}, {for (final e in (c.args['fields'] as Map? ?? const {}).entries) snakeToCamel(e.key as String): e.value})}',
+    'entry.add' => added('新增停留點', {
+      for (final f in _stopFieldLabels.keys) f: c.args[f],
+    }),
+    'note.create' => added('新增筆記', {
+      for (final e in (c.args['fields'] as Map? ?? const {}).entries)
+        snakeToCamel(e.key as String): e.value,
+    }),
     _ => list(c.base, c.ours),
   };
 }
@@ -94,6 +101,9 @@ String _value(Object? value) {
 
 String? _rejectionMessage(ConflictRecord c) {
   if (c.errorCode == 'PERM_DENIED') return conflictPermissionMessage;
+  if (c.type == 'entry.add' || c.type == 'note.create') {
+    return '伺服器不接受這次新增，沒有存進去。';
+  }
   final target = switch (c.type) {
     'entry.update' => '這個停留點',
     'note.update' => '這則筆記',

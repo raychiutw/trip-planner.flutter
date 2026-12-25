@@ -28,6 +28,7 @@ abstract final class TripOfflineOps {
     type: 'entry.add',
     cacheKey: _daysKey,
     patch: _patcher('entry.add'),
+    keepWhenRejected: true,
   );
 
   static final entryUpdate = OfflineOpSpec(
@@ -58,6 +59,7 @@ abstract final class TripOfflineOps {
     type: 'note.create',
     cacheKey: _notesKey,
     patch: _patcher('note.create'),
+    keepWhenRejected: true,
   );
 
   static final noteUpdate = OfflineOpSpec(

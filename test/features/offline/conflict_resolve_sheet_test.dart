@@ -1071,6 +1071,58 @@ void main() {
       });
     }
 
+    for (final (type, path, args, summary) in const [
+      (
+        'entry.add',
+        '/trips/t/days/1/entries',
+        {'title': '牧志市場', 'startTime': '09:00', 'note': '買水果'},
+        '新增停留點：標題：牧志市場，開始時間：09:00，備註：買水果',
+      ),
+      (
+        'note.create',
+        '/trips/t/notes/flights',
+        {
+          'fields': {'flight_no': 'NH1'},
+        },
+        '新增筆記：航班編號：NH1',
+      ),
+      (
+        'note.create',
+        '/trips/t/notes/flights',
+        {'fields': <String, Object?>{}},
+        '新增筆記',
+      ),
+    ]) {
+      testWidgets('$summary 被拒絕：列出內容與原因，捨棄後才消失', (tester) async {
+        await open(
+          tester,
+          ConflictRecord(
+            id: 'x1',
+            kind: ConflictKind.rejected,
+            errorCode: 'DATA_VALIDATION',
+            method: 'POST',
+            type: type,
+            path: path,
+            body: const {},
+            args: args,
+            cacheKey: 'GET /trips/t/x',
+            ours: const {},
+            theirs: const {},
+            newVersion: null,
+            conflictFields: const [],
+            createdAt: 't',
+          ),
+        );
+        expect(inCard('x1', summary), findsOneWidget);
+        expect(inCard('x1', '伺服器不接受這次新增，沒有存進去。'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('conflict-discard-x1')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+        await tester.pumpAndSettle();
+        expect(await cache.readConflicts(), isEmpty);
+      });
+    }
+
     for (final (type, method, path, args, title, summary) in const [
       (
         'entry.update',
