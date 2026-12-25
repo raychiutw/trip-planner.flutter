@@ -39,7 +39,6 @@ import 'package:tripline/features/account/account_sessions_screen.dart';
 import 'package:tripline/features/account/account_screen.dart';
 import 'package:tripline/features/account/developer_apps_screen.dart';
 import 'package:tripline/features/account/settings/appearance_screen.dart';
-import 'package:tripline/features/account/settings/notifications_screen.dart';
 import 'package:tripline/features/account/settings/profile_edit_screen.dart';
 import 'package:tripline/features/bot/bot_screen.dart';
 import 'package:tripline/features/bot/connect/bot_connect_screen.dart';
@@ -2401,7 +2400,7 @@ void main() {
     expect(find.text('收藏'), findsWidgets);
   });
 
-  testWidgets('已登入的通知設定 route 與 web alias 進入 Account sheet', (tester) async {
+  testWidgets('舊版通知設定網址導回帳號頁', (tester) async {
     final container = _buildContainer(currentUser: _loggedInUser);
     addTearDown(container.dispose);
 
@@ -2413,32 +2412,35 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    container.read(appRouterProvider).go('/settings/notifications');
-    await tester.pumpAndSettle();
+    final router = container.read(appRouterProvider);
+    for (final location in [
+      '/settings/notifications',
+      '/account/notifications',
+      '/trips?account=notifications',
+    ]) {
+      router.go(location);
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
-    expect(find.byType(NotificationsScreen), findsOneWidget);
-    expect(find.byKey(const ValueKey('app-large-sheet-back')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('app-large-sheet')),
+        findsOneWidget,
+        reason: location,
+      );
+      expect(find.byType(AccountScreen), findsOneWidget, reason: location);
+      expect(
+        find.byKey(const ValueKey('app-large-sheet-back')),
+        findsNothing,
+        reason: location,
+      );
 
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-back')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
-    await tester.pumpAndSettle();
-    expect(
-      container
-          .read(appRouterProvider)
-          .routerDelegate
-          .currentConfiguration
-          .uri
-          .toString(),
-      '/trips',
-    );
-
-    container.read(appRouterProvider).go('/account/notifications');
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('app-large-sheet')), findsOneWidget);
-    expect(find.byType(NotificationsScreen), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('app-large-sheet-close')));
+      await tester.pumpAndSettle();
+      expect(
+        router.routerDelegate.currentConfiguration.uri.toString(),
+        '/trips',
+        reason: location,
+      );
+    }
   });
 
   testWidgets('舊版個人資料與開發者 routes 進入 Account sheet 對應頁', (tester) async {

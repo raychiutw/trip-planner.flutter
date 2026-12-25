@@ -1,4 +1,4 @@
-/// 帳號自己的 repository:個人資料、通知偏好、登入裝置、已連結 app、存取權杖、developer
+/// 帳號自己的 repository:個人資料、登入裝置、已連結 app、存取權杖、developer
 /// apps、公開行程 clone。與行程無關,只是共用同一個 [ApiClient]。
 library;
 
@@ -35,42 +35,6 @@ class AccountRepository {
       '/account/password',
       body: {'current_password': currentPassword, 'new_password': newPassword},
     );
-  }
-
-  /// GET /account/notifications，讀取通知偏好。
-  Future<AccountNotificationPreferences>
-  fetchAccountNotificationPreferences() async {
-    final responseBody = await _client.get('/account/notifications');
-    final preferencesJson =
-        (responseBody as Map<String, dynamic>)['preferences']
-            as Map<String, dynamic>? ??
-        const <String, dynamic>{};
-    return AccountNotificationPreferences.fromJson(preferencesJson);
-  }
-
-  /// PATCH /account/notifications，更新單一或多個通知偏好。
-  Future<AccountNotificationPreferences> updateAccountNotificationPreferences({
-    bool? tripUpdates,
-    bool? invitations,
-    bool? system,
-  }) async {
-    final body = <String, bool>{
-      'tripUpdates': ?tripUpdates,
-      'invitations': ?invitations,
-      'system': ?system,
-    };
-    if (body.isEmpty) {
-      throw ArgumentError.value(body, 'body', '至少提供一個通知設定欄位');
-    }
-    final responseBody = await _client.patch(
-      '/account/notifications',
-      body: body,
-    );
-    final preferencesJson =
-        (responseBody as Map<String, dynamic>)['preferences']
-            as Map<String, dynamic>? ??
-        const <String, dynamic>{};
-    return AccountNotificationPreferences.fromJson(preferencesJson);
   }
 
   /// GET /account/stats，行程數、旅程總天數與旅伴數。

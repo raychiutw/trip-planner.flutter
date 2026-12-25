@@ -1,7 +1,6 @@
 import Flutter
 import GoogleMaps
 import UIKit
-import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -23,9 +22,6 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard
-      let registrar = engineBridge.pluginRegistry.registrar(
-        forPlugin: "TriplineNotificationPermission"
-      ),
       let accessibilityRegistrar = engineBridge.pluginRegistry.registrar(
         forPlugin: "TriplineAccessibility"
       ),
@@ -33,7 +29,6 @@ import UserNotifications
         forPlugin: "TriplineProofKey"
       )
     else { return }
-    NotificationPermissionPlugin.register(with: registrar)
     ReduceTransparencyPlugin.register(with: accessibilityRegistrar)
     ProofKeyPlugin.register(with: proofKeyRegistrar)
   }
@@ -278,57 +273,5 @@ private final class ReduceTransparencyPlugin: NSObject, FlutterPlugin, FlutterSt
     guard let observer else { return }
     NotificationCenter.default.removeObserver(observer)
     self.observer = nil
-  }
-}
-
-private final class NotificationPermissionPlugin: NSObject, FlutterPlugin {
-  private static let channelName = "tripline/notification-permission"
-
-  static func register(with registrar: FlutterPluginRegistrar) {
-    let channel = FlutterMethodChannel(
-      name: channelName,
-      binaryMessenger: registrar.messenger()
-    )
-    registrar.addMethodCallDelegate(NotificationPermissionPlugin(), channel: channel)
-  }
-
-  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    switch call.method {
-    case "status":
-      resolveStatus(result)
-    case "request":
-      UNUserNotificationCenter.current().requestAuthorization(
-        options: [.alert, .badge, .sound]
-      ) { _, _ in
-        self.resolveStatus(result)
-      }
-    case "openSettings":
-      DispatchQueue.main.async {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else {
-          result(nil)
-          return
-        }
-        UIApplication.shared.open(url) { _ in result(nil) }
-      }
-    default:
-      result(FlutterMethodNotImplemented)
-    }
-  }
-
-  private func resolveStatus(_ result: @escaping FlutterResult) {
-    UNUserNotificationCenter.current().getNotificationSettings { settings in
-      let value: String
-      switch settings.authorizationStatus {
-      case .notDetermined:
-        value = "notDetermined"
-      case .denied:
-        value = "denied"
-      case .authorized, .provisional, .ephemeral:
-        value = "granted"
-      @unknown default:
-        value = "denied"
-      }
-      DispatchQueue.main.async { result(value) }
-    }
   }
 }

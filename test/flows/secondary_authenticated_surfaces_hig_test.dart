@@ -26,9 +26,6 @@ const _screenManifest = <String, Map<String, _HeaderContract>>{
     'DeveloperAppNewScreen': _HeaderContract.taskForm,
     'DeveloperAppEditScreen': _HeaderContract.taskForm,
   },
-  'lib/features/account/settings/notifications_screen.dart': {
-    'NotificationsScreen': _HeaderContract.accountException,
-  },
   'lib/features/account/settings/appearance_screen.dart': {
     'AppearanceScreen': _HeaderContract.authenticatedDetail,
   },

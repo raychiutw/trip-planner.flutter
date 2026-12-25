@@ -11,6 +11,7 @@ void main() {
     'android.permission.FOREGROUND_SERVICE_LOCATION',
     'android.permission.WRITE_EXTERNAL_STORAGE',
     'android.permission.RECEIVE_BOOT_COMPLETED',
+    'android.permission.POST_NOTIFICATIONS',
   ];
 
   String mergedManifest(Iterable<String> permissions) => [
@@ -37,7 +38,6 @@ void main() {
     'android.permission.USE_BIOMETRIC',
     'android.permission.ACCESS_COARSE_LOCATION',
     'android.permission.ACCESS_FINE_LOCATION',
-    'android.permission.POST_NOTIFICATIONS',
     'android.permission.INTERNET',
   ];
 

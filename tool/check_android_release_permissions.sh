@@ -14,6 +14,7 @@ unwanted=(
   android.permission.FOREGROUND_SERVICE_LOCATION
   android.permission.WRITE_EXTERNAL_STORAGE
   android.permission.RECEIVE_BOOT_COMPLETED
+  android.permission.POST_NOTIFICATIONS
   com.google.android.gms.permission.AD_ID
 )
 required=(
