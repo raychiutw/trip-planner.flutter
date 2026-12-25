@@ -485,6 +485,8 @@ Future<void> showHigDisplay(
       tester.element(find.byType(TriplineApp)),
     ).read(themeModeProvider.notifier).setMode(theme),
   );
+  await tester.pump();
+  await tester.pump(kThemeAnimationDuration);
   await higSettle(tester, settle: scene.settle);
 }
 
