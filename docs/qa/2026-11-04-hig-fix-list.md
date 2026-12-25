@@ -18,7 +18,7 @@
 
 另有兩個場景受限，不是缺陷：`trip-map`、`ax-trip-map-2x`、`global-map` 的地圖是測試用純色 fixture，玻璃元件的對比（量得 2.07～2.74:1）**不能當對真實地圖的結論**，要真機看。web 的 `trip-map`、`map` 場景擋掉了 Google Maps，畫面是錯誤態，同理。
 
-**mutation 證據**（commit `848d1387` 之前，把三處修正各自改回去：S1 code 改回 `expired`、S2 拿掉 `watchDays` stub、S3 拿掉 `act`，跑 `flutter test test/flows/hig_scene_a11y_collect_test.dart --dart-define=HIG_COLLECT=true --dart-define=HIG_ONLY=auth-reset-password-expired,trip-map-route-failed,ax-favorites-2x`）：
+**mutation 證據**（commit `848d1387` 之前，把三處修正各自改回去：S1 code 改回 `expired`、S2 拿掉 `watchDays` stub、S3 拿掉 `act`，跑 `flutter test test/flows/hig_scene_a11y_collect.dart --dart-define=HIG_ONLY=auth-reset-password-expired,trip-map-route-failed,ax-favorites-2x`）：
 
 ```
 1 場景 auth-reset-password-expired 沒有渲染出預期畫面
@@ -40,7 +40,7 @@
 - **審查後的調整**：① A2 原本手刻圖示加文字，改為重用 `TpStateView`（票文要求重用既有錯誤態元件）。② A11 搜尋欄原本全域在 `AppSearchField` 加 label，審查指出可能讓其他畫面念兩遍；我用語意樹傾印確認：探索頁外層 `[tap]` 節點 label 為空，但在最小環境下 label 會與 hint 合併成「搜尋地點⏎搜尋地點」。改為選擇性參數 `semanticLabel`，只有探索頁傳。**仍需用真機 VoiceOver 確認探索頁搜尋欄的朗讀不重複**（外層節點「搜尋地點」加內層欄位 hint，是兩個元素，不是同一個念兩遍，但我沒用真正的 VoiceOver 驗過）。③（已作廢）原先淺色選中前景改用 `tintDeep` 造成兩個棕並存；該特例已在 A10 取消時回退，現在一般狀態只有單一 tint，提高對比才換較深值（#550）。④ 深色 `destructiveBackground`（錯誤面板底）仍是 `#FF453A` 的 20% alpha，沒有跟著換色，只換了文字用的 destructive；這是刻意的（底色飽和度不動），但錯誤面板文字對比靠的是文字色變亮。
 - **A10 回退後的複掃**（同一支工具）：一般狀態未過 **52**＝分頁列 4.39:1 的 36 個場景（已知例外）加上範圍外的 16 項（對話框動作顏色、地圖 fixture）；標籤缺漏仍是 0。以「提高對比」重掃：未過 47，5 項改善、0 項變差，**分頁列那批仍是 4.39:1**，也就是目前的提高對比主題還沒有把 tint 加深，這正是 #550 要做的事。
 - ⚪ **A8 不改**：`oauth-consent-invalid` 是路由解析失敗與深連結的終點，本來就沒有上一頁，已有明確出口「返回行程列表」；`InvalidLinkScreen` 是 `secondary_authenticated_surfaces_hig_test` 明確登記的 `publicException`。加返回鈕沒有可回的目標。
-- **修正後複掃**（`flutter test test/flows/hig_scene_a11y_collect_test.dart --dart-define=HIG_COLLECT=true`，同一支工具）：未過次數 **66 → 16**；VoiceOver 標籤缺漏 **22 → 0**；分頁列 4.39:1 的 36 個場景 **→ 0**；`account-sessions` 三項全過。剩下 16 項全是「不在 #544 範圍」的兩類：確認對話框動作顏色（T2，`account-logout-confirm`、`account-connected-app-revoke-confirm`、`trip-delete-confirm`、`invite-wrong-account-pending`、`app-lock-enable-prompt`，另 `account-delete-dialog` 的「永久刪除」是停用態）與地圖 fixture（T4）。
+- **修正後複掃**（`flutter test test/flows/hig_scene_a11y_collect.dart`，同一支工具）：未過次數 **66 → 16**；VoiceOver 標籤缺漏 **22 → 0**；分頁列 4.39:1 的 36 個場景 **→ 0**；`account-sessions` 三項全過。剩下 16 項全是「不在 #544 範圍」的兩類：確認對話框動作顏色（T2，`account-logout-confirm`、`account-connected-app-revoke-confirm`、`trip-delete-confirm`、`invite-wrong-account-pending`、`app-lock-enable-prompt`，另 `account-delete-dialog` 的「永久刪除」是停用態）與地圖 fixture（T4）。
 - 修了 A10 之後，**`app-lock-enable-prompt` 的 4.37:1 沒有跟著消失**：它是 `CupertinoAlertDialog` 的動作按鈕，屬 T2，不是分頁列那個 token。
 
 | # | 場景 | 檢查表 | 問題 | 建議修改 | 強度 |
@@ -100,7 +100,7 @@ web 補掃（axe、320px 重排、200% 文字、鍵盤焦點）詳見 web 報告
 
 ## 三之三、補掃：文字對比與 VoiceOver 標籤（工具量測）
 
-用 Flutter 內建的 `textContrastGuideline` 與 `labeledTapTargetGuideline` 掃當時的 100 個場景（後來場景增為 135；`components`、`ax-components-2x` 是元件示範頁，沒掃）× 淺深，共 200 次；66 次有項目未過。指令：`flutter test test/flows/hig_scene_a11y_collect_test.dart --dart-define=HIG_COLLECT=true`（只印 `HIGA11Y` 行，不是守門；沒帶旗標會 skip）。
+用 Flutter 內建的 `textContrastGuideline` 與 `labeledTapTargetGuideline` 掃當時的 100 個場景（後來場景增為 135；`components`、`ax-components-2x` 是元件示範頁，沒掃）× 淺深，共 200 次；66 次有項目未過。指令：`flutter test test/flows/hig_scene_a11y_collect.dart`（只印 `HIGA11Y` 行，不是守門；`flutter test` 不會自動載入）。
 
 **限制：**對比由工具以渲染後像素取樣，半透明玻璃、對話框 blur 底、停用狀態的取樣不可靠；下表只收「對照截圖後仍成立」的項目。本輪沒有再另外手量，數值是工具輸出。
 
@@ -118,7 +118,7 @@ web 補掃（axe、320px 重排、200% 文字、鍵盤焦點）詳見 web 報告
 
 建議處理：T1（已決定記為已知例外，見 #550）、T2（#551 已改）。原建議：T1（一處 token）與 T5～T7（補標籤）已列為上面的 A10、A11；T2 列為張力；T4 等真機。
 
-### #550／#551 複掃（同一支工具 `test/flows/hig_scene_a11y_collect_test.dart`，淺深各掃，248 個場景模式）
+### #550／#551 複掃（同一支工具 `test/flows/hig_scene_a11y_collect.dart`，淺深各掃，248 個場景模式）
 
 | 掃描 | 改前未過 | 改後未過 | 備註 |
 |---|---|---|---|
