@@ -161,6 +161,28 @@ class ConflictRecord {
     this.editToRestore,
   });
 
+  /// 沒送成的 [m] 記成衝突；[ours] 是它改的欄位（camelCase）。
+  ConflictRecord.of(
+    QueuedMutation m, {
+    required this.ours,
+    this.kind = ConflictKind.stale,
+    this.errorCode,
+    this.reason,
+    this.theirs = const {},
+    this.newVersion,
+    this.conflictFields = const [],
+    this.editToRestore,
+  }) : id = m.id,
+       method = m.method,
+       type = m.type,
+       path = m.path,
+       body = m.body,
+       args = m.args,
+       cacheKey = m.cacheKey,
+       createdAt = m.createdAt,
+       base = m.base,
+       entered = m.entered;
+
   final String id;
   final ConflictKind kind;
   final String? errorCode;
@@ -211,6 +233,27 @@ class ConflictRecord {
             ? this.editToRestore
             : editToRestore(),
       );
+
+  /// 還原成可重新送出的佇列操作；[base] 沿用離線當時的，dirty 判斷才會正確。
+  /// 不含 [editToRestore]。
+  QueuedMutation toMutation() {
+    final expected = args['expectedVersion'];
+    return QueuedMutation(
+      id: id,
+      method: method,
+      path: path,
+      query: method == 'DELETE' && expected != null
+          ? {'expectedVersion': expected}
+          : null,
+      body: body,
+      type: type,
+      cacheKey: cacheKey,
+      args: args,
+      createdAt: createdAt,
+      base: base,
+      entered: entered,
+    );
+  }
 
   /// 只有我改到、對方沒動的欄位；沒有 [base] 時分不出來，視為沒有。
   List<String> get autoMergedFields => base == null

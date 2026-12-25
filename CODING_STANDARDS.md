@@ -33,7 +33,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
 
 - `api/cache/` 是 `api/` 的**內部子層**，不是獨立一層。整個目錄零 `package:flutter` import。
 - 上層取用快取只走兩個入口：`cacheStoreProvider`（`lib/api/providers.dart:31`）與 `ApiClient`（`lib/api/providers.dart:33-43`）。
-- `features/` 只可 import 抽象介面 `api/cache/cache_store.dart`（現況：`lib/features/offline/conflict_resolve_sheet.dart:7`、`lib/features/offline/offline_sync.dart:8`）。**不得 import 具體實作** `drift_cache_store.dart` / `sembast_cache_store.dart` / `optimistic_patchers.dart` / `rebase_merge.dart`。具體實作只在 `lib/main.dart:79-100` 被組裝並 override 進 `cacheStoreProvider`。
+- `features/` 只可 import 抽象介面 `api/cache/cache_store.dart`（現況：`lib/features/offline/conflict_resolve_sheet.dart:7`、`lib/features/offline/offline_sync.dart:8`）。**不得 import 具體實作** `drift_cache_store.dart` / `sembast_cache_store.dart` / `optimistic_patchers.dart` / `rebase_merge.dart`，也不得 import 離線引擎的內部檔案（`offline_sync_engine.dart` 與它使用的 `offline_queue.dart`、`optimistic_cache.dart`、`saved_edits.dart`、`unsaved_edits.dart`、`conflict_choice.dart`、`conflict_merge.dart`）。具體實作只在 `lib/main.dart:79-100` 被組裝並 override 進 `cacheStoreProvider`。
 
 ### 兩個既有例外（不得擴大）
 

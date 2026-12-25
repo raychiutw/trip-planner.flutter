@@ -136,8 +136,8 @@ StreamProvider(`lib/features/offline/offline_sync.dart:25`),舊的記憶體版�
 - **停留點與筆記的修改也宣告 `keepWhenRejected`。** 衝突待處理畫面已能說明原因並列出改了什麼。
 - `429` 與 `SYS_*` 視為暫時失敗留在佇列;刪除時那筆已不存在視為成功。
 
-`rebasedBody`、`_tryRebase`、`_keepRejected` 已移除,由 `FieldEdit.toMutation`、`_rebase`、`_rejected`
-取代。`entered`、`undone` 都是 payload 裡的選填欄位,資料庫結構不變;舊資料沒有 `entered` 時以
+`rebasedBody`、`_tryRebase`、`_keepRejected` 已移除,由 `FieldEdit.toMutation`、`UnsavedEdits.stale`、
+`UnsavedEdits.rejected` 取代。`entered`、`undone` 都是 payload 裡的選填欄位,資料庫結構不變;舊資料沒有 `entered` 時以
 `createdAt` 排先後。
 
 連改同一欄時,旅伴剛好改成我第一次輸入的值也要問:最後一次輸入前並沒有看過旅伴的內容。回應遺失時
@@ -145,3 +145,14 @@ StreamProvider(`lib/features/offline/offline_sync.dart:25`),舊的記憶體版�
 
 停留點與筆記的刪除 API 不收 `expectedVersion`。停留點只能連線時刪除;筆記離線刪除送出時仍會直接刪掉
 旅伴改過的內容。連線刪除成功後,那筆的舊衝突與待送修改一併移除。
+
+程式依職責分開(都在 `lib/api/cache/`),入口仍只有 `OfflineSyncEngine`:
+
+- `offline_sync_engine.dart`:送出、重試與同步的順序。
+- `offline_queue.dart`:佇列與衝突區的唯一寫入口。鎖、同步輪次與編號都在這裡;要改佇列必須拿到
+  `LockedQueue`,而它只在鎖住時給出來。
+- `optimistic_cache.dart`:畫面看到的內容,以及修改當下看到的是哪一版。
+- `saved_edits.dart`:存好之後,同一筆較舊的內容如何收尾。
+- `unsaved_edits.dart`:沒存進去時重送、詢問或跟著刪除保存。
+- `conflict_choice.dart`:使用者的選擇換算成要重送的操作(純函式)。
+- `conflict_merge.dart`:欄位層級的合併規則(純函式)。
