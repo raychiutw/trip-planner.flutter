@@ -120,11 +120,12 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
   Future<void> _fix(ConflictRecord conflict, LedgerConflictView view) async {
     final ledger = ref.read(expenseLedgerProvider(view.tripId)).value;
     if (ledger == null) return;
-    final body = <String, dynamic>{
-      for (final e in (conflict.body as Map? ?? const {}).entries)
-        if (e.key != 'expectedVersion') e.key as String: e.value,
-    };
-    final correction = (id: view.entityId, body: body);
+    final correction = reopenLedgerConflict(
+      conflict,
+      view,
+      ledger,
+      ref.read(expenseCurrenciesProvider),
+    );
     Future<void> resolved() async {
       await ref.read(apiClientProvider).resolveConflictFixed(conflict);
       if (mounted) setState(() => _choices.remove(conflict.id));

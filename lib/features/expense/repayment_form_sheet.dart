@@ -30,7 +30,7 @@ Future<void> showRepaymentFormSheet(
   required ExpenseLedger ledger,
   CurrencyTransfer? suggestion,
   LedgerRepayment? repayment,
-  ({String id, Map<String, dynamic> body})? correction,
+  LedgerCorrection? correction,
   Future<void> Function()? onSubmitted,
 }) => showAppTaskSheet<void>(
   context,
@@ -69,7 +69,7 @@ class _RepaymentForm extends ConsumerStatefulWidget {
   final ExpenseLedger ledger;
   final CurrencyTransfer? suggestion;
   final LedgerRepayment? repayment;
-  final ({String id, Map<String, dynamic> body})? correction;
+  final LedgerCorrection? correction;
   final Future<void> Function()? onSubmitted;
 
   @override
@@ -138,20 +138,23 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm>
       ref.read(expenseCurrenciesProvider),
     ).repayment;
     if (repayment == null) return;
-    await save(() => _send(repaymentBody(_draft, repayment)));
-  }
-
-  Future<void> _send(Map<String, Object?> body) async {
+    final body = repaymentBody(_draft, repayment);
     final existing = widget.repayment;
     final changes = existing == null
         ? body
         : changedFields(_bodyOf(existing), body);
+    if (!await confirmClashes(widget.correction, changes)) return;
+    await save(() => _send(changes));
+  }
+
+  Future<void> _send(Map<String, Object?> changes) async {
+    final existing = widget.repayment;
     if (changes.isNotEmpty) {
       await submitLedgerOp(
         ref,
         ledger.tripId,
         existing == null
-            ? LedgerOp.put(LedgerCollection.repayments, _draft.id, body)
+            ? LedgerOp.put(LedgerCollection.repayments, _draft.id, changes)
             : LedgerOp.patch(
                 LedgerCollection.repayments,
                 existing.id,

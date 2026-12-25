@@ -62,6 +62,27 @@ Set<String> dirtyFields(Map<String, dynamic>? base, Map<String, dynamic> ours) {
   };
 }
 
+/// 把沒存成的 [ours] 重新套到目前的雲端內容 [current]：[mine] 是要帶入的欄位，沒改的
+/// 欄位不在裡面；[clashes] 是雙方都改過的欄位，同組的補成整組。不知道 [base] 時，不同就算
+/// 雙方都改過。
+({Map<String, dynamic> mine, Set<String> clashes}) reapplyFields({
+  required Map<String, dynamic>? base,
+  required Map<String, dynamic> ours,
+  required Map<String, dynamic> current,
+  List<Set<String>> groups = const [],
+}) {
+  final mine = {for (final f in dirtyFields(base, ours)) f: ours[f]};
+  if (base == null) return (mine: mine, clashes: dirtyFields(current, mine));
+  final conflicts = rebaseMerge(base, mine, current, groups: groups).toSet();
+  for (final f in conflicts) {
+    if (!mine.containsKey(f) && base.containsKey(f)) mine[f] = base[f];
+  }
+  return (
+    mine: mine,
+    clashes: dirtyFields(current, mine).intersection(conflicts),
+  );
+}
+
 /// 深層比較兩個 JSON 值；數字不分整數與小數，Map 不分順序。
 bool sameValue(Object? a, Object? b) {
   if (a is num && b is num) return a.toDouble() == b.toDouble();

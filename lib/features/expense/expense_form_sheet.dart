@@ -37,7 +37,7 @@ Future<void> showExpenseFormSheet(
   required ExpenseLedger ledger,
   LedgerExpense? expense,
   LedgerExpense? copyFrom,
-  ({String id, Map<String, dynamic> body})? correction,
+  LedgerCorrection? correction,
   Future<void> Function()? onSubmitted,
 }) => showAppTaskSheet<void>(
   context,
@@ -62,7 +62,7 @@ class _ExpenseForm extends ConsumerStatefulWidget {
   final ExpenseLedger ledger;
   final LedgerExpense? expense;
   final LedgerExpense? copyFrom;
-  final ({String id, Map<String, dynamic> body})? correction;
+  final LedgerCorrection? correction;
   final Future<void> Function()? onSubmitted;
 
   @override
@@ -197,20 +197,23 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm>
       ref.read(expenseCurrenciesProvider),
     ).expense;
     if (evaluated == null) return;
-    await save(() => _send(expenseBody(_draft, evaluated)));
-  }
-
-  Future<void> _send(Map<String, Object?> body) async {
+    final body = expenseBody(_draft, evaluated);
     final existing = widget.expense;
     final changes = existing == null
         ? body
         : changedFields(expenseBody(_initial, existing.core), body);
+    if (!await confirmClashes(widget.correction, changes)) return;
+    await save(() => _send(changes));
+  }
+
+  Future<void> _send(Map<String, Object?> changes) async {
+    final existing = widget.expense;
     if (changes.isNotEmpty) {
       await submitLedgerOp(
         ref,
         ledger.tripId,
         existing == null
-            ? LedgerOp.put(LedgerCollection.expenses, _draft.id, body)
+            ? LedgerOp.put(LedgerCollection.expenses, _draft.id, changes)
             : LedgerOp.patch(
                 LedgerCollection.expenses,
                 existing.id,

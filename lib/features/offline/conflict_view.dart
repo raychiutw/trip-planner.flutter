@@ -35,6 +35,9 @@ class ConflictView {
   final String? message;
 }
 
+/// 沒有編輯權限時的說明，三種資料共用。
+const conflictPermissionMessage = '你沒有編輯這趟行程的權限，這次的變更沒有存進去。';
+
 /// 會自動合併的欄位說明；沒有這種欄位時是 null。
 String? autoMergedMessage(Iterable<String> labels) =>
     labels.isEmpty ? null : '${labels.join('、')}只有你改到，會自動合併。';

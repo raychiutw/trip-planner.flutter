@@ -37,16 +37,6 @@ const _editableFields = {
   ],
 };
 
-const _fieldGroups = {
-  LedgerCollection.expenses: [
-    {'amount', 'currency', 'splitMethod', 'splits'},
-  ],
-  LedgerCollection.members: <Set<String>>[],
-  LedgerCollection.repayments: [
-    {'amount', 'currency'},
-  ],
-};
-
 Map<String, dynamic> _body(Map<String, dynamic> args) => {
   for (final e in (args['body'] as Map? ?? const {}).entries)
     if (e.key != 'expectedVersion') e.key as String: e.value,
@@ -130,7 +120,7 @@ OfflineOpSpec _spec(LedgerCollection collection, LedgerAction action) =>
                 };
               },
               ours: _body,
-              fieldGroups: _fieldGroups[collection]!,
+              fieldGroups: collection.fieldGroups,
               fieldsKey: 'body',
             )
           : null,

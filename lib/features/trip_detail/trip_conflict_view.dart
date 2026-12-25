@@ -9,7 +9,7 @@ import '../offline/conflict_view.dart';
 import 'notes/note_field_spec.dart';
 
 final _stopPath = RegExp(r'^/trips/([^/]+)/entries/(\d+)$');
-final _notePath = RegExp(r'/notes/([^/]+)/');
+final _notePath = RegExp(r'/notes/([^/]+)(?:/|$)');
 
 const _stopFieldLabels = {
   'title': '標題',
@@ -38,7 +38,6 @@ ConflictView describeTripConflict(ConflictRecord c, List<TripDay>? days) {
                 .firstOrNull
                 ?.fullName ??
             field;
-  final changed = dirtyFields(c.base, c.ours);
   return ConflictView(
     title: _title(c, section, days),
     groups: [
@@ -50,13 +49,28 @@ ConflictView describeTripConflict(ConflictRecord c, List<TripDay>? days) {
         ),
     ],
     autoMerged: autoMergedMessage(c.autoMergedFields.map(label)),
-    summary: changed.isEmpty
-        ? null
-        : [
-            for (final f in changed) '${label(f)}：${_value(c.ours[f])}',
-          ].join('，'),
+    summary: _summary(c, label),
     message: _rejectionMessage(c),
   );
+}
+
+String? _summary(ConflictRecord c, String Function(String field) label) {
+  String? list(Map<String, dynamic>? base, Map<String, dynamic> ours) {
+    final changed = dirtyFields(base, ours);
+    return changed.isEmpty
+        ? null
+        : [for (final f in changed) '${label(f)}：${_value(ours[f])}'].join('，');
+  }
+
+  return switch (c.type) {
+    'entry.delete' => '刪除這個停留點',
+    'note.delete' => '刪除這則筆記',
+    'entry.add' =>
+      '新增停留點：${list(const {}, {for (final f in _stopFieldLabels.keys) f: c.args[f]})}',
+    'note.create' =>
+      '新增筆記：${list(const {}, {for (final e in (c.args['fields'] as Map? ?? const {}).entries) snakeToCamel(e.key as String): e.value})}',
+    _ => list(c.base, c.ours),
+  };
 }
 
 String _title(ConflictRecord c, NoteSection? section, List<TripDay>? days) {
@@ -79,6 +93,7 @@ String _value(Object? value) {
 }
 
 String? _rejectionMessage(ConflictRecord c) {
+  if (c.errorCode == 'PERM_DENIED') return conflictPermissionMessage;
   final target = switch (c.type) {
     'entry.update' => '這個停留點',
     'note.update' => '這則筆記',

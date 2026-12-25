@@ -516,6 +516,227 @@ void main() {
       createdAt: 't',
     );
 
+    group('被拒絕之後、打開修正之前旅伴就改過', () {
+      ExpenseLedger changed({
+        Map<String, Object?> expense = const {},
+        Map<String, Object?> member = const {},
+        Map<String, Object?> repayment = const {},
+      }) => ExpenseLedger.fromJson({
+        'tripId': 't',
+        'canWrite': true,
+        'myMemberId': 'm-a',
+        'settings': const {
+          'tripId': 't',
+          'homeCurrency': 'TWD',
+          'travelCurrencies': ['JPY'],
+          'version': 1,
+        },
+        'members': [
+          const {'id': 'm-a', 'name': '阿明'},
+          {'id': 'm-b', 'name': '小美', 'version': 2, ...member},
+        ],
+        'expenses': [
+          {
+            'id': 'e-1',
+            'currency': 'JPY',
+            'amount': 1800,
+            'payerId': 'm-a',
+            'splitMethod': 'equal',
+            'splits': const [
+              {'memberId': 'm-a', 'value': null},
+              {'memberId': 'm-b', 'value': null},
+            ],
+            'title': '拉麵',
+            'date': '2027-03-12',
+            'version': 3,
+            ...expense,
+          },
+        ],
+        'repayments': [
+          {
+            'id': 'r-1',
+            'currency': 'JPY',
+            'amount': 500,
+            'fromId': 'm-b',
+            'toId': 'm-a',
+            'date': '2027-03-12',
+            'note': '原本',
+            'version': 3,
+            ...repayment,
+          },
+        ],
+      });
+
+      ConflictRecord rejected(
+        String type,
+        String path,
+        Map<String, dynamic> mine,
+        Map<String, dynamic> base,
+      ) => ConflictRecord(
+        id: 'r2',
+        kind: ConflictKind.rejected,
+        errorCode: 'DATA_VALIDATION',
+        type: type,
+        path: '/trips/t/$path',
+        body: {...mine, 'expectedVersion': 1},
+        args: {'id': path.split('/').last, 'body': mine},
+        cacheKey: ledgerKey,
+        ours: mine,
+        theirs: const {},
+        base: base,
+        newVersion: null,
+        conflictFields: const [],
+        createdAt: 't',
+      );
+
+      Future<void> openFix(
+        WidgetTester tester,
+        ConflictRecord record,
+        ExpenseLedger now,
+      ) async {
+        await open(tester, record, ledgers: Stream.value(now));
+        await tester.tap(find.byKey(const ValueKey('conflict-fix-r2')));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> submit(WidgetTester tester, String key) async {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+      }
+
+      for (final (name, record, now, submitKey, theirs, mine) in [
+        (
+          '支出',
+          rejected(
+            'expense.patch',
+            'expenses/e-1',
+            const {'title': '一蘭'},
+            const {'title': '拉麵'},
+          ),
+          changed(expense: const {'title': '旅伴改的'}),
+          'expense-form-submit',
+          '旅伴改的',
+          const {'title': '一蘭'},
+        ),
+        (
+          '還款',
+          rejected(
+            'repayment.patch',
+            'repayments/r-1',
+            const {'note': '我的備註'},
+            const {'note': '原本'},
+          ),
+          changed(repayment: const {'note': '旅伴備註'}),
+          'repayment-form-submit',
+          '旅伴備註',
+          const {'note': '我的備註'},
+        ),
+        (
+          '成員',
+          rejected(
+            'expenseMember.patch',
+            'expense-members/m-b',
+            const {'name': '美美'},
+            const {'name': '小美'},
+          ),
+          changed(member: const {'name': '旅伴取的名字'}),
+          'expense-member-submit',
+          '旅伴取的名字',
+          const {'name': '美美'},
+        ),
+      ]) {
+        testWidgets('$name：同一欄都改過，存檔前先問並列出旅伴的內容', (tester) async {
+          await openFix(tester, record, now);
+          await submit(tester, submitKey);
+
+          expect(find.text('保留你的版本？'), findsOneWidget);
+          expect(find.textContaining(theirs), findsOneWidget);
+          await tester.tap(find.text('繼續編輯'));
+          await tester.pumpAndSettle();
+          expect(submitted, isEmpty);
+          expect(await cache.readConflicts(), hasLength(1));
+
+          await submit(tester, submitKey);
+          await tester.tap(find.text('保留我的版本'));
+          await tester.pumpAndSettle();
+          expect(submitted.single.body, mine);
+          expect(await cache.readConflicts(), isEmpty);
+        });
+      }
+
+      testWidgets('支出：旅伴改的是別欄，用雲端的而且不用問', (tester) async {
+        await openFix(
+          tester,
+          rejected(
+            'expense.patch',
+            'expenses/e-1',
+            const {'title': '一蘭', 'note': '原本備註'},
+            const {'title': '拉麵', 'note': '原本備註'},
+          ),
+          changed(expense: const {'note': '旅伴備註'}),
+        );
+        expect(find.text('旅伴備註'), findsOneWidget);
+        await submit(tester, 'expense-form-submit');
+        expect(find.text('保留你的版本？'), findsNothing);
+        expect(submitted.single.body, {'title': '一蘭'});
+      });
+
+      testWidgets('支出：我改金額、旅伴改分攤，整組先問，用我的那一組存', (tester) async {
+        const splits = [
+          {'memberId': 'm-a'},
+          {'memberId': 'm-b'},
+        ];
+        await openFix(
+          tester,
+          rejected(
+            'expense.patch',
+            'expenses/e-1',
+            const {'amount': 2000},
+            const {
+              'amount': 1800,
+              'currency': 'JPY',
+              'splitMethod': 'equal',
+              'splits': splits,
+            },
+          ),
+          changed(
+            expense: const {
+              'splits': [
+                {'memberId': 'm-b'},
+              ],
+            },
+          ),
+        );
+        await submit(tester, 'expense-form-submit');
+        expect(find.text('保留你的版本？'), findsOneWidget);
+        await tester.tap(find.text('保留我的版本'));
+        await tester.pumpAndSettle();
+        expect(submitted.single.body, {'amount': 2000, 'splits': splits});
+      });
+
+      testWidgets('支出：改回雲端的內容就不用問', (tester) async {
+        await openFix(
+          tester,
+          rejected(
+            'expense.patch',
+            'expenses/e-1',
+            const {'title': '一蘭'},
+            const {'title': '拉麵'},
+          ),
+          changed(expense: const {'title': '旅伴改的'}),
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('expense-title-field')),
+          '旅伴改的',
+        );
+        await tester.pumpAndSettle();
+        await submit(tester, 'expense-form-submit');
+        expect(find.text('保留你的版本？'), findsNothing);
+        expect(submitted, isEmpty);
+        expect(await cache.readConflicts(), isEmpty);
+      });
+    });
+
     testWidgets('修正到一半紀錄消失：打好的字還在，照樣可以儲存', (tester) async {
       await open(tester, rejectedTitle());
       await tester.tap(find.byKey(const ValueKey('conflict-fix-r2')));
@@ -691,8 +912,9 @@ void main() {
           body: const {'name': '小美美', 'expectedVersion': 0},
           args: const {'id': 'm-b'},
           cacheKey: ledgerKey,
-          ours: const {},
+          ours: const {'name': '小美美'},
           theirs: const {},
+          base: const {'name': '小美'},
           newVersion: null,
           conflictFields: const [],
           createdAt: 't',
@@ -848,6 +1070,92 @@ void main() {
         expect(await cache.readConflicts(), isEmpty);
       });
     }
+
+    for (final (type, method, path, args, title, summary) in const [
+      (
+        'entry.update',
+        'PATCH',
+        '/trips/t/entries/7',
+        {'entryId': 7, 'description': '改過的說明'},
+        '首里城 · 被拒絕、請修正',
+        '說明：改過的說明',
+      ),
+      (
+        'entry.add',
+        'POST',
+        '/trips/t/days/1/entries',
+        {'title': '牧志市場', 'startTime': '09:00', 'note': null},
+        '牧志市場 · 被拒絕、請修正',
+        '新增停留點：標題：牧志市場，開始時間：09:00',
+      ),
+      (
+        'note.create',
+        'POST',
+        '/trips/t/notes/flights',
+        {
+          'fields': {'flight_no': 'NH1'},
+        },
+        '航班 · 被拒絕、請修正',
+        '新增筆記：航班編號：NH1',
+      ),
+      (
+        'note.delete',
+        'DELETE',
+        '/trips/t/notes/flights/9',
+        {'rowId': 9},
+        '航班 · 被拒絕、請修正',
+        '刪除這則筆記',
+      ),
+    ]) {
+      testWidgets('$type 沒有權限：說明原因並列出內容', (tester) async {
+        await open(
+          tester,
+          ConflictRecord(
+            id: 'x1',
+            kind: ConflictKind.rejected,
+            errorCode: 'PERM_DENIED',
+            method: method,
+            type: type,
+            path: path,
+            body: const {},
+            args: args,
+            cacheKey: 'GET /trips/t/x',
+            ours: type == 'entry.update'
+                ? const {'description': '改過的說明'}
+                : const {},
+            theirs: const {},
+            newVersion: null,
+            conflictFields: const [],
+            createdAt: 't',
+          ),
+        );
+        expect(inCard('x1', title), findsOneWidget);
+        expect(inCard('x1', summary), findsOneWidget);
+        expect(inCard('x1', '你沒有編輯這趟行程的權限，這次的變更沒有存進去。'), findsOneWidget);
+      });
+    }
+
+    testWidgets('支出沒有權限：說明原因', (tester) async {
+      await open(
+        tester,
+        ConflictRecord(
+          id: 'x1',
+          kind: ConflictKind.rejected,
+          errorCode: 'PERM_DENIED',
+          type: 'expense.patch',
+          path: '/trips/t/expenses/e-1',
+          body: const {'title': '一蘭'},
+          args: const {'id': 'e-1'},
+          cacheKey: ledgerKey,
+          ours: const {'title': '一蘭'},
+          theirs: const {},
+          newVersion: null,
+          conflictFields: const [],
+          createdAt: 't',
+        ),
+      );
+      expect(inCard('x1', '你沒有編輯這趟行程的權限，這次的變更沒有存進去。'), findsOneWidget);
+    });
 
     testWidgets('沒有衝突時說明都已同步', (tester) async {
       await open(

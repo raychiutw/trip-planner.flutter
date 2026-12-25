@@ -258,19 +258,37 @@ String newClientId([Random? random]) {
 }
 
 enum LedgerCollection {
-  expenses(path: 'expenses', field: 'expenses', type: 'expense'),
+  expenses(
+    path: 'expenses',
+    field: 'expenses',
+    type: 'expense',
+    fieldGroups: [
+      {'amount', 'currency', 'splitMethod', 'splits'},
+    ],
+  ),
   members(path: 'expense-members', field: 'members', type: 'expenseMember'),
-  repayments(path: 'repayments', field: 'repayments', type: 'repayment');
+  repayments(
+    path: 'repayments',
+    field: 'repayments',
+    type: 'repayment',
+    fieldGroups: [
+      {'amount', 'currency'},
+    ],
+  );
 
   const LedgerCollection({
     required this.path,
     required this.field,
     required this.type,
+    this.fieldGroups = const [],
   });
 
   final String path;
   final String field;
   final String type;
+
+  /// 衝突時要一起選的欄位。
+  final List<Set<String>> fieldGroups;
 }
 
 enum LedgerAction { put, patch, delete }

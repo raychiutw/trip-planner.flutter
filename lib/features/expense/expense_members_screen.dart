@@ -118,7 +118,7 @@ Future<void> showMemberFormSheet(
   BuildContext context, {
   required ExpenseLedger ledger,
   LedgerMember? member,
-  ({String id, Map<String, dynamic> body})? correction,
+  LedgerCorrection? correction,
   Future<void> Function()? onSubmitted,
 }) => showAppTaskSheet<void>(
   context,
@@ -140,7 +140,7 @@ class _MemberForm extends ConsumerStatefulWidget {
 
   final ExpenseLedger ledger;
   final LedgerMember? member;
-  final ({String id, Map<String, dynamic> body})? correction;
+  final LedgerCorrection? correction;
   final Future<void> Function()? onSubmitted;
 
   @override
@@ -210,9 +210,14 @@ class _MemberFormState extends ConsumerState<_MemberForm> with LedgerFormState {
       widget.correction != null ||
       _changes.isNotEmpty && (member != null || _name.text.trim().isNotEmpty);
 
-  Future<void> _submit() => save(() async {
-    final m = member;
+  Future<void> _submit() async {
     final changes = _changes;
+    if (!await confirmClashes(widget.correction, changes)) return;
+    await save(() => _send(changes));
+  }
+
+  Future<void> _send(Map<String, Object?> changes) async {
+    final m = member;
     if (m == null || changes.isNotEmpty) {
       await submitLedgerOp(
         ref,
@@ -232,7 +237,7 @@ class _MemberFormState extends ConsumerState<_MemberForm> with LedgerFormState {
       );
     }
     await widget.onSubmitted?.call();
-  });
+  }
 
   Future<void> _delete() async {
     final m = member!;

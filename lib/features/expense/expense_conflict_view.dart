@@ -4,11 +4,21 @@ library;
 import '../../api/cache/cache_store.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
+import '../../models/field_merge.dart';
 import '../../models/split_core.dart';
 import '../offline/conflict_view.dart';
 import 'expense_providers.dart' show kMemberInUseAlternative;
+import 'ledger_form.dart' show LedgerCorrection;
 
-enum LedgerConflictEntity { expense, member, repayment }
+enum LedgerConflictEntity {
+  expense(LedgerCollection.expenses),
+  member(LedgerCollection.members),
+  repayment(LedgerCollection.repayments);
+
+  const LedgerConflictEntity(this.collection);
+
+  final LedgerCollection collection;
+}
 
 /// 分帳衝突的呈現內容，另帶打開編輯修正需要的對象。
 class LedgerConflictView extends ConflictView {
@@ -249,7 +259,129 @@ LedgerConflictView? describeLedgerConflict(
   }
 }
 
+/// 重新打開被拒絕的 [c] 修正：只帶入離線時改過的欄位，其餘用帳本上目前的；旅伴後來也
+/// 改過同一欄時，列出旅伴的內容供存檔前確認。
+LedgerCorrection reopenLedgerConflict(
+  ConflictRecord c,
+  LedgerConflictView view,
+  ExpenseLedger ledger,
+  List<Currency> currencies,
+) {
+  final body = <String, dynamic>{
+    for (final e in (c.body as Map? ?? const {}).entries)
+      if (e.key != 'expectedVersion') e.key as String: e.value,
+  };
+  final current = _currentFields(view, ledger);
+  if (current == null) {
+    return (id: view.entityId, body: body, clashes: const {});
+  }
+  final (:mine, :clashes) = reapplyFields(
+    base: c.base == null ? null : _comparable(c.base!),
+    ours: _comparable(body),
+    current: current,
+    groups: view.entity.collection.fieldGroups,
+  );
+  final asked = describeLedgerConflict(
+    ConflictRecord(
+      id: c.id,
+      type: c.type,
+      path: c.path,
+      body: mine,
+      args: c.args,
+      cacheKey: c.cacheKey,
+      ours: mine,
+      theirs: current,
+      newVersion: null,
+      conflictFields: clashes.toList(),
+      createdAt: c.createdAt,
+    ),
+    ledger,
+    currencies,
+  )!;
+  final money = clashes.intersection(_moneyFields);
+  final fields = [
+    if (money.isNotEmpty) money,
+    for (final f in clashes)
+      if (!money.contains(f)) {f},
+  ];
+  return (
+    id: view.entityId,
+    body: mine,
+    clashes: {
+      for (final (i, group) in asked.groups.indexed)
+        for (final f in fields[i])
+          f:
+              '${group.label.split('（').first}'
+              '（目前是「${group.theirs.join('，')}」）',
+    },
+  );
+}
+
+Map<String, dynamic>? _currentFields(
+  LedgerConflictView view,
+  ExpenseLedger ledger,
+) => switch (view.entity) {
+  LedgerConflictEntity.expense => switch (ledger.expenses
+      .where((e) => e.id == view.entityId)
+      .firstOrNull) {
+    null => null,
+    final e => {
+      'currency': e.currency,
+      'amount': e.amount,
+      'payerId': e.payerId,
+      'splitMethod': e.splitMethod.wire,
+      'splits': _splits([
+        for (final s in e.splits) {'memberId': s.memberId, 'value': s.value},
+      ]),
+      'title': e.title,
+      'date': e.date,
+      'category': e.category?.wire,
+      'note': e.note,
+    },
+  },
+  LedgerConflictEntity.member => switch (ledger.members
+      .where((m) => m.id == view.entityId)
+      .firstOrNull) {
+    null => null,
+    final m => {
+      'name': m.name,
+      'userId': m.userId,
+      'defaultIncluded': m.defaultIncluded,
+      'defaultShares': m.defaultShares,
+      'sortOrder': m.sortOrder,
+    },
+  },
+  LedgerConflictEntity.repayment => switch (ledger.repayments
+      .where((r) => r.id == view.entityId)
+      .firstOrNull) {
+    null => null,
+    final r => {
+      'currency': r.currency,
+      'amount': r.amount,
+      'fromId': r.fromId,
+      'toId': r.toId,
+      'date': r.date,
+      'note': r.note,
+    },
+  },
+};
+
+Map<String, dynamic> _comparable(Map<String, dynamic> fields) => {
+  for (final MapEntry(:key, :value) in fields.entries)
+    key: switch (key) {
+      'splits' when value is List => _splits(value),
+      'defaultIncluded' => value == true || value == 1,
+      _ => value,
+    },
+};
+
+List<Map<String, dynamic>> _splits(List<dynamic> splits) => [
+  for (final s in splits.cast<Map<dynamic, dynamic>>())
+    {'memberId': s['memberId'], 'value': ?s['value']},
+];
+
 String _rejectionMessage(ConflictRecord c, Map<String, dynamic> fields) {
+  if (c.errorCode == 'PERM_DENIED') return conflictPermissionMessage;
   switch (c.reason ?? c.errorCode) {
     case 'CURRENCY_NOT_ALLOWED':
       return '幣別「${fields['currency'] ?? ''}」已不在這趟行程的旅行幣別裡，'

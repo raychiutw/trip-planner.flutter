@@ -11,7 +11,16 @@ import '../../models/expense_settings.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
+import '../trip_detail/widgets/keep_my_version_confirm.dart';
 import 'expense_providers.dart';
+
+/// 被拒絕後重新修正的一筆：[body] 是離線時改過的欄位；[clashes] 是旅伴後來也改過的
+/// 欄位與說明，存檔前要先問。
+typedef LedgerCorrection = ({
+  String id,
+  Map<String, dynamic> body,
+  Map<String, String> clashes,
+});
 
 /// 送出中、失敗與存好後關閉視窗；失敗時輸入留在畫面上。
 mixin LedgerFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
@@ -31,6 +40,21 @@ mixin LedgerFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
 
   VoidCallback? retry(VoidCallback submit) =>
       _failure != null && ledgerWriteRetryable(_failure!) ? submit : null;
+
+  /// [changes] 會蓋掉旅伴後來改的內容時先問；不用問或使用者同意時回傳 true。
+  Future<bool> confirmClashes(
+    LedgerCorrection? correction,
+    Map<String, Object?> changes,
+  ) async {
+    final clashes = {
+      for (final MapEntry(:key, :value)
+          in (correction?.clashes ?? const <String, String>{}).entries)
+        if (changes.containsKey(key)) value,
+    };
+    if (clashes.isEmpty) return true;
+    return await confirmKeepMyVersion(context, what: clashes.join('、')) &&
+        mounted;
+  }
 
   Future<void> save(Future<void> Function() send) async {
     if (busy) return;
