@@ -155,7 +155,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
   - `parseRequestStatus` 未知 → `processing`（`lib/models/trip_request.dart:7-12`），工單續 poll。
   - `parseNoteGenerationType` 未知 → `null`（`lib/models/note_section.dart:15-20`）。
 - 衍生欄位可以在 `fromJson` 內算，但 fallback 鏈要寫成註解可讀：停留點 `title` = `displayTitle` → 正選 POI 名稱 → `（未選擇景點）`（`lib/models/entry.dart:136-139`）。
-- **帶 `version` 的 model 走 OCC**：PATCH 必帶 `expectedVersion`（`lib/api/trip_repository.dart`）；409 `STALE_ENTRY` 時重抓 server 真相再套用，離線佇列的三方 rebase 走 `OfflineSyncEngine._tryRebase`，`expectedVersion` 由 `rebasedBody` 保留並換成新值（`lib/api/cache/offline_sync_engine.dart`、`lib/api/cache/flush_policy.dart`）。行程本身無 version，見上方後端契約細節。
+- **帶 `version` 的 model 走 OCC**：PATCH 必帶 `expectedVersion`（`lib/api/trip_repository.dart`）；409 `STALE_ENTRY` 時重抓 server 真相再套用，離線佇列的三方 rebase 走 `OfflineSyncEngine._rebase`，`expectedVersion` 由 `FieldEdit.toMutation` 換成伺服器給的新值，不可自行加一（`lib/api/cache/offline_sync_engine.dart`、`lib/api/cache/conflict_merge.dart`）。行程本身無 version，見上方後端契約細節。
 - 每個新 model 至少一個 `fromJson` 測試，且必須含 edge case：欄位缺漏、int↔double、0/1 bool。fixture 用後端實際輸出，不要用猜的。
 
 ## 畫面撰寫規範
