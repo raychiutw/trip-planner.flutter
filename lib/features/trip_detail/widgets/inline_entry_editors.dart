@@ -184,6 +184,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     if (_saving case final saving?) {
       if (await saving) return;
     } else if (blocked != null) {
+      _failure = null;
       await Future<void>.value();
     } else {
       _failure = null;

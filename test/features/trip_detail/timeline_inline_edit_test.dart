@@ -774,6 +774,21 @@ void main() {
       );
     });
 
+    testWidgets('存檔失敗後又改成無效時間：說明現在的原因，不說可以再試', (tester) async {
+      final repo = _repo();
+      _stubTime(
+        repo,
+        (_) async => throw const ApiError(status: 500, code: 'X', message: 'x'),
+      );
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await _tap(tester, _done);
+      await _pick(tester, 'start', 15, 0);
+      await leave(tester);
+      expect(find.text('「首里城」的時間沒有存到，輸入的內容還在。結束時間需晚於開始時間'), findsOneWidget);
+    });
+
     testWidgets('沒有編輯權限：只說明，不說內容還在', (tester) async {
       final repo = _repo();
       _stubTime(
