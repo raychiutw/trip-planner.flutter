@@ -166,10 +166,16 @@ class _Player {
         final chosen = c.ours.containsKey(f) ? c.ours[f] : c.base?[f];
         final key = _key(f, chosen);
         (_seen[f] ??= {}).add(_key(f, c.theirs[f]));
-        for (final mine in {key, _key(f, _last[f])}) {
-          (_allowed[mine] ??= {}).add(_key(f, c.theirs[f]));
+        final asked =
+            c.kind == ConflictKind.deleteStale || c.conflictFields.contains(f);
+        if (asked) {
+          for (final mine in {key, _key(f, _last[f])}) {
+            (_allowed[mine] ??= {}).add(_key(f, c.theirs[f]));
+          }
         }
-        final sawNewer = _enteredAt.containsKey(_key(f, c.theirs[f]));
+        final sawNewer =
+            c.conflictFields.contains(f) &&
+            _enteredAt.containsKey(_key(f, c.theirs[f]));
         if (chosen != c.theirs[f] &&
             (c.base == null || !c.ours.containsKey(f) || sawNewer)) {
           _enteredAt[key] = ++_clock;
