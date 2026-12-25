@@ -57,6 +57,7 @@ class QueuedMutation {
     Map<String, dynamic>? query,
     Object? body,
     Map<String, dynamic>? args,
+    Map<String, int>? entered,
     QueuedMutation? Function()? editToRestore,
   }) => QueuedMutation(
     id: id ?? this.id,
@@ -69,7 +70,7 @@ class QueuedMutation {
     args: args ?? this.args,
     createdAt: createdAt,
     base: base,
-    entered: entered,
+    entered: entered ?? this.entered,
     editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
   );
 

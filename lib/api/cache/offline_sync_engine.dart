@@ -350,7 +350,10 @@ class OfflineSyncEngine {
 
   /// 修正後另外存好了：移除看過的內容，之後才併進來的修改留著。
   Future<void> resolveConflictFixed(ConflictRecord seen) =>
-      _queue.locked((queue) => _saved.corrected(queue, seen));
+      _queue.locked((queue) async {
+        await _unsaved.keepKnownVersions(queue, seen.path);
+        await _saved.corrected(queue, seen);
+      });
 
   Future<bool> _resolve(
     ConflictRecord seen,
@@ -361,9 +364,15 @@ class OfflineSyncEngine {
     final applied = await _queue.locked((queue) async {
       final now = await queue.current(seen);
       if (now == null || !now.sameContent(seen)) return false;
+      await _unsaved.keepKnownVersions(queue, now.path);
       final chosen = choose(now, _registry[now.type]?.rebase);
       if (chosen != null) {
-        await queue.append(chosen.copyWith(id: queue.newStamp().id));
+        await queue.append(
+          chosen.copyWith(
+            id: queue.newStamp().id,
+            entered: chosen.entered ?? const {},
+          ),
+        );
         queued = true;
       }
       await queue.removeConflicts([now]);

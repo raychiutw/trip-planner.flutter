@@ -23,8 +23,8 @@ class UnsavedEdits {
   final OfflineOpRegistry _registry;
   final SavedEdits _saved;
 
-  /// 送出前的 [m]：0.55.4 以前排入的版本可能是猜的，同一筆還有衝突時改帶衝突當時看到的
-  /// 版本，讓伺服器擋下來重新比對。
+  /// 送出前的 [m]：0.55.4 以前排入的版本可能是猜的，同一筆還有衝突或被拒絕的紀錄時改帶
+  /// 當時看到的版本，讓伺服器擋下來重新比對。
   Future<QueuedMutation> withKnownVersion(
     LockedQueue queue,
     QueuedMutation m,
@@ -33,12 +33,19 @@ class UnsavedEdits {
     if (m.entered != null || guessed == null) return m;
     final seen = [
       for (final c in await queue.conflictsAt(m.path))
-        if (c.kind == ConflictKind.stale) ?c.toMutation().expectedVersion,
+        ?c.toMutation().expectedVersion,
     ];
     if (seen.isEmpty || seen.reduce(min) >= guessed) return m;
     final known = m.withExpectedVersion(seen.reduce(min));
     await queue.replace(known);
     return known;
+  }
+
+  /// 移除 [path] 的紀錄之前，先讓佇列裡猜的版本改帶紀錄裡看過的，移除後就無從得知。
+  Future<void> keepKnownVersions(LockedQueue queue, String path) async {
+    for (final m in await queue.mutations()) {
+      if (m.path == path) await withKnownVersion(queue, m);
+    }
   }
 
   /// [m] 沒存進去時，後面同一筆不能帶比它更新的版本，否則會蓋掉沒看過的內容。

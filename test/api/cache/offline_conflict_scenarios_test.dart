@@ -39,24 +39,24 @@ void main() {
       sim.partner({'title': '旅伴'});
     });
 
+    QueuedMutation secondEdit() => QueuedMutation.fromMap({
+      'id': '2',
+      'method': 'PATCH',
+      'path': sim.subject.path,
+      'body': {'title': '我2', 'expectedVersion': 2},
+      'type': 'expense.patch',
+      'cacheKey': sim.subject.cacheKey,
+      'args': {
+        'id': 'e1',
+        'body': {'title': '我2'},
+        'expectedVersion': 2,
+      },
+      'createdAt': '2026-12-02T00:00:00.000',
+      'base': {...old, 'title': '我1', 'version': 2},
+    });
+
     test('修改：重新比對後先問，不直接蓋掉旅伴', () async {
-      await sim.store.appendMutation(
-        QueuedMutation.fromMap({
-          'id': '2',
-          'method': 'PATCH',
-          'path': sim.subject.path,
-          'body': {'title': '我2', 'expectedVersion': 2},
-          'type': 'expense.patch',
-          'cacheKey': sim.subject.cacheKey,
-          'args': {
-            'id': 'e1',
-            'body': {'title': '我2'},
-            'expectedVersion': 2,
-          },
-          'createdAt': '2026-12-02T00:00:00.000',
-          'base': {...old, 'title': '我1', 'version': 2},
-        }),
-      );
+      await sim.store.appendMutation(secondEdit());
       await sim.engine.flushQueue();
 
       expect(sim.row!['title'], '旅伴');
@@ -82,6 +82,85 @@ void main() {
 
       expect(sim.row, isNotNull);
       expect((await sim.conflicts()).single.kind, ConflictKind.deleteStale);
+    });
+
+    test('離線先選「對方的」再連線：第二筆仍先問，不直接蓋掉旅伴', () async {
+      await sim.store.appendMutation(secondEdit());
+      await sim.whileOffline(
+        () async => sim.engine.resolveConflictMergeTheirs(
+          (await sim.conflicts()).single,
+        ),
+      );
+      await sim.engine.flushQueue();
+
+      expect(sim.row!['title'], '旅伴');
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.ours['title'], '我2');
+      expect(conflict.theirs['title'], '旅伴');
+    });
+
+    group('第一筆被拒絕', () {
+      setUp(() async {
+        final stale = (await sim.conflicts()).single;
+        await sim.store.replaceConflict(
+          stale.id,
+          ConflictRecord.fromMap({
+            ...stale.toMap(),
+            'kind': 'rejected',
+            'errorCode': 'DATA_VALIDATION',
+            'theirs': <String, Object?>{},
+            'newVersion': null,
+            'conflictFields': <String>[],
+          }),
+        );
+      });
+
+      test('第二筆先問，不直接蓋掉旅伴', () async {
+        await sim.store.appendMutation(secondEdit());
+        await sim.engine.flushQueue();
+
+        expect(sim.row!['title'], '旅伴');
+        final asking = (await sim.conflicts()).where(
+          (c) => c.kind == ConflictKind.stale,
+        );
+        expect(asking.single.ours['title'], '我2');
+      });
+
+      test('先捨棄再連線：第二筆仍先問', () async {
+        await sim.store.appendMutation(secondEdit());
+        await sim.whileOffline(
+          () async => sim.engine.resolveConflictKeepTheirs(
+            (await sim.conflicts()).single,
+          ),
+        );
+        await sim.engine.flushQueue();
+
+        expect(sim.row!['title'], '旅伴');
+        expect((await sim.conflicts()).single.ours['title'], '我2');
+      });
+
+      test('刪除衝突選「仍要刪除」：帶看過的版本，不會一直重問', () async {
+        await sim.store.appendConflict(
+          ConflictRecord.fromMap({
+            'id': '3',
+            'kind': 'deleteStale',
+            'errorCode': 'STALE_ENTRY',
+            'method': 'DELETE',
+            'type': 'expense.delete',
+            'path': sim.subject.path,
+            'body': null,
+            'args': {'id': 'e1', 'expectedVersion': 1},
+            'cacheKey': sim.subject.cacheKey,
+            'ours': <String, Object?>{},
+            'theirs': {'title': '旅伴', 'version': 2},
+            'newVersion': 2,
+            'conflictFields': <String>[],
+            'createdAt': '2026-12-02T00:00:00.000',
+          }),
+        );
+        await sim.engine.resolveConflictKeepOurs((await sim.conflicts()).last);
+        expect(sim.row, isNull);
+      });
     });
   });
 
