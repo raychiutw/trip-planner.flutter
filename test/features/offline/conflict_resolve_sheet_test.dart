@@ -14,6 +14,8 @@ import 'package:tripline/features/expense/expense_providers.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/split_core.dart';
 import 'package:tripline/features/offline/conflict_resolve_sheet.dart';
+import 'package:tripline/features/trip_detail/trip_providers.dart';
+import 'package:tripline/models/day.dart';
 import 'package:tripline/theme/app_theme.dart';
 
 ConflictRecord _conflict() => ConflictRecord(
@@ -218,6 +220,23 @@ void main() {
               client?.call(cache) ?? ApiClient(cacheStore: cache),
             ),
             expenseRepositoryProvider.overrideWithValue(repo),
+            tripDaysProvider.overrideWith(
+              (ref, tripId) => Stream.value([
+                TripDay.fromJson(const {
+                  'id': 1,
+                  'dayNum': 1,
+                  'version': 1,
+                  'timeline': [
+                    {
+                      'id': 7,
+                      'sortOrder': 0,
+                      'version': 1,
+                      'displayTitle': '首里城',
+                    },
+                  ],
+                }),
+              ]),
+            ),
             expenseCurrenciesProvider.overrideWithValue(const [
               Currency(code: 'JPY', decimals: 0, countries: []),
               Currency(code: 'TWD', decimals: 0, countries: []),
@@ -552,6 +571,63 @@ void main() {
       expect(find.byKey(const ValueKey('conflict-card-d2')), findsNothing);
       expect(await cache.readConflicts(), hasLength(1));
     });
+
+    for (final (type, path, args, title, summary, message) in const [
+      (
+        'entry.update',
+        '/trips/t/entries/7',
+        {'entryId': 7, 'description': '改過的說明'},
+        '首里城 · 被拒絕、請修正',
+        '說明：改過的說明',
+        '伺服器不接受這次修改，沒有存進去。',
+      ),
+      (
+        'note.update',
+        '/trips/t/notes/flights/9',
+        {
+          'rowId': 9,
+          'fields': {'flight_no': 'NH1'},
+        },
+        '航班 · 被拒絕、請修正',
+        '航班編號：NH1',
+        '伺服器不接受這次修改，沒有存進去。',
+      ),
+    ]) {
+      testWidgets('$type 被拒絕：說明原因並列出我改的內容，可以捨棄', (tester) async {
+        await open(
+          tester,
+          ConflictRecord(
+            id: 'x1',
+            kind: ConflictKind.rejected,
+            errorCode: 'DATA_VALIDATION',
+            type: type,
+            path: path,
+            body: const {},
+            args: args,
+            cacheKey: 'GET /trips/t/x',
+            ours: type == 'entry.update'
+                ? const {'description': '改過的說明', 'startTime': '09:00'}
+                : const {'flightNo': 'NH1', 'airline': 'ANA'},
+            theirs: const {},
+            base: type == 'entry.update'
+                ? const {'description': '原本', 'startTime': '09:00'}
+                : const {'flightNo': 'NH0', 'airline': 'ANA'},
+            newVersion: null,
+            conflictFields: const [],
+            createdAt: 't',
+          ),
+        );
+
+        expect(inCard('x1', title), findsOneWidget);
+        expect(inCard('x1', summary), findsOneWidget);
+        expect(inCard('x1', message), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('conflict-discard-x1')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+        await tester.pumpAndSettle();
+        expect(await cache.readConflicts(), isEmpty);
+      });
+    }
 
     testWidgets('沒有衝突時說明都已同步', (tester) async {
       await open(

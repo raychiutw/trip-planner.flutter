@@ -278,7 +278,7 @@ void main() {
     expect(adapter.countOf('GET', '/trips/t/days'), 0);
   });
 
-  test('5b. STALE 但 code 非 STALE_ENTRY 的 409 → 維持上報 + drop(回歸)', () async {
+  test('5b. code 非 STALE_ENTRY 的 409 → 上報並移出佇列，內容留在衝突清單', () async {
     // type 可 rebasable(entry.update),但 code 不是 STALE_ENTRY → 不 rebase。
     await cache.appendMutation(
       entryUpdateMut(
@@ -300,7 +300,7 @@ void main() {
     expect(r.synced, 0);
     expect(r.conflicts.map((m) => m.id), ['1']);
     expect(await cache.readQueue(), isEmpty);
-    expect(await cache.readConflicts(), isEmpty);
+    expect((await cache.readConflicts()).single.kind, ConflictKind.rejected);
     expect(adapter.countOf('GET', '/trips/t/days'), 0);
   });
 
@@ -598,7 +598,7 @@ void main() {
     expect(adapter.countOf('PATCH', '/trips/t/entries/5'), 1);
   });
 
-  test('9. theirs==null(row 被協作者刪)→ drop+report(不進 conflict store)', () async {
+  test('9. theirs==null(row 被協作者刪)→ 移出佇列並上報，內容留在衝突清單', () async {
     await cache.appendMutation(
       entryUpdateMut(
         id: '1',
@@ -624,11 +624,13 @@ void main() {
 
     final r = await engine.flushQueue();
 
-    // drop+report:上報、移出主佇列,但「不」進 conflict store。
     expect(r.synced, 0);
     expect(r.conflicts.map((m) => m.id), ['1']);
     expect(await cache.readQueue(), isEmpty);
-    expect(await cache.readConflicts(), isEmpty);
+    final conflict = (await cache.readConflicts()).single;
+    expect(conflict.kind, ConflictKind.rejected);
+    expect(conflict.errorCode, 'DATA_NOT_FOUND');
+    expect(conflict.ours['title'], '我改的標題');
     // 只打過一次 PATCH(沒有重送)。
     expect(adapter.countOf('PATCH', '/trips/t/entries/5'), 1);
   });

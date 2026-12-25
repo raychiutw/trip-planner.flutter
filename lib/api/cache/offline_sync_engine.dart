@@ -322,6 +322,7 @@ class OfflineSyncEngine {
             final action = classifyFlushError(
               e,
               rebasable: _registry[m.type]?.rebase != null,
+              deleting: m.method == 'DELETE',
             );
             if (action == FlushErrorAction.rebase) {
               final outcome = await _tryRebase(
@@ -343,6 +344,9 @@ class OfflineSyncEngine {
               }
             } else if (action == FlushErrorAction.retryLater) {
               break;
+            } else if (action == FlushErrorAction.synced) {
+              await _removeQueuedMutation(store, m);
+              synced++;
             } else {
               conflicts.add(m);
               await _keepRejected(m, e.code, error: e);
@@ -487,8 +491,12 @@ class OfflineSyncEngine {
           await evictForMutation(store, m.method, m.path, m.body);
         }
         return RebaseOutcome.synced;
-      } on ApiError {
-        return RebaseOutcome.retryLater;
+      } on ApiError catch (e) {
+        if (classifyFlushError(e, rebasable: true) != FlushErrorAction.drop) {
+          return RebaseOutcome.retryLater;
+        }
+        await _keepRejected(m, e.code, error: e);
+        return RebaseOutcome.conflict;
       } on OfflineSendFailure catch (e) {
         return e.isOffline ? RebaseOutcome.offline : RebaseOutcome.retryLater;
       }
