@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.55.0] - 2026-12-25
+
+### 移除
+
+- 帳號頁的「通知」設定；Tripline 目前不會傳送通知，也不再要求通知權限（#783）。
+
 ## [0.54.5] - 2026-12-25
 
 ### 修正
