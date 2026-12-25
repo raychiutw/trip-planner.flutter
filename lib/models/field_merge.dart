@@ -27,9 +27,9 @@ List<String> rebaseMerge(
     if (grouped.contains(field)) continue;
     final before = base[field];
     final current = ours[field];
-    if (_same(current, before)) continue;
+    if (sameValue(current, before)) continue;
     final latest = theirs[field];
-    if (_same(before, latest) || _same(current, latest)) continue;
+    if (sameValue(before, latest) || sameValue(current, latest)) continue;
     conflicts.add(field);
   }
   return conflicts;
@@ -48,9 +48,9 @@ bool _groupConflicts(
   final before = view(base);
   final current = view(ours);
   final latest = view(theirs);
-  return !_same(current, before) &&
-      !_same(latest, before) &&
-      !_same(current, latest);
+  return !sameValue(current, before) &&
+      !sameValue(latest, before) &&
+      !sameValue(current, latest);
 }
 
 /// 使用者實際改過的欄位；base == null 時全部視為 dirty。
@@ -58,23 +58,24 @@ Set<String> dirtyFields(Map<String, dynamic>? base, Map<String, dynamic> ours) {
   if (base == null) return ours.keys.toSet();
   return {
     for (final field in ours.keys)
-      if (!_same(ours[field], base[field])) field,
+      if (!sameValue(ours[field], base[field])) field,
   };
 }
 
-bool _same(Object? a, Object? b) {
+/// 深層比較兩個 JSON 值；數字不分整數與小數，Map 不分順序。
+bool sameValue(Object? a, Object? b) {
   if (a is num && b is num) return a.toDouble() == b.toDouble();
   if (a is List && b is List) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (!_same(a[i], b[i])) return false;
+      if (!sameValue(a[i], b[i])) return false;
     }
     return true;
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) return false;
     for (final key in a.keys) {
-      if (!b.containsKey(key) || !_same(a[key], b[key])) return false;
+      if (!b.containsKey(key) || !sameValue(a[key], b[key])) return false;
     }
     return true;
   }

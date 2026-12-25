@@ -2,7 +2,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import '../../models/field_merge.dart';
 import 'cache_keys.dart';
@@ -51,9 +50,27 @@ class QueuedMutation {
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
   final QueuedMutation? undone;
 
-  /// 換掉刪除前的修改。
-  QueuedMutation withUndone(QueuedMutation? undone) =>
-      QueuedMutation.fromMap({...toMap(), 'undone': undone?.toMap()});
+  /// 換掉指定的內容；[undone] 用函式傳入，才能換成 null。
+  QueuedMutation copyWith({
+    String? id,
+    Map<String, dynamic>? query,
+    Object? body,
+    Map<String, dynamic>? args,
+    QueuedMutation? Function()? undone,
+  }) => QueuedMutation(
+    id: id ?? this.id,
+    method: method,
+    path: path,
+    query: query ?? this.query,
+    body: body ?? this.body,
+    type: type,
+    cacheKey: cacheKey,
+    args: args ?? this.args,
+    createdAt: createdAt,
+    base: base,
+    entered: entered,
+    undone: undone == null ? this.undone : undone(),
+  );
 
   /// 送出時帶的 OCC 版本。
   int? get expectedVersion => switch (body) {
@@ -62,16 +79,24 @@ class QueuedMutation {
   };
 
   /// 換成伺服器給的 [version]。
-  QueuedMutation withExpectedVersion(int version) => QueuedMutation.fromMap({
-    ...toMap(),
-    if (body case final Map<dynamic, dynamic> body
-        when body.containsKey('expectedVersion'))
-      'body': <String, dynamic>{...body, 'expectedVersion': version},
-    if (query case final query? when query.containsKey('expectedVersion'))
-      'query': {...query, 'expectedVersion': version},
-    if (args.containsKey('expectedVersion'))
-      'args': {...args, 'expectedVersion': version},
-  });
+  QueuedMutation withExpectedVersion(int version) => copyWith(
+    body: switch (body) {
+      final Map<dynamic, dynamic> body
+          when body.containsKey('expectedVersion') =>
+        <String, dynamic>{...body, 'expectedVersion': version},
+      _ => null,
+    },
+    query: switch (query) {
+      final query? when query.containsKey('expectedVersion') => {
+        ...query,
+        'expectedVersion': version,
+      },
+      _ => null,
+    },
+    args: args.containsKey('expectedVersion')
+        ? {...args, 'expectedVersion': version}
+        : null,
+  );
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -162,9 +187,28 @@ class ConflictRecord {
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
   final QueuedMutation? undone;
 
-  /// 換掉刪除前的修改。
-  ConflictRecord withUndone(QueuedMutation? undone) =>
-      ConflictRecord.fromMap({...toMap(), 'undone': undone?.toMap()});
+  /// 換掉刪除前的修改；用函式傳入，才能換成 null。
+  ConflictRecord copyWith({QueuedMutation? Function()? undone}) =>
+      ConflictRecord(
+        id: id,
+        kind: kind,
+        errorCode: errorCode,
+        reason: reason,
+        method: method,
+        type: type,
+        path: path,
+        body: body,
+        args: args,
+        cacheKey: cacheKey,
+        ours: ours,
+        theirs: theirs,
+        newVersion: newVersion,
+        conflictFields: conflictFields,
+        createdAt: createdAt,
+        base: base,
+        entered: entered,
+        undone: undone == null ? this.undone : undone(),
+      );
 
   /// 只有我改到、對方沒動的欄位；沒有 [base] 時分不出來，視為沒有。
   List<String> get autoMergedFields => base == null
@@ -175,16 +219,21 @@ class ConflictRecord {
         ];
 
   /// 和 [other] 是不是同一份內容；不比版本號。
-  bool sameContent(ConflictRecord other) => _content == other._content;
+  bool sameContent(ConflictRecord other) =>
+      kind == other.kind &&
+      method == other.method &&
+      sameValue(_bodyWithoutVersion, other._bodyWithoutVersion) &&
+      sameValue(ours, other.ours) &&
+      sameValue(
+        {...theirs, 'version': null},
+        {...other.theirs, 'version': null},
+      ) &&
+      sameValue(undone?.args, other.undone?.args);
 
-  String get _content => jsonEncode([
-    kind.name,
-    method,
-    body is Map ? {...body as Map, 'expectedVersion': null} : body,
-    ours,
-    {...theirs, 'version': null},
-    undone?.args,
-  ]);
+  Object? get _bodyWithoutVersion => switch (body) {
+    final Map<dynamic, dynamic> body => {...body, 'expectedVersion': null},
+    _ => body,
+  };
 
   Map<String, Object?> toMap() => {
     'id': id,

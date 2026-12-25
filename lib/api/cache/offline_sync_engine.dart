@@ -470,7 +470,9 @@ class OfflineSyncEngine {
         final spec = _registry[q.type]?.rebase;
         var next = q;
         if (q.undone case final undone?) {
-          next = q.withUndone(_unsettled(undone, saved, orSame: true));
+          next = q.copyWith(
+            undone: () => _unsettled(undone, saved, orSame: true),
+          );
         } else if (spec != null) {
           final left = _unsettled(q, saved);
           if (left == null) {
@@ -535,7 +537,7 @@ class OfflineSyncEngine {
       final rebase = _registry[c.type]?.rebase;
       if (c.undone case final undone?) {
         final left = _unsettled(undone, saved, orSame: true);
-        await _store.replaceConflict(c.id, c.withUndone(left));
+        await _store.replaceConflict(c.id, c.copyWith(undone: () => left));
       } else if (rebase != null) {
         final left = FieldEdit.ofConflict(c).withoutOlder(
           saved,
@@ -643,9 +645,7 @@ class OfflineSyncEngine {
       '${DateTime.now().microsecondsSinceEpoch}-${_mutationCounter++}';
 
   Future<void> _enqueue(QueuedMutation m) async {
-    await _store.appendMutation(
-      QueuedMutation.fromMap({...m.toMap(), 'id': _newId()}),
-    );
+    await _store.appendMutation(m.copyWith(id: _newId()));
     if (_flushing) {
       _flushAgain = true;
     } else {
@@ -705,11 +705,10 @@ class OfflineSyncEngine {
       m.path,
     )).where((c) => c.kind == ConflictKind.deleteStale).firstOrNull;
     if (asking != null) {
+      final restored = _undone([?asking.undone, ...all.edits], all.conflicts);
       await _store.replaceConflict(
         asking.id,
-        asking.withUndone(
-          _undone([?asking.undone, ...all.edits], all.conflicts),
-        ),
+        asking.copyWith(undone: () => restored),
       );
       await _absorb(m, all);
       await _dropQueued([m]);
@@ -827,8 +826,9 @@ class OfflineSyncEngine {
     _Together all,
   ) async {
     final version = m.expectedVersion;
-    var next = deletion.withUndone(
-      _undone([m, ...all.edits.skip(1), ?deletion.undone], all.conflicts),
+    var next = deletion.copyWith(
+      undone: () =>
+          _undone([m, ...all.edits.skip(1), ?deletion.undone], all.conflicts),
     );
     if (version != null && next.expectedVersion != null) {
       next = next.withExpectedVersion(version);
@@ -969,11 +969,10 @@ class OfflineSyncEngine {
         for (final e in (q.body as Map? ?? const {}).entries)
           if (e.key != 'expectedVersion') e.key as String: e.value,
     };
-    return QueuedMutation.fromMap({
-      ...m.toMap(),
-      'body': body,
-      'args': {...m.args, if (m.args.containsKey('body')) 'body': body},
-    });
+    return m.copyWith(
+      body: body,
+      args: {...m.args, if (m.args.containsKey('body')) 'body': body},
+    );
   }
 
   Future<void> _forgetRejected(
@@ -1038,12 +1037,11 @@ class OfflineSyncEngine {
       _resolve(seen, (c) {
         final rebase = _registry[c.type]?.rebase;
         if (c.kind == ConflictKind.deleteStale) {
-          return QueuedMutation.fromMap({
-            ..._asQueued(c).toMap(),
-            'query': {'expectedVersion': c.newVersion},
-            'args': {...c.args, 'expectedVersion': c.newVersion},
-            'undone': c.undone?.toMap(),
-          });
+          return _asQueued(c).copyWith(
+            query: {'expectedVersion': c.newVersion},
+            args: {...c.args, 'expectedVersion': c.newVersion},
+            undone: () => c.undone,
+          );
         }
         if (c.kind == ConflictKind.rejected || rebase == null) {
           return _asQueued(c);
@@ -1115,9 +1113,7 @@ class OfflineSyncEngine {
       )).where((c) => c.id == seen.id).firstOrNull;
       if (now == null || !now.sameContent(seen)) return false;
       if (choose(now) case final chosen?) {
-        await _store.appendMutation(
-          QueuedMutation.fromMap({...chosen.toMap(), 'id': _newId()}),
-        );
+        await _store.appendMutation(chosen.copyWith(id: _newId()));
         queued = true;
       }
       await _store.removeConflict(now.id);
