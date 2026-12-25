@@ -166,7 +166,7 @@ class UnsavedEdits {
       kept = _withLaterFields(m, later);
     }
     if (spec != null && (spec.keepWhenRejected || e.code == permissionDenied)) {
-      if (m.method != 'PATCH') {
+      if (m.method == 'PUT' || m.method == 'DELETE') {
         await _saved.clearRejected(queue, m.path, m.method);
       }
       await queue.saveConflict(
