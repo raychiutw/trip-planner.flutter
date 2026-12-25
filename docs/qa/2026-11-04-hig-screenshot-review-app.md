@@ -9,7 +9,7 @@
 - 對比：對少數可疑文字取前景與背景像素，用 WCAG 公式算比值（見各條說明）。
 - 兩張圖是否相同：用 SHA-1。
 
-觸控目標另有 `test/flows/hig_scene_guidelines_test.dart` 守門，本報告不重複。
+觸控目標另有 `test/support/tap_target_audit.dart` 守門，本報告不重複。
 
 ## 結果總覽
 
