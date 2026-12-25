@@ -460,6 +460,67 @@ void main() {
       expect(sim.row!['splits'], sim.subject.original['splits']);
     });
 
+    test('金額衝突選「你的」：帶進來的分攤不算我剛輸入的，另一筆被拒絕的分攤修改還在', () async {
+      await sim.whileOffline(() => sim.edit(partnerSplit));
+      sim.beforeRequest = (method) {
+        if (method == 'PATCH') throw failure(400, 'DATA_VALIDATION');
+      };
+      await sim.engine.flushQueue();
+      sim.beforeRequest = null;
+      await sim.look();
+      await sim.whileOffline(() => sim.edit({'amount': 200}));
+      sim.partner({'splitMethod': 'shares'});
+      await sim.engine.flushQueue();
+      final stale = (await sim.conflicts()).singleWhere(
+        (c) => c.kind == ConflictKind.stale,
+      );
+
+      await sim.engine.resolveConflictKeepOurs(stale);
+
+      expect(sim.row, containsPair('amount', 200));
+      expect(sim.row, containsPair('splitMethod', 'equal'));
+      final left = (await sim.conflicts()).single;
+      expect(left.kind, ConflictKind.rejected);
+      expect(left.ours, partnerSplit);
+    });
+
+    for (final (what, change) in [
+      ('同一欄', {'title': 'C'}),
+      ('別的欄', {'note': 'C'}),
+    ]) {
+      test('畫面還是我待送的修改、快取已有旅伴改的$what時按刪除：先問，不直接刪', () async {
+        await sim.whileOffline(() => sim.edit({'title': 'A'}));
+        sim.partner(change);
+        final screen = (await sim.look())!;
+        expect(screen['title'], 'A');
+
+        await sim.subject.delete(sim.engine, screen);
+        await sim.engine.flushQueue();
+
+        expect(sim.row, isNotNull);
+        expect((await sim.conflicts()).single.kind, ConflictKind.deleteStale);
+      });
+    }
+
+    test('刪除衝突選保留，先前的修改帶版本重送並存好', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'title': 'A'});
+        await sim.remove();
+      });
+      sim.partner({'title': 'C'});
+      await sim.engine.flushQueue();
+      final deletion = (await sim.conflicts()).single;
+      expect(deletion.undone!.expectedVersion, isNotNull);
+
+      await sim.engine.resolveConflictMergeTheirs(deletion);
+      final again = (await sim.conflicts()).single;
+      expect(again.kind, ConflictKind.stale);
+      await sim.engine.resolveConflictKeepOurs(again);
+
+      expect(sim.row, containsPair('title', 'A'));
+      expect(await sim.conflicts(), isEmpty);
+    });
+
     test('金額衝突選「對方的」：整組都是對方的，其他欄照樣送出', () async {
       await sim.whileOffline(() => sim.edit({'amount': 200, 'title': 'A'}));
       sim.partner(partnerSplit);

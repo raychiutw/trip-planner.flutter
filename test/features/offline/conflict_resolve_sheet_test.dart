@@ -61,6 +61,21 @@ class _NoNetwork implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _NewConflictClient extends ApiClient {
+  _NewConflictClient({required CacheStore cacheStore, required this.next})
+    : _store = cacheStore,
+      super(cacheStore: cacheStore);
+
+  final CacheStore _store;
+  final ConflictRecord next;
+
+  @override
+  Future<bool> resolveConflictKeepOurs(ConflictRecord c) async {
+    await _store.replaceConflict(c.id, next);
+    return true;
+  }
+}
+
 class _MockExpenseRepo extends Mock implements ExpenseRepository {}
 
 void main() {
@@ -455,6 +470,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('內容剛有更新，請重新選擇。'), findsNothing);
       expect(find.text('已選 1 / 1 筆'), findsOneWidget);
+    });
+
+    testWidgets('處理完一筆又產生新衝突：視窗留著並提示，不直接關閉', (tester) async {
+      await open(
+        tester,
+        stopConflict(),
+        client: (cache) => _NewConflictClient(
+          cacheStore: cache,
+          next: ConflictRecord.fromMap({...stopConflict().toMap(), 'id': 'n2'}),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('conflict-keep-ours-n1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('處理完又有新的衝突，請再選一次。'), findsOneWidget);
+      expect(find.byKey(const ValueKey('conflict-card-n2')), findsOneWidget);
+      expect(find.text('已選 0 / 1 筆'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('conflict-keep-ours-n2')));
+      await tester.pumpAndSettle();
+      expect(find.text('處理完又有新的衝突，請再選一次。'), findsNothing);
     });
 
     ConflictRecord rejectedTitle() => ConflictRecord(

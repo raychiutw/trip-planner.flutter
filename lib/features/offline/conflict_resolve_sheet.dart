@@ -121,6 +121,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
       {};
   bool _busy = false;
   bool _failed = false;
+  bool _hasNew = false;
 
   List<ConflictRecord> get _records =>
       ref.read(syncConflictRecordsProvider).value ?? const [];
@@ -130,6 +131,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
 
   void _choose(ConflictRecord conflict, _ConflictChoice choice) => setState(() {
     _failed = false;
+    _hasNew = false;
     final records = _records;
     _choices.removeWhere((_, pick) => !_isCurrent(pick.seen, records));
     if (_choices[conflict.id]?.choice == choice) {
@@ -147,8 +149,11 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
     setState(() {
       _busy = true;
       _failed = false;
+      _hasNew = false;
     });
     final client = ref.read(apiClientProvider);
+    final store = ref.read(cacheStoreProvider);
+    final before = _records;
     try {
       for (final (:seen, :choice) in [..._choices.values]) {
         final applied = switch (choice) {
@@ -172,11 +177,15 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
       });
       return;
     }
+    final after = await store.readConflicts();
     if (!mounted) return;
     invalidateTripFamilies(ref);
     ref.invalidate(expenseLedgerProvider);
-    setState(() => _busy = false);
-    if (_choices.isNotEmpty) return;
+    setState(() {
+      _busy = false;
+      _hasNew = after.any((c) => !_isCurrent(c, before));
+    });
+    if (_choices.isNotEmpty || _hasNew) return;
     await WidgetsBinding.instance.endOfFrame;
     if (mounted) await closeAppRouteOrSheet(context);
   }
@@ -274,6 +283,11 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
           const Padding(
             padding: EdgeInsets.only(bottom: TpSpacing.s4),
             child: TpInlineBanner(message: '有變更沒處理成功，請再試一次。'),
+          ),
+        if (_hasNew && !outdated)
+          const Padding(
+            padding: EdgeInsets.only(bottom: TpSpacing.s4),
+            child: TpInlineBanner(message: '處理完又有新的衝突，請再選一次。'),
           ),
         if (outdated)
           const Padding(

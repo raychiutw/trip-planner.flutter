@@ -18,6 +18,7 @@ abstract class Subject {
   Map<String, dynamic>? get listQuery => null;
   Row get original;
   List<String> get fields;
+  bool get needsVersion => false;
 
   String get cacheKey => listQuery == null
       ? 'GET $listPath'
@@ -35,6 +36,8 @@ class ExpenseSubject extends Subject {
 
   @override
   String get name => '支出';
+  @override
+  bool get needsVersion => true;
   @override
   String get path => '/trips/t/expenses/e1';
   @override
@@ -287,6 +290,9 @@ class SyncSimulation {
     if (path != subject.path) throw failure(404, 'DATA_NOT_FOUND');
     if (method == 'DELETE') {
       final expected = query?['expectedVersion'];
+      if (expected == null && subject.needsVersion) {
+        throw failure(400, 'DATA_VALIDATION');
+      }
       if (expected != null && expected != now['version']) throw stale(now);
       row = null;
       if (loseResponse?.call() ?? false) offline();
@@ -296,7 +302,11 @@ class SyncSimulation {
       for (final e in (body as Map).entries)
         if (e.key != 'expectedVersion') snakeToCamel(e.key as String): e.value,
     };
-    if (body['expectedVersion'] != now['version']) throw stale(now);
+    final expected = body['expectedVersion'];
+    if (changes.isEmpty || expected == null && subject.needsVersion) {
+      throw failure(400, 'DATA_VALIDATION');
+    }
+    if (expected != null && expected != now['version']) throw stale(now);
     onSave?.call(changes);
     saved.add(changes);
     final next = row = {
