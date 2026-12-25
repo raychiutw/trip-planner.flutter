@@ -1,6 +1,7 @@
 /// 衝突待處理裡停留點與筆記那幾筆的呈現：名稱、欄位標籤、改了什麼、被拒絕的原因。
 library;
 
+import '../../api/api_error.dart' show permissionDenied;
 import '../../api/cache/cache_store.dart';
 import '../../models/day.dart';
 import '../../models/field_merge.dart';
@@ -8,10 +9,10 @@ import '../../models/note_section.dart';
 import '../offline/conflict_view.dart';
 import 'notes/note_field_spec.dart';
 
-final _stopPath = RegExp(r'^/trips/([^/]+)/entries/(\d+)$');
+final _entryPath = RegExp(r'^/trips/([^/]+)/entries/(\d+)$');
 final _notePath = RegExp(r'/notes/([^/]+)(?:/|$)');
 
-const _stopFieldLabels = {
+const _entryFieldLabels = {
   'title': '標題',
   'description': '說明',
   'startTime': '開始時間',
@@ -19,10 +20,29 @@ const _stopFieldLabels = {
   'note': '備註',
 };
 
+enum _TripChange {
+  entryAdd('entry.add', summary: '新增停留點', isNew: true),
+  entryUpdate('entry.update', target: '這個停留點'),
+  entryDelete('entry.delete', summary: '刪除這個停留點'),
+  noteCreate('note.create', summary: '新增筆記', isNew: true),
+  noteUpdate('note.update', target: '這則筆記'),
+  noteDelete('note.delete', summary: '刪除這則筆記');
+
+  const _TripChange(this.type, {this.summary, this.target, this.isNew = false});
+
+  final String type;
+  final String? summary;
+  final String? target;
+  final bool isNew;
+
+  static _TripChange? of(ConflictRecord c) =>
+      values.where((change) => change.type == c.type).firstOrNull;
+}
+
 /// 需要從行程天數查停留點名稱時，回傳所屬的行程；否則是 null。
-String? stopConflictTripId(ConflictRecord c) {
+String? entryConflictTripId(ConflictRecord c) {
   if (c.args['title'] is String) return null;
-  final id = _stopPath.firstMatch(c.path)?.group(1);
+  final id = _entryPath.firstMatch(c.path)?.group(1);
   return id == null ? null : Uri.decodeComponent(id);
 }
 
@@ -33,7 +53,7 @@ ConflictView describeTripConflict(ConflictRecord c, List<TripDay>? days) {
       .where((s) => s.name == sectionName)
       .firstOrNull;
   String label(String field) => section == null
-      ? _stopFieldLabels[field] ?? field
+      ? _entryFieldLabels[field] ?? field
       : noteSectionSpecs(section)
                 .where((spec) => snakeToCamel(spec.key) == field)
                 .firstOrNull
@@ -66,13 +86,13 @@ String? _summary(ConflictRecord c, String Function(String field) label) {
   String added(String what, Map<String, dynamic> fields) =>
       [what, ?list(const {}, fields)].join('：');
 
-  return switch (c.type) {
-    'entry.delete' => '刪除這個停留點',
-    'note.delete' => '刪除這則筆記',
-    'entry.add' => added('新增停留點', {
-      for (final f in _stopFieldLabels.keys) f: c.args[f],
+  final change = _TripChange.of(c);
+  return switch (change) {
+    _TripChange.entryDelete || _TripChange.noteDelete => change!.summary,
+    _TripChange.entryAdd => added(change!.summary!, {
+      for (final f in _entryFieldLabels.keys) f: c.args[f],
     }),
-    'note.create' => added('新增筆記', {
+    _TripChange.noteCreate => added(change!.summary!, {
       for (final e in (c.args['fields'] as Map? ?? const {}).entries)
         snakeToCamel(e.key as String): e.value,
     }),
@@ -85,8 +105,10 @@ String _title(ConflictRecord c, NoteSection? section, List<TripDay>? days) {
     if (title is String && title.isNotEmpty) return title;
   }
   if (section != null) return noteSectionTitles[section]!;
-  if (c.type != 'entry.update') return '${c.type} · ${c.path}';
-  final entryId = _stopPath.firstMatch(c.path)?.group(2);
+  if (_TripChange.of(c) != _TripChange.entryUpdate) {
+    return '${c.type} · ${c.path}';
+  }
+  final entryId = _entryPath.firstMatch(c.path)?.group(2);
   final entry = days
       ?.expand((day) => day.timeline)
       .where((e) => '${e.id}' == entryId)
@@ -100,15 +122,12 @@ String _value(Object? value) {
 }
 
 String? _rejectionMessage(ConflictRecord c) {
-  if (c.errorCode == 'PERM_DENIED') return conflictPermissionMessage;
-  if (c.type == 'entry.add' || c.type == 'note.create') {
+  if (c.errorCode == permissionDenied) return conflictPermissionMessage;
+  final change = _TripChange.of(c);
+  if (change?.isNew ?? false) {
     return '伺服器不接受這次新增，沒有存進去。';
   }
-  final target = switch (c.type) {
-    'entry.update' => '這個停留點',
-    'note.update' => '這則筆記',
-    _ => null,
-  };
+  final target = change?.target;
   if (target == null) return null;
   return c.errorCode == 'DATA_NOT_FOUND'
       ? '$target已被刪除，這次的修改沒有存進去。'

@@ -264,6 +264,13 @@ class ConflictRecord {
     );
   }
 
+  /// 送出的欄位（camelCase 或 snake_case 依各操作），不含版本。
+  Map<String, dynamic> get sentFields => {
+    if (body case final Map<dynamic, dynamic> body)
+      for (final MapEntry(:key, :value) in body.entries)
+        if (key != 'expectedVersion') key as String: value,
+  };
+
   /// 只有我改到、對方沒動的欄位；沒有 [base] 時分不出來，視為沒有。
   List<String> get autoMergedFields => base == null
       ? const []
@@ -276,18 +283,13 @@ class ConflictRecord {
   bool sameContent(ConflictRecord other) =>
       kind == other.kind &&
       method == other.method &&
-      sameValue(_bodyWithoutVersion, other._bodyWithoutVersion) &&
+      sameValue(sentFields, other.sentFields) &&
       sameValue(ours, other.ours) &&
       sameValue(
         {...theirs, 'version': null},
         {...other.theirs, 'version': null},
       ) &&
       sameValue(editToRestore?.args, other.editToRestore?.args);
-
-  Object? get _bodyWithoutVersion => switch (body) {
-    final Map<dynamic, dynamic> body => {...body, 'expectedVersion': null},
-    _ => body,
-  };
 
   Map<String, Object?> toMap() => {
     'id': id,

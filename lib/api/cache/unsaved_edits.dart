@@ -6,7 +6,6 @@ import 'dart:math';
 import '../api_error.dart';
 import 'cache_store.dart';
 import 'conflict_merge.dart';
-import 'flush_policy.dart' show permissionDenied;
 import 'offline_op.dart';
 import 'offline_queue.dart';
 import 'saved_edits.dart';

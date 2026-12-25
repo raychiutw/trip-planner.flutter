@@ -16,6 +16,7 @@ import '../../ui/tp_form.dart';
 import '../../ui/tp_inline_banner.dart';
 import '../../ui/tp_settings_group.dart';
 import '../../ui/tp_state_view.dart';
+import '../expense/expense_conflict_correction.dart';
 import '../expense/expense_conflict_view.dart';
 import '../expense/expense_form_sheet.dart';
 import '../expense/expense_members_screen.dart' show showMemberFormSheet;
@@ -179,7 +180,7 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
         final view = describeLedgerConflict(c, ledger, currencies);
         if (view != null) return view;
       }
-      final tripId = stopConflictTripId(c);
+      final tripId = entryConflictTripId(c);
       return describeTripConflict(
         c,
         tripId == null ? null : ref.watch(tripDaysProvider(tripId)).value,

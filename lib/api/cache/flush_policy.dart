@@ -21,9 +21,6 @@ enum FlushErrorAction {
   drop,
 }
 
-/// 沒有這趟行程的編輯權限；重試不會變好，和登入狀態無關。
-const permissionDenied = 'PERM_DENIED';
-
 /// 依錯誤決定單筆的下一步；[rebasable] 是可三方比對的類型，[deleting] 是刪除。
 FlushErrorAction classifyFlushError(
   ApiError e, {
