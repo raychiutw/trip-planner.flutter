@@ -181,11 +181,11 @@ void runHigLookTests(HigLookPart part) {
         : '${padSize.width.round()}x${padSize.height.round()}';
     testWidgets('${scene.name}（$device）符合共用外觀', (tester) async {
       tester.view.physicalSize = padSize != null
-          ? padSize * 2
+          ? padSize * 3
           : _pad
-          ? const Size(2048, 1536)
-          : const Size(786, 1704);
-      tester.view.devicePixelRatio = 2;
+          ? const Size(3072, 2304)
+          : const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       final violations = <String>[];
       Future<void> open(_Mode mode, HigCapture capture) => runHigScene(
