@@ -31,6 +31,7 @@ List<TripDay> _days({
   String? start = '11:30',
   String? end = '13:00',
   String? note = '先看正殿，票在 https://shuri.example/t 買',
+  int poiId = 101,
 }) => [
   TripDay(
     id: 1,
@@ -47,7 +48,7 @@ List<TripDay> _days({
         endTime: end,
         travel: const Travel(type: 'car', min: 15),
         master: EntryPoiInfo(
-          poiId: 101,
+          poiId: poiId,
           name: '首里城',
           type: 'attraction',
           note: note,
@@ -640,6 +641,47 @@ void main() {
     });
   });
 
+  testWidgets('備註：按完成後繼續打字，前一段存好後接著存後面的，失敗時輸入還在', (tester) async {
+    final repo = _repo();
+    final saves = <Completer<void>>[];
+    final sent = <String?>[];
+    var server = _days();
+    _stubNote(repo, (call) {
+      sent.add(call.namedArguments[#note] as String?);
+      saves.add(Completer<void>());
+      return saves.last.future;
+    });
+    await _pump(tester, repo, server: () => server);
+    await _tap(tester, find.text('首里城'));
+    await tester.tapAt(
+      tester.getRect(_noteText).topLeft + const Offset(20, 34),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(_noteField, '前段');
+    await tester.tap(_done);
+    await tester.pump();
+    await tester.enterText(_noteField, '前段加後段');
+    server = _days(note: '前段');
+    saves[0].complete();
+    await tester.pump();
+    await tester.pump();
+    expect(sent, ['前段', '前段加後段']);
+    expect(find.textContaining('協作者'), findsNothing);
+    saves[1].completeError(
+      const ApiError(status: 500, code: 'X', message: 'x'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '前段加後段'), findsOneWidget);
+    expect(find.text('備註沒有存到，輸入的內容還在。可以再試一次。'), findsOneWidget);
+
+    await tester.tap(_done);
+    await tester.pump();
+    saves[2].complete();
+    await tester.pumpAndSettle();
+    expect(_noteField, findsNothing);
+    expect(sent.last, '前段加後段');
+  });
+
   group('離開畫面後才知道沒存到', () {
     Future<void> leave(WidgetTester tester) async {
       GoRouter.of(tester.element(find.byType(TripTimelineScreen))).go('/trips');
@@ -826,6 +868,188 @@ void main() {
       await leave(tester);
       expect(find.text('「首里城」的時間沒有存到。此停留點已被刪除'), findsOneWidget);
       expect(find.text('回去處理'), findsNothing);
+    });
+
+    const failed = ApiError(status: 500, code: 'X', message: 'x');
+
+    Future<void> openNote(WidgetTester tester) async {
+      if (_noteText.evaluate().isEmpty) await _tap(tester, find.text('首里城'));
+      await tester.tapAt(
+        tester.getRect(_noteText).topLeft + const Offset(20, 34),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    for (final note in [false, true]) {
+      final what = note ? '備註' : '時間';
+      final shown = [note ? '先寫的' : '11:45', note ? '後寫的' : '12:30'];
+
+      /// 連續兩次改完就離開，儲存都還沒回來。
+      Future<List<Completer<void>>> twice(WidgetTester tester) async {
+        final repo = _repo();
+        final saves = <Completer<void>>[];
+        Future<void> save() {
+          saves.add(Completer<void>());
+          return saves.last.future;
+        }
+
+        _stubTime(repo, (_) async {
+          await save();
+          return null;
+        });
+        _stubNote(repo, (_) => save());
+        await _pump(tester, repo, server: _days);
+        for (final (hour, minute, text) in [
+          (11, 45, shown[0]),
+          (12, 30, shown[1]),
+        ]) {
+          if (note) {
+            await openNote(tester);
+            await tester.enterText(_noteField, text);
+          } else {
+            await _tap(tester, _time);
+            await _pick(tester, 'start', hour, minute);
+          }
+          await leave(tester);
+          if (saves.length == 1) {
+            GoRouter.of(
+              tester.element(find.text('trips-page')),
+            ).go('/trips/t1');
+            await tester.pumpAndSettle();
+          }
+        }
+        expect(saves, hasLength(2));
+        return saves;
+      }
+
+      Finder input(String text) =>
+          note ? find.widgetWithText(TextField, text) : find.text(text);
+
+      testWidgets('$what：先改的失敗並還原後，後改的也失敗，重試成功仍看得到後改的', (tester) async {
+        final saves = await twice(tester);
+        saves[0].completeError(failed);
+        await tester.pumpAndSettle();
+        await back(tester);
+        expect(input(shown[0]), findsOneWidget);
+        saves[1].completeError(failed);
+        await tester.pumpAndSettle();
+
+        await tester.tap(_done);
+        await tester.pump();
+        saves[2].complete();
+        await tester.pumpAndSettle();
+        expect(input(shown[1]), findsOneWidget);
+        expect(_done, findsOneWidget);
+      });
+
+      testWidgets('$what：後改的先失敗、先改的才失敗，回去時是後改的', (tester) async {
+        final saves = await twice(tester);
+        saves[1].completeError(failed);
+        await tester.pumpAndSettle();
+        saves[0].completeError(failed);
+        await tester.pumpAndSettle();
+        await back(tester);
+        expect(input(shown[1]), findsOneWidget);
+      });
+
+      testWidgets('$what：還原先改的又離開而再失敗，不蓋掉後改的', (tester) async {
+        final saves = await twice(tester);
+        saves[0].completeError(failed);
+        await tester.pumpAndSettle();
+        await back(tester);
+        saves[1].completeError(failed);
+        await tester.pumpAndSettle();
+        await leave(tester);
+        saves[2].completeError(failed);
+        await tester.pumpAndSettle();
+        await back(tester);
+        expect(input(shown[1]), findsOneWidget);
+      });
+    }
+
+    testWidgets('備註收到 404：查不到停留點還在不在時，輸入的內容留著', (tester) async {
+      final repo = _repo();
+      _stubNote(
+        repo,
+        (_) async => throw const ApiError(
+          status: 404,
+          code: 'DATA_NOT_FOUND',
+          message: 'x',
+        ),
+      );
+      var online = true;
+      await _pump(
+        tester,
+        repo,
+        server: () => online ? _days() : throw StateError('offline'),
+      );
+      await openNote(tester);
+      await tester.enterText(_noteField, '寫好的');
+      online = false;
+      await leave(tester);
+      expect(find.textContaining('輸入的內容還在'), findsOneWidget);
+      expect(find.textContaining('已被刪除'), findsNothing);
+      online = true;
+      await back(tester);
+      ProviderScope.containerOf(
+        tester.element(find.byType(TripTimelineScreen)),
+      ).invalidate(tripDaysProvider('t1'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '寫好的'), findsOneWidget);
+    });
+
+    testWidgets('備註收到 404 是因為換了地點：文字還在，確認後才存到新地點', (tester) async {
+      final repo = _repo();
+      var server = _days();
+      _stubNote(repo, (_) async {
+        server = _days(version: 4, poiId: 109, note: null);
+        throw const ApiError(status: 404, code: 'DATA_NOT_FOUND', message: 'x');
+      });
+      await _pump(tester, repo, server: () => server);
+      await openNote(tester);
+      await tester.enterText(_noteField, '寫好的');
+      await leave(tester);
+      await back(tester);
+      expect(find.widgetWithText(TextField, '寫好的'), findsOneWidget);
+      expect(find.textContaining('已換成其他地點'), findsOneWidget);
+
+      _stubNote(repo, (_) async {});
+      await _tap(tester, _done);
+      await _tap(tester, find.text('保留我的版本'));
+      verify(
+        () => repo.updateEntryPoi(
+          tripId: 't1',
+          entryId: 11,
+          poiId: 109,
+          note: '寫好的',
+        ),
+      ).called(1);
+    });
+
+    testWidgets('備註：按完成後繼續打字就離開，前一段存好後接著存後面的', (tester) async {
+      final repo = _repo();
+      final saves = <Completer<void>>[];
+      _stubNote(repo, (_) {
+        saves.add(Completer<void>());
+        return saves.last.future;
+      });
+      await _pump(tester, repo, server: _days);
+      await openNote(tester);
+      await tester.enterText(_noteField, '前段');
+      await tester.tap(_done);
+      await tester.pump();
+      await tester.enterText(_noteField, '前段加後段');
+      GoRouter.of(tester.element(find.byType(TripTimelineScreen))).go('/trips');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      saves[0].complete();
+      await tester.pumpAndSettle();
+      expect(saves, hasLength(2));
+      saves[1].completeError(failed);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('輸入的內容還在'), findsOneWidget);
+      await back(tester);
+      expect(find.widgetWithText(TextField, '前段加後段'), findsOneWidget);
     });
 
     testWidgets('有存到就不出現任何錯誤', (tester) async {

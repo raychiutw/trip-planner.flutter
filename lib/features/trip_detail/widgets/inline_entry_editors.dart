@@ -111,6 +111,10 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   /// 已存好或已放棄：移除時不必再存。
   var _settled = false;
 
+  /// 最後一次輸入的先後。
+  var _order = 0;
+  static var _lastOrder = 0;
+
   InlineEditController get controller;
   String get tripId;
   bool get isDirty;
@@ -134,7 +138,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   /// 套回上次沒存成的輸入。
   void restore(UnsavedInlineEdit edit);
 
-  /// 送出；成功後把新值交給時間軸並排定重新讀取。
+  /// 送出；成功後以送出的內容為新的原值，交給時間軸並排定重新讀取。
   Future<void> send();
 
   @override
@@ -148,6 +152,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     final unsaved = ref.read(unsavedInlineEditsProvider)[key];
     if (unsaved == null) return;
     _error = unsaved.error;
+    _order = unsaved.order;
     restore(unsaved);
     if (!isDirty) _error = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -175,14 +180,14 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   }
 
   Future<void> _saveAfterLeaving() async {
-    final edit = capture();
     final key = _unsavedKey;
     final name = entry.master?.name ?? entry.title;
     final context = _rootContext;
     final router = _router;
-    final blocked = conflict == null ? blockedReason : '協作者也修改了$conflict';
+    var blocked = _blocked;
     if (_saving case final saving?) {
       if (await saving) return;
+      blocked = _blocked;
     } else if (blocked != null) {
       _failure = null;
       await Future<void>.value();
@@ -196,8 +201,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       }
     }
     if (!unsavedEdits.ownedBy(_owner)) return;
+    final edit = capture();
     final failure = _failure;
-    final gone = failure is ApiError && failure.status == 404;
+    final gone = _isGone(failure);
     final canReturn = !gone && !(failure is ApiError && failure.status == 403);
     final reason = switch (failure) {
       null => blocked ?? '請再儲存一次',
@@ -234,17 +240,29 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
           final Exception error => describe(error),
           _ => _keptMessage(reason),
         },
+        order: _order,
         dismissNotice: dismiss,
       ),
       owner: _owner,
     );
   }
 
+  String? get _blocked => conflict == null ? blockedReason : '協作者也修改了$conflict';
+
+  /// [error] 確定代表停留點已不存在。
+  bool _isGone(Object? error) => error is ApiError && error.status == 404;
+
+  void _reload() => mutations.refreshAfter({
+    TripChange.days,
+    TripChange.entry,
+  }, entryId: entry.id);
+
   static bool _isStale(Object? error) =>
       error is ApiError && error.status == 409 && error.code == 'STALE_ENTRY';
 
   void changed(VoidCallback change) {
     _settled = false;
+    _order = ++_lastOrder;
     setState(change);
     controller._setHasChanges(isDirty);
   }
@@ -252,29 +270,33 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   Future<bool> save() => _saving ??= _save().whenComplete(() => _saving = null);
 
   Future<bool> _save() async {
-    if (!isDirty) return true;
-    if (!canSave) return false;
-    if (conflict case final what?) {
-      final overwrite = await confirmKeepMyVersion(context, what: what);
-      if (!mounted || !overwrite) return false;
-      acceptConflict();
-    }
-    setState(() => _error = null);
-    _failure = null;
-    try {
-      await send();
+    while (isDirty) {
+      if (_settled && !mounted) return true;
+      _failure = null;
+      if (!canSave) return false;
+      if (conflict case final what?) {
+        if (!mounted) return false;
+        final overwrite = await confirmKeepMyVersion(context, what: what);
+        if (!mounted || !overwrite) return false;
+        acceptConflict();
+      }
+      if (mounted) setState(() => _error = null);
+      try {
+        await send();
+      } on Exception catch (error) {
+        _failure = error;
+        if (mounted) setState(() => _error = describe(error));
+        return false;
+      }
+      if (isDirty) continue;
       _settled = true;
       unawaited(HapticFeedback.lightImpact());
-      return true;
-    } on Exception catch (error) {
-      _failure = error;
-      if (mounted) setState(() => _error = describe(error));
-      return false;
     }
+    return true;
   }
 
   String describe(Exception error) => switch (error) {
-    ApiError(status: 404) => '此停留點已被刪除，無法再儲存；你的修改仍保留。',
+    _ when _isGone(error) => '此停留點已被刪除，無法再儲存；你的修改仍保留。',
     _ => _keptMessage(reasonOf(error)),
   };
 
@@ -508,7 +530,17 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
       }
       rethrow;
     }
-    onSaved(entry.withTimes(startTime: start, endTime: end, version: version));
+    final saved = entry.withTimes(
+      startTime: start,
+      endTime: end,
+      version: version,
+    );
+    if (identical(_entry, entry)) {
+      _entry = saved;
+      _base = _fieldsOf(saved);
+      _conflicts = const {};
+    }
+    onSaved(saved);
     unawaited(
       mutations.record(
         EntryMutation.updated,
@@ -517,11 +549,6 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
       ),
     );
   }
-
-  void _reload() => mutations.refreshAfter({
-    TripChange.days,
-    TripChange.entry,
-  }, entryId: _entry.id);
 
   @override
   String describe(Exception error) => _InlineEditorState._isStale(error)
@@ -638,6 +665,18 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
   final _focus = FocusNode();
   var _conflicted = false;
 
+  static const _placeChanged = '這個停留點已換成其他地點，你寫的備註還在；再次儲存會存到現在的地點。';
+
+  /// 換了地點也會回 404，停留點不一定已刪除。
+  @override
+  bool _isGone(Object? error) => false;
+
+  @override
+  String reasonOf(Exception error) => switch (error) {
+    ApiError(status: 404) => '找不到原本的地點，停留點可能已變更。',
+    _ => super.reasonOf(error),
+  };
+
   @override
   InlineEditController get controller => widget.controller;
   @override
@@ -663,9 +702,13 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
 
   @override
   void restore(UnsavedInlineEdit edit) {
-    if (edit.poiId != widget.poi.poiId) return;
     final theirs = _base;
     _text.text = edit.ours['note'] as String;
+    if (edit.poiId != widget.poi.poiId) {
+      _conflicted = isDirty;
+      _error = _placeChanged;
+      return;
+    }
     _conflicted = theirs != edit.base['note'] && theirs != _text.text.trim();
   }
 
@@ -706,12 +749,19 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
     final entry = widget.entry;
     final note = _text.text.trim();
     final onSaved = widget.onSaved;
-    await repository.updateEntryPoi(
-      tripId: tripId,
-      entryId: entry.id,
-      poiId: widget.poi.poiId,
-      note: note,
-    );
+    try {
+      await repository.updateEntryPoi(
+        tripId: tripId,
+        entryId: entry.id,
+        poiId: widget.poi.poiId,
+        note: note,
+      );
+    } on ApiError catch (error) {
+      if (error.status == 404) _reload();
+      rethrow;
+    }
+    _base = note;
+    _conflicted = false;
     onSaved(entry.withMasterNote(note));
     unawaited(mutations.record(EntryMutation.poiUpdated, entryId: entry.id));
   }

@@ -22,8 +22,21 @@ class UnsavedInlineEdit {
     this.poiId,
     this.stale = false,
     this.error,
+    this.order = 0,
     this.dismissNotice,
   });
+
+  /// 同樣的輸入，改用 [dismiss] 收掉橫幅。
+  UnsavedInlineEdit _dismissedBy(void Function() dismiss) => UnsavedInlineEdit(
+    base: base,
+    ours: ours,
+    version: version,
+    poiId: poiId,
+    stale: stale,
+    error: error,
+    order: order,
+    dismissNotice: dismiss,
+  );
 
   /// 開始編輯時伺服器的值。
   final EntryFields base;
@@ -38,6 +51,9 @@ class UnsavedInlineEdit {
   /// [version] 已知過期，要等新版到了才能再送。
   final bool stale;
   final String? error;
+
+  /// 輸入的先後，越晚越大。
+  final int order;
 
   /// 收掉離開時顯示的錯誤橫幅。
   final void Function()? dismissNotice;
@@ -58,14 +74,23 @@ class UnsavedInlineEdits
     return const {};
   }
 
-  /// 編輯者已經登出或換人時不留，回 false。
+  /// 編輯者已經登出或換人時不留，回 false。已有較晚輸入的內容時留著較晚的。
   bool keep(
     UnsavedInlineEditKey key,
     UnsavedInlineEdit edit, {
     required String? owner,
   }) {
     if (!ownedBy(owner)) return false;
-    state = {...state, key: edit};
+    final kept = state[key];
+    state = {
+      ...state,
+      key: kept == null || kept.order <= edit.order
+          ? edit
+          : kept._dismissedBy(() {
+              kept.dismissNotice?.call();
+              edit.dismissNotice?.call();
+            }),
+    };
     return true;
   }
 
