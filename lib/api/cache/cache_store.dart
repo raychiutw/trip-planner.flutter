@@ -28,7 +28,7 @@ class QueuedMutation {
     required this.createdAt,
     this.base,
     this.entered,
-    this.undone,
+    this.editToRestore,
   });
 
   final String id;
@@ -48,15 +48,15 @@ class QueuedMutation {
   final Map<String, int>? entered;
 
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
-  final QueuedMutation? undone;
+  final QueuedMutation? editToRestore;
 
-  /// 換掉指定的內容；[undone] 用函式傳入，才能換成 null。
+  /// 換掉指定的內容；[editToRestore] 用函式傳入，才能換成 null。
   QueuedMutation copyWith({
     String? id,
     Map<String, dynamic>? query,
     Object? body,
     Map<String, dynamic>? args,
-    QueuedMutation? Function()? undone,
+    QueuedMutation? Function()? editToRestore,
   }) => QueuedMutation(
     id: id ?? this.id,
     method: method,
@@ -69,7 +69,7 @@ class QueuedMutation {
     createdAt: createdAt,
     base: base,
     entered: entered,
-    undone: undone == null ? this.undone : undone(),
+    editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
   );
 
   /// 送出時帶的 OCC 版本。
@@ -110,7 +110,7 @@ class QueuedMutation {
     'createdAt': createdAt,
     'base': base,
     'entered': ?entered,
-    'undone': ?undone?.toMap(),
+    'undone': ?editToRestore?.toMap(),
   };
 
   factory QueuedMutation.fromMap(Map<String, Object?> m) => QueuedMutation(
@@ -125,7 +125,7 @@ class QueuedMutation {
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
     entered: _enteredFrom(m['entered']),
-    undone: _undoneFrom(m['undone']),
+    editToRestore: _editToRestoreFrom(m['undone']),
   );
 }
 
@@ -133,7 +133,7 @@ Map<String, int>? _enteredFrom(Object? raw) => raw is Map
     ? {for (final e in raw.entries) e.key as String: (e.value as num).toInt()}
     : null;
 
-QueuedMutation? _undoneFrom(Object? raw) =>
+QueuedMutation? _editToRestoreFrom(Object? raw) =>
     raw is Map ? QueuedMutation.fromMap(raw.cast<String, Object?>()) : null;
 
 enum ConflictKind { stale, rejected, deleteStale }
@@ -158,7 +158,7 @@ class ConflictRecord {
     required this.createdAt,
     this.base,
     this.entered,
-    this.undone,
+    this.editToRestore,
   });
 
   final String id;
@@ -185,10 +185,10 @@ class ConflictRecord {
   final Map<String, int>? entered;
 
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
-  final QueuedMutation? undone;
+  final QueuedMutation? editToRestore;
 
   /// 換掉刪除前的修改；用函式傳入，才能換成 null。
-  ConflictRecord copyWith({QueuedMutation? Function()? undone}) =>
+  ConflictRecord copyWith({QueuedMutation? Function()? editToRestore}) =>
       ConflictRecord(
         id: id,
         kind: kind,
@@ -207,7 +207,9 @@ class ConflictRecord {
         createdAt: createdAt,
         base: base,
         entered: entered,
-        undone: undone == null ? this.undone : undone(),
+        editToRestore: editToRestore == null
+            ? this.editToRestore
+            : editToRestore(),
       );
 
   /// 只有我改到、對方沒動的欄位；沒有 [base] 時分不出來，視為沒有。
@@ -228,7 +230,7 @@ class ConflictRecord {
         {...theirs, 'version': null},
         {...other.theirs, 'version': null},
       ) &&
-      sameValue(undone?.args, other.undone?.args);
+      sameValue(editToRestore?.args, other.editToRestore?.args);
 
   Object? get _bodyWithoutVersion => switch (body) {
     final Map<dynamic, dynamic> body => {...body, 'expectedVersion': null},
@@ -253,7 +255,7 @@ class ConflictRecord {
     'createdAt': createdAt,
     'base': base,
     'entered': ?entered,
-    'undone': ?undone?.toMap(),
+    'undone': ?editToRestore?.toMap(),
   };
 
   factory ConflictRecord.fromMap(Map<String, Object?> m) => ConflictRecord(
@@ -276,7 +278,7 @@ class ConflictRecord {
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
     entered: _enteredFrom(m['entered']),
-    undone: _undoneFrom(m['undone']),
+    editToRestore: _editToRestoreFrom(m['undone']),
   );
 }
 

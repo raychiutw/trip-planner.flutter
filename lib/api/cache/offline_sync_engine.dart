@@ -325,11 +325,11 @@ class OfflineSyncEngine {
       _lastEntered,
       for (final q in await _store.readQueue()) ...[
         ...?q.entered?.values,
-        ...?q.undone?.entered?.values,
+        ...?q.editToRestore?.entered?.values,
       ],
       for (final c in await _store.readConflicts()) ...[
         ...?c.entered?.values,
-        ...?c.undone?.entered?.values,
+        ...?c.editToRestore?.entered?.values,
       ],
     ];
     _lastEntered = max(
@@ -469,9 +469,9 @@ class OfflineSyncEngine {
       for (final q in later) {
         final spec = _registry[q.type]?.rebase;
         var next = q;
-        if (q.undone case final undone?) {
+        if (q.editToRestore case final editToRestore?) {
           next = q.copyWith(
-            undone: () => _unsettled(undone, saved, orSame: true),
+            editToRestore: () => _unsettled(editToRestore, saved, orSame: true),
           );
         } else if (spec != null) {
           final left = _unsettled(q, saved);
@@ -499,7 +499,10 @@ class OfflineSyncEngine {
   }) {
     final rebase = _registry[m.type]?.rebase;
     if (rebase == null) return m;
-    final left = FieldEdit.of(m, rebase).withoutOlder(saved, orSame: orSame);
+    final left = FieldEdit.of(
+      m,
+      rebase,
+    ).withoutSettledBy(saved, orSame: orSame);
     if (left == null) return m;
     return left.ours.isEmpty ? null : left.toMutation(m, rebase);
   }
@@ -535,11 +538,14 @@ class OfflineSyncEngine {
   Future<void> _settleConflicts(String path, FieldEdit saved) async {
     for (final c in await _conflictsAt(path)) {
       final rebase = _registry[c.type]?.rebase;
-      if (c.undone case final undone?) {
-        final left = _unsettled(undone, saved, orSame: true);
-        await _store.replaceConflict(c.id, c.copyWith(undone: () => left));
+      if (c.editToRestore case final editToRestore?) {
+        final left = _unsettled(editToRestore, saved, orSame: true);
+        await _store.replaceConflict(
+          c.id,
+          c.copyWith(editToRestore: () => left),
+        );
       } else if (rebase != null) {
-        final left = FieldEdit.ofConflict(c).withoutOlder(
+        final left = FieldEdit.ofConflict(c).withoutSettledBy(
           saved,
           seen: c.kind == ConflictKind.stale ? c.theirs : c.base,
           orSame: true,
@@ -698,17 +704,20 @@ class OfflineSyncEngine {
     }
     final all = await _together(m, rebase, (c) => c.kind == ConflictKind.stale);
     if (all.deletion case final deletion?) {
-      await _undoWith(deletion, m, all);
+      await _deleteWithEditToRestore(deletion, m, all);
       return (_Delivery.merged, null);
     }
     final asking = (await _conflictsAt(
       m.path,
     )).where((c) => c.kind == ConflictKind.deleteStale).firstOrNull;
     if (asking != null) {
-      final restored = _undone([?asking.undone, ...all.edits], all.conflicts);
+      final restored = _editToRestore([
+        ?asking.editToRestore,
+        ...all.edits,
+      ], all.conflicts);
       await _store.replaceConflict(
         asking.id,
-        asking.copyWith(undone: () => restored),
+        asking.copyWith(editToRestore: () => restored),
       );
       await _absorb(m, all);
       await _dropQueued([m]);
@@ -820,15 +829,18 @@ class OfflineSyncEngine {
     replaced.clear();
   }
 
-  Future<void> _undoWith(
+  Future<void> _deleteWithEditToRestore(
     QueuedMutation deletion,
     QueuedMutation m,
     _Together all,
   ) async {
     final version = m.expectedVersion;
     var next = deletion.copyWith(
-      undone: () =>
-          _undone([m, ...all.edits.skip(1), ?deletion.undone], all.conflicts),
+      editToRestore: () => _editToRestore([
+        m,
+        ...all.edits.skip(1),
+        ?deletion.editToRestore,
+      ], all.conflicts),
     );
     if (version != null && next.expectedVersion != null) {
       next = next.withExpectedVersion(version);
@@ -838,7 +850,7 @@ class OfflineSyncEngine {
     await _dropQueued([m]);
   }
 
-  QueuedMutation? _undone(
+  QueuedMutation? _editToRestore(
     List<QueuedMutation> edits,
     List<ConflictRecord> conflicts,
   ) {
@@ -870,7 +882,7 @@ class OfflineSyncEngine {
       (c) => c.kind == ConflictKind.stale || c.errorCode == errorCode,
     );
     if (all.deletion case final deletion?) {
-      await _undoWith(deletion, m, all);
+      await _deleteWithEditToRestore(deletion, m, all);
       return _Delivery.merged;
     }
     if (all.combined.ours.isNotEmpty) {
@@ -924,7 +936,8 @@ class OfflineSyncEngine {
         ),
       );
     }
-    if (m.undone case final undone?) await _enqueue(undone);
+    if (m.editToRestore case final editToRestore?)
+      await _enqueue(editToRestore);
     if (m.method == 'PATCH' && spec?.rebase != null) {
       await _forgetRejected(m, spec!.rebase!);
     }
@@ -947,8 +960,8 @@ class OfflineSyncEngine {
         errorCode: 'STALE_ENTRY',
         theirs: current,
         newVersion: (current['version'] as num?)?.toInt(),
-        undone: _undone(
-          [for (final c in replaced) ?c.undone, ?m.undone],
+        editToRestore: _editToRestore(
+          [for (final c in replaced) ?c.editToRestore, ?m.editToRestore],
           [
             for (final c in replaced)
               if (c.kind == ConflictKind.stale) c,
@@ -1003,7 +1016,7 @@ class OfflineSyncEngine {
     Map<String, dynamic> theirs = const {},
     int? newVersion,
     List<String> conflictFields = const [],
-    QueuedMutation? undone,
+    QueuedMutation? editToRestore,
   }) => ConflictRecord(
     id: m.id,
     kind: kind,
@@ -1022,7 +1035,7 @@ class OfflineSyncEngine {
     createdAt: m.createdAt,
     base: m.base,
     entered: m.entered,
-    undone: undone,
+    editToRestore: editToRestore,
   );
 
   static final _tripIdRe = RegExp(r'/trips/([^/]+)/');
@@ -1040,7 +1053,7 @@ class OfflineSyncEngine {
           return _asQueued(c).copyWith(
             query: {'expectedVersion': c.newVersion},
             args: {...c.args, 'expectedVersion': c.newVersion},
-            undone: () => c.undone,
+            editToRestore: () => c.editToRestore,
           );
         }
         if (c.kind == ConflictKind.rejected || rebase == null) {
@@ -1060,7 +1073,7 @@ class OfflineSyncEngine {
   Future<bool> resolveConflictMergeTheirs(ConflictRecord seen) =>
       _resolve(seen, (c) {
         final rebase = _registry[c.type]?.rebase;
-        if (c.undone case final undone?) return undone;
+        if (c.editToRestore case final editToRestore?) return editToRestore;
         if (c.kind != ConflictKind.stale || rebase == null) return null;
         if (c.base == null) return null;
         return _chosen(
@@ -1075,21 +1088,22 @@ class OfflineSyncEngine {
       _resolve(seen, (_) => null);
 
   /// 修正後另外存好了：移除看過的內容，之後才併進來的修改留著。
-  Future<void> resolveConflictFixed(ConflictRecord seen) => _withQueueLock(
-    () async {
-      final now = (await _conflictsAt(
-        seen.path,
-      )).where((c) => c.id == seen.id).firstOrNull;
-      if (now == null) return;
-      final rebase = _registry[now.type]?.rebase;
-      if (rebase == null || now.sameContent(seen)) {
-        return _store.removeConflict(now.id);
-      }
-      final fixed = FieldEdit.ofConflict(seen);
-      final left = FieldEdit.ofConflict(now).withoutOlder(fixed, orSame: true);
-      if (left != null) await _keepUnsettled(now, left, fixed, rebase);
-    },
-  );
+  Future<void> resolveConflictFixed(ConflictRecord seen) =>
+      _withQueueLock(() async {
+        final now = (await _conflictsAt(
+          seen.path,
+        )).where((c) => c.id == seen.id).firstOrNull;
+        if (now == null) return;
+        final rebase = _registry[now.type]?.rebase;
+        if (rebase == null || now.sameContent(seen)) {
+          return _store.removeConflict(now.id);
+        }
+        final fixed = FieldEdit.ofConflict(seen);
+        final left = FieldEdit.ofConflict(
+          now,
+        ).withoutSettledBy(fixed, orSame: true);
+        if (left != null) await _keepUnsettled(now, left, fixed, rebase);
+      });
 
   QueuedMutation? _chosen(
     ConflictRecord c,

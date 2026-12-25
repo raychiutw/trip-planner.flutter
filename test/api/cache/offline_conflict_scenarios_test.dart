@@ -597,7 +597,7 @@ void main() {
       sim.partner({'title': 'C'});
       await sim.engine.flushQueue();
       final deletion = (await sim.conflicts()).single;
-      expect(deletion.undone!.expectedVersion, isNotNull);
+      expect(deletion.editToRestore!.expectedVersion, isNotNull);
 
       await sim.engine.resolveConflictMergeTheirs(deletion);
       final again = (await sim.conflicts()).single;

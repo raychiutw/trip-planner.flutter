@@ -266,9 +266,10 @@ void cacheStoreContract(
         );
         final [old, now] = await store.readConflicts();
         expect(old.entered, isNull);
-        expect(old.undone, isNull);
+        expect(old.editToRestore, isNull);
         expect(now.entered, {'title': 5});
-        expect(now.undone!.base, {'title': 'old'});
+        expect(now.editToRestore!.base, {'title': 'old'});
+        expect(now.toMap()['undone'], now.editToRestore!.toMap());
       });
 
       test('被拒絕的衝突保留類型、錯誤碼與原本的 method', () async {

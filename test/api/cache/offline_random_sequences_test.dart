@@ -232,8 +232,8 @@ class _Player {
     final conflicts = await sim.conflicts();
     final kept =
         '${[
-          for (final q in queue) ...[q.args, q.undone?.args],
-          for (final c in conflicts) ...[c.ours, c.undone?.args],
+          for (final q in queue) ...[q.args, q.editToRestore?.args],
+          for (final c in conflicts) ...[c.ours, c.editToRestore?.args],
         ]}';
     for (final MapEntry(key: f, :value) in _last.entries) {
       final key = _key(f, value);

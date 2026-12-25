@@ -129,7 +129,7 @@ StreamProvider(`lib/features/offline/offline_sync.dart:25`),舊的記憶體版�
   內容一併移除。
 - **選擇先排進佇列再送出。** 離線或中途關閉 App 都不會遺失,取代上面 Consequences「重送沒成功就
   不准移除衝突記錄」與兩顆鈕不對稱的說法。選擇時若紀錄的內容已和畫面上看到的不同,就不套用。
-- **刪除帶著先前的修改(`undone`)。** 改完又刪除而修改撞到衝突時只問要不要刪除;刪除被拒絕或選擇
+- **刪除帶著待恢復的修改(`editToRestore`,存檔的 key 是 `undone`)。** 改完又刪除而修改撞到衝突時只問要不要刪除;刪除被拒絕或選擇
   保留時,先前的修改重新排入佇列。
 - **沒有 `base` 時改為先問。** 上面「Considered Options」與 Consequences 裡的降級 last-write-wins
   不再使用:和雲端不同的欄位一律列為衝突。

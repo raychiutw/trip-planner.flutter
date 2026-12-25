@@ -14,7 +14,7 @@ class FieldEdit {
     required this.base,
     required this.entered,
     this.wire = const {},
-    this.ownBase = const {},
+    this.baseFromOwnEdits = const {},
   });
 
   factory FieldEdit._changed({
@@ -75,7 +75,7 @@ class FieldEdit {
   final Map<String, String> wire;
 
   /// [base] 裡其實是自己前一筆待送修改的欄位，不算看過雲端內容。
-  final Set<String> ownBase;
+  final Set<String> baseFromOwnEdits;
 
   /// 最晚的輸入時間。
   int get latest => entered.values.fold(0, max);
@@ -84,7 +84,7 @@ class FieldEdit {
   FieldEdit copyWith({
     Map<String, dynamic>? ours,
     Map<String, dynamic>? base,
-    Set<String>? ownBase,
+    Set<String>? baseFromOwnEdits,
   }) {
     final next = ours ?? this.ours;
     return FieldEdit(
@@ -92,7 +92,7 @@ class FieldEdit {
       base: base ?? this.base,
       entered: {for (final f in next.keys) f: entered[f] ?? 0},
       wire: wire,
-      ownBase: ownBase ?? this.ownBase,
+      baseFromOwnEdits: baseFromOwnEdits ?? this.baseFromOwnEdits,
     );
   }
 
@@ -147,7 +147,7 @@ class FieldEdit {
   }
 
   /// 去掉已被 [saved] 較新的值取代的欄位；沒有變動時回傳 null。
-  FieldEdit? withoutOlder(
+  FieldEdit? withoutSettledBy(
     FieldEdit saved, {
     Map<String, dynamic>? seen,
     bool orSame = false,
@@ -173,11 +173,13 @@ class FieldEdit {
   /// 前一筆 [rejected] 沒存進去時，把底還原成它之前的內容；沒有變動時回傳 null。
   FieldEdit? afterRejected(FieldEdit rejected) {
     final before = rejected.base;
-    final undone = ownBase.where(rejected.ours.containsKey).toSet();
-    if (before == null || base == null || undone.isEmpty) return null;
+    final unsaved = baseFromOwnEdits.where(rejected.ours.containsKey).toSet();
+    if (before == null || base == null || unsaved.isEmpty) return null;
     return copyWith(
-      base: {...base!, for (final f in undone) f: before[f]},
-      ownBase: ownBase.difference(undone.difference(rejected.ownBase)),
+      base: {...base!, for (final f in unsaved) f: before[f]},
+      baseFromOwnEdits: baseFromOwnEdits.difference(
+        unsaved.difference(rejected.baseFromOwnEdits),
+      ),
     ).changedOnly();
   }
 
@@ -224,7 +226,7 @@ List<FieldEdit> queuedEdits(
     final edit = FieldEdit.of(m, rebase);
     final base = m.base ?? const <String, dynamic>{};
     final own = pending.keys.toSet().difference(dirtyFields(base, pending));
-    edits.add(edit.copyWith(ownBase: own));
+    edits.add(edit.copyWith(baseFromOwnEdits: own));
     pending.addAll(edit.ours);
   }
   return edits;
@@ -256,7 +258,8 @@ FieldEdit combineEdits(Iterable<FieldEdit> edits) {
       final seen = e.base;
       if (seen == null && e.ours.containsKey(f)) base.remove(f);
       if (seen == null || !seen.containsKey(f)) continue;
-      if (!base.containsKey(f) || !e.ownBase.contains(f)) base[f] = seen[f];
+      if (!base.containsKey(f) || !e.baseFromOwnEdits.contains(f))
+        base[f] = seen[f];
     }
   }
   final known = all.any((e) => e.base != null) ? base : null;
@@ -293,7 +296,8 @@ List<String> combinedConflicts(
             .copyWith(
               base: {
                 ...base,
-                for (final f in e.ownBase) f: combined.base?[f] ?? theirs[f],
+                for (final f in e.baseFromOwnEdits)
+                  f: combined.base?[f] ?? theirs[f],
               },
             )
             .conflictsWith(theirs, groups),
