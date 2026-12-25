@@ -36,7 +36,7 @@ class _OfflineClient extends ApiClient {
   _OfflineClient({super.cacheStore});
 
   @override
-  Future<void> resolveConflictKeepOurs(ConflictRecord c) async =>
+  Future<bool> resolveConflictKeepOurs(ConflictRecord c) async =>
       throw DioException(
         requestOptions: RequestOptions(path: c.path),
         type: DioExceptionType.connectionError,

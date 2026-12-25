@@ -8,6 +8,7 @@ class OfflineRebaseSpec {
     required this.pick,
     required this.ours,
     this.fieldGroups = const [],
+    this.fieldsKey,
   });
   final OfflineRefetch Function(String tripId) refetch;
   final Map<String, dynamic>? Function(
@@ -17,6 +18,21 @@ class OfflineRebaseSpec {
   pick;
   final Map<String, dynamic> Function(Map<String, dynamic> args) ours;
   final List<Set<String>> fieldGroups;
+  final String? fieldsKey;
+
+  Map<String, dynamic> argsWith(
+    Map<String, dynamic> args, {
+    required Map<String, dynamic> fields,
+    required Map<String, dynamic> wire,
+  }) {
+    if (fieldsKey case final key?) return {...args, key: wire};
+    final before = ours(args);
+    return {
+      for (final e in args.entries)
+        if (!before.containsKey(e.key)) e.key: e.value,
+      ...fields,
+    };
+  }
 }
 
 class OfflineOpSpec {

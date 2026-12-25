@@ -6,14 +6,16 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 
 import '../api_error.dart';
 import 'cache_keys.dart';
 import 'cache_store.dart';
+import 'conflict_merge.dart';
 import 'flush_policy.dart';
 import 'offline_op.dart';
-import 'optimistic_patchers.dart' show snakeToCamel;
-import 'rebase_merge.dart';
+import 'rebase_merge.dart' show dirtyFields;
 
 /// 引擎與 transport 之間的 seam：同參數送一次請求，不讀寫或淘汰快取；
 /// 非 2xx 丟 [ApiError]，連線層失敗丟 [OfflineSendFailure]。
@@ -46,8 +48,15 @@ class FlushResult {
   static const empty = FlushResult(synced: 0, conflicts: <QueuedMutation>[]);
 }
 
-/// rebase 單筆結果:成功重送 / 真衝突已入庫 / 離線中止 / 重送暫時失敗待下次。
-enum RebaseOutcome { synced, conflict, offline, retryLater }
+/// 送出單筆的結果：已存好 / 進同步衝突 / 併進後面的刪除 / 留在佇列等下次。
+enum _Delivery { synced, conflict, merged, retryLater }
+
+typedef _Together = ({
+  List<QueuedMutation> edits,
+  QueuedMutation? deletion,
+  List<ConflictRecord> conflicts,
+  FieldEdit combined,
+});
 
 /// mutation 成功後,依失效表移除受影響的 GET 快取(body 供 add-to-trip 取 tripId)。
 Future<void> evictForMutation(
@@ -76,6 +85,7 @@ class OfflineSyncEngine {
   final CacheStore _store;
   final OfflineOpRegistry _registry;
   int _mutationCounter = 0;
+  int _lastEntered = 0;
   bool _flushing = false;
   bool _flushAgain = false;
   Future<void>? _queueLockTail;
@@ -160,6 +170,9 @@ class OfflineSyncEngine {
       }
       try {
         final result = await _send(method, path, body: body, query: query);
+        await _withQueueLock(
+          () => _settleDirect(method, path, body, optimistic, fallbackCache),
+        );
         await evictForMutation(store, method, path, body);
         return result;
       } on OfflineSendFailure catch (e) {
@@ -241,26 +254,68 @@ class OfflineSyncEngine {
           };
     final current =
         await store.readResponse(optimistic.cacheKey) ?? fallbackCache;
-    final base = optimistic.spec.rebase?.pick(current?.data, optimistic.args);
-    await store.appendMutation(
-      QueuedMutation(
-        id: id,
-        method: method,
-        path: path,
-        query: query,
-        body: body,
-        type: optimistic.type,
-        cacheKey: optimistic.cacheKey,
-        args: args,
-        createdAt: now.toIso8601String(),
-        base: base,
-      ),
+    final base = _seenBase(optimistic, body, current);
+    final mutation = QueuedMutation(
+      id: id,
+      method: method,
+      path: path,
+      query: query,
+      body: body,
+      type: optimistic.type,
+      cacheKey: optimistic.cacheKey,
+      args: args,
+      createdAt: now.toIso8601String(),
+      base: base,
+      entered: await _enteredNow(optimistic, base),
     );
-    final patched = optimistic.spec.patch(current?.data, args);
+    await store.appendMutation(mutation);
+    final patched = optimistic.spec.patch(current?.data, {
+      ...args,
+      'expectedVersion': ?mutation.expectedVersion,
+    });
     // null 代表無 base 可 patch(該資源未快取)→ 不寫,僅留佇列待 flush。
     if (patched != null) {
       await store.writeResponse(optimistic.cacheKey, patched);
     }
+  }
+
+  Map<String, dynamic>? _seenBase(
+    OfflineOp op,
+    Object? body,
+    CacheEntry? cached,
+  ) {
+    final base = op.spec.rebase?.pick(cached?.data, op.args);
+    final expected = body is Map ? body['expectedVersion'] : null;
+    final version = base?['version'];
+    return expected != null && version != null && expected != version
+        ? null
+        : base;
+  }
+
+  Future<Map<String, int>?> _enteredNow(
+    OfflineOp op,
+    Map<String, dynamic>? base,
+  ) async {
+    final rebase = op.spec.rebase;
+    if (rebase == null) return null;
+    final stamps = [
+      _lastEntered,
+      for (final q in await _store.readQueue()) ...[
+        ...?q.entered?.values,
+        ...?q.undone?.entered?.values,
+      ],
+      for (final c in await _store.readConflicts()) ...[
+        ...?c.entered?.values,
+        ...?c.undone?.entered?.values,
+      ],
+    ];
+    _lastEntered = max(
+      DateTime.now().microsecondsSinceEpoch,
+      stamps.reduce(max) + 1,
+    );
+    return {
+      for (final f in dirtyFields(base, rebase.ours(op.args))) f: _lastEntered,
+    };
   }
 
   /// 重連後依序重播離線佇列。成功 → 移除(_send 已 evict 受影響快取);
@@ -289,73 +344,15 @@ class OfflineSyncEngine {
         await _withQueueLock(() async {
           _flushAgain = false;
         });
-        final queued = await store.readQueue();
-        final remainingByPath = <String, int>{};
-        for (final mutation in queued) {
-          remainingByPath.update(
-            mutation.path,
-            (count) => count + 1,
-            ifAbsent: () => 1,
-          );
-        }
-        for (final queuedMutation in queued) {
+        for (final queued in await store.readQueue()) {
           final m = (await store.readQueue())
-              .where((q) => q.id == queuedMutation.id)
+              .where((q) => q.id == queued.id)
               .firstOrNull;
           if (m == null) continue;
-          remainingByPath[m.path] = remainingByPath[m.path]! - 1;
-          try {
-            final saved = await _send(
-              m.method,
-              m.path,
-              body: m.body,
-              query: m.query,
-            );
-            await _continueFrom(m, m.expectedVersion, saved);
-            await _removeQueuedMutation(store, m);
-            synced++;
-            if (remainingByPath[m.path]! > 0) {
-              refetchCache.remove(m.cacheKey);
-            }
-          } on ApiError catch (e) {
-            await _notSaved(m);
-            final action = classifyFlushError(
-              e,
-              rebasable: _registry[m.type]?.rebase != null,
-              deleting: m.method == 'DELETE',
-            );
-            if (action == FlushErrorAction.rebase) {
-              final outcome = await _tryRebase(
-                m,
-                refetchCache,
-                evictAfterSuccess: false,
-              );
-              if (outcome == RebaseOutcome.synced) {
-                await _removeQueuedMutation(store, m);
-                synced++;
-                if (remainingByPath[m.path]! > 0) {
-                  refetchCache.remove(m.cacheKey);
-                }
-              } else if (outcome == RebaseOutcome.conflict) {
-                await _removeQueuedMutation(store, m);
-                conflicts.add(m);
-              } else {
-                break; // offline / retryLater → 保留佇列待下次
-              }
-            } else if (action == FlushErrorAction.retryLater) {
-              break;
-            } else if (action == FlushErrorAction.synced) {
-              await _removeQueuedMutation(store, m);
-              synced++;
-            } else {
-              conflicts.add(m);
-              await _keepRejected(m, e.code, error: e);
-              await _removeQueuedMutation(store, m);
-            }
-          } on OfflineSendFailure catch (e) {
-            if (e.isOffline) break;
-            Error.throwWithStackTrace(e.cause, e.stackTrace);
-          }
+          final delivery = await _deliver(m, refetchCache);
+          if (delivery == _Delivery.retryLater) break;
+          if (delivery == _Delivery.synced) synced++;
+          if (delivery == _Delivery.conflict) conflicts.add(m);
         }
         final repeat = await _withQueueLock(() async {
           if (_flushAgain) {
@@ -378,320 +375,738 @@ class OfflineSyncEngine {
     }
   }
 
-  Future<void> _continueFrom(QueuedMutation m, int? sent, Object? saved) async {
-    final version = saved is Map ? (saved['version'] as num?)?.toInt() : null;
-    if (version == null || sent == null) return;
-    await _updateLater(
-      m,
-      (later) => later.expectedVersion == sent
-          ? later.withExpectedVersion(version)
-          : null,
+  Future<_Delivery> _deliver(
+    QueuedMutation m,
+    Map<String, Future<Object?>> refetchCache, {
+    bool rebased = false,
+  }) async {
+    try {
+      final saved = await _send(m.method, m.path, body: m.body, query: m.query);
+      if (await _withQueueLock(() => _saved(m, saved))) {
+        refetchCache.remove(m.cacheKey);
+      }
+      return _Delivery.synced;
+    } on ApiError catch (e) {
+      await _withQueueLock(() => _notSaved(m));
+      final action = classifyFlushError(
+        e,
+        rebasable: _registry[m.type]?.rebase != null,
+        deleting: m.method == 'DELETE',
+      );
+      switch (action) {
+        case FlushErrorAction.retryLater:
+          return _Delivery.retryLater;
+        case FlushErrorAction.synced:
+          await _withQueueLock(() => _saved(m, null));
+          return _Delivery.synced;
+        case FlushErrorAction.rebase:
+          return rebased ? _Delivery.retryLater : _rebase(m, refetchCache);
+        case FlushErrorAction.drop:
+          return _withQueueLock(() => _rejected(m, e));
+      }
+    } on OfflineSendFailure catch (e) {
+      if (e.isOffline) return _Delivery.retryLater;
+      Error.throwWithStackTrace(e.cause, e.stackTrace);
+    }
+  }
+
+  Future<List<QueuedMutation>> _after(QueuedMutation m) async => [
+    for (final q in (await _store.readQueue()).skipWhile((q) => q.id != m.id))
+      if (q.id != m.id && q.path == m.path && q.method != 'POST') q,
+  ];
+
+  Future<List<ConflictRecord>> _conflictsAt(String path) async => [
+    for (final c in await _store.readConflicts())
+      if (c.path == path) c,
+  ];
+
+  Future<bool> _saved(QueuedMutation m, Object? response) async {
+    final version = response is Map
+        ? (response['version'] as num?)?.toInt()
+        : null;
+    final sent = m.expectedVersion;
+    final later = await _after(m);
+    if (m.method == 'DELETE') {
+      await _clearConflicts(m.path);
+      await _dropQueued([m, ...later]);
+      return false;
+    }
+    if (m.method == 'PUT') await _clearRejected(m.path, 'PUT');
+    final rebase = _registry[m.type]?.rebase;
+    if (rebase != null) {
+      final saved = FieldEdit.of(m, rebase);
+      for (final q in later) {
+        final spec = _registry[q.type]?.rebase;
+        var next = q;
+        if (q.undone case final undone?) {
+          next = q.withUndone(_unsettled(undone, saved, orSame: true));
+        } else if (spec != null) {
+          final left = _unsettled(q, saved);
+          if (left == null) {
+            await _dropQueued([q]);
+            continue;
+          }
+          next = left;
+        }
+        if (version != null && sent != null && next.expectedVersion == sent) {
+          next = next.withExpectedVersion(version);
+        }
+        if (!identical(next, q)) await _store.replaceMutation(next);
+      }
+      await _settleConflicts(m.path, saved);
+    }
+    await _dropQueued([m]);
+    return later.isNotEmpty;
+  }
+
+  QueuedMutation? _unsettled(
+    QueuedMutation m,
+    FieldEdit saved, {
+    bool orSame = false,
+  }) {
+    final rebase = _registry[m.type]?.rebase;
+    if (rebase == null) return m;
+    final left = FieldEdit.of(m, rebase).withoutOlder(saved, orSame: orSame);
+    if (left == null) return m;
+    return left.ours.isEmpty ? null : left.toMutation(m, rebase);
+  }
+
+  Future<void> _settleDirect(
+    String method,
+    String path,
+    Object? body,
+    OfflineOp op,
+    CacheEntry? fallbackCache,
+  ) async {
+    if (method == 'DELETE') return _clearConflicts(path);
+    if (method == 'PUT') return _clearRejected(path, 'PUT');
+    final rebase = op.spec.rebase;
+    if (rebase == null || (await _conflictsAt(path)).isEmpty) return;
+    final cached = await _store.readResponse(op.cacheKey) ?? fallbackCache;
+    final base = _seenBase(op, body, cached);
+    final saved = QueuedMutation(
+      id: _newId(),
+      method: method,
+      path: path,
+      body: body,
+      type: op.type,
+      cacheKey: op.cacheKey,
+      args: op.args,
+      createdAt: DateTime.now().toIso8601String(),
+      base: base,
+      entered: await _enteredNow(op, base),
+    );
+    await _settleConflicts(path, FieldEdit.of(saved, rebase));
+  }
+
+  Future<void> _settleConflicts(String path, FieldEdit saved) async {
+    for (final c in await _conflictsAt(path)) {
+      final rebase = _registry[c.type]?.rebase;
+      if (c.undone case final undone?) {
+        final left = _unsettled(undone, saved, orSame: true);
+        await _store.replaceConflict(c.id, c.withUndone(left));
+      } else if (rebase != null) {
+        final left = FieldEdit.ofConflict(c).withoutOlder(
+          saved,
+          seen: c.kind == ConflictKind.stale ? c.theirs : null,
+          orSame: true,
+        );
+        if (left != null) await _keepUnsettled(c, left, saved, rebase);
+      }
+    }
+  }
+
+  Future<void> _keepUnsettled(
+    ConflictRecord c,
+    FieldEdit left,
+    FieldEdit saved,
+    OfflineRebaseSpec rebase,
+  ) async {
+    if (left.ours.isEmpty) return _store.removeConflict(c.id);
+    if (c.kind == ConflictKind.rejected) {
+      return _store.replaceConflict(
+        c.id,
+        _record(
+          left.toMutation(_asQueued(c), rebase, id: c.id),
+          kind: c.kind,
+          errorCode: c.errorCode,
+          reason: c.reason,
+        ),
+      );
+    }
+    final theirs = {
+      ...c.theirs,
+      for (final f in c.ours.keys)
+        if (!left.ours.containsKey(f) && saved.ours.containsKey(f))
+          f: saved.ours[f],
+    };
+    final conflicts = left.conflictsWith(theirs, rebase.fieldGroups);
+    if (conflicts.isEmpty) {
+      await _enqueue(
+        left
+            .ontoCloud(theirs)
+            .toMutation(_asQueued(c), rebase, version: c.newVersion),
+      );
+      return _store.removeConflict(c.id);
+    }
+    await _store.replaceConflict(
+      c.id,
+      _record(
+        left.toMutation(_asQueued(c), rebase, id: c.id),
+        kind: c.kind,
+        theirs: theirs,
+        newVersion: c.newVersion,
+        conflictFields: conflicts,
+      ),
     );
   }
 
   Future<void> _notSaved(QueuedMutation m) async {
     final seen = m.expectedVersion;
     if (seen == null) return;
-    await _updateLater(
-      m,
-      (later) => (later.expectedVersion ?? seen) > seen
-          ? later.withExpectedVersion(seen)
-          : null,
-    );
+    for (final later in await _after(m)) {
+      if ((later.expectedVersion ?? seen) > seen) {
+        await _store.replaceMutation(later.withExpectedVersion(seen));
+      }
+    }
   }
 
-  Future<void> _updateLater(
-    QueuedMutation m,
-    QueuedMutation? Function(QueuedMutation later) update,
-  ) => _withQueueLock(() async {
-    final queue = await _store.readQueue();
-    for (final later in queue.skipWhile((q) => q.id != m.id).skip(1)) {
-      if (later.path != m.path) continue;
-      if (update(later) case final next?) await _store.replaceMutation(next);
+  Future<void> _clearConflicts(String path) async {
+    for (final c in await _conflictsAt(path)) {
+      await _store.removeConflict(c.id);
     }
-  });
+  }
+
+  Future<void> _clearRejected(String path, String method) async {
+    for (final c in await _conflictsAt(path)) {
+      if (c.kind == ConflictKind.rejected && c.method == method) {
+        await _store.removeConflict(c.id);
+      }
+    }
+  }
 
   /// queue mutation（成功或永久拒絕）先在同一臨界區移除；只有該 cacheKey
   /// 已沒有後續 pending 時才 eviction。如此同資源新編輯能先從完整樂觀 cache
   /// 擷取 rebase base，最後一筆被拒絕時也不會留下孤兒 optimistic cache。
-  Future<void> _removeQueuedMutation(
-    CacheStore store,
-    QueuedMutation mutation,
-  ) => _withQueueLock(() async {
-    await store.removeMutation(mutation.id);
-    final queue = await store.readQueue();
-    if (!queue.any((pending) => pending.cacheKey == mutation.cacheKey)) {
-      await evictForMutation(
-        _store,
-        mutation.method,
-        mutation.path,
-        mutation.body,
-      );
+  Future<void> _dropQueued(List<QueuedMutation> mutations) async {
+    for (final m in mutations) {
+      await _store.removeMutation(m.id);
     }
-  });
+    final queue = await _store.readQueue();
+    for (final m in mutations) {
+      if (queue.any((pending) => pending.cacheKey == m.cacheKey)) continue;
+      await evictForMutation(_store, m.method, m.path, m.body);
+    }
+  }
+
+  String _newId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${_mutationCounter++}';
+
+  Future<void> _enqueue(QueuedMutation m) async {
+    await _store.appendMutation(
+      QueuedMutation.fromMap({...m.toMap(), 'id': _newId()}),
+    );
+    if (_flushing) {
+      _flushAgain = true;
+    } else {
+      _queueFlushRequests.add(null);
+    }
+  }
 
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
-  Future<RebaseOutcome> _tryRebase(
+  Future<_Delivery> _rebase(
     QueuedMutation m,
-    Map<String, Future<Object?>> refetchCache, {
-    bool evictAfterSuccess = true,
-  }) async {
-    final store = _store;
-    final rebase = _registry[m.type]?.rebase;
-    final tripId = _tripIdFromPath(m.path);
-    if (rebase == null || tripId == null) return RebaseOutcome.conflict;
+    Map<String, Future<Object?>> refetchCache,
+  ) async {
+    final rebase = _registry[m.type]!.rebase!;
+    final tripId = _tripIdRe.firstMatch(m.path)!.group(1)!;
     final Object? fresh;
     try {
       fresh = await refetchCache.putIfAbsent(m.cacheKey, () {
         final refetch = rebase.refetch(tripId);
         return _send('GET', refetch.path, query: refetch.query);
       });
-    } on OfflineSendFailure catch (e) {
-      return e.isOffline ? RebaseOutcome.offline : RebaseOutcome.conflict;
+    } on OfflineSendFailure {
+      return _Delivery.retryLater;
     }
-    final theirs = rebase.pick(fresh, m.args);
-    if (theirs == null) {
-      // row 可能已被刪
-      await _keepRejected(m, 'DATA_NOT_FOUND');
-      return RebaseOutcome.conflict;
+    final (delivery, next) = await _withQueueLock(
+      () => _compare(m, fresh, rebase),
+    );
+    return next == null
+        ? delivery
+        : _deliver(next, refetchCache, rebased: true);
+  }
+
+  Future<(_Delivery, QueuedMutation?)> _compare(
+    QueuedMutation m,
+    Object? fresh,
+    OfflineRebaseSpec rebase,
+  ) async {
+    final picked = rebase.pick(fresh, m.args);
+    if (picked == null) return (await _gone(m, 'DATA_NOT_FOUND'), null);
+    final version = (picked.remove('version') as num?)?.toInt();
+    final edit = FieldEdit.of(m, rebase);
+    if (version != null &&
+        edit.conflictsWith(picked, rebase.fieldGroups).isEmpty) {
+      return _resend(m, edit, picked, version, rebase);
     }
-    final newVersion = (theirs.remove('version') as num?)?.toInt();
-    final ours = rebase.ours(m.args);
-    final conflictFields = rebaseMerge(
-      m.base,
-      ours,
+    final all = await _together(m, rebase, (c) => c.kind == ConflictKind.stale);
+    if (all.deletion case final deletion?) {
+      await _undoWith(deletion, m, all);
+      return (_Delivery.merged, null);
+    }
+    final asking = (await _conflictsAt(
+      m.path,
+    )).where((c) => c.kind == ConflictKind.deleteStale).firstOrNull;
+    if (asking != null) {
+      await _store.replaceConflict(
+        asking.id,
+        asking.withUndone(
+          _undone([?asking.undone, ...all.edits], all.conflicts),
+        ),
+      );
+      await _absorb(m, all);
+      await _dropQueued([m]);
+      return (_Delivery.merged, null);
+    }
+    final theirs = <String, dynamic>{
+      ...picked,
+      for (final args in [
+        ...all.edits.map((q) => q.args),
+        ...all.conflicts.map((c) => c.args),
+      ])
+        ...?rebase.pick(fresh, args),
+    }..remove('version');
+    final combined = all.combined;
+    final conflicts = combinedConflicts(
+      combined,
+      queuedEdits(all.edits, rebase),
       theirs,
-      groups: rebase.fieldGroups,
+      rebase.fieldGroups,
+      asked: {
+        for (final c in all.conflicts)
+          if (FieldEdit.ofConflict(c) case final asked)
+            for (final f in c.conflictFields)
+              if (combined.entered[f] == asked.entered[f]) f,
+      },
     );
     // newVersion 缺失(server row 無 version,異常)→ 無法安全重送(會送回舊
     // expectedVersion 造成永久 STALE livelock)→ 當衝突上報,交使用者處理。
-    // conflictFields 可能為空(僅 version 異常),此時退而標記所有 ours 欄位。
-    if (newVersion == null) {
-      await store.appendConflict(
-        _conflictFor(
-          m,
-          ours,
-          theirs,
-          0,
-          conflictFields.isEmpty ? ours.keys.toList() : conflictFields,
-        ),
-      );
-      return RebaseOutcome.conflict;
+    // 欄位可能都沒衝突(僅 version 異常),此時退而標記所有 ours 欄位。
+    if (version == null && conflicts.isEmpty) {
+      conflicts.addAll(combined.ours.keys);
     }
-    if (conflictFields.isEmpty) {
-      try {
-        final saved = await _send(
-          m.method,
-          m.path,
-          body: rebasedBody(m.base, ours, m.body, newVersion),
-          query: m.query,
-        );
-        await _continueFrom(m, newVersion, saved);
-        if (evictAfterSuccess) {
-          await evictForMutation(store, m.method, m.path, m.body);
-        }
-        return RebaseOutcome.synced;
-      } on ApiError catch (e) {
-        if (classifyFlushError(e, rebasable: true) != FlushErrorAction.drop) {
-          return RebaseOutcome.retryLater;
-        }
-        await _keepRejected(m, e.code, error: e);
-        return RebaseOutcome.conflict;
-      } on OfflineSendFailure catch (e) {
-        return e.isOffline ? RebaseOutcome.offline : RebaseOutcome.retryLater;
-      }
+    if (version != null && conflicts.isEmpty) {
+      final next = await _resend(m, combined, theirs, version, rebase);
+      await _absorb(m, all);
+      return next;
     }
-    await store.appendConflict(
-      _conflictFor(m, ours, theirs, newVersion, conflictFields),
+    await _keep(
+      _record(
+        combined
+            .only({...conflicts, ...combined.unsent(theirs)})
+            .toMutation(m, rebase),
+        theirs: theirs,
+        newVersion: version ?? 0,
+        conflictFields: conflicts,
+      ),
+      all.conflicts,
     );
-    return RebaseOutcome.conflict;
+    await _absorb(m, all);
+    await _dropQueued([m]);
+    return (_Delivery.conflict, null);
+  }
+
+  Future<(_Delivery, QueuedMutation?)> _resend(
+    QueuedMutation m,
+    FieldEdit edit,
+    Map<String, dynamic> theirs,
+    int version,
+    OfflineRebaseSpec rebase,
+  ) async {
+    final next = edit.ontoCloud(theirs).toMutation(m, rebase, version: version);
+    await _store.replaceMutation(next);
+    if (rebase.ours(next.args).isNotEmpty) return (_Delivery.synced, next);
+    await _saved(m, null);
+    return (_Delivery.synced, null);
+  }
+
+  Future<_Together> _together(
+    QueuedMutation m,
+    OfflineRebaseSpec rebase,
+    bool Function(ConflictRecord) include,
+  ) async {
+    final later = await _after(m);
+    final edits = [m, ...later.takeWhile((q) => q.method == 'PATCH')];
+    final conflicts = [
+      for (final c in await _conflictsAt(m.path))
+        if (c.method == 'PATCH' && include(c)) c,
+    ];
+    return (
+      edits: edits,
+      deletion: later.where((q) => q.method == 'DELETE').firstOrNull,
+      conflicts: conflicts,
+      combined: combineEdits([
+        ...conflicts.map(FieldEdit.ofConflict),
+        ...queuedEdits(edits, rebase),
+      ]),
+    );
+  }
+
+  Future<void> _absorb(QueuedMutation m, _Together all) async {
+    for (final c in all.conflicts) {
+      await _store.removeConflict(c.id);
+    }
+    await _dropQueued([
+      for (final q in all.edits)
+        if (q.id != m.id) q,
+    ]);
+  }
+
+  Future<void> _keep(
+    ConflictRecord record, [
+    List<ConflictRecord> replaced = const [],
+  ]) async {
+    if (replaced.isEmpty) return _store.appendConflict(record);
+    await _store.replaceConflict(replaced.first.id, record);
+    for (final c in replaced.skip(1)) {
+      await _store.removeConflict(c.id);
+    }
+    replaced.clear();
+  }
+
+  Future<void> _undoWith(
+    QueuedMutation deletion,
+    QueuedMutation m,
+    _Together all,
+  ) async {
+    final version = m.expectedVersion;
+    var next = deletion.withUndone(
+      _undone([m, ...all.edits.skip(1), ?deletion.undone], all.conflicts),
+    );
+    if (version != null && next.expectedVersion != null) {
+      next = next.withExpectedVersion(version);
+    }
+    await _store.replaceMutation(next);
+    await _absorb(m, all);
+    await _dropQueued([m]);
+  }
+
+  QueuedMutation? _undone(
+    List<QueuedMutation> edits,
+    List<ConflictRecord> conflicts,
+  ) {
+    final all = [for (final c in conflicts) _asQueued(c), ...edits];
+    final like = all.firstOrNull;
+    final rebase = like == null ? null : _registry[like.type]?.rebase;
+    if (like == null || rebase == null) return null;
+    final combined = combineEdits([
+      ...conflicts.map(FieldEdit.ofConflict),
+      ...queuedEdits(edits, rebase),
+    ]);
+    if (combined.ours.isEmpty) return null;
+    final versions = [for (final q in all) ?q.expectedVersion];
+    return combined.toMutation(
+      like,
+      rebase,
+      version: versions.isEmpty ? null : versions.reduce(min),
+    );
+  }
+
+  Future<_Delivery> _gone(QueuedMutation m, String errorCode) async {
+    final rebase = _registry[m.type]!.rebase!;
+    final all = await _together(
+      m,
+      rebase,
+      (c) => c.kind == ConflictKind.stale || c.errorCode == errorCode,
+    );
+    if (all.deletion case final deletion?) {
+      await _undoWith(deletion, m, all);
+      return _Delivery.merged;
+    }
+    if (all.combined.ours.isNotEmpty) {
+      await _keep(
+        _record(
+          all.combined.toMutation(m, rebase),
+          kind: ConflictKind.rejected,
+          errorCode: errorCode,
+        ),
+        all.conflicts,
+      );
+    }
+    await _absorb(m, all);
+    await _dropQueued([m]);
+    return _Delivery.conflict;
   }
 
   /// 宣告「被拒絕時入庫」的類型存進衝突待處理；刪除撞到 STALE 且回應附上
   /// 伺服器目前那筆時，存成「刪除與修改衝突」讓人選仍要刪除或保留對方的。
-  Future<void> _keepRejected(
-    QueuedMutation m,
-    String errorCode, {
-    ApiError? error,
-  }) async {
+  Future<_Delivery> _rejected(QueuedMutation m, ApiError e) async {
     final spec = _registry[m.type];
-    if (spec == null || !spec.keepWhenRejected) return;
-    final inner = error?.payload?['error'];
+    if (m.method == 'PATCH' && e.status == 404 && spec?.rebase != null) {
+      return _gone(m, e.code);
+    }
+    final inner = e.payload?['error'];
     final current = inner is Map ? inner['current'] : null;
     final reason = inner is Map ? inner['reason'] : null;
-    final deleteStale =
-        m.method == 'DELETE' && errorCode == 'STALE_ENTRY' && current is Map;
-    await _store.appendConflict(
-      ConflictRecord(
-        id: m.id,
-        kind: deleteStale ? ConflictKind.deleteStale : ConflictKind.rejected,
-        errorCode: errorCode,
-        reason: reason is String ? reason : null,
-        method: m.method,
-        type: m.type,
-        path: m.path,
-        body: m.body,
-        args: m.args,
-        cacheKey: m.cacheKey,
-        ours: spec.rebase?.ours(m.args) ?? const {},
-        theirs: deleteStale ? current.cast<String, dynamic>() : const {},
-        newVersion: deleteStale ? (current['version'] as num?)?.toInt() : null,
-        conflictFields: const [],
-        createdAt: m.createdAt,
-        base: m.base,
-      ),
-    );
+    if (m.method == 'DELETE' && e.code == 'STALE_ENTRY' && current is Map) {
+      await _askBeforeDelete(m, current.cast<String, dynamic>());
+      return _Delivery.conflict;
+    }
+    final dropped = [m];
+    var rejected = m;
+    if (m.method == 'PUT') {
+      final later = await _after(m);
+      dropped.addAll(later);
+      if (later.any((q) => q.method == 'DELETE')) {
+        await _dropQueued(dropped);
+        return _Delivery.merged;
+      }
+      rejected = _withLaterFields(m, later);
+    }
+    if (spec != null && spec.keepWhenRejected) {
+      if (m.method != 'PATCH') await _clearRejected(m.path, m.method);
+      await _store.appendConflict(
+        _record(
+          rejected,
+          kind: ConflictKind.rejected,
+          errorCode: e.code,
+          reason: reason is String ? reason : null,
+        ),
+      );
+    }
+    if (m.undone case final undone?) await _enqueue(undone);
+    if (m.method == 'PATCH' && spec?.rebase != null) {
+      await _forgetRejected(m, spec!.rebase!);
+    }
+    await _dropQueued(dropped);
+    return _Delivery.conflict;
   }
 
-  /// 由單筆 mutation + 三方 merge 結果組 ConflictRecord(真衝突與 version 缺失共用)。
-  ConflictRecord _conflictFor(
+  Future<void> _askBeforeDelete(
     QueuedMutation m,
-    Map<String, dynamic> ours,
-    Map<String, dynamic> theirs,
-    int newVersion,
-    List<String> conflictFields,
-  ) => ConflictRecord(
+    Map<String, dynamic> current,
+  ) async {
+    final replaced = [
+      for (final c in await _conflictsAt(m.path))
+        if (c.kind != ConflictKind.rejected) c,
+    ];
+    await _keep(
+      _record(
+        m,
+        kind: ConflictKind.deleteStale,
+        errorCode: 'STALE_ENTRY',
+        theirs: current,
+        newVersion: (current['version'] as num?)?.toInt(),
+        undone: _undone(
+          [for (final c in replaced) ?c.undone, ?m.undone],
+          [
+            for (final c in replaced)
+              if (c.kind == ConflictKind.stale) c,
+          ],
+        ),
+      ),
+      replaced,
+    );
+    await _dropQueued([m]);
+  }
+
+  QueuedMutation _withLaterFields(
+    QueuedMutation m,
+    List<QueuedMutation> later,
+  ) {
+    final body = <String, dynamic>{
+      for (final q in [m, ...later])
+        for (final e in (q.body as Map? ?? const {}).entries)
+          if (e.key != 'expectedVersion') e.key as String: e.value,
+    };
+    return QueuedMutation.fromMap({
+      ...m.toMap(),
+      'body': body,
+      'args': {...m.args, if (m.args.containsKey('body')) 'body': body},
+    });
+  }
+
+  Future<void> _forgetRejected(
+    QueuedMutation m,
+    OfflineRebaseSpec rebase,
+  ) async {
+    final edits = [
+      m,
+      ...(await _after(m)).takeWhile((q) => q.method == 'PATCH'),
+    ];
+    final fields = queuedEdits(edits, rebase);
+    for (var i = 1; i < edits.length; i++) {
+      final next = fields[i].afterRejected(fields.first);
+      if (next == null) continue;
+      if (next.ours.isEmpty) {
+        await _dropQueued([edits[i]]);
+      } else {
+        await _store.replaceMutation(next.toMutation(edits[i], rebase));
+      }
+    }
+  }
+
+  ConflictRecord _record(
+    QueuedMutation m, {
+    ConflictKind kind = ConflictKind.stale,
+    String? errorCode,
+    String? reason,
+    Map<String, dynamic> theirs = const {},
+    int? newVersion,
+    List<String> conflictFields = const [],
+    QueuedMutation? undone,
+  }) => ConflictRecord(
     id: m.id,
+    kind: kind,
+    errorCode: errorCode,
+    reason: reason,
     method: m.method,
     type: m.type,
     path: m.path,
     body: m.body,
     args: m.args,
     cacheKey: m.cacheKey,
-    ours: ours,
+    ours: _registry[m.type]?.rebase?.ours(m.args) ?? const {},
     theirs: theirs,
     newVersion: newVersion,
     conflictFields: conflictFields,
     createdAt: m.createdAt,
-    base: m.base, // 「保留你的」重送時據此只送 dirty 欄位
+    base: m.base,
+    entered: m.entered,
+    undone: undone,
   );
 
   static final _tripIdRe = RegExp(r'/trips/([^/]+)/');
-  String? _tripIdFromPath(String path) => _tripIdRe.firstMatch(path)?.group(1);
 
   // ─────────────────────────────────────────────────────────────────────────
   // 衝突解決 API(供 T10 衝突 UI 呼叫)
   // ─────────────────────────────────────────────────────────────────────────
 
-  /// 衝突解決:保留離線版本 → 重送原 body(換上 newVersion)。
-  /// 成功才 removeConflict;離線 → 往上拋保留衝突記錄;
-  /// 再 409 STALE → 重新 rebase(同 flushQueue 邏輯)。
-  Future<void> resolveConflictKeepOurs(ConflictRecord c) async {
-    if (c.kind == ConflictKind.deleteStale) return _deleteAnyway(c);
-    final store = _store;
-    try {
-      await _send(
-        c.method,
-        c.path,
-        body: c.kind == ConflictKind.rejected
-            ? c.body
-            : rebasedBody(c.base, c.ours, c.body, c.newVersion),
-      );
-      await evictForMutation(store, c.method, c.path, c.body);
-      await store.removeConflict(c.id);
-    } on ApiError catch (e) {
-      if (e.status == 409 && e.code == 'STALE_ENTRY') {
-        await store.removeConflict(c.id);
-        final outcome = await _tryRebase(
-          _asQueued(c),
-          <String, Future<Object?>>{},
-        );
-        // synced → 已解;conflict → _tryRebase 內已重新 appendConflict;
-        // offline/retryLater → 重新入主佇列待下次 flush。
-        if (outcome == RebaseOutcome.offline ||
-            outcome == RebaseOutcome.retryLater) {
-          await store.appendMutation(_asQueued(c));
+  /// 衝突解決：用離線版本。選擇先排進佇列再送出，離線或中途關閉都不會遺失；
+  /// 紀錄在選擇之後換過內容就不套用並回傳 false。
+  Future<bool> resolveConflictKeepOurs(ConflictRecord seen) =>
+      _resolve(seen, (c) {
+        final rebase = _registry[c.type]?.rebase;
+        if (c.kind == ConflictKind.deleteStale) {
+          return QueuedMutation.fromMap({
+            ..._asQueued(c).toMap(),
+            'query': {'expectedVersion': c.newVersion},
+            'args': {...c.args, 'expectedVersion': c.newVersion},
+            'undone': c.undone?.toMap(),
+          });
         }
-        return;
+        if (c.kind == ConflictKind.rejected || rebase == null) {
+          return _asQueued(c);
+        }
+        return _chosen(
+          c,
+          FieldEdit.ofConflict(
+            c,
+          ).withWholeGroups(c.conflictFields, rebase.fieldGroups),
+          rebase,
+        );
+      });
+
+  /// 衝突解決：衝突的欄位採用對方的，只有我改到的欄位照樣送出；刪除衝突則保留
+  /// 那筆，刪除前的修改重新送出。
+  Future<bool> resolveConflictMergeTheirs(ConflictRecord seen) =>
+      _resolve(seen, (c) {
+        final rebase = _registry[c.type]?.rebase;
+        if (c.undone case final undone?) return undone;
+        if (c.kind != ConflictKind.stale || rebase == null) return null;
+        if (c.base == null) return null;
+        return _chosen(
+          c,
+          FieldEdit.ofConflict(c).without(c.conflictFields),
+          rebase,
+        );
+      });
+
+  /// 衝突解決：放棄這次的離線改動（純本機，不會失敗）。
+  Future<bool> resolveConflictKeepTheirs(ConflictRecord seen) =>
+      _resolve(seen, (_) => null);
+
+  Future<void> resolveConflictFixed(ConflictRecord seen) => _withQueueLock(
+    () async {
+      final now = (await _conflictsAt(
+        seen.path,
+      )).where((c) => c.id == seen.id).firstOrNull;
+      if (now == null) return;
+      final rebase = _registry[now.type]?.rebase;
+      if (rebase == null || _contentOf(now) == _contentOf(seen)) {
+        return _store.removeConflict(now.id);
       }
-      rethrow; // 其他 4xx → 往上報給呼叫端
-    } on OfflineSendFailure catch (e) {
-      // 連線失敗保留衝突記錄，並把原例外交回畫面。
-      Error.throwWithStackTrace(e.cause, e.stackTrace);
-    }
+      final fixed = FieldEdit.ofConflict(seen);
+      final left = FieldEdit.ofConflict(now).withoutOlder(fixed, orSame: true);
+      if (left != null) await _keepUnsettled(now, left, fixed, rebase);
+    },
+  );
+
+  QueuedMutation? _chosen(
+    ConflictRecord c,
+    FieldEdit edit,
+    OfflineRebaseSpec rebase,
+  ) {
+    final chosen = edit.ontoCloud(c.theirs);
+    return chosen.ours.isEmpty
+        ? null
+        : chosen.toMutation(_asQueued(c), rebase, version: c.newVersion);
   }
 
-  /// 刪除與修改衝突選「仍要刪除」：帶對方的版本重送刪除。又被改過就換成最新的
-  /// 衝突；那筆已不存在視為已刪除。
-  Future<void> _deleteAnyway(ConflictRecord c) async {
-    try {
-      await _send('DELETE', c.path, query: {'expectedVersion': c.newVersion});
-      await evictForMutation(_store, 'DELETE', c.path, null);
-      await _store.removeConflict(c.id);
-    } on ApiError catch (e) {
-      if (e.status == 404) {
-        await evictForMutation(_store, 'DELETE', c.path, null);
-        await _store.removeConflict(c.id);
-        return;
+  Future<bool> _resolve(
+    ConflictRecord seen,
+    QueuedMutation? Function(ConflictRecord now) choose,
+  ) async {
+    var queued = false;
+    final applied = await _withQueueLock(() async {
+      final now = (await _conflictsAt(
+        seen.path,
+      )).where((c) => c.id == seen.id).firstOrNull;
+      if (now == null || _contentOf(now) != _contentOf(seen)) return false;
+      if (choose(now) case final chosen?) {
+        await _store.appendMutation(
+          QueuedMutation.fromMap({...chosen.toMap(), 'id': _newId()}),
+        );
+        queued = true;
       }
-      if (e.status == 409 && e.code == 'STALE_ENTRY') {
-        await _store.removeConflict(c.id);
-        await _keepRejected(_asQueued(c), e.code, error: e);
-        return;
-      }
-      rethrow;
-    } on OfflineSendFailure catch (e) {
-      Error.throwWithStackTrace(e.cause, e.stackTrace);
-    }
+      await _store.removeConflict(now.id);
+      return true;
+    });
+    if (queued) await flushQueue();
+    return applied;
   }
 
-  /// 衝突解決:採用 server 版本 → 丟棄離線改動(純本機,不會失敗)。
-  Future<void> resolveConflictKeepTheirs(ConflictRecord c) =>
-      _store.removeConflict(c.id);
-
-  /// 衝突解決：衝突的欄位採用對方的，只有我改到的欄位照樣送出；沒有這種欄位時等同
-  /// [resolveConflictKeepTheirs]。
-  Future<void> resolveConflictMergeTheirs(ConflictRecord c) {
-    final fields = autoMergedFields(c).toSet();
-    if (fields.isEmpty) return resolveConflictKeepTheirs(c);
-    Object? only(Object? body) => body is! Map
-        ? body
-        : <String, dynamic>{
-            for (final e in body.entries)
-              if (e.key == 'expectedVersion' ||
-                  fields.contains(snakeToCamel(e.key as String)))
-                e.key as String: e.value,
-          };
-    return resolveConflictKeepOurs(
-      ConflictRecord(
-        id: c.id,
-        method: c.method,
-        type: c.type,
-        path: c.path,
-        body: only(c.body),
-        args: {
-          ...c.args,
-          if (c.args['body'] case final Map<dynamic, dynamic> body)
-            'body': only(body),
-        },
-        cacheKey: c.cacheKey,
-        ours: {
-          for (final e in c.ours.entries)
-            if (fields.contains(e.key)) e.key: e.value,
-        },
-        theirs: c.theirs,
-        newVersion: c.newVersion,
-        conflictFields: const [],
-        createdAt: c.createdAt,
-        base: c.base,
-      ),
-    );
-  }
+  static String _contentOf(ConflictRecord c) => jsonEncode([
+    c.kind.name,
+    c.method,
+    c.body is Map ? {...c.body as Map, 'expectedVersion': null} : c.body,
+    c.ours,
+    {...c.theirs, 'version': null},
+    c.undone?.args,
+  ]);
 
   /// ConflictRecord → QueuedMutation(重新 rebase / 入佇列用)。
   /// base 沿用原始離線 base,讓重新 rebase 的 dirty 判斷正確(只比對/重送使用者
-  /// 真正改過的欄位);c.base 為 null(降級)→ 全送 last-write-wins,可接受。
-  QueuedMutation _asQueued(ConflictRecord c) => QueuedMutation(
-    id: c.id,
-    method: c.method,
-    path: c.path,
-    body: c.body,
-    type: c.type,
-    cacheKey: c.cacheKey,
-    args: c.args,
-    createdAt: c.createdAt,
-    base: c.base, // 原始離線 base 供 dirty-aware 三方 merge
-  );
+  /// 真正改過的欄位)。
+  QueuedMutation _asQueued(ConflictRecord c) {
+    final expected = c.args['expectedVersion'];
+    return QueuedMutation(
+      id: c.id,
+      method: c.method,
+      path: c.path,
+      query: c.method == 'DELETE' && expected != null
+          ? {'expectedVersion': expected}
+          : null,
+      body: c.body,
+      type: c.type,
+      cacheKey: c.cacheKey,
+      args: c.args,
+      createdAt: c.createdAt,
+      base: c.base,
+      entered: c.entered,
+    );
+  }
 
   /// 依佇列順序套用同資源 patch，並同步規格宣告的單筆資源快取。
   /// patcher 以穩定 tempId 保持冪等，因此 queue 已寫、cache 尚未寫就崩潰時，
@@ -707,7 +1122,10 @@ class OfflineSyncEngine {
           mutation.cacheKey != key &&
           spec.detailCacheKey?.call(mutation.path) == key;
       if (sameResource || detailResource) {
-        result = spec.patch(result, mutation.args);
+        result = spec.patch(result, {
+          ...mutation.args,
+          'expectedVersion': ?mutation.expectedVersion,
+        });
       }
     }
     return result;

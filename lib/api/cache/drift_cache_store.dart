@@ -238,6 +238,19 @@ class DriftCacheStore implements CacheStore {
   }
 
   @override
+  Future<void> replaceConflict(String id, ConflictRecord conflict) async {
+    await (_db.update(
+      _db.conflictRows,
+    )..where((t) => t.conflictId.equals(id))).write(
+      ConflictRowsCompanion(
+        conflictId: Value(conflict.id),
+        payload: Value(jsonEncode(conflict.toMap())),
+      ),
+    );
+    _changes.add(null);
+  }
+
+  @override
   Future<void> clear() async {
     await _db.batch((b) {
       b.deleteAll(_db.responseCacheRows);

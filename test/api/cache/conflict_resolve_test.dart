@@ -181,7 +181,7 @@ void main() {
     expect(bodyOf(patch)['title'], '我改的標題');
   });
 
-  test('[A3] resolveKeepOurs 重送離線 → 衝突留存 + 方法 throw', () async {
+  test('[A3] resolveKeepOurs 重送離線 → 選擇留在佇列，連線後送出', () async {
     final c = entryConflict(
       id: 'c1',
       entryId: 5,
@@ -191,19 +191,23 @@ void main() {
     );
     await cache.appendConflict(c);
 
-    // PATCH 連線錯誤(模擬離線)。
-    adapter.on('PATCH', '/trips/t/entries/5', [const Scripted.offline()]);
+    adapter.on('PATCH', '/trips/t/entries/5', [
+      const Scripted.offline(),
+      const Scripted.json(200, {'ok': true}),
+    ]);
 
-    // 方法應拋出 DioException。
-    await expectLater(
-      () => client.resolveConflictKeepOurs(c),
-      throwsA(isA<DioException>()),
-    );
+    expect(await client.resolveConflictKeepOurs(c), isTrue);
 
-    // 衝突仍在 store(未被移除)。
-    final remaining = await cache.readConflicts();
-    expect(remaining, hasLength(1));
-    expect(remaining.single.id, 'c1');
+    expect(await cache.readConflicts(), isEmpty);
+    expect((await cache.readQueue()).single.expectedVersion, 7);
+
+    await client.flushQueue();
+
+    expect(bodyOf(adapter.recorded.last), {
+      'title': '我改的標題',
+      'expectedVersion': 7,
+    });
+    expect(await cache.readQueue(), isEmpty);
   });
 
   test(

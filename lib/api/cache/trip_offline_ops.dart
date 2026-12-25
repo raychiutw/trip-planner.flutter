@@ -73,6 +73,7 @@ abstract final class TripOfflineOps {
         args['rowId'] as int,
         _noteFields(args).keys.map(snakeToCamel).toList(),
       ),
+      fieldsKey: 'fields',
       ours: (args) => {
         for (final e in _noteFields(args).entries) snakeToCamel(e.key): e.value,
       },

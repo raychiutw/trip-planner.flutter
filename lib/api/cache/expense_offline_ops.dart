@@ -3,6 +3,7 @@ import 'dart:math';
 import '../../models/expense_ledger.dart';
 import 'cache_keys.dart';
 import 'offline_op.dart';
+import 'optimistic_patchers.dart' show withSeenVersion;
 
 String ledgerCacheKey(String tripId) =>
     cacheKeyFor('GET', '/trips/${Uri.encodeComponent(tripId)}/ledger');
@@ -64,7 +65,7 @@ List<Map<String, dynamic>> _rows(Map cached, LedgerCollection collection) => [
 ];
 
 /// 依 id 寫入或移除帳本的一筆：PUT 只在 id 不存在時新增（同 api 的冪等建立），
-/// PATCH 合併欄位但保留伺服器給的版本，DELETE 依 id 移除。重播多次結果相同。
+/// PATCH 合併欄位，版本停在修改時看到的，DELETE 依 id 移除。重播多次結果相同。
 Object? applyLedgerOp(
   LedgerCollection collection,
   LedgerAction action,
@@ -99,7 +100,7 @@ Object? applyLedgerOp(
       }
     case LedgerAction.patch:
       if (index < 0) return cached;
-      rows[index] = {...rows[index], ..._body(args)};
+      rows[index] = withSeenVersion({...rows[index], ..._body(args)}, args);
     case LedgerAction.delete:
       if (index < 0) return cached;
       rows.removeAt(index);
@@ -130,6 +131,7 @@ OfflineOpSpec _spec(LedgerCollection collection, LedgerAction action) =>
               },
               ours: _body,
               fieldGroups: _fieldGroups[collection]!,
+              fieldsKey: 'body',
             )
           : null,
     );

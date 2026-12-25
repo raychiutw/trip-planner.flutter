@@ -247,6 +247,30 @@ void cacheStoreContract(
         expect(await store.readConflicts(), isEmpty);
       });
 
+      test('replace 換掉內容與 id 但不換位置；已移除的不會再出現', () async {
+        await store.appendConflict(_conflict('c1'));
+        await store.appendConflict(_conflict('c2'));
+        await store.replaceConflict('c1', _conflict('c3'));
+        await store.replaceConflict('c9', _conflict('c9'));
+        expect((await store.readConflicts()).map((c) => c.id), ['c3', 'c2']);
+      });
+
+      test('保留輸入時間與刪除前的修改；舊資料沒有這兩項時是 null', () async {
+        await store.appendConflict(_conflict('c1'));
+        await store.appendConflict(
+          ConflictRecord.fromMap({
+            ..._conflict('c2').toMap(),
+            'entered': {'title': 5},
+            'undone': _mutation('m1', base: {'title': 'old'}).toMap(),
+          }),
+        );
+        final [old, now] = await store.readConflicts();
+        expect(old.entered, isNull);
+        expect(old.undone, isNull);
+        expect(now.entered, {'title': 5});
+        expect(now.undone!.base, {'title': 'old'});
+      });
+
       test('被拒絕的衝突保留類型、錯誤碼與原本的 method', () async {
         await store.appendConflict(
           ConflictRecord(

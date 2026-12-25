@@ -53,27 +53,4 @@ void main() {
       FlushErrorAction.synced,
     );
   });
-
-  test('rebasedBody:只送 dirty 欄位 + 換新 expectedVersion;base 缺 → 全送', () {
-    final body = {
-      'title': 'new',
-      'description': 'same',
-      'start_time': null,
-      'expectedVersion': 3,
-    };
-    expect(
-      rebasedBody(
-        {'title': 'old', 'description': 'same', 'startTime': null},
-        {'title': 'new', 'description': 'same', 'startTime': null},
-        body,
-        7,
-      ),
-      {'title': 'new', 'expectedVersion': 7},
-    );
-    expect(rebasedBody(null, {'title': 'new'}, body, 7), {
-      ...body,
-      'expectedVersion': 7,
-    });
-    expect(rebasedBody(null, {}, 'raw', 7), 'raw');
-  });
 }

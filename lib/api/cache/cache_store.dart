@@ -26,6 +26,8 @@ class QueuedMutation {
     required this.args,
     required this.createdAt,
     this.base,
+    this.entered,
+    this.undone,
   });
 
   final String id;
@@ -40,6 +42,11 @@ class QueuedMutation {
 
   /// rebase 三方比對用:離線寫入當下受影響欄位的原始值,缺漏舊資料降級為 null。
   final Map<String, dynamic>? base;
+  final Map<String, int>? entered;
+  final QueuedMutation? undone;
+
+  QueuedMutation withUndone(QueuedMutation? undone) =>
+      QueuedMutation.fromMap({...toMap(), 'undone': undone?.toMap()});
 
   int? get expectedVersion => switch (body) {
     {'expectedVersion': final num version} => version.toInt(),
@@ -68,6 +75,8 @@ class QueuedMutation {
     'args': args,
     'createdAt': createdAt,
     'base': base,
+    'entered': ?entered,
+    'undone': ?undone?.toMap(),
   };
 
   factory QueuedMutation.fromMap(Map<String, Object?> m) => QueuedMutation(
@@ -81,8 +90,17 @@ class QueuedMutation {
     args: (m['args'] as Map).cast<String, dynamic>(),
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
+    entered: _enteredFrom(m['entered']),
+    undone: _undoneFrom(m['undone']),
   );
 }
+
+Map<String, int>? _enteredFrom(Object? raw) => raw is Map
+    ? {for (final e in raw.entries) e.key as String: (e.value as num).toInt()}
+    : null;
+
+QueuedMutation? _undoneFrom(Object? raw) =>
+    raw is Map ? QueuedMutation.fromMap(raw.cast<String, Object?>()) : null;
 
 enum ConflictKind { stale, rejected, deleteStale }
 
@@ -105,6 +123,8 @@ class ConflictRecord {
     required this.conflictFields,
     required this.createdAt,
     this.base,
+    this.entered,
+    this.undone,
   });
 
   final String id;
@@ -126,6 +146,11 @@ class ConflictRecord {
   /// 離線寫入當下的 base(camelCase),供「保留你的」重送算 dirty 欄位;
   /// 缺漏(舊資料/降級)為 null → 重送全送(last-write-wins)。
   final Map<String, dynamic>? base;
+  final Map<String, int>? entered;
+  final QueuedMutation? undone;
+
+  ConflictRecord withUndone(QueuedMutation? undone) =>
+      ConflictRecord.fromMap({...toMap(), 'undone': undone?.toMap()});
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -144,6 +169,8 @@ class ConflictRecord {
     'conflictFields': conflictFields,
     'createdAt': createdAt,
     'base': base,
+    'entered': ?entered,
+    'undone': ?undone?.toMap(),
   };
 
   factory ConflictRecord.fromMap(Map<String, Object?> m) => ConflictRecord(
@@ -165,6 +192,8 @@ class ConflictRecord {
     conflictFields: (m['conflictFields'] as List).cast<String>(),
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
+    entered: _enteredFrom(m['entered']),
+    undone: _undoneFrom(m['undone']),
   );
 }
 
@@ -193,6 +222,7 @@ abstract class CacheStore {
   Future<List<ConflictRecord>> readConflicts();
   Future<void> appendConflict(ConflictRecord conflict);
   Future<void> removeConflict(String id);
+  Future<void> replaceConflict(String id, ConflictRecord conflict);
 
   /// 佇列變動(append/remove/clear)事件流,供待同步筆數等 UI 反應式刷新。
   Stream<void> get changes;
@@ -282,6 +312,14 @@ class InMemoryCacheStore implements CacheStore {
   @override
   Future<void> removeConflict(String id) async {
     _conflicts.removeWhere((c) => c.id == id);
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> replaceConflict(String id, ConflictRecord conflict) async {
+    final index = _conflicts.indexWhere((c) => c.id == id);
+    if (index < 0) return;
+    _conflicts[index] = conflict;
     _changes.add(null);
   }
 

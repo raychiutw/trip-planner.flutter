@@ -167,14 +167,17 @@ class ApiClient {
   Future<FlushResult> flushQueue() =>
       _offline?.flushQueue() ?? Future.value(FlushResult.empty);
 
-  Future<void> resolveConflictKeepOurs(ConflictRecord c) =>
+  Future<bool> resolveConflictKeepOurs(ConflictRecord c) =>
       _offline!.resolveConflictKeepOurs(c);
 
-  Future<void> resolveConflictKeepTheirs(ConflictRecord c) =>
+  Future<bool> resolveConflictKeepTheirs(ConflictRecord c) =>
       _offline!.resolveConflictKeepTheirs(c);
 
-  Future<void> resolveConflictMergeTheirs(ConflictRecord c) =>
+  Future<bool> resolveConflictMergeTheirs(ConflictRecord c) =>
       _offline!.resolveConflictMergeTheirs(c);
+
+  Future<void> resolveConflictFixed(ConflictRecord c) =>
+      _offline!.resolveConflictFixed(c);
 
   Future<dynamic> get(
     String path, {

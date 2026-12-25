@@ -1,0 +1,646 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/api/api_error.dart';
+import 'package:tripline/api/cache/cache_store.dart';
+import 'package:tripline/api/cache/expense_offline_ops.dart';
+import 'package:tripline/models/expense_ledger.dart';
+
+import 'sync_simulation.dart';
+
+void main() {
+  for (final subject in subjects) {
+    group(subject.name, () {
+      final [f, g, h] = subject.fields;
+      late SyncSimulation sim;
+
+      setUp(() async {
+        sim = SyncSimulation(subject);
+        await sim.look();
+      });
+
+      Future<ConflictRecord> conflictOver(String mine, String theirs) async {
+        await sim.whileOffline(() => sim.edit({f: mine}));
+        sim.partner({f: theirs});
+        await sim.engine.flushQueue();
+        return (await sim.conflicts()).single;
+      }
+
+      test('連改同一欄，旅伴也改：只有一筆衝突，選「你的」就是最後輸入的值', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({f: 'B'});
+        });
+        sim.partner({f: 'C'});
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], 'C');
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.ours[f], 'B');
+        expect(conflict.theirs[f], 'C');
+        expect(conflict.base![f], '${f}0');
+
+        await sim.engine.resolveConflictKeepOurs(conflict);
+        expect(sim.row![f], 'B');
+        expect(await sim.conflicts(), isEmpty);
+        expect(await sim.store.readQueue(), isEmpty);
+      });
+
+      test('先後改不同欄，只有一欄衝突：併成一筆，選「對方的」時另一欄照樣送出', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({g: 'B'});
+        });
+        sim.partner({f: 'C'});
+
+        await sim.engine.flushQueue();
+        final conflict = (await sim.conflicts()).single;
+        await sim.engine.resolveConflictMergeTheirs(conflict);
+
+        expect(sim.row, containsPair(f, 'C'));
+        expect(sim.row, containsPair(g, 'B'));
+        expect(await sim.conflicts(), isEmpty);
+      });
+
+      test('連改又改回原值，旅伴也改：不算衝突，保留旅伴的', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({f: '${f}0'});
+        });
+        sim.partner({f: 'C'});
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], 'C');
+        expect(await sim.conflicts(), isEmpty);
+        expect(await sim.store.readQueue(), isEmpty);
+      });
+
+      test('雙方改成一樣：直接當作存好，不留下沒有內容可比的衝突', () async {
+        await sim.whileOffline(() => sim.edit({f: 'A'}));
+        sim.partner({f: 'A'});
+
+        final result = await sim.engine.flushQueue();
+
+        expect(result.synced, 1);
+        expect(sim.row, containsPair('version', 2));
+        expect(await sim.conflicts(), isEmpty);
+      });
+
+      test('舊衝突還沒選，之後又離線改同一欄：選舊的「你的」不會蓋掉較新的', () async {
+        final old = await conflictOver('A', 'C');
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({f: 'B'}));
+
+        await sim.engine.resolveConflictKeepOurs(old);
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], 'B');
+        expect(await sim.conflicts(), isEmpty);
+        expect(await sim.store.readQueue(), isEmpty);
+      });
+
+      test('較新的修改被拒絕：選舊衝突的「你的」不會清掉被拒絕的內容', () async {
+        final old = await conflictOver('A', 'C');
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({g: 'B'}));
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH') throw failure(400, 'DATA_VALIDATION');
+        };
+        await sim.engine.flushQueue();
+        sim.beforeRequest = null;
+        expect(await sim.conflicts(), hasLength(2));
+
+        await sim.engine.resolveConflictKeepOurs(old);
+
+        expect(sim.row![f], 'A');
+        final left = (await sim.conflicts()).single;
+        expect(left.kind, ConflictKind.rejected);
+        expect(left.ours[g], 'B');
+      });
+
+      test('同一欄之後存好了：舊衝突跟著消失', () async {
+        await conflictOver('A', 'C');
+
+        await sim.edit({f: 'D'});
+
+        expect(sim.row![f], 'D');
+        expect(await sim.conflicts(), isEmpty);
+      });
+
+      test('只存好其中一欄：另一欄的衝突還在', () async {
+        await sim.whileOffline(() => sim.edit({f: 'A', g: 'B'}));
+        sim.partner({f: 'C', g: 'D'});
+        await sim.engine.flushQueue();
+
+        await sim.edit({f: 'E'});
+
+        final left = (await sim.conflicts()).single;
+        expect(left.conflictFields, [g]);
+        expect(left.ours, isNot(contains(f)));
+        expect(left.ours[g], 'B');
+        await sim.engine.resolveConflictKeepOurs(left);
+        expect(sim.row, containsPair(f, 'E'));
+        expect(sim.row, containsPair(g, 'B'));
+      });
+
+      test('衝突在畫面開著時換了內容：選擇不套用', () async {
+        final seen = await conflictOver('A', 'C');
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({f: 'B'}));
+        sim.partner({f: 'D'});
+        await sim.engine.flushQueue();
+        expect((await sim.conflicts()).single.theirs[f], 'D');
+
+        await sim.engine.resolveConflictKeepOurs(seen);
+
+        expect(sim.row![f], 'D');
+        final now = (await sim.conflicts()).single;
+        expect(now.ours[f], 'B');
+        expect(now.theirs[f], 'D');
+      });
+
+      test('同一筆衝突的內容在畫面開著時變少：照舊畫面選的不套用', () async {
+        await sim.whileOffline(() => sim.edit({f: 'A', g: 'B'}));
+        sim.partner({f: 'C', g: 'D'});
+        await sim.engine.flushQueue();
+        final seen = (await sim.conflicts()).single;
+        await sim.edit({f: 'E'});
+
+        expect(await sim.engine.resolveConflictKeepOurs(seen), isFalse);
+
+        expect(sim.row, containsPair(f, 'E'));
+        expect(sim.row, containsPair(g, 'D'));
+        expect(await sim.conflicts(), hasLength(1));
+      });
+
+      test('還沒選的欄位，旅伴改回原值：仍然要問，不會趁機送出', () async {
+        await conflictOver('A', 'C');
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({g: 'B'}));
+        sim.partner({f: '${f}0', g: 'D'});
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row, containsPair(f, '${f}0'));
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.conflictFields, unorderedEquals([f, g]));
+      });
+
+      test('前一次修改被拒絕，同一欄後來的修改不會被誤判成衝突', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({f: 'B'});
+        });
+        sim.partner({h: 'X'});
+        var refused = false;
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH' && !refused) {
+            refused = true;
+            throw failure(400, 'DATA_VALIDATION');
+          }
+        };
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row, containsPair(f, 'B'));
+        expect(sim.row, containsPair(h, 'X'));
+        expect(await sim.conflicts(), isEmpty);
+      });
+
+      test('看著自己還沒送出的內容時旅伴改了同一欄：存檔不會直接蓋掉', () async {
+        await sim.whileOffline(() => sim.edit({f: 'A'}));
+        sim.partner({f: 'C'});
+        final screen = (await sim.look())!;
+        expect(screen[f], 'A');
+        await sim.engine.flushQueue();
+
+        await expectLater(
+          sim.subject.patch(sim.engine, screen, {f: 'B'}),
+          throwsA(isA<ApiError>()),
+        );
+
+        expect(sim.row![f], 'C');
+      });
+
+      test('選了「你的」還沒送出就關閉 App：重開後照樣送出', () async {
+        final conflict = await conflictOver('A', 'C');
+        sim.online = false;
+        expect(await sim.engine.resolveConflictKeepOurs(conflict), isTrue);
+        sim.openEngine();
+        sim.online = true;
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], 'A');
+        expect(await sim.conflicts(), isEmpty);
+      });
+
+      test('已經存好但沒收到回應就關閉 App：重開後不重複送，也不變成衝突', () async {
+        await sim.whileOffline(() => sim.edit({f: 'A'}));
+        sim.loseResponse = () => true;
+        await sim.engine.flushQueue();
+        sim.loseResponse = null;
+        sim.openEngine();
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row, containsPair('version', 2));
+        expect(await sim.conflicts(), isEmpty);
+        expect(await sim.store.readQueue(), isEmpty);
+      });
+
+      test('修正存好後移除看過的內容，之後才併進來的修改留著', () async {
+        final seen = await conflictOver('A', 'C');
+        final now = ConflictRecord.fromMap({
+          ...seen.toMap(),
+          'ours': {f: 'A', g: 'B'},
+          'body': {f: 'A', g: 'B', 'expectedVersion': 1},
+          'args': {
+            ...seen.args,
+            if (seen.args.containsKey('body')) 'body': {f: 'A', g: 'B'},
+            if (seen.args.containsKey('fields')) 'fields': {f: 'A', g: 'B'},
+            if (seen.type == 'entry.update') g: 'B',
+          },
+          'theirs': {...seen.theirs, f: 'C', g: 'D'},
+          'conflictFields': [f, g],
+          'entered': {...seen.entered!, g: seen.entered![f]! + 1},
+        });
+        await sim.store.replaceConflict(seen.id, now);
+
+        await sim.engine.resolveConflictFixed(seen);
+
+        final left = (await sim.conflicts()).single;
+        expect(left.ours, {g: 'B'});
+        expect(left.conflictFields, [g]);
+      });
+
+      test('舊版 App 把後面修改的版本先加一：前一筆沒存成時不會因此蓋掉旅伴的', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({g: 'B'});
+        });
+        final later = (await sim.store.readQueue()).last;
+        await sim.store.replaceMutation(later.withExpectedVersion(2));
+        sim.partner({g: 'D'});
+        var refused = false;
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH' && !refused) {
+            refused = true;
+            throw failure(400, 'DATA_VALIDATION');
+          }
+        };
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row, containsPair(g, 'D'));
+      });
+
+      test('舊版 App 留下的佇列與衝突沒有輸入時間：照建立時間分先後', () async {
+        final old = await conflictOver('A', 'C');
+        await sim.store.replaceConflict(
+          old.id,
+          ConflictRecord.fromMap({...old.toMap()}..remove('entered')),
+        );
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({f: 'B'}));
+        final queued = (await sim.store.readQueue()).single;
+        await sim.store.replaceMutation(
+          QueuedMutation.fromMap({...queued.toMap()}..remove('entered')),
+        );
+        sim.partner({f: 'D'});
+
+        await sim.engine.flushQueue();
+
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.ours[f], 'B');
+        expect(conflict.theirs[f], 'D');
+      });
+
+      test('自動重送途中旅伴又改同一欄：不蓋掉旅伴的，留著下次再比', () async {
+        await sim.whileOffline(() => sim.edit({f: 'A'}));
+        sim.partner({g: 'X'});
+        var patches = 0;
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH' && ++patches == 2) sim.partner({f: 'C'});
+        };
+        await sim.engine.flushQueue();
+        sim.beforeRequest = null;
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], 'C');
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.ours[f], 'A');
+        expect(conflict.theirs[f], 'C');
+      });
+
+      test('看過旅伴的值才改，旅伴又改回最初的值：還是要先問', () async {
+        await conflictOver('A', 'C');
+        sim.partner({f: 'A'});
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({f: 'B'}));
+        sim.partner({f: '${f}0'});
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], '${f}0');
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.ours[f], 'B');
+        expect(conflict.theirs[f], '${f}0');
+      });
+
+      test('要改的那筆已被刪除：連改兩次也只留一筆，內容都在', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({g: 'B'});
+        });
+        sim.row = null;
+
+        await sim.engine.flushQueue();
+
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.kind, ConflictKind.rejected);
+        expect(conflict.errorCode, 'DATA_NOT_FOUND');
+        expect(conflict.ours, containsPair(f, 'A'));
+        expect(conflict.ours, containsPair(g, 'B'));
+      });
+
+      test('刪除成功後，同一筆的舊衝突一併移除', () async {
+        await conflictOver('A', 'C');
+
+        await sim.remove();
+
+        expect(sim.row, isNull);
+        expect(await sim.conflicts(), isEmpty);
+      });
+
+      test('第一次修改被拒絕，第二次照樣送出', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({g: 'B'});
+        });
+        var patches = 0;
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH' && ++patches == 1) {
+            throw failure(400, 'DATA_VALIDATION');
+          }
+        };
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row![g], 'B');
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.kind, ConflictKind.rejected);
+        expect(conflict.ours[f], 'A');
+      });
+
+      test('沒有原始內容可比的舊資料：和雲端不同就先問', () async {
+        await sim.whileOffline(() => sim.edit({f: 'A'}));
+        final queued = (await sim.store.readQueue()).single;
+        await sim.store.removeMutation(queued.id);
+        await sim.store.appendMutation(
+          QueuedMutation.fromMap({...queued.toMap(), 'base': null}),
+        );
+        sim.partner({f: 'C'});
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], 'C');
+        expect((await sim.conflicts()).single.conflictFields, contains(f));
+      });
+
+      test('三欄各自先後修改，旅伴改了其中一欄：只有那一欄要問，其餘都不會不見', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A', g: 'B'});
+          await sim.edit({h: 'E'});
+          await sim.edit({g: 'B2'});
+        });
+        sim.partner({g: 'C'});
+
+        await sim.engine.flushQueue();
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.conflictFields, [g]);
+        await sim.engine.resolveConflictKeepOurs(conflict);
+
+        expect(sim.row, containsPair(f, 'A'));
+        expect(sim.row, containsPair(g, 'B2'));
+        expect(sim.row, containsPair(h, 'E'));
+      });
+    });
+  }
+
+  group('支出', () {
+    late SyncSimulation sim;
+
+    setUp(() async {
+      sim = SyncSimulation(const ExpenseSubject());
+      await sim.look();
+    });
+
+    void refuse(String method, [String reason = 'EXPENSE_MEMBER_IN_USE']) =>
+        sim.beforeRequest = (m) {
+          if (m == method) throw failure(409, reason, {'reason': reason});
+        };
+
+    const partnerSplit = {
+      'splitMethod': 'exact',
+      'splits': [
+        {'memberId': 'm2', 'value': 100},
+      ],
+    };
+
+    test('金額衝突選「你的」：金額、分攤方式、分攤成員整組採用我看到的那組', () async {
+      await sim.whileOffline(() => sim.edit({'amount': 200}));
+      sim.partner(partnerSplit);
+      await sim.engine.flushQueue();
+
+      await sim.engine.resolveConflictKeepOurs((await sim.conflicts()).single);
+
+      expect(sim.row, containsPair('amount', 200));
+      expect(sim.row, containsPair('splitMethod', 'equal'));
+      expect(sim.row!['splits'], sim.subject.original['splits']);
+    });
+
+    test('金額衝突選「對方的」：整組都是對方的，其他欄照樣送出', () async {
+      await sim.whileOffline(() => sim.edit({'amount': 200, 'title': 'A'}));
+      sim.partner(partnerSplit);
+      await sim.engine.flushQueue();
+
+      await sim.engine.resolveConflictMergeTheirs(
+        (await sim.conflicts()).single,
+      );
+
+      expect(sim.row, containsPair('amount', 100));
+      expect(sim.row, containsPair('splitMethod', 'exact'));
+      expect(sim.row, containsPair('title', 'A'));
+    });
+
+    test('看過旅伴的金額才改分攤，旅伴又把金額改回：還是要先問', () async {
+      await sim.whileOffline(() => sim.edit({'amount': 200}));
+      sim.partner({'amount': 300});
+      await sim.engine.flushQueue();
+      await sim.look();
+      await sim.whileOffline(() => sim.edit(partnerSplit));
+      sim.partner({'amount': 100});
+
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('splitMethod', 'equal'));
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.conflictFields, contains('splits'));
+    });
+
+    test('改完又刪除，刪除被拒絕：先前的修改還在', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'title': 'A'});
+        await sim.remove();
+      });
+      sim.partner({'title': 'C'});
+      refuse('DELETE');
+
+      await sim.engine.flushQueue();
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('title', 'C'));
+      final conflicts = await sim.conflicts();
+      expect(conflicts, hasLength(2));
+      expect(
+        conflicts.where((c) => c.kind == ConflictKind.stale).single.ours,
+        containsPair('title', 'A'),
+      );
+    });
+
+    test('改完又刪除，旅伴也改同一欄：先問要不要刪；選保留後，修改還在', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'title': 'A'});
+        await sim.remove();
+      });
+      sim.partner({'title': 'C'});
+
+      await sim.engine.flushQueue();
+
+      expect(sim.row, isNotNull);
+      final deletion = (await sim.conflicts()).single;
+      expect(deletion.kind, ConflictKind.deleteStale);
+      await sim.engine.resolveConflictMergeTheirs(deletion);
+
+      expect(sim.row, containsPair('title', 'C'));
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.kind, ConflictKind.stale);
+      expect(conflict.ours, containsPair('title', 'A'));
+      expect(conflict.theirs, containsPair('title', 'C'));
+    });
+
+    test('改完又刪除，選仍要刪除：刪掉，不留下任何衝突', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'title': 'A'});
+        await sim.remove();
+      });
+      sim.partner({'title': 'C'});
+      await sim.engine.flushQueue();
+
+      await sim.engine.resolveConflictKeepOurs((await sim.conflicts()).single);
+
+      expect(sim.row, isNull);
+      expect(await sim.conflicts(), isEmpty);
+    });
+
+    test('改完又刪除，旅伴沒有改：直接刪掉', () async {
+      await sim.whileOffline(() async {
+        await sim.edit({'title': 'A'});
+        await sim.edit({'note': 'B'});
+        await sim.remove();
+      });
+
+      await sim.engine.flushQueue();
+
+      expect(sim.row, isNull);
+      expect(await sim.conflicts(), isEmpty);
+    });
+
+    test('已有修改衝突時離線刪除，旅伴又改過：只問要不要刪除', () async {
+      await sim.whileOffline(() => sim.edit({'title': 'A'}));
+      sim.partner({'title': 'C'});
+      await sim.engine.flushQueue();
+      await sim.look();
+      await sim.whileOffline(sim.remove);
+      sim.partner({'title': 'D'});
+
+      await sim.engine.flushQueue();
+
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.kind, ConflictKind.deleteStale);
+      await sim.engine.resolveConflictMergeTheirs(conflict);
+      final left = (await sim.conflicts()).single;
+      expect(left.ours, containsPair('title', 'A'));
+      expect(left.theirs, containsPair('title', 'D'));
+    });
+
+    test('離線新增後再改，新增被拒絕：只留一筆新增，帶著最後的內容', () async {
+      const put = LedgerOp.put(LedgerCollection.expenses, 'e2', {
+        'title': '午餐',
+        'amount': 100,
+      });
+      const path = '/trips/t/expenses/e2';
+      sim.online = false;
+      await sim.engine.sendMutation(
+        'PUT',
+        path,
+        body: put.body,
+        optimistic: ExpenseOfflineOps.forOp('t', put),
+      );
+      const patch = LedgerOp.patch(LedgerCollection.expenses, 'e2', 1, {
+        'title': '晚餐',
+      });
+      await sim.engine.sendMutation(
+        'PATCH',
+        path,
+        body: {...patch.body, 'expectedVersion': 1},
+        optimistic: ExpenseOfflineOps.forOp('t', patch),
+      );
+      sim.online = true;
+      sim.beforeRequest = (method) {
+        if (method == 'PUT') throw failure(400, 'DATA_VALIDATION');
+      };
+
+      await sim.engine.flushQueue();
+
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.method, 'PUT');
+      expect(conflict.errorCode, 'DATA_VALIDATION');
+      expect(conflict.body, {'title': '晚餐', 'amount': 100});
+    });
+
+    test('離線新增後又刪除，新增被拒絕：不留下任何東西', () async {
+      const put = LedgerOp.put(LedgerCollection.expenses, 'e2', {
+        'title': '午餐',
+        'amount': 100,
+      });
+      const path = '/trips/t/expenses/e2';
+      sim.online = false;
+      await sim.engine.sendMutation(
+        'PUT',
+        path,
+        body: put.body,
+        optimistic: ExpenseOfflineOps.forOp('t', put),
+      );
+      await sim.engine.sendMutation(
+        'DELETE',
+        path,
+        query: const {'expectedVersion': 1},
+        optimistic: ExpenseOfflineOps.forOp(
+          't',
+          const LedgerOp.delete(LedgerCollection.expenses, 'e2', 1),
+        ),
+      );
+      sim.online = true;
+      sim.beforeRequest = (method) {
+        if (method == 'PUT') throw failure(400, 'DATA_VALIDATION');
+      };
+
+      await sim.engine.flushQueue();
+
+      expect(await sim.conflicts(), isEmpty);
+      expect(await sim.store.readQueue(), isEmpty);
+    });
+  });
+}

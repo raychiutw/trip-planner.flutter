@@ -260,6 +260,7 @@ class SyncSimulation {
 
   void Function(String method)? beforeRequest;
   void Function(Row changes)? onSave;
+  bool Function()? loseResponse;
 
   OfflineSyncEngine openEngine() => engine = OfflineSyncEngine(
     send: send,
@@ -288,6 +289,7 @@ class SyncSimulation {
       final expected = query?['expectedVersion'];
       if (expected != null && expected != now['version']) throw stale(now);
       row = null;
+      if (loseResponse?.call() ?? false) offline();
       return {'ok': true};
     }
     final changes = <String, dynamic>{
@@ -297,9 +299,13 @@ class SyncSimulation {
     if (body['expectedVersion'] != now['version']) throw stale(now);
     onSave?.call(changes);
     saved.add(changes);
-    return {
-      ...row = {...now, ...changes, 'version': (now['version'] as int) + 1},
+    final next = row = {
+      ...now,
+      ...changes,
+      'version': (now['version'] as int) + 1,
     };
+    if (loseResponse?.call() ?? false) offline();
+    return {...next};
   }
 
   ApiError stale(Row now) => failure(409, 'STALE_ENTRY', {
