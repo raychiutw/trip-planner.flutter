@@ -303,6 +303,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
         description: description,
         startTime: _fmt(_start),
         endTime: _fmt(_end),
+        seen: entry,
       );
       _saved = true;
       await mutations.record(

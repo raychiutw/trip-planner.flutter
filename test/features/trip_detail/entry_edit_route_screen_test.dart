@@ -21,6 +21,7 @@ class _MockTripRepository extends Mock implements TripRepository {}
 void _stubSuccessfulEntryUpdate(_MockTripRepository repository) {
   when(
     () => repository.updateEntry(
+      seen: any(named: 'seen'),
       tripId: any(named: 'tripId'),
       entryId: any(named: 'entryId'),
       expectedVersion: any(named: 'expectedVersion'),
@@ -307,6 +308,7 @@ void main() {
 
     verify(
       () => repository.updateEntry(
+        seen: any(named: 'seen'),
         tripId: 'trip-1',
         entryId: 11,
         expectedVersion: 2,
@@ -350,6 +352,7 @@ void main() {
 
     verify(
       () => repository.updateEntry(
+        seen: any(named: 'seen'),
         tripId: 'trip-1',
         entryId: 11,
         expectedVersion: 3,
@@ -395,6 +398,7 @@ void main() {
     await tester.pumpAndSettle();
     verify(
       () => repository.updateEntry(
+        seen: any(named: 'seen'),
         tripId: 'trip-1',
         entryId: 11,
         expectedVersion: 3,
@@ -410,6 +414,7 @@ void main() {
     final save = Completer<int?>();
     when(
       () => repository.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -451,6 +456,7 @@ void main() {
     );
     when(
       () => repository.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -522,6 +528,7 @@ void main() {
     );
     when(
       () => repository.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),

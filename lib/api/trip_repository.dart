@@ -540,6 +540,7 @@ class TripRepository {
 
   /// PATCH /trips/:id/entries/:eid（meta 編輯;欄位 snake_case + OCC camelCase expectedVersion）。
   /// 409 STALE_ENTRY 時 ApiClient 丟 ApiError(status 409)。回傳寫入後的 version；離線排入佇列時為 null。
+  /// [seen] 是表單目前對照的內容：只送和它不同的欄位，都相同就不送。
   Future<int?> updateEntry({
     required String tripId,
     required int entryId,
@@ -547,21 +548,28 @@ class TripRepository {
     String? description,
     String? startTime,
     String? endTime,
+    TimelineEntry? seen,
   }) async {
+    bool changed(String? value, String? before) =>
+        seen == null || (value ?? '') != (before ?? '');
+    final changes = {
+      if (changed(description, seen?.description)) 'description': description,
+      if (changed(startTime, seen?.startTime)) 'startTime': startTime,
+      if (changed(endTime, seen?.endTime)) 'endTime': endTime,
+    };
+    if (changes.isEmpty) return expectedVersion;
+    const wire = {'startTime': 'start_time', 'endTime': 'end_time'};
     final body = await _client.sendMutation(
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/entries/$entryId',
       body: {
-        'description': description,
-        'start_time': startTime,
-        'end_time': endTime,
+        for (final MapEntry(:key, :value) in changes.entries)
+          wire[key] ?? key: value,
         'expectedVersion': expectedVersion,
       },
       optimistic: OfflineOp(TripOfflineOps.entryUpdate, tripId, {
         'entryId': entryId,
-        'description': description,
-        'startTime': startTime,
-        'endTime': endTime,
+        ...changes,
       }),
     );
     return body is Map ? (body['version'] as num?)?.toInt() : null;

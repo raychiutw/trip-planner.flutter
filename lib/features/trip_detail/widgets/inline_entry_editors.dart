@@ -497,6 +497,7 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
         description: entry.description,
         startTime: start,
         endTime: end,
+        seen: entry,
       );
     } on ApiError catch (error) {
       if (_InlineEditorState._isStale(error)) {

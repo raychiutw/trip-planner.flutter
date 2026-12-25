@@ -10,6 +10,7 @@ import 'package:tripline/api/cache_read_policy.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/destination_input.dart';
 import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/poi_search_result.dart';
@@ -837,6 +838,46 @@ void main() {
       completion(3),
     );
     expect(recordedRequests.single.data, isNot(contains('title')));
+  });
+
+  test('updateEntry 帶打開時的內容：只送改到的欄位，清空的送 null，沒改就不送', () async {
+    const seen = TimelineEntry(
+      id: 11,
+      title: '首里城',
+      sortOrder: 1,
+      version: 2,
+      description: '原本',
+      startTime: '09:00',
+      endTime: '10:00',
+    );
+    dioAdapter.onPatch(
+      '/trips/okinawa/entries/11',
+      (server) => server.reply(200, {'id': 11, 'version': 3}),
+      data: Matchers.any,
+    );
+    Future<int?> save({String? description, String? endTime}) =>
+        tripRepository.updateEntry(
+          tripId: 'okinawa',
+          entryId: 11,
+          expectedVersion: 2,
+          description: description,
+          startTime: '09:00',
+          endTime: endTime,
+          seen: seen,
+        );
+
+    expect(await save(description: '原本', endTime: '10:00'), 2);
+    expect(recordedRequests, isEmpty);
+    expect(await save(description: '改過', endTime: '10:00'), 3);
+    expect(recordedRequests.last.data, {
+      'description': '改過',
+      'expectedVersion': 2,
+    });
+    await save(description: '原本');
+    expect(recordedRequests.last.data, {
+      'end_time': null,
+      'expectedVersion': 2,
+    });
   });
 
   test('updateEntry：409 STALE_ENTRY → 拋 ApiError(409)', () async {

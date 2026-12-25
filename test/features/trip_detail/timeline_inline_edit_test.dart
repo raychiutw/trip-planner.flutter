@@ -81,6 +81,7 @@ _MockTripRepository _repo() {
 
 void _stubTime(_MockTripRepository repo, Answer<Future<int?>> answer) => when(
   () => repo.updateEntry(
+    seen: any(named: 'seen'),
     tripId: any(named: 'tripId'),
     entryId: any(named: 'entryId'),
     expectedVersion: any(named: 'expectedVersion'),
@@ -194,6 +195,7 @@ void main() {
       await _pick(tester, 'start', 10, 15);
       verifyNever(
         () => repo.updateEntry(
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           entryId: any(named: 'entryId'),
           expectedVersion: any(named: 'expectedVersion'),
@@ -206,6 +208,7 @@ void main() {
 
       verify(
         () => repo.updateEntry(
+          seen: any(named: 'seen', that: isNotNull),
           tripId: 't1',
           entryId: 11,
           expectedVersion: 3,
@@ -229,6 +232,7 @@ void main() {
 
       verify(
         () => repo.updateEntry(
+          seen: any(named: 'seen', that: isNotNull),
           tripId: 't1',
           entryId: 11,
           expectedVersion: 4,
@@ -254,6 +258,7 @@ void main() {
       expect(_editor, findsOneWidget);
       verifyNever(
         () => repo.updateEntry(
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           entryId: any(named: 'entryId'),
           expectedVersion: any(named: 'expectedVersion'),
@@ -403,6 +408,7 @@ void main() {
       await _tap(tester, _done);
       verify(
         () => repo.updateEntry(
+          seen: any(named: 'seen', that: isNotNull),
           tripId: 't1',
           entryId: 11,
           expectedVersion: 9,
@@ -432,6 +438,7 @@ void main() {
       await _tap(tester, find.text('保留我的版本'));
       verify(
         () => repo.updateEntry(
+          seen: any(named: 'seen', that: isNotNull),
           tripId: 't1',
           entryId: 11,
           expectedVersion: 9,
@@ -489,6 +496,7 @@ void main() {
       expect(find.text('trips-page'), findsOneWidget);
       verify(
         () => repo.updateEntry(
+          seen: any(named: 'seen', that: isNotNull),
           tripId: 't1',
           entryId: 11,
           expectedVersion: 3,
@@ -667,6 +675,7 @@ void main() {
       expect(_editor, findsNothing);
       verify(
         () => repo.updateEntry(
+          seen: any(named: 'seen', that: isNotNull),
           tripId: 't1',
           entryId: 11,
           expectedVersion: 3,
@@ -743,6 +752,7 @@ void main() {
       await _tap(tester, find.text('保留我的版本'));
       verify(
         () => repo.updateEntry(
+          seen: any(named: 'seen', that: isNotNull),
           tripId: 't1',
           entryId: 11,
           expectedVersion: 9,
@@ -764,6 +774,7 @@ void main() {
       expect(find.text('15:00'), findsOneWidget);
       verifyNever(
         () => repo.updateEntry(
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           entryId: any(named: 'entryId'),
           expectedVersion: any(named: 'expectedVersion'),

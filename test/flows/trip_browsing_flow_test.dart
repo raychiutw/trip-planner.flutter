@@ -175,6 +175,7 @@ void main() {
     ).thenAnswer((_) => entryChanges.stream);
     when(
       () => mockTrips.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -256,6 +257,7 @@ void main() {
     expect(submittedVersions, [0, 1]);
     verify(
       () => mockTrips.updateEntry(
+        seen: any(named: 'seen'),
         tripId: 'okinawa',
         entryId: 11,
         expectedVersion: 1,

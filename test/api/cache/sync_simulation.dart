@@ -106,6 +106,12 @@ class ExpenseSubject extends Subject {
 class EntrySubject extends Subject {
   const EntrySubject();
 
+  static const _wire = {
+    'description': 'description',
+    'startTime': 'start_time',
+    'endTime': 'end_time',
+  };
+
   @override
   String get name => '停留點';
   @override
@@ -141,19 +147,17 @@ class EntrySubject extends Subject {
 
   @override
   Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
-    final all = {for (final f in fields) f: seen[f], ...changes};
     return engine.sendMutation(
       'PATCH',
       path,
       body: {
-        'description': all['description'],
-        'start_time': all['startTime'],
-        'end_time': all['endTime'],
+        for (final MapEntry(:key, :value) in changes.entries)
+          _wire[key]!: value,
         'expectedVersion': seen['version'],
       },
       optimistic: OfflineOp(TripOfflineOps.entryUpdate, 't', {
         'entryId': 5,
-        ...all,
+        ...changes,
       }),
     );
   }
