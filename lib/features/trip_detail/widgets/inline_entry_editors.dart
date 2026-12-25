@@ -201,15 +201,15 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     final reason = switch (failure) {
       null => blocked ?? '請再儲存一次',
       _ when gone => '此停留點已被刪除',
-      final Exception error => describe(error),
-      _ => '儲存失敗，請稍後再試',
+      final Exception error => reasonOf(error),
+      _ => _retryReason,
     };
-    final what = field == InlineEditField.time ? '時間' : '備註';
+    final kept = canReturn ? '，輸入的內容還在' : '';
     VoidCallback? dismiss;
     if (context.mounted) {
       dismiss = showAppError(
         context,
-        '「$name」的$what沒有存到。$reason',
+        '「$name」的$_what沒有存到$kept。$reason',
         retryLabel: '回去處理',
         onRetry: canReturn && router != null
             ? () => router.go(
@@ -228,7 +228,11 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
         version: edit.version,
         poiId: edit.poiId,
         stale: edit.stale || _isStale(failure),
-        error: failure == null ? null : reason,
+        error: switch (failure) {
+          null => null,
+          final Exception error => describe(error),
+          _ => _keptMessage(reason),
+        },
         dismissNotice: dismiss,
       ),
       owner: _owner,
@@ -270,10 +274,20 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   String describe(Exception error) => switch (error) {
     ApiError(status: 404) => '此停留點已被刪除，無法再儲存；你的修改仍保留。',
-    ApiError(status: 403) => '無法儲存：你沒有編輯這趟行程的權限。',
-    DioException() when isOfflineError(error) => '目前無法連線，請檢查網路後再試',
-    _ => '儲存失敗，請稍後再試',
+    _ => _keptMessage(reasonOf(error)),
   };
+
+  String reasonOf(Exception error) => switch (error) {
+    ApiError(status: 403) => '你沒有編輯這趟行程的權限。',
+    DioException() when isOfflineError(error) => '目前無法連線，請檢查網路後再試。',
+    _ => _retryReason,
+  };
+
+  static const _retryReason = '可以再試一次。';
+
+  String get _what => field == InlineEditField.time ? '時間' : '備註';
+
+  String _keptMessage(String reason) => '$_what沒有存到，輸入的內容還在。$reason';
 
   /// 錯誤或衝突說明，加上「完成」。存不了時另有「放棄修改」。
   Widget buildFooter(BuildContext context, {String? notice}) {
@@ -511,6 +525,11 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
   String describe(Exception error) => _InlineEditorState._isStale(error)
       ? _staleMessage
       : super.describe(error);
+
+  @override
+  String reasonOf(Exception error) => _InlineEditorState._isStale(error)
+      ? '協作者更新了此停留點。'
+      : super.reasonOf(error);
 
   void _set(bool isStart, TimeOfDay? value) => changed(() {
     if (isStart) {

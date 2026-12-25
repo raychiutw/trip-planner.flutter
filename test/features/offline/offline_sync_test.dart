@@ -156,12 +156,13 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(await cache.readQueue(), hasLength(1));
 
+    final finished = Completer<void>();
+    container.listen(offlineSyncControllerProvider, (_, state) {
+      if (!state.isLoading && !finished.isCompleted) finished.complete();
+    });
     controller.handleNetworkAvailability(false);
     controller.handleNetworkAvailability(true);
-    for (var attempt = 0; attempt < 20; attempt++) {
-      if ((await cache.readQueue()).isEmpty) break;
-      await Future<void>.delayed(Duration.zero);
-    }
+    await finished.future;
 
     expect(await cache.readQueue(), isEmpty);
   });
@@ -179,7 +180,10 @@ void main() {
       ),
       data: Matchers.any,
     );
-    container.read(offlineSyncControllerProvider.notifier);
+    final failed = Completer<void>();
+    container.listen(offlineSyncControllerProvider, (_, state) {
+      if (state.hasError && !failed.isCompleted) failed.complete();
+    });
 
     await container
         .read(apiClientProvider)
@@ -192,10 +196,7 @@ void main() {
             'title': 'later',
           }),
         );
-    for (var attempt = 0; attempt < 20; attempt++) {
-      if (container.read(offlineSyncControllerProvider).hasError) break;
-      await Future<void>.delayed(const Duration(milliseconds: 1));
-    }
+    await failed.future;
 
     expect(container.read(offlineSyncControllerProvider).hasError, isTrue);
     expect(await cache.readQueue(), hasLength(2));
@@ -238,6 +239,34 @@ void main() {
       controlledContainer.read(offlineSyncControllerProvider),
       const AsyncData<void>(null),
     );
+  });
+
+  test('同步還沒回來就關閉：不丟錯誤，也不補跑', () async {
+    for (final fails in [false, true]) {
+      final client = _ControlledApiClient();
+      final response = Completer<FlushResult>();
+      client.responses.add(response);
+      final closing = ProviderContainer(
+        overrides: [
+          cacheStoreProvider.overrideWithValue(cache),
+          apiClientProvider.overrideWithValue(client),
+        ],
+      );
+      final controller = closing.read(offlineSyncControllerProvider.notifier);
+      final syncing = controller.sync();
+      await controller.sync();
+
+      closing.dispose();
+      if (fails) {
+        response.completeError(Exception('offline'));
+      } else {
+        response.complete(FlushResult.empty);
+      }
+
+      await expectLater(syncing, completes, reason: '同步失敗：$fails');
+      await Future<void>.delayed(Duration.zero);
+      expect(client.flushCalls, 1);
+    }
   });
 
   // 衝突真相源改為持久化 conflict store(flushQueue/_tryRebase 寫入,api 層測試覆蓋);

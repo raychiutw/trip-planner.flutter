@@ -85,6 +85,7 @@ class OfflineSyncController extends Notifier<AsyncValue<void>> {
     state = const AsyncLoading();
     try {
       final result = await ref.read(apiClientProvider).flushQueue();
+      if (!ref.mounted) return;
       // 衝突已由 flushQueue 寫進 conflict store,syncConflictRecordsProvider
       // 透過 store.changes 反應式刷新,這裡不需手動 set。
       // offlinePendingCountProvider 由 cacheStore.changes 反應式更新,flush 的
@@ -100,9 +101,9 @@ class OfflineSyncController extends Notifier<AsyncValue<void>> {
       }
       state = const AsyncData(null);
     } catch (error, stackTrace) {
-      state = AsyncError(error, stackTrace);
+      if (ref.mounted) state = AsyncError(error, stackTrace);
     } finally {
-      if (_rerunAfterCurrentSync) {
+      if (ref.mounted && _rerunAfterCurrentSync) {
         _rerunAfterCurrentSync = false;
         unawaited(sync());
       }

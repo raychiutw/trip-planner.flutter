@@ -4,7 +4,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 檢查項目見 [HIG 檢查表](2026-11-04-hig-screen-checklist.md)。
 
 - 場景來源：`test/support/hig_screenshot_scenes.dart` 的 `higScenes()`，全部用 mock repository，不碰 prod。
-- 「已有場景」只代表**能取得模擬畫面並被量測**（目前量到的是觸控目標，見 `test/flows/hig_scene_guidelines_test.dart`），**不代表已通過 HIG 判讀**。判讀結果由 #534～#537 與 #538 之後的彙整報告負責。
+- 「已有場景」只代表**能取得模擬畫面並被量測**（目前量到的是觸控目標，見 `test/support/tap_target_audit.dart`），**不代表已通過 HIG 判讀**。判讀結果由 #534～#537 與 #538 之後的彙整報告負責。
 - 本清單由 `test/docs/hig_screen_inventory_test.dart` 守門：路由表新增路徑、新增彈出層 helper、新增場景，卻沒登記在這裡，測試會紅。
 
 ## 一、路由

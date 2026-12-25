@@ -61,7 +61,7 @@ jobs:
         # PR #151 因此帶著一支紅測試合進 master（改了 `buildEntryUri` 的行為，
         # 但另一支測試把舊行為鎖成契約）。整套約多花 3~4 分鐘，換掉一個假的
         # 綠燈是划算的。
-        run: flutter test
+        run: flutter test -j 4
 
       - name: 以 Beta 的 --dart-define 再跑一次環境設定測試
         # 一般 flutter test 驗預設值是 production;這裡驗 beta-defines 帶進去後環境、api、OAuth 都是 beta 的。

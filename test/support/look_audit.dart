@@ -54,7 +54,8 @@ List<String> lookViolations(
     if (render is RenderBox &&
         element is RenderObjectElement &&
         render.hasSize &&
-        render.attached) {
+        render.attached &&
+        _hasLook(widget, render)) {
       final rect = MatrixUtils.transformRect(
         render.getTransformTo(null),
         Offset.zero & render.size,
@@ -97,58 +98,46 @@ List<String> chromeViolations(
   final found = <String>{};
   final screen =
       Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
-  final headers = find.byWidgetPredicate(_isHeader);
   for (final primary in find.byWidgetPredicate(_isPrimaryAction).evaluate()) {
-    if (find.ancestor(of: _at(primary), matching: headers).evaluate().isEmpty) {
+    if (!_isInHeader(primary)) {
       found.add('主要按鈕不在標題列：${_describe(primary)}');
     }
   }
-  for (final header in headers.evaluate()) {
+  for (final header in find.byWidgetPredicate(_isHeader).evaluate()) {
     final bounds = _rectOf(header);
     if (!bounds.overlaps(screen)) continue;
-    Finder within(bool Function(Widget) test) => find.descendant(
-      of: _at(header),
-      matching: find.byWidgetPredicate(test),
-    );
+    final inside = _elementsIn(header);
     final name = _describe(header);
     final primaries = [
-      for (final element in within(_isPrimaryAction).evaluate())
-        _rectOf(element).center.dx < bounds.center.dx,
+      for (final element in inside)
+        if (_isPrimaryAction(element.widget))
+          _rectOf(element).center.dx < bounds.center.dx,
     ];
     for (final (left, side) in [(true, '左'), (false, '右')]) {
       final count = primaries.where((isLeft) => isLeft == left).length;
       if (count > 1) found.add('$side側有 $count 顆主要按鈕：$name');
     }
     final glyphs = {
-      for (final element in within((w) => w is Icon).evaluate())
-        (element.widget as Icon).icon,
+      for (final element in inside)
+        if (element.widget case Icon(:final icon)) icon,
     };
     if (glyphs.contains(CupertinoIcons.back) &&
         glyphs.contains(CupertinoIcons.xmark) &&
         glyphs.contains(CupertinoIcons.checkmark_alt)) {
       found.add('‹、✕、✓ 並存：$name');
     }
-    final titles = within((w) => w is TpHeaderTitle);
+    final buttons = inside.where((e) => _isButton(e.widget)).toList();
     final inTitle = {
-      for (final element
-          in find
-              .descendant(
-                of: titles,
-                matching: find.byWidgetPredicate(_isButton),
-              )
-              .evaluate())
-        element,
+      for (final element in inside)
+        if (element.widget is TpHeaderTitle) ..._elementsIn(element),
     };
-    for (final title
-        in find
-            .descendant(of: titles, matching: find.byType(RichText))
-            .evaluate()) {
+    for (final title in inTitle.where((e) => e.widget is RichText)) {
       if (_isGlyph((title.widget as RichText).text.toPlainText())) continue;
       final rect = _rectOf(title).deflate(0.5);
       if (rect.left < 0 || rect.right > screen.right) {
         found.add('標題超出畫面：$name');
       }
-      for (final button in within(_isButton).evaluate()) {
+      for (final button in buttons) {
         if (!inTitle.contains(button) && _rectOf(button).overlaps(rect)) {
           found.add('標題與按鈕重疊：$name');
         }
@@ -192,10 +181,9 @@ Future<List<String>> tabBarCoveredTexts(WidgetTester tester) async {
       state.position.jumpTo(state.position.maxScrollExtent);
       await tester.pump(const Duration(milliseconds: 300));
     }
-    for (final text
-        in find
-            .descendant(of: _at(element), matching: find.byType(RichText))
-            .evaluate()) {
+    for (final text in _elementsIn(
+      element,
+    ).where((e) => e.widget is RichText)) {
       final rect = _rectOf(text);
       if (rect.height > 0 && rect.bottom > barRect.top + 1) {
         covered.add(
@@ -206,6 +194,18 @@ Future<List<String>> tabBarCoveredTexts(WidgetTester tester) async {
   }
   return covered.toList()..sort();
 }
+
+bool _hasLook(Widget widget, RenderBox render) =>
+    render is RenderDecoratedBox ||
+    render is RenderPhysicalShape ||
+    render is RenderPhysicalModel ||
+    render is RenderParagraph ||
+    _solidColor(widget) != null;
+
+final _typeNames = <Type, String>{};
+
+String _typeName(Object object) =>
+    _typeNames[object.runtimeType] ??= object.runtimeType.toString();
 
 bool _isHeader(Widget widget) =>
     widget is TpAppBar ||
@@ -224,7 +224,17 @@ bool _isButton(Widget widget) =>
     widget is TpNavigationGlassButton ||
     widget is ButtonStyleButton;
 
-Finder _at(Element element) => find.byElementPredicate((e) => e == element);
+List<Element> _elementsIn(Element root) =>
+    collectAllElementsFrom(root, skipOffstage: true).toList();
+
+bool _isInHeader(Element element) {
+  var found = false;
+  element.visitAncestorElements((ancestor) {
+    found = _isHeader(ancestor.widget);
+    return !found;
+  });
+  return found;
+}
 
 Rect _rectOf(Element element) {
   final render = element.renderObject! as RenderBox;
@@ -291,7 +301,7 @@ bool _isCovered(Widget widget) => widget is TickerMode && !widget.enabled;
 
 /// QR code 需要固定的高對比；地圖圖磚固定淺色；日別色編號取黑白中對比較高者。
 bool _exempt(Widget widget) {
-  final name = widget.runtimeType.toString();
+  final name = _typeName(widget);
   final key = widget.key;
   return name == '_ShareQrCode' ||
       key == const ValueKey('fake-trip-map-canvas') ||
@@ -301,7 +311,7 @@ bool _exempt(Widget widget) {
 String _describe(Element element) {
   final names = <String>[];
   element.visitAncestorElements((ancestor) {
-    final name = ancestor.widget.runtimeType.toString();
+    final name = _typeName(ancestor.widget);
     final key = ancestor.widget.key;
     if (key is ValueKey<String>) names.add(key.value);
     if (name.startsWith('Tp') || name.contains('Screen')) names.add(name);
@@ -317,21 +327,16 @@ void _checkButton(
   Set<String> found,
 ) {
   // 透明的操作層（分頁列的鍵盤轉接）沒有看得到的外形。
-  final materials = find.descendant(
-    of: find.byElementPredicate((e) => e == element),
-    matching: find.byType(Material),
-  );
-  if (materials.evaluate().isEmpty) return;
-  final render = materials.evaluate().first.renderObject! as RenderBox;
+  final inside = _elementsIn(element);
+  final surface = inside.where((e) => e.widget is Material).firstOrNull;
+  if (surface == null) return;
+  final render = surface.renderObject! as RenderBox;
   if (!render.attached || !render.hasSize) return;
-  final material = materials.evaluate().first.widget as Material;
-  final label = find
-      .descendant(
-        of: find.byElementPredicate((e) => e == element),
-        matching: find.byType(RichText),
-      )
-      .evaluate()
-      .map((e) => (e.widget as RichText).text)
+  final material = surface.widget as Material;
+  final label = inside
+      .map((e) => e.widget)
+      .whereType<RichText>()
+      .map((widget) => widget.text)
       .where((t) => !_isGlyph(t.toPlainText()))
       .toList();
   if ((material.color?.a ?? 0) == 0) return;
@@ -444,7 +449,7 @@ Color? _backgroundOf(Element element) {
   element.visitAncestorElements((ancestor) {
     final widget = ancestor.widget;
     if (widget is Opacity && widget.opacity < 1) skip = true;
-    final name = widget.runtimeType.toString();
+    final name = _typeName(widget);
     if (name.startsWith('Glass')) skip = true;
     if (skip) return false;
     final color = switch (widget) {

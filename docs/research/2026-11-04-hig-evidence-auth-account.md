@@ -1,7 +1,7 @@
 # HIG 取證：登入、帳號、分享、邀請、離線（#534，屬 #531）
 
 範圍與清單見 [畫面清單](2026-11-04-hig-app-screen-inventory.md)，項目依據見 [HIG 檢查表](2026-11-04-hig-screen-checklist.md)。
-量測由 `test/flows/hig_scene_guidelines_test.dart` 在一般 `flutter test` 跑（手機視窗 393×852 pt，淺色）。
+量測由 `test/support/tap_target_audit.dart` 在一般 `flutter test` 跑（手機視窗 393×852 pt，淺色）。
 
 ## 這次做了什麼
 

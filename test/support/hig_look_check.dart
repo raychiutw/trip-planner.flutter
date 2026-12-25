@@ -1,4 +1,5 @@
-/// 以 mock 場景逐畫面檢查 App 與 Web 共用的外觀（`DESIGN.md` §4.3「色彩」「按鈕」）。
+/// 以 mock 場景逐畫面檢查 App 與 Web 共用的外觀（`DESIGN.md` §4.3「色彩」「按鈕」）
+/// 與 44pt 點擊區。
 ///
 /// 產生截圖：
 /// `flutter test test/flows/hig_scene_look*_test.dart --dart-define=HIG_SHOTS=<資料夾>`
@@ -19,6 +20,7 @@ import 'package:tripline/theme/app_theme.dart';
 
 import 'hig_screenshot_scenes.dart';
 import 'look_audit.dart';
+import 'tap_target_audit.dart';
 
 const _shotsDir = String.fromEnvironment('HIG_SHOTS');
 const _sceneNames = String.fromEnvironment('HIG_SCENES');
@@ -179,35 +181,39 @@ void runHigLookTests(HigLookPart part) {
         : '${padSize.width.round()}x${padSize.height.round()}';
     testWidgets('${scene.name}（$device）符合共用外觀', (tester) async {
       tester.view.physicalSize = padSize != null
-          ? padSize * 2
+          ? padSize * 3
           : _pad
-          ? const Size(2048, 1536)
-          : const Size(786, 1704);
-      tester.view.devicePixelRatio = 2;
+          ? const Size(3072, 2304)
+          : const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       final violations = <String>[];
-      await runHigScene(tester, scene, modes.first.theme, (_) async {
+      Future<void> open(_Mode mode, HigCapture capture) => runHigScene(
+        tester,
+        scene,
+        mode.theme,
+        capture,
+        textScale: mode.textScale,
+        highContrast: mode.highContrast,
+        reduceTransparency: mode.reduceTransparency,
+      );
+      await open(modes.first, (_) async {
         final menuOpen = find.byType(GlassMenu).evaluate().isNotEmpty;
         for (final mode in modes) {
-          await showHigDisplay(
-            tester,
-            scene,
-            theme: mode.theme,
-            textScale: mode.textScale,
-            highContrast: mode.highContrast,
-            reduceTransparency: mode.reduceTransparency,
-          );
-          if (menuOpen && find.byType(GlassMenu).evaluate().isEmpty) {
-            await tester.pumpWidget(const SizedBox.shrink());
-            await runHigScene(
-              tester,
-              scene,
-              mode.theme,
-              (_) async {},
-              textScale: mode.textScale,
-              highContrast: mode.highContrast,
-              reduceTransparency: mode.reduceTransparency,
-            );
+          if (mode != modes.first) {
+            if (menuOpen) {
+              await tester.pumpWidget(const SizedBox.shrink());
+              await open(mode, (_) async {});
+            } else {
+              await showHigDisplay(
+                tester,
+                scene,
+                theme: mode.theme,
+                textScale: mode.textScale,
+                highContrast: mode.highContrast,
+                reduceTransparency: mode.reduceTransparency,
+              );
+            }
           }
           final overflow = tester.takeException();
           final scheme = _schemeOf(mode);
@@ -219,6 +225,13 @@ void runHigLookTests(HigLookPart part) {
               checkButtonHeights: (mode.textScale ?? scene.textScale) == 1,
             ),
             ...chromeViolations(tester, scheme: scheme),
+            if (mode == _modes.first && _shotsDir.isEmpty)
+              ...tapTargetViolations(
+                tester,
+                padSize == null
+                    ? scene.name
+                    : '${scene.name}-${padSize.width.round()}',
+              ),
             for (final red in redTexts(tester, scheme))
               if (!_redAllowed.hasMatch(red) &&
                   red != _emergencyCount[scene.name])

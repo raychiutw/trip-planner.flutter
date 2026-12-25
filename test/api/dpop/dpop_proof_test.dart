@@ -177,10 +177,10 @@ void main() {
         method: 'GET',
         url: Uri.parse('https://api.example/x'),
       );
+      final after = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
       final iat = _jsonPart(jwt, 1)['iat'] as int;
-      expect(iat, greaterThanOrEqualTo(before));
-      expect(iat, lessThanOrEqualTo(before + 5));
+      expect(iat, inInclusiveRange(before, after));
     });
 
     test('沒有 accessToken 就不帶 ath', () async {

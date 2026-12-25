@@ -4,6 +4,8 @@ import 'package:tripline/features/bot/connect/bot_final_step.dart';
 import 'package:tripline/theme/app_theme.dart';
 
 void main() {
+  final light = AppTheme.light();
+
   Future<void> pumpView(
     WidgetTester tester, {
     required String token,
@@ -14,7 +16,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        theme: theme ?? AppTheme.light(),
+        theme: theme ?? light,
         home: Scaffold(
           body: BotFinalStepView(
             url: 'https://tripline.example/mcp',

@@ -1080,7 +1080,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pumpAndSettle();
-    expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
+    expect(find.text('停留點沒有存到，輸入的內容還在。可以再試一次。'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('entry-edit-submit')));
     await tester.pumpAndSettle();

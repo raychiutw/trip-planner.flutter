@@ -16,6 +16,21 @@ DioException _offline(String path) => DioException(
   type: DioExceptionType.connectionError,
 );
 
+/// 等離線佇列清空才完成；靠 [CacheStore.changes] 通知，不輪詢、不猜要等多久。
+Future<void> _queueDrained(CacheStore cache) async {
+  final drained = Completer<void>();
+  Future<void> check() async {
+    if ((await cache.readQueue()).isEmpty && !drained.isCompleted) {
+      drained.complete();
+    }
+  }
+
+  final changes = cache.changes.listen((_) => unawaited(check()));
+  await check();
+  await drained.future;
+  await changes.cancel();
+}
+
 class _BlockingSuccessAdapter implements HttpClientAdapter {
   final firstRequestStarted = Completer<void>();
   final releaseFirstRequest = Completer<void>();
@@ -521,21 +536,13 @@ void main() {
         'description': '第二版較新備註',
       }),
     );
-    for (var attempt = 0; attempt < 20; attempt++) {
-      if (blockingAdapter.firstRequestStarted.isCompleted) break;
-      await Future<void>.delayed(const Duration(milliseconds: 1));
-    }
-
-    expect(
-      blockingAdapter.firstRequestStarted.isCompleted,
-      isTrue,
+    await expectLater(
+      blockingAdapter.firstRequestStarted.future,
+      completes,
       reason: '使用者在線上再次儲存時，不應讓既有 queue 等到下次 resume 才同步',
     );
     blockingAdapter.releaseFirstRequest.complete();
-    for (var attempt = 0; attempt < 20; attempt++) {
-      if ((await cache.readQueue()).isEmpty) break;
-      await Future<void>.delayed(const Duration(milliseconds: 1));
-    }
+    await _queueDrained(cache);
     expect(await cache.readQueue(), isEmpty);
     expect(blockingAdapter.requests, hasLength(2));
   });

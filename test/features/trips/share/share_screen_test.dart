@@ -597,16 +597,6 @@ void main() {
           const ShareLink(id: 10, token: 'tok4', url: '/s/tok4', label: 'x'),
     );
 
-    final selected = DateTime.now();
-    final expected = DateTime(
-      selected.year,
-      selected.month,
-      selected.day,
-      23,
-      59,
-      59,
-    ).millisecondsSinceEpoch;
-
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
     await openForm(tester);
@@ -618,13 +608,12 @@ void main() {
       find.byKey(const ValueKey('share-custom-expiry-date')),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(CalendarDatePicker), findsOneWidget);
+    final calendar = find.byType(CalendarDatePicker);
+    expect(calendar, findsOneWidget);
+    final selected = tester.widget<CalendarDatePicker>(calendar).currentDate;
     await tapRow(
       tester,
-      find.descendant(
-        of: find.byType(CalendarDatePicker),
-        matching: find.text('${selected.day}'),
-      ),
+      find.descendant(of: calendar, matching: find.text('${selected.day}')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('share-create')));
@@ -641,7 +630,17 @@ void main() {
               ),
             ).captured.single
             as int;
-    expect(expiresAt, expected);
+    expect(
+      expiresAt,
+      DateTime(
+        selected.year,
+        selected.month,
+        selected.day,
+        23,
+        59,
+        59,
+      ).millisecondsSinceEpoch,
+    );
   });
 
   testWidgets('選單的撤銷與刪除都以 action sheet 確認', (tester) async {
