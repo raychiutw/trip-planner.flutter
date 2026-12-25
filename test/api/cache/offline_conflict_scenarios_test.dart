@@ -333,6 +333,21 @@ void main() {
         });
       }
 
+      test('快取已清空時離線改一欄，旅伴改別欄：畫面看過原本的內容，不用問', () async {
+        final screen = (await sim.look())!;
+        await sim.store.evictByPrefix('GET ');
+
+        await sim.whileOffline(
+          () => sim.subject.patch(sim.engine, screen, {g: 'B'}),
+        );
+        sim.partner({f: 'C'});
+        await sim.engine.flushQueue();
+
+        expect(await sim.conflicts(), isEmpty);
+        expect(sim.row, containsPair(f, 'C'));
+        expect(sim.row, containsPair(g, 'B'));
+      });
+
       test('背景同步進行中選擇：等那一輪連同新衝突都處理完才回來', () async {
         final old = await conflictOver('A', 'C');
         await sim.look();
