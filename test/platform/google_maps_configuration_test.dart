@@ -59,7 +59,7 @@ void main() {
       contains('UIAccessibility.reduceTransparencyStatusDidChangeNotification'),
     );
     expect(appDelegate, contains('NotificationCenter.default.addObserver'));
-    expect(appDelegate, contains('guard\n      let registrar ='));
+    expect(appDelegate, contains('guard\n      let accessibilityRegistrar ='));
     expect(appDelegate, contains('else { return }'));
     expect(appDelegate, contains('ReduceTransparencyPlugin.register'));
   });

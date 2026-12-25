@@ -31,7 +31,6 @@ import 'settings/app_lock_row.dart';
 import 'settings/biometric_login_row.dart';
 import 'settings/appearance_screen.dart';
 import 'settings/change_password_screen.dart';
-import 'settings/notifications_screen.dart';
 import 'settings/profile_edit_screen.dart';
 import 'settings/theme_mode_controller.dart';
 
@@ -442,12 +441,6 @@ class _SettingsGroup extends ConsumerWidget {
               title: '外觀',
               value: themeModeLabel(themeMode),
               onTap: () => open(const AppearanceScreen()),
-            ),
-            TpSettingsRow(
-              key: const ValueKey('settings-notifications'),
-              leading: const Icon(CupertinoIcons.bell),
-              title: '通知',
-              onTap: () => open(const NotificationsScreen()),
             ),
           ],
         ),

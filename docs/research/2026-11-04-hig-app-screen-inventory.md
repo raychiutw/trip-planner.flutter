@@ -66,7 +66,6 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | 新增開發者 App | 已有場景 | `account-developer-app-new` |
 | 外觀 | 已有場景 | `account-settings-appearance` `ax-account-appearance-2x` |
 | 個人資料 | 已有場景 | `account-settings-profile` |
-| 通知 | 已有場景 | `account-settings-notifications` `ax-account-notifications-2x` |
 | 變更密碼 | 已有場景 | `account-change-password` |
 
 ### 啟動時的全螢幕狀態
@@ -82,7 +81,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | helper | 呼叫畫面 | 狀態 | 場景 |
 |---|---|---|---|
 | `showAppTaskSheet` | 編輯行程、編輯停留點、移動與複製停留點、換景點、交通方式、筆記編輯、記支出、記還款、幣別與匯率、同步衝突、收藏篩選、自訂地區、加入行程、分享連結、分帳成員；新增行程走同一種視窗（`AppTaskSheetPage`） | 已有場景 | `trip-create` `create-trip-date-picker` `trip-edit` `entry-edit-sheet` `entry-edit-sheet-remote-conflict`（停留點遠端衝突狀態） `entry-swap` `travel-edit-sheet` `travel-edit-manual` `travel-edit-other` `travel-edit-discard-menu` `travel-edit-failed` `ax-travel-edit-2x` `note-edit-sheet` `note-edit-date-picker` `note-edit-time-picker` `note-edit-lodgings` `note-edit-reservations` `note-edit-pretrip` `note-edit-emergency` `note-edit-discard-menu` `note-edit-failed` `ax-note-edit-2x` `expense-add` `expense-repayment-add` `expense-rates` `expense-member-edit` `favorites-filter-sheet` `explore-custom-region-sheet` `share-edit-sheet` `sync-conflict-sheet` `sync-conflict-sheet-many` `sync-conflict-expense` |
-| `showAppConfirm` | 帳號、通知設定、停留點異動、編輯行程的公開 | 部分 | `trip-edit-publish-confirm`；帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」三處仍無場景 |
+| `showAppConfirm` | 帳號、停留點異動、編輯行程的公開 | 部分 | `trip-edit-publish-confirm`；帳號「需要重新驗證才能刪除」、停留點備選「設為正選？」兩處仍無場景 |
 | `showAppDestructiveConfirm` | 登出、收藏、筆記、行程、停留點、開發者 App、我的 Bot、登入裝置 | 部分 | `account-logout-confirm` `bot-revoke-confirm` `trip-delete-confirm` `share-revoke-confirm` `collab-remove-member-confirm` `timeline-delete-entry-confirm` `account-session-revoke-confirm` `account-sessions-revoke-others-confirm` `developer-app-delete-confirm` `trip-edit-delete-day-confirm`（編輯行程的刪除行程日；選單觸發的是 action sheet；詳情頁與編輯頁上的直接按鈕走 alert；停留點、筆記、交通的『保留你的版本？』覆寫確認已由 #559／#561 補 `entry-edit-overwrite-confirm` `note-edit-overwrite-confirm` `travel-edit-overwrite-confirm`） `favorites-remove-confirm`（收藏移除，direct 來源，確認走 alert）`trip-edit-finish-blocked-confirm`（編輯行程「有變更尚未送出」的完成攔截框，重試／放棄）（仍無場景：收藏多選按下移除後的確認；多選畫面是 `favorites-selecting`）|
 | `showAppDiscardConfirm` | 選擇視窗、未儲存變更的離開保護、時間軸就地編輯 | 部分 | 這個確認仍無場景 |
 | `showAppAlert` | 加入行程、帳號 | 已有場景（兩處呼叫端都有） | `account-delete-preview-failed` `add-to-trip-time-conflict-alert`（帳號與加入行程時段衝突） |

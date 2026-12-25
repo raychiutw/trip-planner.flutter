@@ -7,7 +7,6 @@ import 'account_screen.dart';
 import 'account_sessions_screen.dart';
 import 'developer_apps_screen.dart';
 import 'settings/appearance_screen.dart';
-import 'settings/notifications_screen.dart';
 import 'settings/profile_edit_screen.dart';
 
 /// 開啟帳號 Navigation Stack sheet，可停在根頁或舊版深連結指定的子頁。
@@ -51,7 +50,6 @@ class _AccountSheetContentState extends State<_AccountSheetContent> {
   List<Widget> _pagesFor(String? page) => switch (page) {
     'appearance' => const [AppearanceScreen()],
     'profile' => const [ProfileEditScreen()],
-    'notifications' => const [NotificationsScreen()],
     'sessions' => const [AccountSessionsScreen()],
     'developer-apps' => const [DeveloperAppsScreen()],
     'developer-apps/new' => const [

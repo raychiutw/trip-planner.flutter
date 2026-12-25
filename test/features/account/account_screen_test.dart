@@ -757,10 +757,6 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('settings-notifications')),
-      findsOneWidget,
-    );
-    expect(
       find.byKey(const ValueKey('settings-privacy-policy')),
       findsOneWidget,
     );
@@ -768,13 +764,16 @@ void main() {
       find.byKey(const ValueKey('settings-delete-account')),
       findsOneWidget,
     );
-    expect(find.text('通知'), findsOneWidget);
+    expect(find.text('通知'), findsNothing);
 
     expect(find.byType(TpSettingsGroup), findsNWidgets(4));
-    final notificationsTile = tester.widget<TpSettingsRow>(
-      find.byKey(const ValueKey('settings-notifications')),
+    expect(
+      find.descendant(
+        of: find.widgetWithText(TpSettingsGroup, '偏好'),
+        matching: find.byType(TpSettingsRow),
+      ),
+      findsOneWidget,
     );
-    expect(notificationsTile.onTap, isNotNull);
 
     await tester.tap(appearance);
     await tester.pumpAndSettle();

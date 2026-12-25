@@ -41,7 +41,7 @@ App 135 個場景、web 50 個場景（36 個頁面加 14 個彈出層）都逐�
 - 重新產生與刪除分享連結（同一支 `confirmAndRunIrreversibleAction`，只拍了撤銷）；`confirmAndDelete` 已三處都有場景。
 - `showAppDestructiveConfirm`：收藏多選批次移除（編輯行程「有變更尚未送出」攔截框已有 `trip-edit-finish-blocked-confirm`）。
   - 另注意：#557 原稱的「編輯行程放棄確認」，實際取證的 `trip-edit-delete-day-confirm` 是**刪除行程日**確認，不是放棄變更；該攔截確認後來由 `trip-edit-finish-blocked-confirm` 補上場景。
-- `showAppConfirm`：聊天「無法使用語音輸入」、帳號「需要重新驗證才能刪除」、通知設定「允許通知」、停留點備選「設為正選？」。
+- `showAppConfirm`：聊天「無法使用語音輸入」、帳號「需要重新驗證才能刪除」、停留點備選「設為正選？」。
 - `showAppDatePicker` 在編輯行程與分享；`showAppNotice` 在其餘畫面。
 
 **補場景的歷史**（#531 的 23 個；#558～#561 的 8 個見上與逐張檢查報告）：新發現 A16～A19 來自 #531 各輪；#558～#561 新發現 A20～A24（已選項只靠填色、時段衝突說明折行、覆寫確認三處用字不一致、遠端衝突欄位無提示、交通確認孤字）。
