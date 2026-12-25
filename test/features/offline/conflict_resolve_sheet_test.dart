@@ -17,6 +17,7 @@ import 'package:tripline/features/expense/expense_providers.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/split_core.dart';
 import 'package:tripline/features/offline/conflict_resolve_sheet.dart';
+import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/theme/app_theme.dart';
@@ -126,6 +127,46 @@ void main() {
 
     expect(await cache.readConflicts(), isEmpty);
     expect(reads, 2);
+  });
+
+  testWidgets('衝突清單讀取失敗：說明並可重試，不說沒有衝突', (tester) async {
+    final cache = InMemoryCacheStore();
+    await cache.appendConflict(_conflict());
+    var fails = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          cacheStoreProvider.overrideWithValue(cache),
+          apiClientProvider.overrideWithValue(ApiClient(cacheStore: cache)),
+          tripDaysProvider.overrideWith((ref, id) => Stream.value(const [])),
+          syncConflictRecordsProvider.overrideWith(
+            (ref) => fails
+                ? Stream.error(StateError('讀不到'))
+                : Stream.value([_conflict()]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Consumer(
+            builder: (context, ref, _) => Scaffold(
+              body: FilledButton(
+                onPressed: () => showConflictResolveSheet(context, ref),
+                child: const Text('開啟'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('開啟'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('conflict-empty')), findsNothing);
+
+    fails = false;
+    await tester.tap(find.text('重試'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('conflict-card-c1')), findsOneWidget);
   });
 
   testWidgets('再點一次取消選擇；沒選任何一筆時關閉，衝突留著', (tester) async {

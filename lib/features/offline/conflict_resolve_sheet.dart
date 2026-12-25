@@ -10,6 +10,7 @@ import '../../api/cache/cache_store.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_form_page.dart';
+import '../../app/app_loading_skeleton.dart';
 import '../../theme/tokens.dart';
 import '../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
 import '../../ui/tp_form.dart';
@@ -172,7 +173,8 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final secondary = theme.colorScheme.onSurfaceVariant;
-    final conflicts = ref.watch(syncConflictRecordsProvider).value ?? const [];
+    final records = ref.watch(syncConflictRecordsProvider);
+    final conflicts = records.value ?? const <ConflictRecord>[];
     final currencies = ref.watch(expenseCurrenciesProvider);
     ConflictView viewOf(ConflictRecord c) {
       if (ledgerConflictTripId(c) case final tripId?) {
@@ -215,44 +217,61 @@ class _ConflictResolveFormState extends ConsumerState<_ConflictResolveForm> {
             padding: EdgeInsets.only(bottom: TpSpacing.s4),
             child: TpInlineBanner(message: '內容剛有更新，請重新選擇。'),
           ),
-        if (conflicts.isEmpty)
-          const TpStateView(
-            key: ValueKey('conflict-empty'),
-            kind: TpStateKind.empty,
-            title: '沒有待處理的衝突',
-            message: '所有變更都已同步。',
-          )
-        else ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              TpSpacing.s4,
-              0,
-              TpSpacing.s4,
-              TpSpacing.s4,
+        ...records.when(
+          skipError: true,
+          loading: () => const [
+            SizedBox(height: 240, child: AppListLoadingSkeleton(itemCount: 2)),
+          ],
+          error: (_, _) => [
+            TpStateView(
+              kind: TpStateKind.error,
+              title: '衝突載入失敗',
+              message: '請稍後再試。',
+              actionLabel: '重試',
+              onAction: () => ref.invalidate(syncConflictRecordsProvider),
             ),
-            child: Text(
-              '這些變更和雲端版本不同，請逐筆選要保留哪一邊。還沒選的會留到下次。',
-              style: theme.textTheme.bodyMedium?.copyWith(color: secondary),
-            ),
-          ),
-          for (final conflict in conflicts)
-            _ConflictSection(
-              key: ValueKey('conflict-card-${conflict.id}'),
-              conflict: conflict,
-              view: viewOf(conflict),
-              choice: current[conflict.id],
-              onChoose: (choice) => _choose(conflict, choice),
-              onFix: (view) => unawaited(_fix(conflict, view)),
-            ),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              '已選 $picked / ${conflicts.length} 筆',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(color: secondary),
-            ),
-          ),
-        ],
+          ],
+          data: (conflicts) => [
+            if (conflicts.isEmpty)
+              const TpStateView(
+                key: ValueKey('conflict-empty'),
+                kind: TpStateKind.empty,
+                title: '沒有待處理的衝突',
+                message: '所有變更都已同步。',
+              )
+            else ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  TpSpacing.s4,
+                  0,
+                  TpSpacing.s4,
+                  TpSpacing.s4,
+                ),
+                child: Text(
+                  '這些變更和雲端版本不同，請逐筆選要保留哪一邊。還沒選的會留到下次。',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: secondary),
+                ),
+              ),
+              for (final conflict in conflicts)
+                _ConflictSection(
+                  key: ValueKey('conflict-card-${conflict.id}'),
+                  conflict: conflict,
+                  view: viewOf(conflict),
+                  choice: current[conflict.id],
+                  onChoose: (choice) => _choose(conflict, choice),
+                  onFix: (view) => unawaited(_fix(conflict, view)),
+                ),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  '已選 $picked / ${conflicts.length} 筆',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }
