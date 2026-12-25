@@ -275,14 +275,14 @@ void main() {
       await _pick(tester, 'start', 10, 15);
       await _tap(tester, _done);
 
-      expect(find.text('儲存失敗，請稍後再試'), findsOneWidget);
+      expect(find.text('時間沒有存到，輸入的內容還在。可以再試一次。'), findsOneWidget);
       expect(find.text('10:15'), findsOneWidget);
       expect(find.text('重試'), findsOneWidget);
 
       _stubTime(repo, (_) async => null);
       await _tap(tester, _done);
       expect(_editor, findsNothing);
-      expect(find.text('儲存失敗，請稍後再試'), findsNothing);
+      expect(find.text('時間沒有存到，輸入的內容還在。可以再試一次。'), findsNothing);
     });
 
     testWidgets('失敗後放棄修改：回到原本的時間，不再送出', (tester) async {
@@ -655,7 +655,7 @@ void main() {
       await _tap(tester, _time);
       await _pick(tester, 'start', 10, 15);
       await leave(tester);
-      expect(find.text('「首里城」的時間沒有存到。儲存失敗，請稍後再試'), findsOneWidget);
+      expect(find.text('「首里城」的時間沒有存到，輸入的內容還在。可以再試一次。'), findsOneWidget);
 
       await back(tester);
       expect(_editor, findsOneWidget);
@@ -691,7 +691,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       save.completeError(const ApiError(status: 500, code: 'X', message: 'x'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('「首里城」的時間沒有存到。'), findsOneWidget);
+      expect(find.textContaining('「首里城」的時間沒有存到，輸入的內容還在。'), findsOneWidget);
       await back(tester);
       expect(find.text('10:15'), findsOneWidget);
     });
@@ -713,7 +713,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(_noteField, '離線寫的');
       await leave(tester);
-      expect(find.text('「首里城」的備註沒有存到。目前無法連線，請檢查網路後再試'), findsOneWidget);
+      expect(
+        find.text('「首里城」的備註沒有存到，輸入的內容還在。目前無法連線，請檢查網路後再試。'),
+        findsOneWidget,
+      );
 
       await back(tester);
       expect(find.widgetWithText(TextField, '離線寫的'), findsOneWidget);
@@ -756,7 +759,7 @@ void main() {
       await _tap(tester, _time);
       await _pick(tester, 'start', 15, 0);
       await leave(tester);
-      expect(find.text('「首里城」的時間沒有存到。結束時間需晚於開始時間'), findsOneWidget);
+      expect(find.text('「首里城」的時間沒有存到，輸入的內容還在。結束時間需晚於開始時間'), findsOneWidget);
       await back(tester);
       expect(find.text('15:00'), findsOneWidget);
       verifyNever(
@@ -769,6 +772,20 @@ void main() {
           endTime: any(named: 'endTime'),
         ),
       );
+    });
+
+    testWidgets('沒有編輯權限：只說明，不說內容還在', (tester) async {
+      final repo = _repo();
+      _stubTime(
+        repo,
+        (_) async => throw const ApiError(status: 403, code: 'X', message: 'x'),
+      );
+      await _pump(tester, repo, server: _days);
+      await _tap(tester, _time);
+      await _pick(tester, 'start', 10, 15);
+      await leave(tester);
+      expect(find.text('「首里城」的時間沒有存到。你沒有編輯這趟行程的權限。'), findsOneWidget);
+      expect(find.text('回去處理'), findsNothing);
     });
 
     testWidgets('停留點已被刪除：只說明，不留下回不去的按鈕', (tester) async {

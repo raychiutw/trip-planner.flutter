@@ -64,6 +64,8 @@ class EntryEditSheet extends ConsumerStatefulWidget {
 }
 
 class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
+  static const _saveFailed = '停留點沒有存到，輸入的內容還在。可以再試一次。';
+
   late final TextEditingController _desc;
   TimeOfDay? _start;
   TimeOfDay? _end;
@@ -335,14 +337,14 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
       }
       setState(() {
         _submitting = false;
-        _saveError = '儲存失敗，請稍後再試';
+        _saveError = _saveFailed;
       });
       return false;
     } on Exception {
       if (!mounted) return false;
       setState(() {
         _submitting = false;
-        _saveError = '儲存失敗，請稍後再試';
+        _saveError = _saveFailed;
       });
       return false;
     }
