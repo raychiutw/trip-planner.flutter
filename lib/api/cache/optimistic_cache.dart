@@ -115,7 +115,7 @@ class OptimisticCache {
       createdAt: stamp.at.toIso8601String(),
       base: base,
       entered: rebase == null
-          ? null
+          ? const {}
           : {
               for (final f in dirtyFields(base, rebase.ours(op.args)))
                 f: entered,

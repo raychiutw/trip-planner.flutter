@@ -85,8 +85,11 @@ class OfflineSyncEngine {
       _queue.locked((queue) => _cache.read(queue, key));
 
   /// 將網路 fresh 與仍在佇列中的 patch 合成同一份畫面及快取資料。
-  Future<Object?> reconcileFresh(String key, Object? fresh) =>
-      _queue.locked((queue) => _cache.reconcile(queue, key, fresh));
+  Future<Object?> reconcileFresh(
+    String key,
+    Object? fresh, {
+    int? generation,
+  }) => _queue.locked((queue) => _cache.reconcile(queue, key, fresh));
 
   /// 寫入:線上直送(成功即依失效表 evict);離線且帶 [optimistic] → 入持久化佇列
   /// + 對 op.cacheKey 套樂觀 patch + 回 null(樂觀成功)。非離線錯誤往上拋。
@@ -189,9 +192,12 @@ class OfflineSyncEngine {
     await _queue.flush(() async {
       refetchCache.clear();
       for (final queued in await _store.readQueue()) {
-        final m = (await _store.readQueue())
-            .where((q) => q.id == queued.id)
-            .firstOrNull;
+        final m = await _queue.locked((queue) async {
+          final now = (await queue.mutations())
+              .where((q) => q.id == queued.id)
+              .firstOrNull;
+          return now == null ? null : _unsaved.withKnownVersion(queue, now);
+        });
         if (m == null) continue;
         final delivery = await _deliver(m, refetchCache);
         if (delivery == Delivery.retryLater) break;

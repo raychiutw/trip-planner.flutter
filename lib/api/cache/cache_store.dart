@@ -44,7 +44,8 @@ class QueuedMutation {
   /// rebase 三方比對用:離線寫入當下受影響欄位的原始值,缺漏舊資料降級為 null。
   final Map<String, dynamic>? base;
 
-  /// 各欄位的輸入時間（微秒）；舊資料沒有。
+  /// 各欄位的輸入時間（微秒），沒有可比對的欄位時是空的；0.55.4 以前排入的是 null，
+  /// 它帶的版本可能是猜的。
   final Map<String, int>? entered;
 
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。

@@ -9,6 +9,82 @@ import 'package:tripline/models/expense_ledger.dart';
 import 'sync_simulation.dart';
 
 void main() {
+  group('從 0.55.4 升級：佇列裡的版本是猜的，已有同一筆的衝突', () {
+    late SyncSimulation sim;
+    late Row old;
+
+    setUp(() async {
+      sim = SyncSimulation(const ExpenseSubject());
+      old = {...sim.subject.original}..remove('id');
+      await sim.store.appendConflict(
+        ConflictRecord.fromMap({
+          'id': '1',
+          'type': 'expense.patch',
+          'path': sim.subject.path,
+          'body': {'title': '我1', 'expectedVersion': 1},
+          'args': {
+            'id': 'e1',
+            'body': {'title': '我1'},
+            'expectedVersion': 1,
+          },
+          'cacheKey': sim.subject.cacheKey,
+          'ours': {'title': '我1'},
+          'theirs': {'title': '旅伴'},
+          'newVersion': 2,
+          'conflictFields': ['title'],
+          'createdAt': '2026-12-01T00:00:00.000',
+          'base': old,
+        }),
+      );
+      sim.partner({'title': '旅伴'});
+    });
+
+    test('修改：重新比對後先問，不直接蓋掉旅伴', () async {
+      await sim.store.appendMutation(
+        QueuedMutation.fromMap({
+          'id': '2',
+          'method': 'PATCH',
+          'path': sim.subject.path,
+          'body': {'title': '我2', 'expectedVersion': 2},
+          'type': 'expense.patch',
+          'cacheKey': sim.subject.cacheKey,
+          'args': {
+            'id': 'e1',
+            'body': {'title': '我2'},
+            'expectedVersion': 2,
+          },
+          'createdAt': '2026-12-02T00:00:00.000',
+          'base': {...old, 'title': '我1', 'version': 2},
+        }),
+      );
+      await sim.engine.flushQueue();
+
+      expect(sim.row!['title'], '旅伴');
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.ours['title'], '我2');
+      expect(conflict.theirs['title'], '旅伴');
+    });
+
+    test('刪除：先問，不直接刪掉旅伴改過的', () async {
+      await sim.store.appendMutation(
+        QueuedMutation.fromMap({
+          'id': '2',
+          'method': 'DELETE',
+          'path': sim.subject.path,
+          'query': {'expectedVersion': 2},
+          'type': 'expense.delete',
+          'cacheKey': sim.subject.cacheKey,
+          'args': {'id': 'e1', 'expectedVersion': 2},
+          'createdAt': '2026-12-02T00:00:00.000',
+        }),
+      );
+      await sim.engine.flushQueue();
+
+      expect(sim.row, isNotNull);
+      expect((await sim.conflicts()).single.kind, ConflictKind.deleteStale);
+    });
+  });
+
   for (final subject in subjects) {
     group(subject.name, () {
       final [f, g, h] = subject.fields;
@@ -332,6 +408,54 @@ void main() {
           expect(left.ours, containsPair(f, 'A'));
         });
       }
+
+      test('快取已清空時連續連線存兩次別的欄位：被拒絕的欄位還留著', () async {
+        await sim.whileOffline(() => sim.edit({g: '被拒絕的'}));
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH') throw failure(400, 'DATA_VALIDATION');
+        };
+        await sim.engine.flushQueue();
+        sim.beforeRequest = null;
+
+        final seen = (await sim.look())!;
+        final first = await subject.patch(sim.engine, seen, {f: '一'}) as Map;
+        await subject.patch(
+          sim.engine,
+          {...seen, f: '一', 'version': first['version']},
+          {h: '二'},
+        );
+
+        expect((await sim.conflicts()).single.ours, containsPair(g, '被拒絕的'));
+      });
+
+      test('表單開著時連存兩次，再選「對方的」：只問旅伴改過的，備註用後來輸入的', () async {
+        final form = (await sim.look())!;
+        await sim.whileOffline(
+          () => subject.patch(sim.engine, form, {f: '我的', g: '舊的'}),
+        );
+        sim.partner({f: '旅伴'});
+        await sim.engine.flushQueue();
+
+        await sim.whileOffline(() async {
+          await subject.patch(sim.engine, form, {g: '新的'});
+          await sim.store.writeResponse(
+            subject.cacheKey,
+            subject.snapshot({...form, g: '新的'}),
+          );
+          await sim.engine.resolveConflictMergeTheirs(
+            (await sim.conflicts()).single,
+          );
+          await subject.patch(sim.engine, form, {f: '再改'});
+        });
+        sim.partner({f: '旅伴又改'});
+        await sim.engine.flushQueue();
+
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.conflictFields, [f]);
+        await sim.engine.resolveConflictKeepOurs(conflict);
+        expect(sim.row, containsPair(f, '再改'));
+        expect(sim.row, containsPair(g, '新的'));
+      });
 
       test('快取已清空時離線改一欄，旅伴改別欄：畫面看過原本的內容，不用問', () async {
         final screen = (await sim.look())!;

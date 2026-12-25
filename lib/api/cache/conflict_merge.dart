@@ -173,7 +173,12 @@ class FieldEdit {
   /// 前一筆 [rejected] 沒存進去時，把底還原成它之前的內容；沒有變動時回傳 null。
   FieldEdit? afterRejected(FieldEdit rejected) {
     final before = rejected.base;
-    final unsaved = baseFromOwnEdits.where(rejected.ours.containsKey).toSet();
+    final unsaved = {
+      for (final f in baseFromOwnEdits)
+        if (rejected.ours.containsKey(f) &&
+            sameValue(rejected.ours[f], base?[f]))
+          f,
+    };
     if (before == null || base == null || unsaved.isEmpty) return null;
     return copyWith(
       base: {...base!, for (final f in unsaved) f: before[f]},
@@ -181,6 +186,17 @@ class FieldEdit {
         unsaved.difference(rejected.baseFromOwnEdits),
       ),
     ).changedOnly();
+  }
+
+  bool _enteredBefore(
+    FieldEdit other,
+    String field, {
+    required bool listedBefore,
+  }) {
+    final at = entered[field];
+    if (at == null) return false;
+    final later = other.latest;
+    return at < later || at == later && listedBefore;
   }
 
   Map<String, dynamic> _wireFields() => {
@@ -215,21 +231,28 @@ class FieldEdit {
   }
 }
 
-/// 同一筆資料依排入順序的修改，並標出哪些底是自己前一筆的值。
-List<FieldEdit> queuedEdits(
-  Iterable<QueuedMutation> mutations,
-  OfflineRebaseSpec rebase,
-) {
-  final pending = <String, dynamic>{};
-  final edits = <FieldEdit>[];
-  for (final m in mutations) {
-    final edit = FieldEdit.of(m, rebase);
-    final base = m.base ?? const <String, dynamic>{};
-    final own = pending.keys.toSet().difference(dirtyFields(base, pending));
-    edits.add(edit.copyWith(baseFromOwnEdits: own));
-    pending.addAll(edit.ours);
-  }
-  return edits;
+/// 標出 [edits] 裡哪些底其實是自己先前輸入的值；以輸入時間為準，與排列順序無關。
+List<FieldEdit> markOwnBases(Iterable<FieldEdit> edits) {
+  final all = edits.toList();
+  return [
+    for (final (i, edit) in all.indexed)
+      edit.copyWith(
+        baseFromOwnEdits: {
+          for (final f in edit.base?.keys ?? const <String>[])
+            if (all.indexed.any(
+              (other) =>
+                  other.$1 != i &&
+                  other.$2._enteredBefore(
+                    edit,
+                    f,
+                    listedBefore: other.$1 < i,
+                  ) &&
+                  sameValue(other.$2.ours[f], edit.base![f]),
+            ))
+              f,
+        },
+      ),
+  ];
 }
 
 /// 多次修改合成一次，每欄以最晚輸入的為準。

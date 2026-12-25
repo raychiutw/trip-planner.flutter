@@ -21,6 +21,24 @@ class UnsavedEdits {
   final OfflineOpRegistry _registry;
   final SavedEdits _saved;
 
+  /// 送出前的 [m]：0.55.4 以前排入的版本可能是猜的，同一筆還有衝突時改帶衝突當時看到的
+  /// 版本，讓伺服器擋下來重新比對。
+  Future<QueuedMutation> withKnownVersion(
+    LockedQueue queue,
+    QueuedMutation m,
+  ) async {
+    final guessed = m.expectedVersion;
+    if (m.entered != null || guessed == null) return m;
+    final seen = [
+      for (final c in await queue.conflictsAt(m.path))
+        if (c.kind == ConflictKind.stale) ?c.toMutation().expectedVersion,
+    ];
+    if (seen.isEmpty || seen.reduce(min) >= guessed) return m;
+    final known = m.withExpectedVersion(seen.reduce(min));
+    await queue.replace(known);
+    return known;
+  }
+
   /// [m] 沒存進去時，後面同一筆不能帶比它更新的版本，否則會蓋掉沒看過的內容。
   Future<void> holdVersion(LockedQueue queue, QueuedMutation m) async {
     final seen = m.expectedVersion;
@@ -46,7 +64,7 @@ class UnsavedEdits {
     final version = (picked.remove('version') as num?)?.toInt();
     final edit = FieldEdit.of(m, rebase);
     final same = edit.without(edit.unsent(picked)).ours.keys;
-    final editedAgain = queuedEdits(
+    final editedAgain = _ownEdits(
       await _editsFrom(queue, m),
       rebase,
     ).skip(1).any((e) => same.any(e.ours.containsKey));
@@ -75,7 +93,7 @@ class UnsavedEdits {
     final combined = row.combined;
     final conflicts = combinedConflicts(
       combined,
-      queuedEdits(row.edits, rebase),
+      _ownEdits(row.edits, rebase),
       theirs,
       rebase.fieldGroups,
       asked: {
@@ -249,13 +267,18 @@ class UnsavedEdits {
     );
   }
 
+  List<FieldEdit> _ownEdits(
+    Iterable<QueuedMutation> edits,
+    OfflineRebaseSpec rebase,
+  ) => markOwnBases(edits.map((q) => FieldEdit.of(q, rebase)));
+
   FieldEdit _combine(
     List<QueuedMutation> edits,
     List<ConflictRecord> conflicts,
     OfflineRebaseSpec rebase,
   ) => combineEdits([
     ...conflicts.map(FieldEdit.ofConflict),
-    ...queuedEdits(edits, rebase),
+    ..._ownEdits(edits, rebase),
   ]);
 
   Future<bool> _attachToDeletion(LockedQueue queue, _RowEdits row) async {
@@ -368,7 +391,7 @@ class UnsavedEdits {
     OfflineRebaseSpec rebase,
   ) async {
     final edits = await _editsFrom(queue, m);
-    final fields = queuedEdits(edits, rebase);
+    final fields = _ownEdits(edits, rebase);
     for (var i = 1; i < edits.length; i++) {
       final next = fields[i].afterRejected(fields.first);
       if (next == null) continue;
