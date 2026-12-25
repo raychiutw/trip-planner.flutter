@@ -10,6 +10,8 @@
 /// 移除也會紅，逼著清單只減不增。
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,11 +23,7 @@ List<String> tapTargetViolations(WidgetTester tester, String scene) {
   // 官方建議的替代寫法拿不到根節點，所以沿用 pipelineOwner。
   // ignore: deprecated_member_use
   final owner = tester.binding.pipelineOwner.semanticsOwner!;
-  final small = _tapTargetViolations(
-    owner.rootSemanticsNode!,
-    tester.view.devicePixelRatio,
-    tester.view.physicalSize.height,
-  );
+  final small = _tapTargetViolations(tester, owner.rootSemanticsNode!);
   final known = _knownTapTargetViolations[scene] ?? const <String>{};
   final hasDialog = find.byType(TpAlertDialog).evaluate().isNotEmpty;
   return [
@@ -77,65 +75,107 @@ const _scenesWithDialog = {
 };
 
 /// 走語意樹，回傳所有「可點擊但最短邊小於 [_minTapTarget] pt」的元素。
-Set<String> _tapTargetViolations(
-  SemanticsNode root,
-  double devicePixelRatio,
-  double viewportHeight,
-) {
+///
+/// 語意樹的 rect 已被捲動區、浮動標題列與螢幕邊緣裁切，露出一截的元素改量
+/// [_reachableSize]；捲得出來仍不夠大的，不論停在哪裡都算違規。
+Set<String> _tapTargetViolations(WidgetTester tester, SemanticsNode root) {
   final found = <String>{};
-  Rect globalBounds(SemanticsNode node) {
-    var bounds = node.rect;
-    for (SemanticsNode? n = node; n != null; n = n.parent) {
-      final Matrix4? t = n.transform;
-      if (t != null) bounds = MatrixUtils.transformRect(t, bounds);
-    }
-    return bounds;
-  }
-
-  bool clippedByScrollArea(SemanticsNode node, Rect bounds) {
-    for (var n = node.parent; n != null; n = n.parent) {
-      final data = n.getSemanticsData();
-      if (!data.hasAction(SemanticsAction.scrollUp) &&
-          !data.hasAction(SemanticsAction.scrollDown)) {
-        continue;
-      }
-      final area = globalBounds(n);
-      if (bounds.top <= area.top + 0.5 || bounds.bottom >= area.bottom - 0.5) {
-        return true;
-      }
-    }
-    return false;
-  }
+  final devicePixelRatio = tester.view.devicePixelRatio;
+  final screen = tester.view.physicalSize / devicePixelRatio;
+  late final owners = _renderObjects(tester);
 
   void visit(SemanticsNode node) {
     final data = node.getSemanticsData();
     final tappable =
         data.hasAction(SemanticsAction.tap) ||
         data.hasAction(SemanticsAction.longPress);
-    final hidden = data.flagsCollection.isHidden;
-    if (tappable && !hidden && !node.isInvisible) {
-      final bounds = globalBounds(node);
-      final w = bounds.width / devicePixelRatio;
-      final h = bounds.height / devicePixelRatio;
-      // 語意樹的 rect 已被捲動區／螢幕邊緣裁切；貼著視窗上下緣的節點只露出一截，
-      // 量到的是被裁掉的尺寸，不是控制項本身，略過以免誤報。
-      final clippedByViewport =
-          bounds.top <= 0.5 || bounds.bottom >= viewportHeight - 0.5;
-      if (!clippedByViewport &&
-          (w < _minTapTarget || h < _minTapTarget) &&
-          !clippedByScrollArea(node, bounds)) {
+    if (tappable && !data.flagsCollection.isHidden && !node.isInvisible) {
+      var size = _visibleSize(node) / devicePixelRatio;
+      if (_tooSmall(size)) {
+        if (owners[node] case final owner?) {
+          size = _reachableSize(owner, screen);
+        }
+      }
+      if (_tooSmall(size)) {
         final label = data.label.isEmpty
             ? '(無標籤)'
             : data.label.split('\n').first;
-        found.add('$label ${w.round()}x${h.round()}');
+        found.add('$label ${size.width.round()}x${size.height.round()}');
       }
     }
-    node.visitChildren((c) {
-      visit(c);
+    node.visitChildren((child) {
+      visit(child);
       return true;
     });
   }
 
   visit(root);
   return found;
+}
+
+/// 容許換算座標的浮點誤差，不是放寬下限。
+bool _tooSmall(Size size) => size.shortestSide < _minTapTarget - 0.001;
+
+Size _visibleSize(SemanticsNode node) {
+  var rect = node.rect;
+  for (SemanticsNode? n = node; n != null; n = n.parent) {
+    if (n.transform case final transform?) {
+      rect = MatrixUtils.transformRect(transform, rect);
+    }
+  }
+  return rect.size;
+}
+
+Map<SemanticsNode, RenderObject> _renderObjects(WidgetTester tester) {
+  final owners = <SemanticsNode, RenderObject>{};
+  void visit(RenderObject object) {
+    if (object.debugSemantics case final node?) owners[node] = object;
+    object.visitChildren(visit);
+  }
+
+  visit(tester.binding.renderViews.first);
+  return owners;
+}
+
+/// 捲到能看見的地方時的大小：捲動方向上的裁切不算，固定的裁切照算。
+Size _reachableSize(RenderObject target, Size screen) {
+  var rect = target.semanticBounds;
+  var scrollsX = false;
+  var scrollsY = false;
+  void clipTo(Rect clip) {
+    rect = Rect.fromLTRB(
+      scrollsX ? rect.left : math.max(rect.left, clip.left),
+      scrollsY ? rect.top : math.max(rect.top, clip.top),
+      scrollsX ? rect.right : math.min(rect.right, clip.right),
+      scrollsY ? rect.bottom : math.min(rect.bottom, clip.bottom),
+    );
+  }
+
+  var child = target;
+  for (
+    var parent = target.parent;
+    parent != null && parent is! RenderView;
+    parent = parent.parent
+  ) {
+    final transform = Matrix4.identity();
+    parent.applyPaintTransform(child, transform);
+    rect = MatrixUtils.transformRect(transform, rect);
+    if (parent is RenderViewportBase) {
+      scrollsX |= parent.axis == Axis.horizontal;
+      scrollsY |= parent.axis == Axis.vertical;
+    } else if (parent is RenderAbstractViewport &&
+        parent is RenderBox &&
+        child is RenderBox) {
+      final content = child.size;
+      final window = (parent as RenderBox).size;
+      scrollsX |= content.width > window.width;
+      scrollsY |= content.height > window.height;
+    }
+    if (parent.describeApproximatePaintClip(child) case final clip?) {
+      clipTo(clip);
+    }
+    child = parent;
+  }
+  clipTo(Offset.zero & screen);
+  return Size(math.max(0, rect.width), math.max(0, rect.height));
 }
