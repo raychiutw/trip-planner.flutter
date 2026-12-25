@@ -2073,6 +2073,45 @@ void main() {
       expect((days.first as Map)['timeline'] as List, hasLength(1));
     });
 
+    test('deleteEntry 線上刪除成功 → 那筆的舊衝突與待送修改一併移除，別筆的留著', () async {
+      ConflictRecord conflict(int id) => ConflictRecord(
+        id: 'c$id',
+        type: 'entry.update',
+        path: '/trips/okinawa/entries/$id',
+        body: const {'description': '我的'},
+        args: {'entryId': id, 'description': '我的'},
+        cacheKey: daysKey,
+        ours: const {'description': '我的'},
+        theirs: const {'description': '對方的'},
+        newVersion: 2,
+        conflictFields: const ['description'],
+        createdAt: 't',
+      );
+      QueuedMutation mutation(int id) => QueuedMutation(
+        id: 'm$id',
+        method: 'PATCH',
+        path: '/trips/okinawa/entries/$id',
+        body: const {'description': '我的'},
+        type: 'entry.update',
+        cacheKey: daysKey,
+        args: {'entryId': id, 'description': '我的'},
+        createdAt: 't',
+      );
+      for (final id in [77, 78]) {
+        await cache.appendConflict(conflict(id));
+        await cache.appendMutation(mutation(id));
+      }
+      dioAdapter.onDelete(
+        '/trips/okinawa/entries/77',
+        (server) => server.reply(200, {'ok': true}),
+      );
+
+      await repo.deleteEntry(tripId: 'okinawa', entryId: 77);
+
+      expect((await cache.readConflicts()).map((c) => c.id), ['c78']);
+      expect((await cache.readQueue()).map((m) => m.id), ['m78']);
+    });
+
     test('createNote(pretrip)離線 → 入佇列 + patch 對到 pretripNotes 段', () async {
       final notesKey = cacheKeyFor('GET', '/trips/okinawa/notes');
       await cache.writeResponse(notesKey, {

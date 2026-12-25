@@ -206,10 +206,7 @@ class NoteSubject extends Subject {
 
   @override
   Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
-    final body = {
-      for (final f in fields)
-        _wire[f]!: changes.containsKey(f) ? changes[f] : seen[f],
-    };
+    final body = {for (final e in changes.entries) _wire[e.key]!: e.value};
     return engine.sendMutation(
       'PATCH',
       path,
@@ -264,6 +261,7 @@ class SyncSimulation {
   void Function(String method)? beforeRequest;
   void Function(Row changes)? onSave;
   bool Function()? loseResponse;
+  Future<void> Function(String method)? hold;
 
   OfflineSyncEngine openEngine() => engine = OfflineSyncEngine(
     send: send,
@@ -281,6 +279,7 @@ class SyncSimulation {
     Map<String, dynamic>? query,
   }) async {
     if (!online) offline();
+    await hold?.call(method);
     beforeRequest?.call(method);
     if (method == 'GET') {
       return subject.snapshot(row == null ? null : {...row!});

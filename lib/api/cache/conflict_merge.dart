@@ -2,12 +2,13 @@ import 'dart:math';
 
 import 'cache_store.dart';
 import 'offline_op.dart';
-import 'optimistic_patchers.dart' show snakeToCamel;
 import 'rebase_merge.dart';
 
 const _version = 'expectedVersion';
 
+/// 一筆資料的一次離線修改：只含改到的欄位、當時看到的雲端內容與輸入時間。
 class FieldEdit {
+  /// [ours] 只放改到的欄位，[entered] 是各欄位的輸入時間（微秒）。
   const FieldEdit({
     required this.ours,
     required this.base,
@@ -23,7 +24,12 @@ class FieldEdit {
     required String createdAt,
     required Object? body,
   }) {
-    final changed = dirtyFields(base, ours);
+    final changed = {
+      ...dirtyFields(base, ours),
+      if (base != null && entered != null)
+        for (final f in ours.keys)
+          if (!base.containsKey(f) && entered.containsKey(f)) f,
+    };
     final fallback = DateTime.tryParse(createdAt)?.microsecondsSinceEpoch ?? 0;
     return FieldEdit(
       ours: {for (final f in changed) f: ours[f]},
@@ -37,6 +43,7 @@ class FieldEdit {
     );
   }
 
+  /// 由佇列裡的修改取出。
   factory FieldEdit.of(QueuedMutation m, OfflineRebaseSpec rebase) =>
       FieldEdit._changed(
         ours: rebase.ours(m.args),
@@ -46,6 +53,7 @@ class FieldEdit {
         body: m.body,
       );
 
+  /// 由衝突紀錄取出。
   factory FieldEdit.ofConflict(ConflictRecord c) => FieldEdit._changed(
     ours: c.ours,
     base: c.base,
@@ -54,14 +62,25 @@ class FieldEdit {
     body: c.body,
   );
 
+  /// 改到的欄位與新值。
   final Map<String, dynamic> ours;
+
+  /// 修改時看到的內容；null 表示不知道。
   final Map<String, dynamic>? base;
+
+  /// 各欄位的輸入時間（微秒）。
   final Map<String, int> entered;
+
+  /// 欄位在送出內容裡的名稱。
   final Map<String, String> wire;
+
+  /// [base] 裡其實是自己前一筆待送修改的欄位，不算看過雲端內容。
   final Set<String> ownBase;
 
+  /// 最晚的輸入時間。
   int get latest => entered.values.fold(0, max);
 
+  /// 換掉部分內容；沒有輸入時間的欄位記為 0，不會被當成較新的輸入。
   FieldEdit copyWith({
     Map<String, dynamic>? ours,
     Map<String, dynamic>? base,
@@ -77,6 +96,7 @@ class FieldEdit {
     );
   }
 
+  /// 只留 [fields]。
   FieldEdit only(Iterable<String> fields) => copyWith(
     ours: {
       for (final f in fields)
@@ -84,14 +104,18 @@ class FieldEdit {
     },
   );
 
+  /// 去掉 [fields]。
   FieldEdit without(Iterable<String> fields) =>
       only(ours.keys.where((f) => !fields.contains(f)));
 
+  /// 只留和 [base] 不同的欄位。
   FieldEdit changedOnly() => only(dirtyFields(base, ours));
 
+  /// 以雲端內容 [theirs] 為底，只留還需要送出的欄位。
   FieldEdit ontoCloud(Map<String, dynamic> theirs) =>
       only(unsent(theirs)).copyWith(base: theirs);
 
+  /// 衝突的欄位組補成整組，沒改到的用當時看到的值。
   FieldEdit withWholeGroups(
     Iterable<String> conflicts,
     List<Set<String>> groups,
@@ -105,16 +129,24 @@ class FieldEdit {
     },
   );
 
+  /// 和 [theirs] 不同、還需要送出的欄位。
   List<String> unsent(Map<String, dynamic> theirs) =>
       dirtyFields(theirs, ours).toList();
 
+  /// 和 [theirs] 衝突的欄位；不知道 [base] 時，不同就算衝突。
   List<String> conflictsWith(
     Map<String, dynamic> theirs,
     List<Set<String>> groups,
-  ) => base == null
-      ? unsent(theirs)
-      : rebaseMerge(base, ours, theirs, groups: groups);
+  ) {
+    final base = this.base;
+    if (base == null) return unsent(theirs);
+    return {
+      ...rebaseMerge(base, ours, theirs, groups: groups),
+      ...unsent(theirs).where((f) => !base.containsKey(f)),
+    }.toList();
+  }
 
+  /// 去掉已被 [saved] 較新的值取代的欄位；沒有變動時回傳 null。
   FieldEdit? withoutOlder(
     FieldEdit saved, {
     Map<String, dynamic>? seen,
@@ -138,6 +170,7 @@ class FieldEdit {
     );
   }
 
+  /// 前一筆 [rejected] 沒存進去時，把底還原成它之前的內容；沒有變動時回傳 null。
   FieldEdit? afterRejected(FieldEdit rejected) {
     final before = rejected.base;
     final undone = ownBase.where(rejected.ours.containsKey).toSet();
@@ -152,6 +185,7 @@ class FieldEdit {
     for (final e in ours.entries) wire[e.key] ?? e.key: e.value,
   };
 
+  /// 組回可送出的佇列操作，其餘資訊沿用 [like]。
   QueuedMutation toMutation(
     QueuedMutation like,
     OfflineRebaseSpec rebase, {
@@ -179,6 +213,7 @@ class FieldEdit {
   }
 }
 
+/// 同一筆資料依排入順序的修改，並標出哪些底是自己前一筆的值。
 List<FieldEdit> queuedEdits(
   Iterable<QueuedMutation> mutations,
   OfflineRebaseSpec rebase,
@@ -195,23 +230,9 @@ List<FieldEdit> queuedEdits(
   return edits;
 }
 
-FieldEdit _withoutUntouched(FieldEdit edit, List<FieldEdit> others) =>
-    edit.base != null
-    ? edit
-    : edit.without([
-        for (final f in edit.ours.keys)
-          if (others.any(
-            (o) =>
-                (o.base?.containsKey(f) ?? false) &&
-                !o.ownBase.contains(f) &&
-                dirtyFields(o.base, {f: edit.ours[f]}).isEmpty,
-          ))
-            f,
-      ]);
-
+/// 多次修改合成一次，每欄以最晚輸入的為準。
 FieldEdit combineEdits(Iterable<FieldEdit> edits) {
-  final given = edits.toList();
-  final all = [for (final e in given) _withoutUntouched(e, given)];
+  final all = edits.toList();
   final ours = <String, dynamic>{};
   final entered = <String, int>{};
   final base = <String, dynamic>{};
@@ -233,6 +254,7 @@ FieldEdit combineEdits(Iterable<FieldEdit> edits) {
         entered[f] = e.entered[f]!;
       }
       final seen = e.base;
+      if (seen == null && e.ours.containsKey(f)) base.remove(f);
       if (seen == null || !seen.containsKey(f)) continue;
       if (!base.containsKey(f) || !e.ownBase.contains(f)) base[f] = seen[f];
     }
@@ -252,6 +274,7 @@ FieldEdit combineEdits(Iterable<FieldEdit> edits) {
   ).copyWith();
 }
 
+/// 合成後和雲端衝突的欄位；[asked] 是已經問過、還沒選的欄位。
 List<String> combinedConflicts(
   FieldEdit combined,
   Iterable<FieldEdit> edits,

@@ -140,4 +140,8 @@ StreamProvider(`lib/features/offline/offline_sync.dart:25`),舊的記憶體版�
 取代。`entered`、`undone` 都是 payload 裡的選填欄位,資料庫結構不變;舊資料沒有 `entered` 時以
 `createdAt` 排先後。
 
-停留點與筆記的刪除 API 不收 `expectedVersion`,離線刪除送出時仍會直接刪掉旅伴改過的內容。
+連改同一欄時,旅伴剛好改成我第一次輸入的值也要問:最後一次輸入前並沒有看過旅伴的內容。回應遺失時
+雲端那個值其實是自己存的,分不出來,所以也會多問一次。
+
+停留點與筆記的刪除 API 不收 `expectedVersion`。停留點只能連線時刪除;筆記離線刪除送出時仍會直接刪掉
+旅伴改過的內容。連線刪除成功後,那筆的舊衝突與待送修改一併移除。

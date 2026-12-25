@@ -195,6 +195,7 @@ class _Player {
       case 17:
         log.add('重開 App');
         sim.openEngine();
+        await look();
       case 18:
         await resolve();
       default:

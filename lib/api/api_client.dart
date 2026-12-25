@@ -167,15 +167,19 @@ class ApiClient {
   Future<FlushResult> flushQueue() =>
       _offline?.flushQueue() ?? Future.value(FlushResult.empty);
 
+  /// 用離線版本；內容已和 [c] 不同時不套用並回傳 false。
   Future<bool> resolveConflictKeepOurs(ConflictRecord c) =>
       _offline!.resolveConflictKeepOurs(c);
 
+  /// 放棄這次的離線改動；內容已和 [c] 不同時不套用並回傳 false。
   Future<bool> resolveConflictKeepTheirs(ConflictRecord c) =>
       _offline!.resolveConflictKeepTheirs(c);
 
+  /// 衝突的欄位用對方的，其餘照樣送出；內容已和 [c] 不同時不套用並回傳 false。
   Future<bool> resolveConflictMergeTheirs(ConflictRecord c) =>
       _offline!.resolveConflictMergeTheirs(c);
 
+  /// 修正後另外存好了，移除 [c] 裡看過的內容。
   Future<void> resolveConflictFixed(ConflictRecord c) =>
       _offline!.resolveConflictFixed(c);
 
@@ -216,7 +220,17 @@ class ApiClient {
     Object? body,
     Map<String, dynamic>? query,
     bool resend = true,
-  }) => _send('DELETE', path, body: body, query: query, resend: resend);
+  }) async {
+    final result = await _send(
+      'DELETE',
+      path,
+      body: body,
+      query: query,
+      resend: resend,
+    );
+    await _offline?.rowDeleted(path);
+    return result;
+  }
 
   /// SWR 讀取:先 emit 本機快取(stale),再抓網路;fresh 到達後套用尚未 flush 的
   /// 樂觀 patch(維持「快取 = server 真相 + pending patch」不變式)再 emit。

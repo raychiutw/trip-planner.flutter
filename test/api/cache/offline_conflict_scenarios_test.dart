@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
@@ -272,6 +274,91 @@ void main() {
         final left = (await sim.conflicts()).single;
         expect(left.ours, {g: 'B'});
         expect(left.conflictFields, [g]);
+      });
+
+      test('連改同一欄，旅伴剛好改成我第一次輸入的值：還是要問，不無聲蓋掉', () async {
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({f: 'B'});
+        });
+        sim.partner({f: 'A'});
+
+        await sim.engine.flushQueue();
+
+        expect(sim.row![f], 'A');
+        final conflict = (await sim.conflicts()).single;
+        expect(conflict.ours[f], 'B');
+        expect(conflict.theirs[f], 'A');
+        expect(await sim.store.readQueue(), isEmpty);
+      });
+
+      for (final reopened in [false, true]) {
+        final when = reopened ? '重開 App 後' : '';
+        test('$when快取已清空時把衝突的欄位改回最初的值：最後輸入的是最初的值', () async {
+          await sim.whileOffline(() => sim.edit({f: 'A'}));
+          final screen = (await sim.look())!;
+          sim.partner({f: 'C'});
+          await sim.engine.flushQueue();
+          await sim.store.evictByPrefix('GET ');
+          if (reopened) sim.openEngine();
+
+          await sim.whileOffline(
+            () => sim.subject.patch(sim.engine, screen, {f: '${f}0'}),
+          );
+          await sim.engine.flushQueue();
+
+          expect(sim.row![f], 'C');
+          final conflict = (await sim.conflicts()).single;
+          expect(conflict.ours[f], '${f}0');
+          expect(conflict.theirs[f], 'C');
+        });
+
+        test('$when快取已清空時連線存別的欄位：被拒絕的欄位還留著', () async {
+          await sim.whileOffline(() => sim.edit({f: 'A'}));
+          sim.beforeRequest = (method) {
+            if (method == 'PATCH') throw failure(400, 'DATA_VALIDATION');
+          };
+          await sim.engine.flushQueue();
+          sim.beforeRequest = null;
+          final screen = (await sim.look())!;
+          await sim.store.evictByPrefix('GET ');
+          if (reopened) sim.openEngine();
+
+          await sim.subject.patch(sim.engine, screen, {g: 'B'});
+
+          expect(sim.row, containsPair(g, 'B'));
+          final left = (await sim.conflicts()).single;
+          expect(left.kind, ConflictKind.rejected);
+          expect(left.ours, containsPair(f, 'A'));
+        });
+      }
+
+      test('背景同步進行中選擇：等那一輪連同新衝突都處理完才回來', () async {
+        final old = await conflictOver('A', 'C');
+        await sim.look();
+        await sim.whileOffline(() => sim.edit({g: 'B'}));
+        final reached = Completer<void>();
+        final release = Completer<void>();
+        sim.hold = (_) {
+          if (!reached.isCompleted) reached.complete();
+          return release.future;
+        };
+        final background = sim.engine.flushQueue();
+        await reached.future;
+        sim.partner({g: 'D'});
+
+        var returned = false;
+        final resolving = sim.engine
+            .resolveConflictKeepOurs(old)
+            .whenComplete(() => returned = true);
+        await pumpEventQueue();
+        expect(returned, isFalse);
+        release.complete();
+        await resolving;
+
+        expect(await sim.store.readQueue(), isEmpty);
+        expect((await sim.conflicts()).single.conflictFields, contains(g));
+        await background;
       });
 
       test('舊版 App 把後面修改的版本先加一：前一筆沒存成時不會因此蓋掉旅伴的', () async {

@@ -80,11 +80,15 @@ class OfflineSyncEngine {
        _store = store,
        _registry = registry;
 
+  static const _maxShown = 12;
+
   final OfflineSend _send;
   final CacheStore _store;
   final OfflineOpRegistry _registry;
   int _mutationCounter = 0;
   int _lastEntered = 0;
+  Completer<void>? _flushDone;
+  final List<(String, Object?)> _shown = [];
   bool _flushing = false;
   bool _flushAgain = false;
   Future<void>? _queueLockTail;
@@ -103,6 +107,7 @@ class OfflineSyncEngine {
     if (!identical(patched, cached.data)) {
       await _store.writeResponse(key, patched, cachedAt: cached.cachedAt);
     }
+    _remember(key, patched);
     return CacheEntry(data: patched, cachedAt: cached.cachedAt);
   });
 
@@ -111,7 +116,10 @@ class OfflineSyncEngine {
     () async {
       final patched = await _applyPendingPatches(key, fresh);
       final isEmpty = patched == null || (patched is String && patched.isEmpty);
-      if (!isEmpty) await _store.writeResponse(key, patched);
+      if (!isEmpty) {
+        await _store.writeResponse(key, patched);
+        _remember(key, patched);
+      }
       return patched;
     },
   );
@@ -275,6 +283,7 @@ class OfflineSyncEngine {
     // null 代表無 base 可 patch(該資源未快取)→ 不寫,僅留佇列待 flush。
     if (patched != null) {
       await store.writeResponse(optimistic.cacheKey, patched);
+      _remember(optimistic.cacheKey, patched);
     }
   }
 
@@ -283,12 +292,27 @@ class OfflineSyncEngine {
     Object? body,
     CacheEntry? cached,
   ) {
-    final base = op.spec.rebase?.pick(cached?.data, op.args);
+    final rebase = op.spec.rebase;
+    if (rebase == null) return null;
     final expected = body is Map ? body['expectedVersion'] : null;
+    final base = rebase.pick(cached?.data, op.args);
     final version = base?['version'];
-    return expected != null && version != null && expected != version
-        ? null
-        : base;
+    if (base != null &&
+        (expected == null || version == null || expected == version)) {
+      return base;
+    }
+    if (expected == null) return null;
+    for (final (key, data) in _shown) {
+      if (key != op.cacheKey) continue;
+      final shown = rebase.pick(data, op.args);
+      if (shown?['version'] == expected) return shown;
+    }
+    return null;
+  }
+
+  void _remember(String key, Object? data) {
+    _shown.insert(0, (key, data));
+    if (_shown.length > _maxShown) _shown.removeLast();
   }
 
   Future<Map<String, int>?> _enteredNow(
@@ -321,7 +345,8 @@ class OfflineSyncEngine {
   /// 409 STALE_ENTRY 且規格可 rebase → 重抓 server 真相
   /// 三方 merge:無衝突重送(帶新 version)、有衝突入 conflict store 並上報;
   /// 其他 HTTP 錯誤(409 非 STALE / 400 / 404 等永久無效)→ 上報並移除;
-  /// 5xx / 401 / 403 / 連線錯誤 → 中止並保留剩餘佇列(下次再試)。重入時直接回 empty。
+  /// 5xx / 401 / 403 / 連線錯誤 → 中止並保留剩餘佇列(下次再試)。重入時等進行中的那一輪
+  /// 結束再回 empty。
   Future<FlushResult> flushQueue() async {
     final store = _store;
     final shouldStart = await _withQueueLock(() async {
@@ -331,9 +356,14 @@ class OfflineSyncEngine {
       }
       _flushing = true;
       _flushAgain = false;
+      _flushDone = Completer<void>();
       return true;
     });
-    if (!shouldStart) return FlushResult.empty;
+    if (!shouldStart) {
+      await _flushDone?.future;
+      return FlushResult.empty;
+    }
+    final done = _flushDone!;
     // [P1] 同一輪 flush 內,同 cacheKey 的整包重抓只打一次(同 trip 多筆 STALE 共用)。
     final refetchCache = <String, Future<Object?>>{};
     try {
@@ -371,6 +401,8 @@ class OfflineSyncEngine {
         _flushing = false;
       });
       rethrow;
+    } finally {
+      done.complete();
     }
   }
 
@@ -507,7 +539,7 @@ class OfflineSyncEngine {
       } else if (rebase != null) {
         final left = FieldEdit.ofConflict(c).withoutOlder(
           saved,
-          seen: c.kind == ConflictKind.stale ? c.theirs : null,
+          seen: c.kind == ConflictKind.stale ? c.theirs : c.base,
           orSame: true,
         );
         if (left != null) await _keepUnsettled(c, left, saved, rebase);
@@ -569,6 +601,15 @@ class OfflineSyncEngine {
       }
     }
   }
+
+  /// 某筆資料已在佇列之外刪除成功：移除它的舊衝突與還沒送出的修改。
+  Future<void> rowDeleted(String path) => _withQueueLock(() async {
+    await _clearConflicts(path);
+    await _dropQueued([
+      for (final q in await _store.readQueue())
+        if (q.path == path && q.method != 'POST') q,
+    ]);
+  });
 
   Future<void> _clearConflicts(String path) async {
     for (final c in await _conflictsAt(path)) {
@@ -645,7 +686,13 @@ class OfflineSyncEngine {
     if (picked == null) return (await _gone(m, 'DATA_NOT_FOUND'), null);
     final version = (picked.remove('version') as num?)?.toInt();
     final edit = FieldEdit.of(m, rebase);
+    final same = edit.without(edit.unsent(picked)).ours.keys;
+    final editedAgain = queuedEdits([
+      m,
+      ...(await _after(m)).takeWhile((q) => q.method == 'PATCH'),
+    ], rebase).skip(1).any((e) => same.any(e.ours.containsKey));
     if (version != null &&
+        !editedAgain &&
         edit.conflictsWith(picked, rebase.fieldGroups).isEmpty) {
       return _resend(m, edit, picked, version, rebase);
     }
@@ -813,6 +860,9 @@ class OfflineSyncEngine {
   }
 
   Future<_Delivery> _gone(QueuedMutation m, String errorCode) async {
+    if (!(await _store.readQueue()).any((q) => q.id == m.id)) {
+      return _Delivery.merged;
+    }
     final rebase = _registry[m.type]!.rebase!;
     final all = await _together(
       m,
@@ -1026,6 +1076,7 @@ class OfflineSyncEngine {
   Future<bool> resolveConflictKeepTheirs(ConflictRecord seen) =>
       _resolve(seen, (_) => null);
 
+  /// 修正後另外存好了：移除看過的內容，之後才併進來的修改留著。
   Future<void> resolveConflictFixed(ConflictRecord seen) => _withQueueLock(
     () async {
       final now = (await _conflictsAt(
