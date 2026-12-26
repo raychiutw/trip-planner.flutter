@@ -28,34 +28,21 @@ LedgerCorrection reopenLedgerConflict(
     current: current,
     groups: view.entity.collection.fieldGroups,
   );
-  final asked = describeLedgerConflict(
-    ConflictRecord(
-      id: c.id,
-      type: c.type,
-      path: c.path,
-      body: mine,
-      args: c.args,
-      cacheKey: c.cacheKey,
-      ours: mine,
-      theirs: current,
-      newVersion: null,
-      conflictFields: clashes.toList(),
-      createdAt: c.createdAt,
-    ),
-    ledger,
-    currencies,
-  )!;
-  final fields = conflictFieldGroups(view.entity, clashes);
   return (
     id: view.entityId,
     body: mine,
     version: c.expectedVersion,
     clashes: {
-      for (final (i, group) in asked.groups.indexed)
-        for (final f in fields[i])
-          f:
-              '${group.label.split('（').first}'
-              '（目前是「${group.theirs.join('，')}」）',
+      for (final group in describeLedgerFields(
+        view.entity,
+        clashes,
+        mine: mine,
+        theirs: current,
+        ledger: ledger,
+        currencies: currencies,
+      ))
+        for (final f in group.fields)
+          f: '${group.name}（目前是「${group.theirs.join('，')}」）',
     },
   );
 }

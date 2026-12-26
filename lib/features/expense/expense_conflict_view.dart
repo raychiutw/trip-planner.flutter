@@ -1,7 +1,8 @@
 /// 衝突待處理裡分帳那幾筆的呈現：類型標籤、名稱、依幣別格式化的金額與分攤、被拒絕的原因。
 library;
 
-import '../../api/api_error.dart' show permissionDenied;
+import '../../api/api_error.dart'
+    show dataNotFound, permissionDenied, staleEntry;
 import '../../api/cache/cache_store.dart';
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
@@ -76,16 +77,105 @@ String _labelOf(String field) => _fieldLabels[field] ?? field;
 bool _isGrouped(LedgerConflictEntity entity, String field) =>
     entity.collection.fieldGroups.any((group) => group.contains(field));
 
-/// 要一起選的欄位排在前面合成一組，其餘各自一組。
-List<List<String>> conflictFieldGroups(
+/// 要一起選的欄位、名稱，以及雙方的內容。
+typedef LedgerFieldGroup = ({
+  List<String> fields,
+  String name,
+  List<String> mine,
+  List<String> theirs,
+});
+
+/// [fields] 裡要一起選的排在前面合成一組，其餘各自一組。
+List<LedgerFieldGroup> describeLedgerFields(
   LedgerConflictEntity entity,
-  Iterable<String> fields,
-) => [
-  for (final group in entity.collection.fieldGroups)
-    if (fields.any(group.contains)) fields.where(group.contains).toList(),
-  for (final f in fields)
-    if (!_isGrouped(entity, f)) [f],
-];
+  Iterable<String> fields, {
+  required Map<String, dynamic> mine,
+  required Map<String, dynamic> theirs,
+  required ExpenseLedger? ledger,
+  required List<Currency> currencies,
+}) {
+  final text = _LedgerText(entity, ledger, currencies);
+  return [
+    for (final group in entity.collection.fieldGroups)
+      if (fields.where(group.contains).toList() case final together
+          when together.isNotEmpty)
+        (
+          fields: together,
+          name: together.length == 1
+              ? _labelOf(together.first)
+              : entity == LedgerConflictEntity.repayment
+              ? '金額與付錢、收錢的人'
+              : '金額與分攤',
+          mine: text.moneyLines(mine),
+          theirs: text.moneyLines(theirs),
+        ),
+    for (final f in fields)
+      if (!_isGrouped(entity, f))
+        (
+          fields: [f],
+          name: _labelOf(f),
+          mine: [text.value(f, mine[f])],
+          theirs: [text.value(f, theirs[f])],
+        ),
+  ];
+}
+
+/// 一筆分帳資料的欄位顯示成文字。
+class _LedgerText {
+  const _LedgerText(this._entity, this._ledger, this._currencies);
+
+  final LedgerConflictEntity _entity;
+  final ExpenseLedger? _ledger;
+  final List<Currency> _currencies;
+
+  String member(Object? id) => id is String
+      ? (_ledger?.members.where((x) => x.id == id).firstOrNull?.name ??
+            '已刪除的成員')
+      : '';
+  String money(Map<String, dynamic> f) {
+    final amount = f['amount'];
+    final currency = f['currency'];
+    return amount is num && currency is String
+        ? formatMoney(amount.toInt(), currency, _currencies)
+        : '';
+  }
+
+  String split(Map<String, dynamic> f) {
+    final method = f['splitMethod'];
+    final splits = f['splits'];
+    return method is String
+        ? splitSummaryOf(
+            parseSplitMethod(method),
+            splits is List ? splits.length : 0,
+          )
+        : '';
+  }
+
+  String parties(Map<String, dynamic> f) =>
+      f['fromId'] == null || f['toId'] == null
+      ? ''
+      : '${member(f['fromId'])} → ${member(f['toId'])}';
+
+  List<String> moneyLines(Map<String, dynamic> f) => [
+    for (final line in [
+      money(f),
+      if (_entity == LedgerConflictEntity.expense) split(f),
+      if (_entity == LedgerConflictEntity.repayment) parties(f),
+    ])
+      if (line.isNotEmpty) line,
+  ];
+  String value(String field, Object? v) {
+    if (v == null || v == '') return '（空白）';
+    if (field == 'category' && v is String) {
+      return parseExpenseCategory(v)?.label ?? v;
+    }
+    if (field == 'payerId' || field == 'fromId' || field == 'toId') {
+      return member(v);
+    }
+    if (v is bool) return v ? '是' : '否';
+    return '$v';
+  }
+}
 
 /// 分帳衝突所屬的行程；不是分帳路徑時是 null。
 String? ledgerConflictTripId(ConflictRecord c) {
@@ -109,52 +199,7 @@ LedgerConflictView? describeLedgerConflict(
   final base = c.base ?? const <String, dynamic>{};
   final mine = {...base, ...c.ours, ...c.sentFields};
   final theirs = c.theirs;
-  String member(Object? id) => id is String
-      ? (ledger?.members.where((x) => x.id == id).firstOrNull?.name ?? '已刪除的成員')
-      : '';
-  String money(Map<String, dynamic> f) {
-    final amount = f['amount'];
-    final currency = f['currency'];
-    return amount is num && currency is String
-        ? formatMoney(amount.toInt(), currency, currencies)
-        : '';
-  }
-
-  String split(Map<String, dynamic> f) {
-    final method = f['splitMethod'];
-    final splits = f['splits'];
-    return method is String
-        ? splitSummaryOf(
-            parseSplitMethod(method),
-            splits is List ? splits.length : 0,
-          )
-        : '';
-  }
-
-  String parties(Map<String, dynamic> f) =>
-      f['fromId'] == null || f['toId'] == null
-      ? ''
-      : '${member(f['fromId'])} → ${member(f['toId'])}';
-
-  List<String> moneyLines(Map<String, dynamic> f) => [
-    for (final line in [
-      money(f),
-      if (entity == LedgerConflictEntity.expense) split(f),
-      if (entity == LedgerConflictEntity.repayment) parties(f),
-    ])
-      if (line.isNotEmpty) line,
-  ];
-  String value(String field, Object? v) {
-    if (v == null || v == '') return '（空白）';
-    if (field == 'category' && v is String) {
-      return parseExpenseCategory(v)?.label ?? v;
-    }
-    if (field == 'payerId' || field == 'fromId' || field == 'toId') {
-      return member(v);
-    }
-    if (v is bool) return v ? '是' : '否';
-    return '$v';
-  }
+  final text = _LedgerText(entity, ledger, currencies);
 
   final nameKey = entity == LedgerConflictEntity.member ? 'name' : 'title';
   String? titleOf(Map<String, dynamic> f) {
@@ -194,11 +239,14 @@ LedgerConflictView? describeLedgerConflict(
     case ConflictKind.rejected:
       final summary = switch (entity) {
         LedgerConflictEntity.expense => [
-          money(mine),
-          if (mine['payerId'] != null) '${member(mine['payerId'])}付',
-          split(mine),
+          text.money(mine),
+          if (mine['payerId'] != null) '${text.member(mine['payerId'])}付',
+          text.split(mine),
         ],
-        LedgerConflictEntity.repayment => [money(mine), parties(mine)],
+        LedgerConflictEntity.repayment => [
+          text.money(mine),
+          text.parties(mine),
+        ],
         LedgerConflictEntity.member => <String>[],
       }.where((s) => s.isNotEmpty).join(' · ');
       return LedgerConflictView(
@@ -210,7 +258,7 @@ LedgerConflictView? describeLedgerConflict(
         message: _rejectionMessage(c, mine),
         fixable:
             c.method != 'DELETE' &&
-            !(c.errorCode == 'DATA_NOT_FOUND' && c.method != 'PUT'),
+            !(c.errorCode == dataNotFound && c.method != 'PUT'),
       );
     case ConflictKind.deleteStale:
       final changed = [
@@ -218,10 +266,10 @@ LedgerConflictView? describeLedgerConflict(
           if (theirs.containsKey(f) && '${theirs[f]}' != '${base[f]}') f,
       ];
       final lines = entity != LedgerConflictEntity.member
-          ? moneyLines(theirs)
+          ? text.moneyLines(theirs)
           : [
               for (final f in changed)
-                '${_fieldLabels[f]}：${value(f, theirs[f])}',
+                '${_fieldLabels[f]}：${text.value(f, theirs[f])}',
             ];
       return LedgerConflictView(
         tripId: tripId,
@@ -243,23 +291,19 @@ LedgerConflictView? describeLedgerConflict(
         title: title,
         theirsLabel: theirsLabel,
         groups: [
-          for (final fields in conflictFieldGroups(entity, c.conflictFields))
-            if (_isGrouped(entity, fields.first))
-              ConflictGroup(
-                fields.length == 1
-                    ? _labelOf(fields.first)
-                    : entity == LedgerConflictEntity.repayment
-                    ? '金額與付錢、收錢的人（一起選）'
-                    : '金額與分攤（一起選）',
-                moneyLines(mine),
-                moneyLines(theirs),
-              )
-            else
-              ConflictGroup(
-                _labelOf(fields.first),
-                [value(fields.first, mine[fields.first])],
-                [value(fields.first, theirs[fields.first])],
-              ),
+          for (final group in describeLedgerFields(
+            entity,
+            c.conflictFields,
+            mine: mine,
+            theirs: theirs,
+            ledger: ledger,
+            currencies: currencies,
+          ))
+            ConflictGroup(
+              group.fields.length > 1 ? '${group.name}（一起選）' : group.name,
+              group.mine,
+              group.theirs,
+            ),
         ],
         autoMerged: autoMergedMessage(c.autoMergedFields.map(_labelOf)),
       );
@@ -276,7 +320,7 @@ String _rejectionMessage(ConflictRecord c, Map<String, dynamic> fields) {
     case 'SPLIT_MEMBER_UNKNOWN':
     case 'MEMBER_UNKNOWN':
       return '引用的分帳成員已被刪除，這筆沒有存進去。修正後再送出，或捨棄這筆。';
-    case 'DATA_NOT_FOUND':
+    case dataNotFound:
       return c.method == 'PUT'
           ? '這趟行程或這筆已不存在，這筆沒有存進去。'
           : '這筆已被別人刪除，這次的修改沒有存進去。';
@@ -284,7 +328,7 @@ String _rejectionMessage(ConflictRecord c, Map<String, dynamic> fields) {
       return '這位分帳成員已被支出或還款引用，不能刪除。$kMemberInUseAlternative';
     case 'EXPENSE_MEMBER_USER_TAKEN':
       return '這個帳號已對應到其他分帳成員，這次的修改沒有存進去。';
-    case 'STALE_ENTRY':
+    case staleEntry:
       return '這筆在你離線時被別人改過，這次的變更沒有存進去。';
     default:
       return '伺服器不接受這筆變更，沒有存進去。修正後再送出，或捨棄這筆。';
