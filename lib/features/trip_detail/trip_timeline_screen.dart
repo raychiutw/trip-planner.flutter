@@ -628,7 +628,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   /// 上次離開時沒存成的輸入：帶回編輯器，一次一個。
   void _restoreUnsavedEdit() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.inlineEdit.isActive || !widget.canEdit) return;
+      if (!mounted || widget.inlineEdit.isActive) return;
       final key = ref
           .read(unsavedInlineEditsProvider)
           .keys
@@ -1484,6 +1484,8 @@ class _DaySection extends ConsumerWidget {
     // 排序模式不掛選單（`⋯` 也不顯示），長按自然跟著沒有入口。
     final menuController = isEditing ? null : entryMenuControllers[entry.id];
     final canEditInline = canEdit && !isEditing;
+    bool showsEditor(InlineEditField field) =>
+        !isEditing && inlineEdit.isEditing(entry.id, field);
     final master = entry.master;
     Widget buildTile(BuildContext context) => TimelineEntryTile(
       entry: entry,
@@ -1501,12 +1503,13 @@ class _DaySection extends ConsumerWidget {
                   ? inlineEdit.close()
                   : inlineEdit.open(entry.id, InlineEditField.time),
             ),
-      timeEditor:
-          canEditInline && inlineEdit.isEditing(entry.id, InlineEditField.time)
+      timeEditor: showsEditor(InlineEditField.time)
           ? EntryTimeEditor(
+              key: inlineEdit.editorKey,
               tripId: tripId,
               dayNum: day.dayNum,
               entry: entry,
+              canEdit: canEdit,
               controller: inlineEdit,
               onSaved: onEntrySaved,
             )
@@ -1514,15 +1517,13 @@ class _DaySection extends ConsumerWidget {
       onEditNote: canEditInline && master != null
           ? () => unawaited(inlineEdit.open(entry.id, InlineEditField.note))
           : null,
-      noteEditor:
-          canEditInline &&
-              master != null &&
-              inlineEdit.isEditing(entry.id, InlineEditField.note)
+      noteEditor: master != null && showsEditor(InlineEditField.note)
           ? EntryNoteEditor(
-              key: const ValueKey('entry-note-editor'),
+              key: inlineEdit.editorKey,
               tripId: tripId,
               entry: entry,
               poi: master,
+              canEdit: canEdit,
               controller: inlineEdit,
               onSaved: onEntrySaved,
             )

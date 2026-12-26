@@ -112,6 +112,7 @@ Future<void> pumpTimeline(
   MockTripRepository repo, {
   required List<TripDay> Function() server,
   String role = 'owner',
+  String Function()? currentRole,
   Future<List<TripDay>> Function(List<TripDay> Function() server)? read,
 }) async {
   tester.view.physicalSize = const Size(390, 1400);
@@ -148,8 +149,13 @@ Future<void> pumpTimeline(
           't1',
         ).overrideWith((ref) => Stream.value(const <TripSegment>[])),
         myTripsProvider.overrideWith(
-          (ref) =>
-              Stream.value([TripSummary(tripId: 't1', name: '沖繩', role: role)]),
+          (ref) => Stream.value([
+            TripSummary(
+              tripId: 't1',
+              name: '沖繩',
+              role: currentRole?.call() ?? role,
+            ),
+          ]),
         ),
       ],
       child: MaterialApp.router(theme: AppTheme.light(), routerConfig: router),

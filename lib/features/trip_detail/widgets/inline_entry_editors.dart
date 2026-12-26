@@ -40,6 +40,10 @@ class InlineEditController extends ChangeNotifier {
   bool get isActive => _target != null;
   int? get entryId => _target?.entryId;
 
+  /// 目前這個編輯器的 key；卡片的外層換了，輸入仍跟著它。
+  GlobalKey get editorKey => _editorKey;
+  var _editorKey = GlobalKey();
+
   /// 有還沒存的輸入。
   bool get hasChanges => _hasChanges;
 
@@ -50,6 +54,7 @@ class InlineEditController extends ChangeNotifier {
   Future<void> open(int entryId, InlineEditField field) async {
     if (isEditing(entryId, field) || !await close() || _disposed) return;
     _target = (entryId: entryId, field: field);
+    _editorKey = GlobalKey();
     notifyListeners();
   }
 
@@ -118,6 +123,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   InlineEditController get controller;
   String get tripId;
+
+  /// 編輯途中被改成只能檢視時為 false：不再存，但輸入留著讓使用者看得到。
+  bool get canEdit;
   bool get canSave => blockedReason == null;
   bool get isDirty => _draft.isDirty;
 
@@ -158,7 +166,17 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   static const _staleMessage = '協作者更新了此停留點，無法直接儲存；你的修改已保留，正在載入新版。';
 
-  String? get blockedReason => _draft.isStale ? _staleMessage : invalidReason;
+  static const _noPermission = ApiError(
+    status: 403,
+    code: 'PERM_DENIED',
+    message: '你沒有編輯這趟行程的權限。',
+  );
+
+  String? get blockedReason => !canEdit
+      ? '你沒有編輯這趟行程的權限，你的修改無法儲存。'
+      : _draft.isStale
+      ? _staleMessage
+      : invalidReason;
 
   @override
   void initState() {
@@ -167,6 +185,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     mutations;
     _owner = unsavedEdits.owner;
     controller._editor = this;
+    _closeIfNothingToShow();
     final (fields, version) = cloud;
     _draft = unsavedEdits.start(_unsavedKey, fields, version);
     final kept = ref.read(unsavedInlineEditsProvider);
@@ -196,6 +215,22 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       controller._setHasChanges(isDirty);
       unsavedEdits.remove(key);
     });
+  }
+
+  /// 只能檢視又沒有改過：沒有東西要讓使用者看，直接收掉。
+  void _closeIfNothingToShow() {
+    if (canEdit) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !canEdit && !isDirty && _saving == null) {
+        controller.discard();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _closeIfNothingToShow();
   }
 
   UnsavedInlineEditKey get _unsavedKey =>
@@ -256,6 +291,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     final router = _router;
     if (_saving case final saving?) {
       if (await saving) return;
+    } else if (!canEdit) {
+      _failure = _noPermission;
+      await Future<void>.value();
     } else if (_blocked != null) {
       _failure = null;
       await Future<void>.value();
@@ -382,7 +420,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     while (isDirty) {
       if (_settled && !mounted) return true;
       _failure = null;
-      if (_draft.isForOtherPlace || !canSave) return false;
+      if (!canSave || _draft.isForOtherPlace) return false;
       if (conflict case final what?) {
         if (!mounted) return false;
         final overwrite = await confirmKeepMyVersion(context, what: what);
@@ -430,8 +468,40 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   String _keptMessage(String reason) => '$_what沒有存到，輸入的內容還在。$reason';
 
+  /// 只能檢視時可以複製的原文；沒有就不顯示複製。
+  String? get copyableText => null;
+
+  Widget _buildReadOnlyFooter(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      buildMessage(context, blockedReason!, isError: true),
+      Wrap(
+        alignment: WrapAlignment.end,
+        spacing: TpSpacing.s2,
+        children: [
+          TpButton(
+            key: const ValueKey('inline-edit-discard'),
+            label: '放棄修改',
+            onPressed: _saving == null ? controller.discard : null,
+            size: TpButtonSize.inline,
+            role: TpButtonRole.destructive,
+          ),
+          if (copyableText case final text?)
+            TpButton(
+              key: const ValueKey('inline-edit-copy'),
+              label: '複製',
+              onPressed: () => unawaited(copyWithNotice(context, text)),
+              size: TpButtonSize.inline,
+              role: TpButtonRole.secondary,
+            ),
+        ],
+      ),
+    ],
+  );
+
   /// 錯誤或衝突說明，加上「完成」。存不了時另有「放棄修改」。
   Widget buildFooter(BuildContext context) {
+    if (!canEdit) return _buildReadOnlyFooter(context);
     final conflictMessage = conflict == null
         ? null
         : '協作者也修改了$conflict。你的修改已保留；再次儲存前請確認是否覆蓋對方的版本。';
@@ -511,6 +581,7 @@ class EntryTimeEditor extends ConsumerStatefulWidget {
     required this.tripId,
     required this.dayNum,
     required this.entry,
+    required this.canEdit,
     required this.controller,
     required this.onSaved,
   });
@@ -518,6 +589,7 @@ class EntryTimeEditor extends ConsumerStatefulWidget {
   final String tripId;
   final int dayNum;
   final TimelineEntry entry;
+  final bool canEdit;
   final InlineEditController controller;
   final ValueChanged<TimelineEntry> onSaved;
 
@@ -538,6 +610,8 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
   InlineEditController get controller => widget.controller;
   @override
   String get tripId => widget.tripId;
+  @override
+  bool get canEdit => widget.canEdit;
 
   @override
   InlineEditField get field => InlineEditField.time;
@@ -635,7 +709,7 @@ class _EntryTimeEditorState extends _InlineEditorState<EntryTimeEditor> {
       value: isStart ? _start : _end,
       fallbackValue: _start ?? const TimeOfDay(hour: 9, minute: 0),
       group: _group,
-      enabled: _saving == null,
+      enabled: _saving == null && canEdit,
       errorText: errorText,
       onChanged: (value) => _set(isStart, value),
       onCleared: () => _set(isStart, null),
@@ -665,6 +739,7 @@ class EntryNoteEditor extends ConsumerStatefulWidget {
     required this.tripId,
     required this.entry,
     required this.poi,
+    required this.canEdit,
     required this.controller,
     required this.onSaved,
   });
@@ -672,6 +747,7 @@ class EntryNoteEditor extends ConsumerStatefulWidget {
   final String tripId;
   final TimelineEntry entry;
   final EntryPoiInfo poi;
+  final bool canEdit;
   final InlineEditController controller;
   final ValueChanged<TimelineEntry> onSaved;
 
@@ -700,11 +776,15 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
   @override
   String get tripId => widget.tripId;
   @override
+  bool get canEdit => widget.canEdit;
+  @override
   InlineEditField get field => InlineEditField.note;
   @override
   TimelineEntry get entry => widget.entry;
   @override
   Map<String, String> get labels => const {'note': '備註'};
+  @override
+  String get copyableText => _text.text;
   @override
   int get poiId => widget.poi.poiId;
   @override
@@ -794,7 +874,7 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
 
   @override
   Widget buildFooter(BuildContext context) {
-    if (!_draft.isForOtherPlace) return super.buildFooter(context);
+    if (!canEdit || !_draft.isForOtherPlace) return super.buildFooter(context);
     final idle = _saving == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -866,7 +946,8 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
           key: ValueKey('entry-note-field-${widget.entry.id}'),
           controller: _text,
           focusNode: _focus,
-          autofocus: true,
+          autofocus: canEdit,
+          readOnly: !canEdit,
           minLines: 2,
           maxLines: 8,
           keyboardType: TextInputType.multiline,
