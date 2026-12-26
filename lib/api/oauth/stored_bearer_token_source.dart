@@ -8,7 +8,8 @@ library;
 import 'dart:async';
 
 import '../../models/oauth_tokens.dart';
-import '../api_client.dart' show BearerTokenSource, DpopKeyProvider;
+import '../api_client.dart'
+    show BearerTokenSource, DpopKeyProvider, LoginSession;
 import '../api_error.dart';
 import '../dpop/proof_key.dart';
 import '../dpop/proof_key_store.dart';
@@ -19,13 +20,17 @@ import 'oauth_token_store.dart';
 /// 憑證被清掉的原因：伺服器拒絕 refresh，或 DPoP 金鑰已不存在（生物特徵變更）。
 enum InvalidReason { rejected, keyLost }
 
-class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
+class StoredBearerTokenSource
+    implements BearerTokenSource, DpopKeyProvider, LoginSession {
+  /// [beforeAdopt] 在新登入的 token 可用之前執行。
   StoredBearerTokenSource({
     required OAuthTokenStore store,
     required OAuthRepository repository,
     required String clientId,
     ProofKeyStore? proofKeys,
-  }) : _store = store,
+    Future<void> Function(OAuthTokens tokens)? beforeAdopt,
+  }) : _beforeAdopt = beforeAdopt,
+       _store = store,
        _repo = repository,
        _clientId = clientId,
        _proofKeys = proofKeys;
@@ -34,8 +39,20 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
   final OAuthRepository _repo;
   final String _clientId;
   final ProofKeyStore? _proofKeys;
+  final Future<void> Function(OAuthTokens tokens)? _beforeAdopt;
 
   Future<OAuthTokens?>? _inFlight;
+
+  int _loginSession = 0;
+
+  @override
+  int get loginSession => _loginSession;
+
+  /// 登入身分從這裡換掉：之前的請求與 refresh 都不再有效。
+  void _changeLogin() {
+    _loginSession++;
+    _inFlight = null;
+  }
 
   /// access token 只活在記憶體;store 只留 refresh token(ADR-0014)。
   OAuthTokens? _memory;
@@ -55,6 +72,8 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
   /// 同一帳號直接換成新的；不同帳號先清掉前一個人的憑證（DPoP 金鑰已由這次登入換新），
   /// 新帳號不沿用前一個人的生物辨識登入。
   Future<void> adopt(OAuthTokens tokens) async {
+    await _beforeAdopt?.call(tokens);
+    _changeLogin();
     _sealed = false;
     _memory = tokens;
     if (!await _holdsSameAccount(tokens)) await _store.clearWithoutPrompt();
@@ -84,6 +103,7 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
   /// 登出但保留憑證與 DPoP 金鑰（兩者一起留）：丟掉記憶體中的 access token 並密封，
   /// 直到 [unseal]（生物辨識解鎖成功）或重新登入（[adopt]）。
   Future<void> seal() async {
+    _changeLogin();
     _sealed = true;
     _memory = null;
     await _store.lock();
@@ -116,6 +136,7 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
 
   /// 清掉本機登入憑證、記憶體中的 access token 與 DPoP 金鑰（登出、帳號刪除）。
   Future<void> clear() async {
+    _changeLogin();
     _sealed = false;
     _memory = null;
     try {
@@ -127,6 +148,7 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
 
   /// 同 [clear]，但保證不跳出驗證（見 [OAuthTokenStore.clearWithoutPrompt]）。
   Future<void> clearWithoutPrompt() async {
+    _changeLogin();
     _sealed = false;
     _memory = null;
     try {
@@ -156,6 +178,7 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
   @override
   Future<String?> accessToken() async {
     if (_sealed) return null;
+    final session = _loginSession;
     final OAuthTokens? stored;
     try {
       stored = await _store.read();
@@ -163,6 +186,7 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
       // 受保護的憑證還沒解鎖:這時沒有可用的登入憑證,但憑證本身還在。
       return null;
     }
+    if (session != _loginSession) return null;
     if (stored == null) {
       // 已登出(store 被清掉):記憶體裡的 access token 也不能再用。
       _memory = null;
@@ -177,11 +201,18 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
   Future<bool> refresh() async => (await _refreshShared()) != null;
 
   /// single-flight:同一時間只跑一次 refresh,並發呼叫共用同一個 Future。
-  Future<OAuthTokens?> _refreshShared() =>
-      _inFlight ??= _doRefresh().whenComplete(() => _inFlight = null);
+  Future<OAuthTokens?> _refreshShared() => _inFlight ??= _startRefresh();
+
+  Future<OAuthTokens?> _startRefresh() {
+    late final Future<OAuthTokens?> refreshing;
+    return refreshing = _doRefresh().whenComplete(() {
+      if (identical(_inFlight, refreshing)) _inFlight = null;
+    });
+  }
 
   Future<OAuthTokens?> _doRefresh() async {
     if (_sealed) return null;
+    final session = _loginSession;
     final OAuthTokens? old;
     try {
       old = await _store.read();
@@ -200,6 +231,7 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
       } on ProofKeyLockedException {
         return null; // 鎖屏等暫時讀不到：保留憑證，稍後再試，不能當成金鑰遺失
       }
+      if (session != _loginSession) return null;
       if (key == null) {
         await _invalidate(InvalidReason.keyLost);
         return null;
@@ -216,7 +248,9 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
     } on ApiError catch (e) {
       // 400/401 = refresh token 真的失效(撤銷/過期)→ 視為登出。
       // 回應回來前使用者可能已登出又重新登入：憑證已換人就別清掉新的。
-      if ((e.status == 400 || e.status == 401) && await _stillHolds(rt)) {
+      if ((e.status == 400 || e.status == 401) &&
+          await _stillHolds(rt) &&
+          session == _loginSession) {
         await _invalidate(InvalidReason.rejected);
       }
       return null;
@@ -225,13 +259,8 @@ class StoredBearerTokenSource implements BearerTokenSource, DpopKeyProvider {
       return null;
     }
 
-    // 登出（憑證已被清掉或密封）發生在 refresh 進行中：不能把憑證寫回去讓它復活。
-    if (_sealed) return null;
-    try {
-      if (await _store.read() == null) return null;
-    } on TokenStoreLockedException {
-      return null;
-    }
+    // 登出或換人登入（憑證已被清掉、密封或換掉）發生在 refresh 進行中：不能把憑證寫回去。
+    if (!await _stillHolds(rt) || session != _loginSession) return null;
 
     // refresh 回應常不含新 id_token → 沿用舊的,身分不丟；
     // 沒有輪替（回應不含新 refresh token）時沿用舊的，否則下次就沒得換了。

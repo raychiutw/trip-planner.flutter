@@ -4,8 +4,10 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../cache/cache_owner.dart';
 import '../dpop/dpop_clock.dart';
 import '../dpop/proof_key_store.dart';
+import 'id_token.dart';
 import 'oauth_config.dart';
 import 'oauth_login_service.dart';
 import 'oauth_repository.dart';
@@ -36,6 +38,13 @@ final bearerTokenSourceProvider = Provider<StoredBearerTokenSource>(
     repository: ref.watch(oauthRepositoryProvider),
     clientId: OAuthConfig.clientId,
     proofKeys: ref.watch(proofKeyStoreProvider),
+    beforeAdopt: (tokens) async {
+      final idToken = tokens.idToken;
+      final user = idToken == null
+          ? null
+          : userFromIdToken(idToken, clientId: OAuthConfig.clientId);
+      if (user != null) await ref.read(cacheOwnerProvider).claim(user);
+    },
   ),
 );
 

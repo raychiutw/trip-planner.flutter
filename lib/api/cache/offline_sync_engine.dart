@@ -151,6 +151,7 @@ class OfflineSyncEngine {
         if (prepared.needsFlush) _queue.requestFlush();
         return null;
       }
+      if (_store.generation != generation) throw _signedOut;
       try {
         final outgoing = direct.outgoing;
         final result = await _send(
@@ -163,7 +164,9 @@ class OfflineSyncEngine {
           if (method == 'DELETE') return _saved.deleted(queue, path);
           await _saved.direct(queue, direct);
         });
-        await evictForMutation(_store, method, path, body);
+        if (_store.generation == generation) {
+          await evictForMutation(_store, method, path, body);
+        }
         return result;
       } on OfflineSendFailure catch (e) {
         if (!e.isOffline || _store.generation != generation) {
@@ -304,8 +307,9 @@ class OfflineSyncEngine {
   }
 
   /// 某筆資料已在佇列之外刪除成功：移除它的舊衝突與還沒送出的修改。
-  Future<void> rowDeleted(String path) =>
-      _queue.locked((queue) => _saved.deleted(queue, path));
+  /// 請求送出後快取清掉過（[generation] 已不同）就不動。
+  Future<void> rowDeleted(String path, {required int generation}) =>
+      _queue.lockedSince(generation, (queue) => _saved.deleted(queue, path));
 
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
   Future<Delivery> _rebase(

@@ -12,7 +12,7 @@ import '../models/user.dart';
 import 'account_repository.dart';
 import 'api_client.dart';
 import 'auth_repository.dart';
-import 'cache/cache_store.dart';
+import 'cache/cache_owner.dart';
 import 'collab_repository.dart';
 import 'expense_repository.dart';
 import 'map_repository.dart';
@@ -27,12 +27,11 @@ import 'settings_store.dart';
 import 'share_repository.dart';
 import 'trip_repository.dart';
 
+export 'cache/cache_owner.dart' show cacheStoreProvider;
+
 final settingsStoreProvider = Provider<SettingsStore>(
   (ref) => InMemorySettingsStore(),
 );
-
-/// 離線快取 store。預設記憶體版;app 於 main() override 成 DriftCacheStore。
-final cacheStoreProvider = Provider<CacheStore>((ref) => InMemoryCacheStore());
 
 final apiClientProvider = Provider<ApiClient>(
   (ref) => ApiClient(
@@ -124,9 +123,6 @@ class CredentialVerifiedNotifier extends Notifier<int> {
 
 /// 全域認證狀態：data(null)=未登入、data(user)=已登入、error=登入失敗。
 class AuthNotifier extends AsyncNotifier<UserInfo?> {
-  // 上次快取擁有者標記(存 cacheStore;隨 clear 一起清、登入後重建)。
-  static const _cacheOwnerKey = '__cache_owner__';
-
   // 冷啟動只有第一次 build 算；自己記，不靠 AsyncNotifier 重建時保留舊值的語意
   //（build 失敗重試、state 被設成 AsyncLoading 都會讓 state.hasValue 誤判）。
   bool _coldStartDone = false;
@@ -212,19 +208,8 @@ class AuthNotifier extends AsyncNotifier<UserInfo?> {
     // 「secure storage 裡有什麼就信什麼」。
     final idToken = tokens.idToken;
     if (idToken != null) {
-      final claims = verifiedIdTokenClaims(
-        idToken,
-        clientId: OAuthConfig.clientId,
-      );
-      final email = claims?['email'] as String?;
-      if (claims != null && email != null) {
-        return UserInfo(
-          id: claims['sub'] as String? ?? '',
-          email: email,
-          emailVerified: claims['email_verified'] == true,
-          displayName: claims['name'] as String?,
-        );
-      }
+      final user = userFromIdToken(idToken, clientId: OAuthConfig.clientId);
+      if (user != null) return user;
     }
     return ref.watch(authRepositoryProvider).currentUser();
   }
@@ -243,13 +228,7 @@ class AuthNotifier extends AsyncNotifier<UserInfo?> {
   /// 同一帳號(含重新登入)則保留快取與待同步佇列。登出的清除由 logout() 負責。
   Future<void> _enforceCacheOwner(UserInfo? user) async {
     if (user == null) return;
-    final cache = ref.read(cacheStoreProvider);
-    final ownerId = '${user.id}|${user.email}';
-    final prev = (await cache.readResponse(_cacheOwnerKey))?.data;
-    if (prev != null && prev != ownerId) {
-      await cache.clear();
-    }
-    await cache.writeResponse(_cacheOwnerKey, ownerId);
+    await ref.read(cacheOwnerProvider).claim(user);
   }
 
   /// 用系統瀏覽器登入(PKCE)。使用者取消不算錯誤,維持未登入。
