@@ -100,7 +100,12 @@ class SavedEdits {
       if (q.path != c.path || q.method != 'PATCH') continue;
       final edit = FieldEdit.of(q, rebase);
       if ((edit.version ?? 0) >= (c.newVersion ?? 0)) continue;
-      await queue.replace(edit.afterSaved(seen).toMutation(q, rebase));
+      await queue.replace(
+        edit
+            .afterSaved(seen)
+            .copyWith(isMixed: edit.isMixed || !_isOnTheirs(edit, c, rebase))
+            .toMutation(q, rebase),
+      );
     }
     await sameAsCloud(
       queue,
@@ -108,6 +113,18 @@ class SavedEdits {
       mine.without(mine.unsent(c.theirs)),
       c.theirs,
     );
+  }
+
+  /// [edit] 輸入時，畫面上同組的其他內容是否和 [c] 對方的相同；不同時單獨送出會拼出沒看過的
+  /// 組合。
+  bool _isOnTheirs(FieldEdit edit, ConflictRecord c, OfflineRebaseSpec rebase) {
+    final shown = {...?edit.base, ...c.ours, ...edit.ours};
+    return rebase.fieldGroups
+        .where((g) => g.any(edit.ours.containsKey) && g.any(c.ours.containsKey))
+        .expand((g) => g)
+        .every(
+          (f) => edit.ours.containsKey(f) || sameValue(shown[f], c.theirs[f]),
+        );
   }
 
   /// 移除這筆以 [method] 送出而被拒絕的紀錄。

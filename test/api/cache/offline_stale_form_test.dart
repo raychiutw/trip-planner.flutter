@@ -250,6 +250,31 @@ void main() {
       expect(later.base, containsPair('amount', 150));
     });
 
+    test('衝突還沒選又離線改同一組，選「你的」後：不會存成沒看過的組合，先問', () async {
+      final open = await form();
+      await sim.whileOffline(() => save(open, {'currency': 'USD'}));
+      sim.partner({'splitMethod': 'exact', 'splits': _split(60, 40)});
+      await sim.engine.flushQueue();
+      final conflict = await asked();
+      await sim.whileOffline(() async {
+        await save({...open, 'currency': 'USD'}, {'amount': 200});
+        await sim.engine.resolveConflictKeepOurs(conflict);
+      });
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('amount', 100));
+      expect(sim.row, containsPair('splitMethod', 'exact'));
+      final again = await asked();
+      expect(again.ours, containsPair('amount', 200));
+      expect(again.ours, containsPair('currency', 'USD'));
+
+      await sim.engine.resolveConflictKeepOurs(again);
+      await sim.engine.flushQueue();
+      expect(sim.row, containsPair('amount', 200));
+      expect(sim.row, containsPair('splitMethod', 'equal'));
+      expect(await sim.conflicts(), isEmpty);
+    });
+
     test('刪除自己還沒同步的那筆：同步後直接刪除，不問', () async {
       await sim.look();
       await sim.whileOffline(() async {
