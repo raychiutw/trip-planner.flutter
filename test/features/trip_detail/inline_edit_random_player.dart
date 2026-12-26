@@ -1,3 +1,6 @@
+/// 就地編輯的隨機操作：使用者與旅伴交錯改同一個停留點。
+library;
+
 import 'dart:async';
 import 'dart:math';
 
@@ -14,7 +17,7 @@ import 'package:tripline/ui/tp_compact_time_field.dart';
 
 import 'inline_edit_harness.dart';
 
-const _seeds = [4, 6, 9, 12, 42, 44];
+const _seeds = [1, 4, 6, 9, 12, 26, 42, 44, 82];
 
 const _small = {
   'start': ['06:00', '07:00', '08:00'],
@@ -343,24 +346,20 @@ class _Player {
   }
 }
 
-void main() {
-  for (final (what, fields) in [
-    ('時間', ['start', 'end']),
-    ('備註', ['note']),
-  ]) {
-    for (final repeats in [false, true]) {
-      testWidgets('就地改$what${repeats ? '（常輸入相同的值）' : ''}：固定種子的隨機操作，最後輸入的不會不見，'
-          '旅伴的不會沒問就被蓋掉', (tester) async {
-        for (final seed in _seeds) {
-          try {
-            await _Player(tester, seed, fields, repeats: repeats).play();
-          } on TestFailure catch (e) {
-            fail('種子 $seed：${e.message}');
-          }
-          await tester.pumpWidget(const SizedBox());
-          await tester.pump(const Duration(seconds: 30));
+/// 固定種子各跑一次；[what] 是測試名稱裡的欄位說明。
+void testRandomInlineEdits(String what, List<String> fields) {
+  for (final repeats in [false, true]) {
+    testWidgets('就地改$what${repeats ? '（常輸入相同的值）' : ''}：固定種子的隨機操作，最後輸入的不會不見，'
+        '旅伴的不會沒問就被蓋掉', (tester) async {
+      for (final seed in _seeds) {
+        try {
+          await _Player(tester, seed, fields, repeats: repeats).play();
+        } on TestFailure catch (e) {
+          fail('種子 $seed：${e.message}');
         }
-      });
-    }
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 30));
+      }
+    });
   }
 }
