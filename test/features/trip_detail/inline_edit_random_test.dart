@@ -67,6 +67,9 @@ class _Player {
   final _seen = <String, ({int version, String value})>{};
   late Map<String, String> _screen;
 
+  /// 這次輸入前，輸入框實際顯示的內容。
+  String? _shown;
+
   late final GoRouter _router = GoRouter.of(
     tester.element(find.byType(Scaffold).first),
   );
@@ -152,9 +155,9 @@ class _Player {
     final value = _next(f);
     final typed = f == 'note' ? await _typeNote(value) : await _pick(f, value);
     if (!typed) return;
-    if (_last[f]?.saved ?? true) _see(f);
+    if ((_last[f]?.saved ?? true) || _shown == _screen[f]) _see(f);
     _last[f] = _Input(value)..saved = value == _screen[f] && requests.isEmpty;
-    log.add('改 $f=$value（看到 v$_screenVersion）');
+    log.add('改 $f：$_shown → $value（看到 v$_screenVersion）');
   }
 
   Future<bool> _typeNote(String value) async {
@@ -167,9 +170,8 @@ class _Player {
       await _settle();
     }
     if (noteField.evaluate().isEmpty) return false;
-    if (tester.widget<TextField>(noteField).controller!.text == value) {
-      return false;
-    }
+    _shown = tester.widget<TextField>(noteField).controller!.text;
+    if (_shown == value) return false;
     await tester.enterText(noteField, value);
     await _settle();
     return true;
@@ -178,28 +180,28 @@ class _Player {
   Future<bool> _pick(String f, String value) async {
     if (timeEditor.evaluate().isEmpty) await _tap(timeButton);
     final button = find.byKey(ValueKey('entry-time-$f'));
+    final field = find.ancestor(
+      of: button,
+      matching: find.byType(TpCompactTimeField),
+    );
     final wheel = find.descendant(
-      of: find.ancestor(of: button, matching: find.byType(TpCompactTimeField)),
+      of: field,
       matching: find.byType(CupertinoDatePicker),
     );
     if (button.evaluate().isEmpty) return false;
-    if (tester
-            .widget<TpCompactTimeField>(
-              find.ancestor(
-                of: button,
-                matching: find.byType(TpCompactTimeField),
-              ),
-            )
-            .enabled ==
-        false) {
-      return false;
-    }
+    if (!tester.widget<TpCompactTimeField>(field).enabled) return false;
     if (wheel.evaluate().isEmpty) await _tap(button);
     if (wheel.evaluate().isEmpty) return false;
-    final [hour, minute] = value.split(':').map(int.parse).toList();
+    final TimeOfDay(:hour, :minute) = tester
+        .widget<TpCompactTimeField>(field)
+        .value!;
+    _shown = [
+      for (final part in [hour, minute]) '$part'.padLeft(2, '0'),
+    ].join(':');
+    final [h, m] = value.split(':').map(int.parse).toList();
     tester
         .widget<CupertinoDatePicker>(wheel.first)
-        .onDateTimeChanged(DateTime(2000, 1, 1, hour, minute));
+        .onDateTimeChanged(DateTime(2000, 1, 1, h, m));
     await _settle();
     return true;
   }
