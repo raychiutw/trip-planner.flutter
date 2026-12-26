@@ -61,6 +61,20 @@ class InlineDraft {
 
   bool _dirty(String f) => !sameValue(fields[f]!.value, cloud[f]);
 
+  /// 輸入過、但現在和雲端相同的欄位，以及輸入的先後。
+  Map<String, int> get settled => {
+    for (final MapEntry(key: f, :value) in fields.entries)
+      if (!_dirty(f)) f: value.turn,
+  };
+
+  /// 不留比 [turns] 早的輸入。
+  InlineDraft withoutBefore(Map<String, int> turns) => _with(
+    fields: {
+      for (final MapEntry(key: f, :value) in fields.entries)
+        if (value.turn >= (turns[f] ?? 0)) f: value,
+    },
+  );
+
   /// 有還沒存好的輸入。
   bool get isDirty => fields.keys.any(_dirty);
 

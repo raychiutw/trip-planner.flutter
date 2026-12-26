@@ -1,6 +1,8 @@
 /// 離開行程畫面時沒有存成的就地編輯：留住輸入，回到那趟行程時交還編輯器。
 library;
 
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/providers.dart';
@@ -40,6 +42,9 @@ class UnsavedInlineEdits
     extends Notifier<Map<UnsavedInlineEditKey, UnsavedInlineEdit>> {
   final _saved = <UnsavedInlineEditKey, SavedDraft>{};
 
+  /// 各欄最近一次和雲端相同的輸入先後；更早沒存成的輸入不必再存。
+  final _settled = <UnsavedInlineEditKey, Map<String, int>>{};
+
   String? get owner => ref.read(authStateProvider).value?.id;
 
   @override
@@ -49,6 +54,7 @@ class UnsavedInlineEdits
       weak: true,
       (_, _) {
         _saved.clear();
+        _settled.clear();
         state = const {};
       },
     );
@@ -68,16 +74,35 @@ class UnsavedInlineEdits
         : draft;
   }
 
-  /// 算進這段期間自己存好的內容。
+  /// 記下 [draft] 裡和雲端相同的輸入；留著的更早輸入要另外 [refresh]。
+  void settle(UnsavedInlineEditKey key, InlineDraft draft) {
+    for (final MapEntry(key: field, value: turn) in draft.settled.entries) {
+      (_settled[key] ??= {}).update(
+        field,
+        (before) => max(before, turn),
+        ifAbsent: () => turn,
+      );
+    }
+  }
+
+  /// 算進這段期間自己存好，以及已經和雲端相同的內容。
   InlineDraft update(UnsavedInlineEditKey key, InlineDraft draft) {
     final saved = _saved[key];
-    return saved == null ? draft : draft.afterSaved(saved);
+    final own = saved == null ? draft : draft.afterSaved(saved);
+    final turns = _settled[key];
+    return turns == null ? own : own.withoutBefore(turns);
   }
 
   /// [sent] 存成第 [version] 版；留著的較早輸入不必再存。
   void saved(UnsavedInlineEditKey key, InlineDraft sent, int? version) {
     if (!ref.mounted) return;
     _saved[key] = sent.savedAs(version, _saved[key]);
+    refresh(key);
+  }
+
+  /// 留著的輸入裡，不必再存的不留。
+  void refresh(UnsavedInlineEditKey key) {
+    if (!ref.mounted) return;
     final kept = state[key];
     if (kept == null) return;
     final left = update(key, kept.draft).unsavedOnly();

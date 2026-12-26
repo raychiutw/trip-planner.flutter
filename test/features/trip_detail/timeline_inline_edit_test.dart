@@ -968,6 +968,82 @@ void main() {
       });
     }
 
+    testWidgets('備註：後來已改回雲端的內容，更早沒存成的輸入不再撿回來', (tester) async {
+      final repo = inlineEditRepo();
+      var server = inlineEditDays(note: '旅伴一', noteVersion: 1);
+      final save = Completer<int?>();
+      final sent = <String>[];
+      stubNote(repo, (call) {
+        sent.add(call.namedArguments[#note] as String);
+        return sent.length == 1 ? save.future : Future.value(9);
+      });
+      Future<void> edit(List<String> notes) async {
+        await tester.tapAt(
+          tester.getRect(noteText).topLeft + const Offset(20, 34),
+        );
+        await tester.pumpAndSettle();
+        for (final note in notes) {
+          await tester.enterText(noteField, note);
+          await tester.pump();
+        }
+      }
+
+      await pumpTimeline(tester, repo, server: () => server);
+      await tapAndSettle(tester, find.text('首里城'));
+      await edit(['我先寫的']);
+      await go(tester, '/trips');
+      server = inlineEditDays(note: '旅伴二', noteVersion: 2);
+      await go(tester, '/trips/t1');
+      await refresh(tester);
+      if (noteText.evaluate().isEmpty) {
+        await tapAndSettle(tester, find.text('首里城'));
+      }
+      await edit(['想改', '旅伴二']);
+      await go(tester, '/trips');
+      server = inlineEditDays(note: '旅伴一', noteVersion: 3);
+      save.completeError(stale);
+      await tester.pumpAndSettle();
+      await go(tester, '/trips/t1');
+      await go(tester, '/trips');
+      expect(sent, ['我先寫的']);
+    });
+
+    testWidgets('備註：最後輸入的和旅伴剛存的相同，更早沒存成的輸入不再撿回來', (tester) async {
+      final repo = inlineEditRepo();
+      var server = inlineEditDays(note: '旅伴一', noteVersion: 1);
+      final save = Completer<int?>();
+      final sent = <String>[];
+      stubNote(repo, (call) {
+        sent.add(call.namedArguments[#note] as String);
+        return sent.length == 1 ? save.future : Future.value(9);
+      });
+      Future<void> edit(String note) async {
+        await tapAndSettle(tester, find.text('首里城'));
+        await tester.tapAt(
+          tester.getRect(noteText).topLeft + const Offset(20, 34),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(noteField, note);
+        await tester.pump();
+      }
+
+      await pumpTimeline(tester, repo, server: () => server);
+      await edit('我先寫的');
+      await go(tester, '/trips');
+      server = inlineEditDays(note: '旅伴二', noteVersion: 2);
+      await refresh(tester);
+      await go(tester, '/trips/t1');
+      await edit('旅伴一');
+      server = inlineEditDays(note: '旅伴一', noteVersion: 3);
+      await refresh(tester);
+      save.completeError(failed);
+      await tester.pumpAndSettle();
+      await go(tester, '/trips');
+      await go(tester, '/trips/t1');
+      await go(tester, '/trips');
+      expect(sent, ['我先寫的']);
+    });
+
     for (final (name, order) in [
       ('先改的先失敗', [0, 1]),
       ('後改的先失敗', [1, 0]),

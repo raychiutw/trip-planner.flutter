@@ -29,6 +29,9 @@ class _Input {
 
   /// 曾經存進雲端，或畫面收到的雲端內容就是它。
   bool saved = false;
+
+  /// 改回畫面收到的雲端內容，等於不改；之後更早的輸入存成了才又要存。回應遺失時不知道有沒有存成，不算。
+  bool reverted = false;
 }
 
 class _Request {
@@ -114,8 +117,10 @@ class _Player {
           );
         }
         version++;
+        final written = <String>{};
         for (final MapEntry(key: f, :value) in changes.entries) {
           if (cloud[f] == value) continue;
+          written.add(f);
           final wrote = _partnerWrote.remove(f) ?? 0;
           final seen = _seen[f];
           if (wrote > (seen?.version ?? 0) && cloud[f] != seen?.value) {
@@ -124,7 +129,11 @@ class _Player {
           cloud[f] = value;
         }
         for (final MapEntry(key: f, value: input) in _last.entries) {
-          if (cloud[f] == input.value) input.saved = true;
+          if (cloud[f] == input.value) {
+            input.saved = true;
+          } else if (written.contains(f) && how != 'lost') {
+            input.reverted = false;
+          }
         }
         how == 'lost' ? done.completeError(_offline) : done.complete(version);
       }),
@@ -156,7 +165,7 @@ class _Player {
     final typed = f == 'note' ? await _typeNote(value) : await _pick(f, value);
     if (!typed) return;
     if ((_last[f]?.saved ?? true) || _shown == _screen[f]) _see(f);
-    _last[f] = _Input(value)..saved = value == _screen[f] && requests.isEmpty;
+    _last[f] = _Input(value)..reverted = value == _screen[f];
     log.add('改 $f：$_shown → $value（看到 v$_screenVersion）');
   }
 
@@ -327,7 +336,7 @@ class _Player {
       }
     }
     for (final MapEntry(key: f, value: input) in _last.entries) {
-      if (!input.saved && cloud[f] != input.value) {
+      if (!input.saved && !input.reverted && cloud[f] != input.value) {
         _fail('最後輸入的 $f=${input.value} 不見了，雲端是 ${cloud[f]}');
       }
     }

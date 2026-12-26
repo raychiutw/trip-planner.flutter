@@ -204,6 +204,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   void _adopt(EntryFields fields, int? version) {
     final wasStale = _draft.isStale;
     _draft = unsavedEdits.update(_unsavedKey, _draft).onto(fields, version);
+    unsavedEdits.settle(_unsavedKey, _draft);
     if (!wasStale || _draft.isStale) return;
     _error = null;
     _notice = '已載入最新資料；你的修改已保留，請再儲存一次。';
@@ -226,7 +227,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     _adopt(fields, version);
     showDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) controller._setHasChanges(isDirty);
+      if (!mounted) return;
+      controller._setHasChanges(isDirty);
+      unsavedEdits.refresh(_unsavedKey);
     });
   }
 
@@ -338,6 +341,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       _error = null;
       _notice = null;
     });
+    unsavedEdits
+      ..settle(_unsavedKey, _draft)
+      ..refresh(_unsavedKey);
     controller._setHasChanges(isDirty);
   }
 
