@@ -778,6 +778,23 @@ void main() {
       });
     });
 
+    testWidgets('旅伴改過但本機還是舊內容，修正時改回原值：仍送出讓伺服器比對', (tester) async {
+      await open(tester, rejectedTitle());
+      await tester.tap(find.byKey(const ValueKey('conflict-fix-r2')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('expense-title-field')),
+        ledger.expenses.first.title!,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expense-form-submit')));
+      await tester.pumpAndSettle();
+
+      final op = submitted.single;
+      expect(op.body, {'title': ledger.expenses.first.title});
+      expect(op.recheck, {'title'});
+    });
+
     testWidgets('修正到一半紀錄消失：打好的字還在，照樣可以儲存', (tester) async {
       await open(tester, rejectedTitle());
       await tester.tap(find.byKey(const ValueKey('conflict-fix-r2')));

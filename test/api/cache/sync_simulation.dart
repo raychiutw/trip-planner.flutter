@@ -21,6 +21,9 @@ abstract class Subject {
   bool get needsVersion => false;
   List<Set<String>> get groups => const [];
 
+  /// 伺服器是否接受存成 [row]。
+  bool accepts(Row row) => true;
+
   String get cacheKey => listQuery == null
       ? 'GET $listPath'
       : 'GET $listPath?${listQuery!.entries.map((e) => '${e.key}=${e.value}').join('&')}';
@@ -28,7 +31,13 @@ abstract class Subject {
   Object snapshot(Row? row);
   Row? rowIn(Object? snapshot);
 
-  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes);
+  /// [knowsScreen] 為 false 時不告訴引擎畫面上的內容。
+  Future<Object?> patch(
+    OfflineSyncEngine engine,
+    Row seen,
+    Row changes, {
+    bool knowsScreen = true,
+  });
   Future<Object?> delete(OfflineSyncEngine engine, Row seen);
 }
 
@@ -37,6 +46,16 @@ class ExpenseSubject extends Subject {
 
   @override
   List<Set<String>> get groups => LedgerCollection.expenses.fieldGroups;
+
+  @override
+  bool accepts(Row row) {
+    final values = [for (final s in row['splits'] as List) s['value']];
+    return row['splitMethod'] == 'equal' ||
+        !values.contains(null) &&
+            (row['splitMethod'] != 'exact' ||
+                values.fold<num>(0, (sum, v) => sum + (v as num)) ==
+                    row['amount']);
+  }
 
   @override
   String get name => '支出';
@@ -79,7 +98,12 @@ class ExpenseSubject extends Subject {
       ((snapshot as Map?)?['expenses'] as List?)?.firstOrNull as Row?;
 
   @override
-  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
+  Future<Object?> patch(
+    OfflineSyncEngine engine,
+    Row seen,
+    Row changes, {
+    bool knowsScreen = true,
+  }) {
     final version = seen['version'] as int;
     return engine.sendMutation(
       'PATCH',
@@ -87,7 +111,13 @@ class ExpenseSubject extends Subject {
       body: {...changes, 'expectedVersion': version},
       optimistic: ExpenseOfflineOps.forOp(
         't',
-        LedgerOp.patch(LedgerCollection.expenses, 'e1', version, changes),
+        LedgerOp.patch(
+          LedgerCollection.expenses,
+          'e1',
+          version,
+          changes,
+          seen: knowsScreen ? seen : null,
+        ),
       ),
     );
   }
@@ -101,7 +131,7 @@ class ExpenseSubject extends Subject {
       query: {'expectedVersion': version},
       optimistic: ExpenseOfflineOps.forOp(
         't',
-        LedgerOp.delete(LedgerCollection.expenses, 'e1', version),
+        LedgerOp.delete(LedgerCollection.expenses, 'e1', version, seen: seen),
       ),
     );
   }
@@ -150,7 +180,12 @@ class EntrySubject extends Subject {
           as Row?;
 
   @override
-  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
+  Future<Object?> patch(
+    OfflineSyncEngine engine,
+    Row seen,
+    Row changes, {
+    bool knowsScreen = true,
+  }) {
     return engine.sendMutation(
       'PATCH',
       path,
@@ -162,7 +197,7 @@ class EntrySubject extends Subject {
       optimistic: OfflineOp(TripOfflineOps.entryUpdate, 't', {
         'entryId': 5,
         ...changes,
-      }),
+      }, seen: knowsScreen ? seen : null),
     );
   }
 
@@ -213,7 +248,12 @@ class NoteSubject extends Subject {
       ((snapshot as Map?)?['flights'] as List?)?.firstOrNull as Row?;
 
   @override
-  Future<Object?> patch(OfflineSyncEngine engine, Row seen, Row changes) {
+  Future<Object?> patch(
+    OfflineSyncEngine engine,
+    Row seen,
+    Row changes, {
+    bool knowsScreen = true,
+  }) {
     final body = {for (final e in changes.entries) _wire[e.key]!: e.value};
     return engine.sendMutation(
       'PATCH',
@@ -223,7 +263,7 @@ class NoteSubject extends Subject {
         'sectionKey': 'flights',
         'rowId': 9,
         'fields': body,
-      }),
+      }, seen: knowsScreen ? seen : null),
     );
   }
 
@@ -266,10 +306,14 @@ class SyncSimulation {
   bool online = true;
   final List<Row> saved = [];
 
+  /// 正在送出的修改內容。
+  Row sending = const {};
+
   void Function(String method)? beforeRequest;
   void Function(Row changes)? onSave;
   bool Function()? loseResponse;
   Future<void> Function(String method)? hold;
+  void Function(Row row)? onRefused;
 
   static final registry = OfflineOpRegistry([
     ...TripOfflineOps.specs,
@@ -287,6 +331,7 @@ class SyncSimulation {
   }) async {
     if (!online) offline();
     await hold?.call(method);
+    sending = body is Map ? body.cast<String, dynamic>() : const {};
     beforeRequest?.call(method);
     if (method == 'GET') {
       return subject.snapshot(row == null ? null : {...row!});
@@ -313,6 +358,10 @@ class SyncSimulation {
       throw failure(400, 'DATA_VALIDATION');
     }
     if (expected != null && expected != now['version']) throw stale(now);
+    if (!subject.accepts({...now, ...changes})) {
+      onRefused?.call({...now, ...changes});
+      throw failure(400, 'DATA_VALIDATION');
+    }
     onSave?.call(changes);
     saved.add(changes);
     final next = row = {

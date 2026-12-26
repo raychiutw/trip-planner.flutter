@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../../models/expense_ledger.dart';
+import '../../models/split_core.dart';
 import 'cache_keys.dart';
 import 'offline_op.dart';
 import 'optimistic_patchers.dart' show withSeenVersion;
@@ -35,6 +36,14 @@ const _editableFields = {
     'date',
     'note',
   ],
+};
+
+Map<String, dynamic> _editable(
+  LedgerCollection collection,
+  Map<String, dynamic> row,
+) => {
+  for (final f in _editableFields[collection]!) f: row[f],
+  'version': row['version'] ?? 0,
 };
 
 Map<String, dynamic> _body(Map<String, dynamic> args) => {
@@ -98,6 +107,50 @@ Object? applyLedgerOp(
   return {...cached.cast<String, dynamic>(), collection.field: rows};
 }
 
+Map<String, dynamic>? _pick(
+  LedgerCollection collection,
+  Object? snapshot,
+  Map<String, dynamic> args,
+) {
+  if (snapshot is! Map) return null;
+  final row = _rows(
+    snapshot,
+    collection,
+  ).where((r) => r['id'] == args['id']).firstOrNull;
+  return row == null ? null : _editable(collection, row);
+}
+
+bool _fitsAsExpense(Map<String, dynamic> row) {
+  final {'amount': amount, 'splitMethod': method, 'splits': splits} = {
+    'amount': null,
+    'splitMethod': null,
+    'splits': null,
+    ...row,
+  };
+  if (amount is! num || method is! String || splits is! List) return true;
+  final shares = [
+    for (final s in splits) ExpenseSplit.fromJson((s as Map).cast()),
+  ];
+  final members = [for (final s in shares) s.memberId];
+  final currency = '${row['currency']}';
+  final error = validateExpense(
+    Expense(
+      id: '',
+      currency: currency,
+      amount: amount,
+      payerId: members.firstOrNull ?? '',
+      splitMethod: method,
+      splits: shares,
+    ),
+    ValidationContext(memberIds: members, allowedCurrencies: [currency]),
+  );
+  return error != ExpenseError.splitValueInvalid &&
+      error != ExpenseError.splitSumMismatch;
+}
+
+bool _fitsAsRepayment(Map<String, dynamic> row) =>
+    row['fromId'] == null || row['fromId'] != row['toId'];
+
 OfflineOpSpec _spec(LedgerCollection collection, LedgerAction action) =>
     OfflineOpSpec(
       type: '${collection.type}.${action.name}',
@@ -107,22 +160,24 @@ OfflineOpSpec _spec(LedgerCollection collection, LedgerAction action) =>
       rebase: action == LedgerAction.patch
           ? OfflineRebaseSpec(
               refetch: (tripId) => (path: '/trips/$tripId/ledger', query: null),
-              pick: (snapshot, args) {
-                if (snapshot is! Map) return null;
-                final row = _rows(
-                  snapshot,
-                  collection,
-                ).where((r) => r['id'] == args['id']).firstOrNull;
-                if (row == null) return null;
-                return {
-                  for (final f in _editableFields[collection]!) f: row[f],
-                  'version': row['version'] ?? 0,
-                };
-              },
+              pick: (snapshot, args) => _pick(collection, snapshot, args),
               ours: _body,
               fieldGroups: collection.fieldGroups,
+              sameScreen: collection == LedgerCollection.expenses
+                  ? const [
+                      {'splitMethod', 'splits'},
+                    ]
+                  : const [],
+              fits: switch (collection) {
+                LedgerCollection.expenses => _fitsAsExpense,
+                LedgerCollection.repayments => _fitsAsRepayment,
+                LedgerCollection.members => null,
+              },
               fieldsKey: 'body',
             )
+          : null,
+      pick: action == LedgerAction.delete
+          ? (snapshot, args) => _pick(collection, snapshot, args)
           : null,
     );
 
@@ -140,5 +195,12 @@ abstract final class ExpenseOfflineOps {
     _byOp[(op.collection, op.action)]!,
     tripId,
     {'id': op.id, 'body': op.body, 'expectedVersion': ?op.expectedVersion},
+    seen: switch (op.seen) {
+      null => null,
+      final row => _editable(
+        op.collection,
+        row,
+      )..removeWhere((f, _) => op.recheck.contains(f)),
+    },
   );
 }

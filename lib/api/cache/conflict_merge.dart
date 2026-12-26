@@ -14,6 +14,8 @@ class FieldEdit {
     required this.base,
     required this.entered,
     this.wire = const {},
+    this.version,
+    this.isMixed = false,
   });
 
   factory FieldEdit._changed({
@@ -22,6 +24,8 @@ class FieldEdit {
     required Map<String, int>? entered,
     required String createdAt,
     required Object? body,
+    required int? version,
+    bool isMixed = false,
   }) {
     final changed = entered == null
         ? dirtyFields(base, ours)
@@ -36,6 +40,8 @@ class FieldEdit {
           for (final key in body.keys.cast<String>())
             if (key != _version) snakeToCamel(key): key,
       },
+      version: (base?['version'] as num?)?.toInt() ?? version,
+      isMixed: isMixed,
     );
   }
 
@@ -47,6 +53,8 @@ class FieldEdit {
         entered: m.entered,
         createdAt: m.createdAt,
         body: m.body,
+        version: m.expectedVersion,
+        isMixed: m.mustCompare,
       );
 
   /// 由衝突紀錄取出。
@@ -56,6 +64,7 @@ class FieldEdit {
     entered: c.entered,
     createdAt: c.createdAt,
     body: c.body,
+    version: c.expectedVersion,
   );
 
   /// 改到的欄位與新值。
@@ -70,17 +79,32 @@ class FieldEdit {
   /// 欄位在送出內容裡的名稱。
   final Map<String, String> wire;
 
+  /// 輸入時畫面上那一筆的版本。
+  final int? version;
+
+  /// 是否由不同畫面上的輸入拼成，要先問過才能存。
+  final bool isMixed;
+
   /// 最晚的輸入時間。
   int get latest => entered.values.fold(0, max);
 
   /// 換掉部分內容；沒有輸入時間的欄位記為 0，不會被當成較新的輸入。
-  FieldEdit copyWith({Map<String, dynamic>? ours, Map<String, dynamic>? base}) {
+  FieldEdit copyWith({
+    Map<String, dynamic>? ours,
+    Map<String, dynamic>? base,
+    Map<String, int>? entered,
+    Map<String, String>? wire,
+    bool? isMixed,
+  }) {
     final next = ours ?? this.ours;
+    final times = entered ?? this.entered;
     return FieldEdit(
       ours: next,
       base: base ?? this.base,
-      entered: {for (final f in next.keys) f: entered[f] ?? 0},
-      wire: wire,
+      entered: {for (final f in next.keys) f: times[f] ?? 0},
+      wire: wire ?? this.wire,
+      version: version,
+      isMixed: isMixed ?? this.isMixed,
     );
   }
 
@@ -105,7 +129,7 @@ class FieldEdit {
 
   /// 以雲端內容 [theirs] 為底，只留還需要送出的欄位。
   FieldEdit ontoCloud(Map<String, dynamic> theirs) =>
-      only(unsent(theirs)).copyWith(base: theirs);
+      only(unsent(theirs)).copyWith(base: theirs, isMixed: false);
 
   /// 衝突的欄位組補成整組，沒改到的用當時看到的值。
   FieldEdit withWholeGroups(
@@ -201,6 +225,7 @@ class FieldEdit {
       createdAt: like.createdAt,
       base: base,
       entered: entered,
+      mustCompare: isMixed,
     );
   }
 }
@@ -225,51 +250,123 @@ Map<String, dynamic>? cloudBase(
   };
 }
 
-/// 多次修改合成一次，每欄的值與底都以最晚輸入的為準；沒改到的欄位，底以改到同一組
-/// [groups] 的為準。改回原值的欄位不必送出；
-/// [asked] 是還沒看過雲端內容的欄位，仍要留著，底視為未知。
+/// 多次修改合成一次，每欄的值與底都以最晚輸入的為準；沒改到的欄位，底以改到同一組的
+/// 為準。同一組湊不起來時，改用最後一次輸入時畫面上的整組。不是同一個畫面上的組合標成
+/// [FieldEdit.isMixed]。改回原值的欄位不必送出；[asked] 是還沒看過雲端內容的欄位，仍要留著，
+/// 底視為未知。
 FieldEdit combineEdits(
-  Iterable<FieldEdit> edits, {
-  List<Set<String>> groups = const [],
+  Iterable<FieldEdit> edits,
+  OfflineRebaseSpec rebase, {
   Set<String> asked = const {},
 }) {
-  final all = edits.toList();
+  final combined = _combine(edits.toList(), rebase);
+  final base = {...?combined.base}
+    ..removeWhere(
+      (f, value) => asked.contains(f) && sameValue(combined.ours[f], value),
+    );
+  return combined
+      .copyWith(base: combined.base == null ? null : base)
+      .changedOnly();
+}
+
+FieldEdit _combine(List<FieldEdit> edits, OfflineRebaseSpec rebase) {
   final ours = <String, dynamic>{};
   final entered = <String, int>{};
   final base = <String, dynamic>{};
-  final fields = {
-    for (final e in all) ...{...e.ours.keys, ...?e.base?.keys},
-  };
-  for (final f in fields) {
-    final together = {
-      for (final group in groups)
-        if (group.contains(f)) ...group,
-    };
-    int at(FieldEdit e) => e.entered[f] ?? e.latest;
-    final last =
-        [
-              all.where((e) => e.ours.containsKey(f)),
-              all.where((e) => e.ours.keys.any(together.contains)),
-              all,
-            ]
-            .firstWhere((edits) => edits.isNotEmpty)
-            .reduce((a, b) => at(b) >= at(a) ? b : a);
-    if (last.ours.containsKey(f)) {
-      ours[f] = last.ours[f];
-      entered[f] = last.entered[f]!;
-    }
-    if (last.base?.containsKey(f) ?? false) base[f] = last.base![f];
+  int enteredAt(FieldEdit edit, Iterable<String> fields) =>
+      fields.fold(-1, (at, f) => max(at, edit.entered[f] ?? -1));
+  FieldEdit latestOf(Iterable<FieldEdit> among, Iterable<String> fields) =>
+      among.reduce(
+        (a, b) => enteredAt(b, fields) >= enteredAt(a, fields) ? b : a,
+      );
+  void take(String f, FieldEdit from) {
+    ours[f] = from.ours[f];
+    entered[f] = from.entered[f]!;
+    base.remove(f);
+    if (from.base?.containsKey(f) ?? false) base[f] = from.base![f];
   }
-  base.removeWhere(
-    (f, value) => asked.contains(f) && sameValue(ours[f], value),
-  );
-  final combined = FieldEdit(
+
+  for (final f in {for (final e in edits) ...?e.base?.keys}) {
+    final from = edits
+        .where((e) => e.base?.containsKey(f) ?? false)
+        .reduce((a, b) => b.latest >= a.latest ? b : a);
+    base[f] = from.base![f];
+  }
+  for (final f in {for (final e in edits) ...e.ours.keys}) {
+    take(f, latestOf(edits.where((e) => e.ours.containsKey(f)), [f]));
+  }
+  var isMixed = edits.any((e) => e.isMixed);
+  for (final group in rebase.fieldGroups) {
+    final touched = group.where(ours.containsKey).toList();
+    if (touched.isEmpty) continue;
+    final latest = latestOf(edits, group);
+    Map<String, dynamic> screen(FieldEdit edit) => {
+      for (final f in group)
+        if (edit.ours.containsKey(f))
+          f: edit.ours[f]
+        else if (edit.base?.containsKey(f) ?? false)
+          f: edit.base![f],
+    };
+    void baseFrom(FieldEdit edit, [Set<String>? fields]) {
+      for (final f in fields ?? group) {
+        if (ours.containsKey(f) || edit.base == null) continue;
+        base.remove(f);
+        if (edit.base!.containsKey(f)) base[f] = edit.base![f];
+      }
+    }
+
+    bool isOnScreen(Iterable<String> fields, FieldEdit edit) {
+      final shown = screen(edit);
+      return fields.every(
+        (f) =>
+            !shown.containsKey(f) ||
+            sameValue(ours.containsKey(f) ? ours[f] : base[f], shown[f]),
+      );
+    }
+
+    bool isValid() =>
+        (rebase.fits?.call({...base, ...ours}) ?? true) &&
+        rebase.sameScreen.every(
+          (fields) =>
+              !fields.any(touched.contains) ||
+              isOnScreen(fields, latestOf(edits, fields)),
+        );
+    baseFrom(latest);
+    for (final fields in rebase.sameScreen.where(group.containsAll)) {
+      if (fields.any(touched.contains)) {
+        baseFrom(latestOf(edits, fields), fields);
+      }
+    }
+    if (isOnScreen(group, latest)) continue;
+    if (!isValid()) {
+      final sameVersion = edits
+          .where((e) => e.version == latest.version)
+          .toList();
+      final kept = sameVersion.length < edits.length
+          ? _combine(sameVersion, rebase)
+          : latest;
+      final shown = screen(kept);
+      for (final f in touched) {
+        if (sameValue(ours[f], shown[f])) continue;
+        if (kept.ours.containsKey(f)) {
+          take(f, kept);
+        } else {
+          ours.remove(f);
+          entered.remove(f);
+        }
+      }
+      baseFrom(kept);
+    }
+    if (!isOnScreen(group, latest)) isMixed = true;
+  }
+  return FieldEdit(
     ours: ours,
-    base: all.any((e) => e.base != null) ? base : null,
+    base: edits.any((e) => e.base != null) ? base : null,
     entered: entered,
-    wire: {for (final e in all) ...e.wire},
+    wire: {for (final e in edits) ...e.wire},
+    version: edits.isEmpty ? null : latestOf(edits, ours.keys).version,
+    isMixed: isMixed,
   );
-  return combined.changedOnly();
 }
 
 /// 合成後和雲端衝突的欄位；[asked] 是已經問過、還沒選的欄位。
@@ -283,6 +380,8 @@ List<String> combinedConflicts(
   final found = {
     ...combined.conflictsWith(theirs, groups),
     ...asked.where(unsent.contains),
+    if (combined.isMixed)
+      for (final group in groups) ...unsent.where(group.contains),
   };
   return {
     ...found,

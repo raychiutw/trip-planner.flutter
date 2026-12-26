@@ -6,6 +6,7 @@ import 'dart:convert';
 import '../models/day.dart';
 import '../models/destination_input.dart';
 import '../models/entry.dart';
+import '../models/field_merge.dart' show snakeToCamel;
 import '../models/note_section.dart';
 import '../models/notes.dart';
 import '../models/poi_search_result.dart';
@@ -364,22 +365,34 @@ class TripRepository {
   }
 
   /// PATCH /trips/:id/notes/{section}/:rowId（OCC expectedVersion;409 STALE_ENTRY）。
+  /// [seen] 是表單目前對照的內容。
   Future<void> updateNote(
     NoteSection section, {
     required String tripId,
     required int rowId,
     required Map<String, dynamic> fields,
     int? expectedVersion,
+    Map<String, dynamic>? seen,
   }) {
     return _client.sendMutation(
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}/$rowId',
       body: {...fields, 'expectedVersion': ?expectedVersion},
-      optimistic: OfflineOp(TripOfflineOps.noteUpdate, tripId, {
-        'sectionKey': _notesSectionKey(section),
-        'rowId': rowId,
-        'fields': fields,
-      }),
+      optimistic: OfflineOp(
+        TripOfflineOps.noteUpdate,
+        tripId,
+        {
+          'sectionKey': _notesSectionKey(section),
+          'rowId': rowId,
+          'fields': fields,
+        },
+        seen: seen == null
+            ? null
+            : {
+                for (final MapEntry(:key, :value) in seen.entries)
+                  snakeToCamel(key): value,
+              },
+      ),
     );
   }
 
@@ -567,10 +580,18 @@ class TripRepository {
           wire[key] ?? key: value,
         'expectedVersion': expectedVersion,
       },
-      optimistic: OfflineOp(TripOfflineOps.entryUpdate, tripId, {
-        'entryId': entryId,
-        ...changes,
-      }),
+      optimistic: OfflineOp(
+        TripOfflineOps.entryUpdate,
+        tripId,
+        {'entryId': entryId, ...changes},
+        seen: seen == null
+            ? null
+            : {
+                'description': seen.description,
+                'startTime': seen.startTime,
+                'endTime': seen.endTime,
+              },
+      ),
     );
     return body is Map ? (body['version'] as num?)?.toInt() : null;
   }

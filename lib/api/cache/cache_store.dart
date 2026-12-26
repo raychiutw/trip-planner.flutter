@@ -29,6 +29,7 @@ class QueuedMutation {
     this.base,
     this.entered,
     this.editToRestore,
+    this.mustCompare = false,
   });
 
   final String id;
@@ -51,6 +52,9 @@ class QueuedMutation {
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
   final QueuedMutation? editToRestore;
 
+  /// 畫面上的內容和雲端不同但版本相同，或是分次輸入拼起來的：送出前要先和雲端比對。
+  final bool mustCompare;
+
   /// 換掉指定的內容；[editToRestore] 用函式傳入，才能換成 null。
   QueuedMutation copyWith({
     String? id,
@@ -59,6 +63,7 @@ class QueuedMutation {
     Map<String, dynamic>? args,
     Map<String, int>? entered,
     QueuedMutation? Function()? editToRestore,
+    bool? mustCompare,
   }) => QueuedMutation(
     id: id ?? this.id,
     method: method,
@@ -72,7 +77,18 @@ class QueuedMutation {
     base: base,
     entered: entered ?? this.entered,
     editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
+    mustCompare: mustCompare ?? this.mustCompare,
   );
+
+  static const _neverReached = 0x7fffffff;
+
+  /// 實際送出的內容；[mustCompare] 時改帶一定不符的版本，讓伺服器擋下來。
+  QueuedMutation get outgoing => switch (expectedVersion) {
+    final version? when mustCompare => withExpectedVersion(
+      version > 1 ? version - 1 : _neverReached,
+    ),
+    _ => this,
+  };
 
   /// 送出時帶的 OCC 版本。
   int? get expectedVersion => switch (body) {
@@ -113,6 +129,7 @@ class QueuedMutation {
     'base': base,
     'entered': ?entered,
     'undone': ?editToRestore?.toMap(),
+    if (mustCompare) 'mustCompare': true,
   };
 
   factory QueuedMutation.fromMap(Map<String, Object?> m) => QueuedMutation(
@@ -128,6 +145,7 @@ class QueuedMutation {
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
     entered: _enteredFrom(m['entered']),
     editToRestore: _editToRestoreFrom(m['undone']),
+    mustCompare: m['mustCompare'] == true,
   );
 }
 

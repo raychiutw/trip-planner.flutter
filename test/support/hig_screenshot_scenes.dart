@@ -1784,6 +1784,7 @@ void _noteConflictStub(HigFakes f) {
   when(
     () => f.trips.updateNote(
       NoteSection.flights,
+      seen: any(named: 'seen'),
       tripId: any(named: 'tripId'),
       rowId: any(named: 'rowId'),
       fields: any(named: 'fields'),
@@ -3837,6 +3838,7 @@ List<HigScene> higScenes() => [
         when(
           () => f.trips.updateNote(
             NoteSection.flights,
+            seen: any(named: 'seen'),
             tripId: any(named: 'tripId'),
             rowId: any(named: 'rowId'),
             fields: any(named: 'fields'),

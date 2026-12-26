@@ -128,32 +128,40 @@ class OfflineSyncEngine {
         op: optimistic,
         fallback: fallback,
       );
-      final waiting = await _queue.locked((queue) async {
+      final prepared = await _queue.lockedSince(generation, (queue) async {
         final pending = await queue.mutations();
-        if (!pending.any((m) => m.cacheKey == optimistic.cacheKey)) return null;
-        await enqueue(queue);
-        return (needsFlush: !queue.flushing);
+        if (pending.any((m) => m.cacheKey == optimistic.cacheKey)) {
+          await enqueue(queue);
+          return (direct: null, needsFlush: !queue.flushing);
+        }
+        final direct = await _cache.describe(
+          queue,
+          method: method,
+          path: path,
+          body: body,
+          query: query,
+          op: optimistic,
+          fallback: fallback,
+        );
+        return (direct: direct, needsFlush: false);
       });
-      if (waiting != null) {
-        if (waiting.needsFlush) _queue.requestFlush();
+      if (prepared == null) throw _signedOut;
+      final direct = prepared.direct;
+      if (direct == null) {
+        if (prepared.needsFlush) _queue.requestFlush();
         return null;
       }
       try {
-        final result = await _send(method, path, body: body, query: query);
+        final outgoing = direct.outgoing;
+        final result = await _send(
+          method,
+          path,
+          body: outgoing.body,
+          query: outgoing.query,
+        );
         await _queue.lockedSince(generation, (queue) async {
           if (method == 'DELETE') return _saved.deleted(queue, path);
-          if ((await queue.conflictsAt(path)).isEmpty) return;
-          await _saved.direct(
-            queue,
-            await _cache.describe(
-              queue,
-              method: method,
-              path: path,
-              body: body,
-              op: optimistic,
-              fallback: fallback,
-            ),
-          );
+          await _saved.direct(queue, direct);
         });
         await evictForMutation(_store, method, path, body);
         return result;
@@ -237,7 +245,13 @@ class OfflineSyncEngine {
   }) async {
     if (_store.generation != generation) return Delivery.stopped;
     try {
-      final saved = await _send(m.method, m.path, body: m.body, query: m.query);
+      final outgoing = m.outgoing;
+      final saved = await _send(
+        m.method,
+        m.path,
+        body: outgoing.body,
+        query: outgoing.query,
+      );
       final more = await _queue.lockedSince(
         generation,
         (q) => _saved.fromQueue(q, m, saved),
@@ -353,7 +367,7 @@ class OfflineSyncEngine {
       _queue.locked((queue) async {
         await _unsaved.adoptOlderFormat(queue, seen.path);
         await _saved.corrected(queue, seen);
-        await _cache.forget(seen);
+        await _cache.forget(seen, givenUp: seen.ours.keys);
       });
 
   Future<bool> _resolve(
@@ -379,7 +393,16 @@ class OfflineSyncEngine {
         );
         queued = true;
       }
-      await _cache.forget(now);
+      final rebase = _registry[now.type]?.rebase;
+      final sent = chosen == null || rebase == null
+          ? const <String>[]
+          : rebase.ours(chosen.args).keys;
+      await _cache.forget(
+        now,
+        givenUp: mine
+            ? const []
+            : now.ours.keys.where((f) => !sent.contains(f)),
+      );
       return true;
     });
     if (!queued) return applied;

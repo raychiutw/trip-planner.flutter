@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -40,11 +41,27 @@ class _Input {
   int rank;
 }
 
+/// 打開後還沒存的表單：畫面上的內容，以及背後看過的雲端內容。
+class _Form {
+  const _Form(this.row, this.seen);
+
+  final Row row;
+  final _Values seen;
+}
+
+/// 分攤是清單，換成文字才能逐欄比對。
+Object? _plain(Object? value) => value is List ? jsonEncode(value) : value;
+
+Row _plainRow(Map<String, dynamic> row) => {
+  for (final MapEntry(:key, :value) in row.entries) key: _plain(value),
+};
+
 class _Player {
   _Player(this.subject, int seed, {required this.stops, required this.repeats})
     : random = Random(seed) {
     sim = SyncSimulation(subject, store: store);
-    sim.onSave = _checkSave;
+    sim.onSave = (changes) => _checkSave(_plainRow(changes));
+    sim.onRefused = (row) => _fail('送出湊不起來的內容 $row');
     sim.beforeRequest = _onRequest;
     sim.loseResponse = () {
       if (!_chance(_bumpy, 12)) return false;
@@ -66,6 +83,7 @@ class _Player {
   final List<String> log = [];
 
   Row? screen;
+  _Form? _form;
   Row? _atDelete;
   bool _bumpy = false;
   bool _deleting = false;
@@ -85,6 +103,7 @@ class _Player {
   final Map<String, int> _saves = {};
   final Map<String, int> _savedUpTo = {};
   final Map<String, int> _givenUpTo = {};
+  final Map<String, int> _replacedUpTo = {};
   final Map<String, int> _sameAsPartner = {};
   final Set<String> _asking = {};
 
@@ -104,10 +123,21 @@ class _Player {
     return values[random.nextInt(values.length)];
   }
 
+  /// 看著 [row] 改 [count] 欄。
+  Row _changes(String who, Row row, int count) {
+    if (subject case final _MoneySubject money) {
+      return money.changes(random, row, repeats: repeats, clock: ++_clock);
+    }
+    final fields = [...subject.fields]..shuffle(random);
+    return {for (final f in fields.take(count)) f: _value(f, who, row[f])};
+  }
+
   _Values _seenNow() => {
     for (final f in subject.fields)
       f: {if (_cloud.containsKey(f)) _cloud[f], ...?_mySaved[f]},
   };
+
+  _Form _open() => _Form({...screen!}, _seenNow());
 
   /// 還沒存好就又改同一欄：底仍是第一次改時看到的內容。
   Iterable<Object?> _seenBefore(String f) {
@@ -139,7 +169,11 @@ class _Player {
       to[field] = max(to[field] ?? 0, id);
 
   void _checkSave(Row changes) {
-    final row = sim.row!;
+    final row = _plainRow(sim.row!);
+    if (changes.keys.any(_splitFields.contains) &&
+        !_splitsShown.contains(_splitOf({...row, ...changes}))) {
+      _fail('分攤方式與分攤沒有一起出現過 ${_splitOf({...row, ...changes})}');
+    }
     for (final MapEntry(key: f, :value) in changes.entries) {
       final input = _inputOf(f, value);
       if (row[f] == value) continue;
@@ -229,6 +263,15 @@ class _Player {
     }
   }
 
+  static const _splitFields = {'splitMethod', 'splits'};
+  final Set<String> _splitsShown = {};
+
+  /// 選「你的」時整組的內容。
+  final List<Row> _chosen = [];
+
+  static String _splitOf(Map<String, dynamic> row) =>
+      '${row['splitMethod']} ${_plain(row['splits'])}';
+
   Future<void> look() async {
     final online = sim.online;
     sim.online = false;
@@ -241,46 +284,56 @@ class _Player {
       screen = cached;
       fresh = false;
     }
-    if (screen == null || !fresh) return;
+    if (screen == null) return;
     final mine = await _held(conflicts: false);
+    if (!_splitFields.any(mine.containsKey)) {
+      _splitsShown.add(_splitOf(screen!));
+    }
+    if (!fresh) return;
     for (final f in subject.fields) {
-      if (!mine.containsKey(f)) _cloud[f] = screen![f];
+      if (!mine.containsKey(f)) _cloud[f] = _plain(screen![f]);
     }
     _cloudVersion = sim.row?['version'] as int? ?? 0;
   }
 
   void partner() {
-    final f = subject.fields[random.nextInt(subject.fields.length)];
-    final value = _value(f, 'P', sim.row![f]);
-    if (_last[f] case final mine? when mine.value == sim.row![f]) {
-      _sameAsPartner[f] = mine.id;
+    final changes = _changes('P', sim.row!, 1);
+    for (final MapEntry(key: f, :value) in _plainRow(changes).entries) {
+      if (value == _plain(sim.row![f])) continue;
+      if (_last[f] case final mine? when mine.value == _plain(sim.row![f])) {
+        _sameAsPartner[f] = mine.id;
+      }
+      _byPartner.add(f);
+      _byMe.remove(f);
     }
-    _byPartner.add(f);
-    _byMe.remove(f);
-    log.add('  旅伴 $f=$value');
-    sim.partner({f: value});
+    log.add('  旅伴 $changes');
+    sim.partner(changes);
+    _splitsShown.add(_splitOf(sim.row!));
   }
 
   Future<void> edit() async {
-    final seen = screen;
-    if (seen == null) return;
-    final fields = [...subject.fields]..shuffle(random);
-    final changes = {
-      for (final f in fields.take(1 + random.nextInt(2)))
-        f: _value(f, 'M', seen[f]),
-    };
+    if (screen == null) return;
+    final form = _form != null && random.nextBool() ? _form! : _open();
+    if (identical(form, _form)) _form = null;
+    final seen = form.row;
+    final sent = _changes('M', seen, 1 + random.nextInt(2));
+    final changes = _plainRow(sent);
+    _splitsShown.add(_splitOf({...seen, ...sent}));
     log.add('改 $changes（看到 v${seen['version']}，${sim.online ? '連線' : '離線'}）');
     final before = {..._last};
     for (final MapEntry(key: f, :value) in changes.entries) {
       final input = _Input(
         ++_clock,
         value,
-        _seenNow()..[f]!.addAll(_seenBefore(f)),
         {
-          for (final g in subject.fields) g: {seen[g], changes[g] ?? seen[g]},
+          for (final g in subject.fields) g: {...form.seen[g]!},
+        }..[f]!.addAll(_seenBefore(f)),
+        {
+          for (final g in subject.fields)
+            g: {_plain(seen[g]), changes[g] ?? _plain(seen[g])},
         },
         restores:
-            _seenNow()[f]!.contains(value) ||
+            form.seen[f]!.contains(value) ||
             _seenBefore(f).contains(value) ||
             _seenBehind.containsKey(f) && _seenBehind[f] == value,
         saves: _saves[f] ?? 0,
@@ -289,7 +342,7 @@ class _Player {
       _last[f] = input;
     }
     try {
-      await subject.patch(sim.engine, seen, changes);
+      await subject.patch(sim.engine, seen, sent);
       await look();
     } on ApiError catch (e) {
       log.add('  表單顯示 ${e.code}');
@@ -324,13 +377,21 @@ class _Player {
     final conflicts = await sim.conflicts();
     if (conflicts.isEmpty) return;
     final c = conflicts[random.nextInt(conflicts.length)];
+    final (oursOf, theirsOf, baseOf) = (
+      _plainRow(c.ours),
+      _plainRow(c.theirs),
+      _plainRow(c.base ?? const {}),
+    );
+    _splitsShown
+      ..add(_splitOf(theirsOf))
+      ..add(_splitOf({...baseOf, ...oursOf}));
     final choice = ours ?? random.nextBool();
     log.add(
       '選${choice ? '你的' : '對方的'} ${c.kind.name} ${c.conflictFields} '
       '${c.ours} / ${c.theirs}',
     );
     if (c.kind == ConflictKind.rejected) {
-      _give(c.ours.entries);
+      _give(oursOf.entries);
       await sim.engine.resolveConflictKeepTheirs(c);
       return;
     }
@@ -338,25 +399,25 @@ class _Player {
         ? subject.fields
         : c.conflictFields.where(subject.fields.contains);
     for (final f in asked.where(c.theirs.containsKey)) {
-      if ((c.newVersion ?? 0) >= _cloudVersion) _cloud[f] = c.theirs[f];
-      (_seenAtDelete[f] ??= {}).add(c.theirs[f]);
+      if ((c.newVersion ?? 0) >= _cloudVersion) _cloud[f] = theirsOf[f];
+      (_seenAtDelete[f] ??= {}).add(theirsOf[f]);
       if (!choice) continue;
       for (final input in _inputs.values.expand((inputs) => inputs)) {
-        (input.seen[f] ??= {}).add(c.theirs[f]);
+        (input.seen[f] ??= {}).add(theirsOf[f]);
       }
     }
     if (c.kind == ConflictKind.stale) {
       _seenBehind.addAll({
         for (final f in c.ours.keys)
-          if (c.theirs.containsKey(f)) f: c.theirs[f],
+          if (c.theirs.containsKey(f)) f: theirsOf[f],
       });
       for (final input in _inputs.values.expand((inputs) => inputs)) {
-        c.ours.forEach((f, value) => (input.screen[f] ??= {}).add(value));
+        oursOf.forEach((f, value) => (input.screen[f] ??= {}).add(value));
       }
     }
     if (!choice) {
       _give(
-        c.ours.entries.where(
+        oursOf.entries.where(
           (e) => c.base == null || c.conflictFields.contains(e.key),
         ),
       );
@@ -364,18 +425,19 @@ class _Player {
       return;
     }
     if (c.kind == ConflictKind.stale) {
+      if (subject is _MoneySubject) _chosen.add({...?c.base, ...c.ours});
       for (final f in asked) {
-        final chosen = c.ours.containsKey(f) ? c.ours[f] : c.base?[f];
+        final chosen = c.ours.containsKey(f) ? oursOf[f] : baseOf[f];
         for (final input in _inputs.values.expand((inputs) => inputs)) {
           (input.screen[f] ??= {}).add(chosen);
         }
         if (!c.ours.containsKey(f) && _last.containsKey(f)) {
           _raise(_givenUpTo, f, _last[f]!.id);
         }
-        if (_last[f] case final last? when last.value == c.theirs[f]) {
+        if (_last[f] case final last? when last.value == theirsOf[f]) {
           _sameAsPartner[f] = last.id;
         }
-        if (chosen == c.theirs[f]) continue;
+        if (chosen == theirsOf[f]) continue;
         final input = _inputOf(f, chosen);
         if (input == null) {
           (_inputs[f] ??= []).add(
@@ -462,7 +524,12 @@ class _Player {
         await resolve();
         await look();
       default:
-        if (random.nextInt(4) == 0) await remove();
+        if (random.nextInt(4) == 0) {
+          await remove();
+        } else if (screen != null) {
+          log.add('打開表單');
+          _form = _open();
+        }
     }
   }
 
@@ -490,7 +557,7 @@ class _Player {
   Future<_Held> _held({bool conflicts = true}) async {
     final _Held held = {};
     void add(Map<String, dynamic> ours, Map<String, int> entered) =>
-        ours.forEach((f, value) {
+        _plainRow(ours).forEach((f, value) {
           final times = held[f] ??= {};
           times[value] = max(times[value] ?? 0, entered[f] ?? 0);
         });
@@ -501,6 +568,13 @@ class _Player {
       if (rebase == null) return;
       final edit = FieldEdit.of(m!, rebase);
       add(edit.ours, edit.entered);
+      if (subject is! _MoneySubject || !conflicts) return;
+      final together = edit.ours.keys.expand(_together).toSet();
+      add({
+        for (final f in together)
+          if (!edit.ours.containsKey(f) && (edit.base?.containsKey(f) ?? false))
+            f: edit.base![f],
+      }, const {});
     }
 
     for (final q in await sim.store.readQueue()) {
@@ -527,9 +601,32 @@ class _Player {
     return (_savedUpTo[f] ?? 0) >= last.id ||
         (_givenUpTo[f] ?? 0) >= last.id ||
         (held[f]?.containsKey(last.value) ?? false) ||
+        (_replacedUpTo[f] ?? 0) >= last.id ||
+        _replaced(f) ||
         last.restores &&
             (last.saves == (_saves[f] ?? 0) ||
                 _unconfirmed.contains(f) && _byPartner.contains(f));
+  }
+
+  /// 各欄最後的輸入合起來不成立：整組改用最後一次輸入時畫面上的，較早的不留。
+  bool _replaced(String f) {
+    if (subject is! _MoneySubject || f == 'title') return false;
+    final later = _together(
+      f,
+    ).any((g) => (_last[g]?.id ?? 0) > _last[f]!.id || _chosen.isNotEmpty);
+    return later &&
+        [sim.row, ..._chosen].nonNulls.any((row) {
+          final combined = {
+            ...row,
+            for (final g in _together(f))
+              if (_last[g] case final last?)
+                g: g == 'splits'
+                    ? jsonDecode(last.value! as String)
+                    : last.value,
+          };
+          return !subject.accepts(combined) ||
+              !_splitsShown.contains(_splitOf(combined));
+        });
   }
 
   Future<void> _checkNothingLost() async {
@@ -537,7 +634,7 @@ class _Player {
       if (subject.needsVersion) {
         for (final f in _byPartner) {
           final seen = {...?_seenAtDelete[f], ...?_mySaved[f]};
-          if (!seen.contains(_atDelete?[f])) {
+          if (!seen.contains(_plain(_atDelete?[f]))) {
             _fail('刪掉沒看過的旅伴 $f=${_atDelete?[f]}');
           }
         }
@@ -551,7 +648,8 @@ class _Player {
       if (!held.containsKey(f)) _mySaved[f] = {values.last};
     }
     for (final MapEntry(key: f, value: last) in _last.entries) {
-      final same = sim.row?[f] == last.value || _sameAsPartner[f] == last.id;
+      final same =
+          _plain(sim.row?[f]) == last.value || _sameAsPartner[f] == last.id;
       if (same &&
           !held.containsKey(f) &&
           (_givenUpTo[f] ?? 0) < last.id &&
@@ -560,6 +658,9 @@ class _Player {
         _mySaved[f] = {last.value};
       }
       if (!_isSafe(f, held)) _fail('$f=${last.value} 不見了');
+      if (!(held[f]?.containsKey(last.value) ?? false) && _replaced(f)) {
+        _raise(_replacedUpTo, f, last.id);
+      }
     }
     final asking = conflicts.where((c) => c.kind != ConflictKind.rejected);
     expect(asking.length, lessThanOrEqualTo(1), reason: log.join('\n'));
@@ -580,6 +681,7 @@ class _Player {
   }
 }
 
+/// 金額、幣別、分攤方式與分攤值；每次改的內容都湊得起來。
 class _MoneySubject extends ExpenseSubject {
   const _MoneySubject();
 
@@ -591,7 +693,65 @@ class _MoneySubject extends ExpenseSubject {
     'amount',
     'currency',
     'splitMethod',
+    'splits',
   ];
+
+  static List<Row> _split(String method, int amount, int first) => [
+    for (final (i, value) in switch (method) {
+      'exact' => [first, amount - first],
+      'shares' => [first, 1],
+      _ => [null, null],
+    }.indexed)
+      {'memberId': 'm${i + 1}', 'value': ?value},
+  ];
+
+  /// 看著 [row] 改一次：名稱、幣別、金額或分攤。
+  Row changes(
+    Random random,
+    Row row, {
+    required bool repeats,
+    required int clock,
+  }) {
+    int number() => repeats ? 100 * (1 + random.nextInt(2)) : 1000 + 2 * clock;
+    int share(String method) => method == 'shares'
+        ? 1 + random.nextInt(2)
+        : 10 * (1 + random.nextInt(repeats ? 2 : 9));
+    final method = row['splitMethod'] as String;
+    // 金額和分攤對不起來時表單不能儲存，要先把分攤改對。
+    if (!accepts(row)) {
+      return {'splits': _split(method, row['amount'] as int, share(method))};
+    }
+    final next = switch (random.nextInt(6)) {
+      0 => {'title': repeats ? 'T${random.nextInt(2)}' : 'T$clock'},
+      1 => {'currency': repeats ? 'C${random.nextInt(2)}' : 'C$clock'},
+      2 || 3 => switch (number()) {
+        final amount => {
+          'amount': amount,
+          if (method == 'exact')
+            'splits': _split(method, amount, share(method)),
+        },
+      },
+      4 => switch ((['equal', 'exact', 'shares']
+        ..remove(method))[random.nextInt(2)]) {
+        final method => {
+          'splitMethod': method,
+          'splits': _split(method, row['amount'] as int, share(method)),
+        },
+      },
+      _ => {
+        'splits': _split(method, row['amount'] as int, share(method)),
+        if (random.nextBool())
+          'currency': repeats ? 'C${random.nextInt(2)}' : 'C$clock',
+      },
+    };
+    final changed = {
+      for (final MapEntry(:key, :value) in next.entries)
+        if (_plain(value) != _plain(row[key])) key: value,
+    };
+    return changed.isEmpty
+        ? {'title': row['title'] == 'T0' ? 'T1' : 'T0'}
+        : changed;
+  }
 }
 
 void main() {

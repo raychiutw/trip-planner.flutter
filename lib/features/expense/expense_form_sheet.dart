@@ -197,32 +197,22 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm>
       ref.read(expenseCurrenciesProvider),
     ).expense;
     if (evaluated == null) return;
-    final body = expenseBody(_draft, evaluated);
     final existing = widget.expense;
-    final changes = existing == null
-        ? body
-        : changedFields(expenseBody(_initial, existing.core), body);
-    if (!await confirmClashes(widget.correction, changes)) return;
-    await save(() => _send(changes));
-  }
-
-  Future<void> _send(Map<String, Object?> changes) async {
-    final existing = widget.expense;
-    if (changes.isNotEmpty) {
-      await submitLedgerOp(
-        ref,
-        ledger.tripId,
-        existing == null
-            ? LedgerOp.put(LedgerCollection.expenses, _draft.id, changes)
-            : LedgerOp.patch(
-                LedgerCollection.expenses,
-                existing.id,
-                existing.version,
-                changes,
-              ),
-      );
-    }
-    await widget.onSubmitted?.call();
+    await submitEntry(
+      LedgerCollection.expenses,
+      tripId: ledger.tripId,
+      id: existing?.id ?? _draft.id,
+      body: expenseBody(_draft, evaluated),
+      existing: existing == null
+          ? null
+          : (
+              version: existing.version,
+              fields: expenseBody(_initial, existing.core),
+              json: existing.json,
+            ),
+      correction: widget.correction,
+      onSubmitted: widget.onSubmitted,
+    );
   }
 
   void _setMethod(SplitMethod method) {

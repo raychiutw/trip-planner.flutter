@@ -208,10 +208,12 @@ void main() {
       }
 
       test('登出後的修改不以前一個帳號看過的畫面為底', () async {
-        final seen = (await sim.look())!;
+        await sim.look();
         await sim.store.clear();
         await sim.whileOffline(
-          () => subject.patch(sim.engine, seen, {f: '乙的內容'}),
+          () => subject.patch(sim.engine, subject.original, {
+            f: '乙的內容',
+          }, knowsScreen: false),
         );
         expect((await sim.store.readQueue()).single.base, isNull);
       });

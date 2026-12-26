@@ -131,10 +131,16 @@ LedgerConflictView? describeLedgerConflict(
         : '';
   }
 
+  String parties(Map<String, dynamic> f) =>
+      f['fromId'] == null || f['toId'] == null
+      ? ''
+      : '${member(f['fromId'])} → ${member(f['toId'])}';
+
   List<String> moneyLines(Map<String, dynamic> f) => [
     for (final line in [
       money(f),
       if (entity == LedgerConflictEntity.expense) split(f),
+      if (entity == LedgerConflictEntity.repayment) parties(f),
     ])
       if (line.isNotEmpty) line,
   ];
@@ -192,11 +198,7 @@ LedgerConflictView? describeLedgerConflict(
           if (mine['payerId'] != null) '${member(mine['payerId'])}付',
           split(mine),
         ],
-        LedgerConflictEntity.repayment => [
-          money(mine),
-          if (mine['fromId'] != null && mine['toId'] != null)
-            '${member(mine['fromId'])} → ${member(mine['toId'])}',
-        ],
+        LedgerConflictEntity.repayment => [money(mine), parties(mine)],
         LedgerConflictEntity.member => <String>[],
       }.where((s) => s.isNotEmpty).join(' · ');
       return LedgerConflictView(
@@ -244,7 +246,11 @@ LedgerConflictView? describeLedgerConflict(
           for (final fields in conflictFieldGroups(entity, c.conflictFields))
             if (_isGrouped(entity, fields.first))
               ConflictGroup(
-                fields.length > 1 ? '金額與分攤（一起選）' : _labelOf(fields.first),
+                fields.length == 1
+                    ? _labelOf(fields.first)
+                    : entity == LedgerConflictEntity.repayment
+                    ? '金額與付錢、收錢的人（一起選）'
+                    : '金額與分攤（一起選）',
                 moneyLines(mine),
                 moneyLines(theirs),
               )

@@ -5,6 +5,7 @@ import 'cache_store.dart';
 import 'conflict_merge.dart';
 import 'offline_op.dart';
 import 'offline_queue.dart';
+import 'rebase_merge.dart' show sameValue;
 
 /// 依剛存好的內容更新同一筆的後續修改與衝突。
 class SavedEdits {
@@ -33,9 +34,14 @@ class SavedEdits {
     if (rebase != null) {
       final saved = FieldEdit.of(m, rebase);
       for (final q in later) {
-        var next = _stillUnsaved(q, saved);
+        final unseen = _unseenGroups(q, saved, rebase);
+        var next = _stillUnsaved(q, saved.without(unseen));
         if (next == null) {
           await queue.drop([q]);
+          continue;
+        }
+        if (unseen.isNotEmpty) {
+          await queue.replace(next);
           continue;
         }
         if (version != null && sent != null && next.expectedVersion == sent) {
@@ -92,9 +98,9 @@ class SavedEdits {
     );
     for (final q in await queue.mutations()) {
       if (q.path != c.path || q.method != 'PATCH') continue;
-      await queue.replace(
-        FieldEdit.of(q, rebase).afterSaved(seen).toMutation(q, rebase),
-      );
+      final edit = FieldEdit.of(q, rebase);
+      if ((edit.version ?? 0) >= (c.newVersion ?? 0)) continue;
+      await queue.replace(edit.afterSaved(seen).toMutation(q, rebase));
     }
     await sameAsCloud(
       queue,
@@ -113,6 +119,34 @@ class SavedEdits {
     for (final c in await queue.conflictsAt(path))
       if (c.kind == ConflictKind.rejected && c.method == method) c,
   ]);
+
+  /// [saved] 存好的欄位組裡，之後的 [m] 也改到同一組、畫面上卻不是存好的內容；這些欄位要
+  /// 重新比對。
+  Set<String> _unseenGroups(
+    QueuedMutation m,
+    FieldEdit saved,
+    OfflineRebaseSpec rebase,
+  ) {
+    if (m.method != 'PATCH') return const {};
+    final edit = FieldEdit.of(m, rebase);
+    bool isKnown(String f) =>
+        edit.ours.containsKey(f) &&
+            (edit.entered[f]! > saved.entered[f]! ||
+                sameValue(edit.ours[f], saved.ours[f])) ||
+        !edit.ours.containsKey(f) &&
+            (edit.base?.containsKey(f) ?? false) &&
+            sameValue(edit.base![f], saved.ours[f]);
+    return {
+      for (final group in rebase.fieldGroups)
+        if (edit.ours.keys.any(
+              (f) =>
+                  group.contains(f) &&
+                  edit.entered[f]! > (saved.entered[f] ?? 0),
+            ) &&
+            !saved.ours.keys.where(group.contains).every(isKnown))
+          ...group,
+    };
+  }
 
   QueuedMutation? _stillUnsaved(QueuedMutation m, FieldEdit saved) {
     if (m.editToRestore case final edit?) {

@@ -138,32 +138,22 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm>
       ref.read(expenseCurrenciesProvider),
     ).repayment;
     if (repayment == null) return;
-    final body = repaymentBody(_draft, repayment);
     final existing = widget.repayment;
-    final changes = existing == null
-        ? body
-        : changedFields(_bodyOf(existing), body);
-    if (!await confirmClashes(widget.correction, changes)) return;
-    await save(() => _send(changes));
-  }
-
-  Future<void> _send(Map<String, Object?> changes) async {
-    final existing = widget.repayment;
-    if (changes.isNotEmpty) {
-      await submitLedgerOp(
-        ref,
-        ledger.tripId,
-        existing == null
-            ? LedgerOp.put(LedgerCollection.repayments, _draft.id, changes)
-            : LedgerOp.patch(
-                LedgerCollection.repayments,
-                existing.id,
-                existing.version,
-                changes,
-              ),
-      );
-    }
-    await widget.onSubmitted?.call();
+    await submitEntry(
+      LedgerCollection.repayments,
+      tripId: ledger.tripId,
+      id: existing?.id ?? _draft.id,
+      body: repaymentBody(_draft, repayment),
+      existing: existing == null
+          ? null
+          : (
+              version: existing.version,
+              fields: _bodyOf(existing),
+              json: existing.json,
+            ),
+      correction: widget.correction,
+      onSubmitted: widget.onSubmitted,
+    );
   }
 
   Map<String, String> _memberOptions(String selected) {

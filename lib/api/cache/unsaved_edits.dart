@@ -8,6 +8,7 @@ import 'cache_store.dart';
 import 'conflict_merge.dart';
 import 'offline_op.dart';
 import 'offline_queue.dart';
+import 'rebase_merge.dart' show sameValue;
 import 'saved_edits.dart';
 
 /// 送出單筆的結果：已存好 / 進同步衝突 / 併進後面的刪除 / 同行程的留著等下次 /
@@ -108,7 +109,8 @@ class UnsavedEdits {
     if (version != null &&
         !editedAgain &&
         !row.asked.any(touched.contains) &&
-        edit.conflictsWith(picked, rebase.fieldGroups).isEmpty) {
+        combinedConflicts(edit, picked, rebase.fieldGroups).isEmpty &&
+        !await _isDeletionAsking(queue, m, touched)) {
       return _resend(queue, m, own, edit, picked, version, rebase);
     }
     if (await _attachToDeletion(queue, row, picked)) {
@@ -367,7 +369,7 @@ class UnsavedEdits {
       ...conflicts.map(FieldEdit.ofConflict),
       for (final q in edits) FieldEdit.of(q, rebase),
     ],
-    groups: rebase.fieldGroups,
+    rebase,
     asked: asked,
   );
 
@@ -379,6 +381,20 @@ class UnsavedEdits {
     for (final edit in edits.map((e) => e.changedOnly()))
       ...edit.without(edit.unsent(theirs)).ours.keys,
   };
+
+  /// 這筆的刪除還在等使用者選，而 [touched] 有旅伴改過、輸入時還沒看過的欄位。
+  Future<bool> _isDeletionAsking(
+    LockedQueue queue,
+    QueuedMutation m,
+    Set<String> touched,
+  ) async => (await queue.conflictsAt(m.path)).any(
+    (c) =>
+        c.kind == ConflictKind.deleteStale &&
+        (m.expectedVersion ?? 0) < (c.newVersion ?? 0) &&
+        touched.any(
+          (f) => m.base != null && !sameValue(m.base![f], c.theirs[f]),
+        ),
+  );
 
   Future<bool> _attachToDeletion(
     LockedQueue queue,

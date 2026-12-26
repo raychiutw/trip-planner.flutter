@@ -2309,5 +2309,56 @@ void main() {
       expect(base!['title'], '舊餐廳');
       expect(base['version'], 2);
     });
+
+    Future<QueuedMutation> saveNote(Map<String, dynamic> seen) async {
+      await cache.writeResponse(notesKey, {
+        'reservations': [
+          {
+            'id': 5,
+            'title': '舊餐廳',
+            'reservedAt': null,
+            'partySize': null,
+            'version': 2,
+          },
+        ],
+      });
+      dioAdapter.onPatch(
+        '/trips/okinawa/notes/reservations/5',
+        (server) => server.throws(
+          503,
+          DioException(
+            requestOptions: RequestOptions(
+              path: '/trips/okinawa/notes/reservations/5',
+            ),
+            type: DioExceptionType.connectionError,
+          ),
+        ),
+        data: Matchers.any,
+      );
+      await repo.updateNote(
+        NoteSection.reservations,
+        tripId: 'okinawa',
+        rowId: 5,
+        fields: {'title': '新餐廳'},
+        expectedVersion: 2,
+        seen: seen,
+      );
+      return (await cache.readQueue()).single;
+    }
+
+    test('筆記表單把沒填的欄位顯示成空白：和快取的 null 相同，不必比對', () async {
+      final m = await saveNote({
+        'title': '舊餐廳',
+        'reserved_at': '',
+        'party_size': 0,
+      });
+      expect(m.mustCompare, isFalse);
+      expect(m.base?['reservedAt'], isNull);
+    });
+
+    test('筆記表單上的內容和快取不同：送出前要先比對', () async {
+      final m = await saveNote({'title': '先前沒存成的'});
+      expect(m.mustCompare, isTrue);
+    });
   });
 }

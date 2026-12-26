@@ -63,6 +63,7 @@ class LedgerMember {
     this.defaultShares = 1,
     this.sortOrder = 0,
     this.version = 0,
+    this.json,
   });
 
   factory LedgerMember.fromJson(Map<String, dynamic> json) => LedgerMember(
@@ -75,6 +76,7 @@ class LedgerMember {
     defaultShares: (json['defaultShares'] as num?)?.toInt() ?? 1,
     sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
     version: (json['version'] as num?)?.toInt() ?? 0,
+    json: json,
   );
 
   final String id;
@@ -84,6 +86,9 @@ class LedgerMember {
   final int defaultShares;
   final int sortOrder;
   final int version;
+
+  /// 這一筆的原始回應。
+  final Map<String, dynamic>? json;
 }
 
 class LedgerExpense {
@@ -105,6 +110,7 @@ class LedgerExpense {
     this.createdAt,
     this.updatedAt,
     this.version = 0,
+    this.json,
   });
 
   factory LedgerExpense.fromJson(Map<String, dynamic> json) {
@@ -132,6 +138,7 @@ class LedgerExpense {
       createdAt: json['createdAt'] as String?,
       updatedAt: json['updatedAt'] as String?,
       version: (json['version'] as num?)?.toInt() ?? 0,
+      json: json,
     );
   }
 
@@ -153,6 +160,9 @@ class LedgerExpense {
   final String? updatedAt;
   final int version;
 
+  /// 這一筆的原始回應。
+  final Map<String, dynamic>? json;
+
   Expense get core => Expense(
     id: id,
     currency: currency,
@@ -173,6 +183,7 @@ class LedgerRepayment {
     this.date,
     this.note,
     this.version = 0,
+    this.json,
   });
 
   factory LedgerRepayment.fromJson(Map<String, dynamic> json) =>
@@ -185,6 +196,7 @@ class LedgerRepayment {
         date: json['date'] as String?,
         note: json['note'] as String?,
         version: (json['version'] as num?)?.toInt() ?? 0,
+        json: json,
       );
 
   final String id;
@@ -195,6 +207,9 @@ class LedgerRepayment {
   final String? date;
   final String? note;
   final int version;
+
+  /// 這一筆的原始回應。
+  final Map<String, dynamic>? json;
 
   Repayment get core => Repayment(
     id: id,
@@ -272,7 +287,7 @@ enum LedgerCollection {
     field: 'repayments',
     type: 'repayment',
     fieldGroups: [
-      {'amount', 'currency'},
+      {'amount', 'currency', 'fromId', 'toId'},
     ],
   );
 
@@ -297,22 +312,37 @@ enum LedgerAction { put, patch, delete }
 class LedgerOp {
   const LedgerOp.put(this.collection, this.id, this.body)
     : action = LedgerAction.put,
-      expectedVersion = null;
+      expectedVersion = null,
+      seen = null,
+      recheck = const {};
 
   const LedgerOp.patch(
     this.collection,
     this.id,
     int this.expectedVersion,
-    this.body,
-  ) : action = LedgerAction.patch;
+    this.body, {
+    this.seen,
+    this.recheck = const {},
+  }) : action = LedgerAction.patch;
 
-  const LedgerOp.delete(this.collection, this.id, int this.expectedVersion)
-    : action = LedgerAction.delete,
-      body = const {};
+  const LedgerOp.delete(
+    this.collection,
+    this.id,
+    int this.expectedVersion, {
+    this.seen,
+  }) : action = LedgerAction.delete,
+       body = const {},
+       recheck = const {};
 
   final LedgerCollection collection;
   final LedgerAction action;
   final String id;
   final int? expectedVersion;
   final Map<String, Object?> body;
+
+  /// 操作當時畫面上那一筆的內容（帳本回應的原始欄位）；null 表示不知道。
+  final Map<String, dynamic>? seen;
+
+  /// 和 [seen] 相同也要送出比對的欄位。
+  final Set<String> recheck;
 }

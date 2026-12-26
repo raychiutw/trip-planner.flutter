@@ -20,7 +20,7 @@ LedgerCorrection reopenLedgerConflict(
   final body = c.sentFields;
   final current = currentLedgerFields(view, ledger);
   if (current == null) {
-    return (id: view.entityId, body: body, clashes: const {});
+    return (id: view.entityId, body: body, clashes: const {}, version: null);
   }
   final (:mine, :clashes) = reapplyFields(
     base: c.base == null ? null : comparableLedgerFields(c.base!),
@@ -49,6 +49,7 @@ LedgerCorrection reopenLedgerConflict(
   return (
     id: view.entityId,
     body: mine,
+    version: c.expectedVersion,
     clashes: {
       for (final (i, group) in asked.groups.indexed)
         for (final f in fields[i])
