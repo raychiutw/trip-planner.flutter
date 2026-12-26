@@ -43,6 +43,38 @@ void main() {
         expect(conflict.ours[f], 'A');
       });
 
+      test('改了又改回原值，兩次都會被拒絕：不留下要處理的內容', () async {
+        final original = sim.row![f];
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A'});
+          await sim.edit({f: original});
+        });
+        var sent = 0;
+        sim.beforeRequest = (_) {
+          sent++;
+          throw failure(403, 'PERM_DENIED');
+        };
+
+        await sim.engine.flushQueue();
+
+        expect(await sim.conflicts(), isEmpty);
+        expect(await sim.store.readQueue(), isEmpty);
+        expect(sent, 1);
+      });
+
+      test('改了兩欄、其中一欄改回原值後被拒絕：只留下另一欄', () async {
+        final original = sim.row![f];
+        await sim.whileOffline(() async {
+          await sim.edit({f: 'A', g: 'B'});
+          await sim.edit({f: original});
+        });
+        sim.beforeRequest = (_) => throw failure(403, 'PERM_DENIED');
+
+        await sim.engine.flushQueue();
+
+        expect((await sim.conflicts()).single.ours, {g: 'B'});
+      });
+
       test('伺服器太忙（429）：留在佇列等下次', () async {
         await sim.whileOffline(() => sim.edit({f: 'A'}));
         sim.beforeRequest = (_) => throw failure(429, 'RATE_LIMITED');

@@ -244,19 +244,38 @@ void main() {
     expect(find.text('我寫的'), findsNothing);
   });
 
-  testWidgets('自己把備選設為正選：寫到一半的備註先存到原本的地點', (tester) async {
-    final s = _Swap(tester);
-    await s.start();
-    final setMaster = find.byKey(const ValueKey('alternate-set-master-102'));
-    await tester.ensureVisible(setMaster);
-    await tester.pumpAndSettle();
-    await tester.tap(setMaster);
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    expect(s.sent, [(poiId: 101, note: '我寫的', version: 1)]);
-    expect(find.text('設為正選？'), findsOneWidget);
-  });
+  for (final saves in [true, false]) {
+    testWidgets('自己把備選設為正選：寫到一半的備註${saves ? '存好後才繼續' : '沒存成就不繼續，原文還在'}', (
+      tester,
+    ) async {
+      final s = _Swap(tester);
+      final saving = Completer<int?>();
+      s.answer = (_) => saving.future;
+      await s.start();
+      Future<void> settle() async {
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+      }
+
+      final setMaster = find.byKey(const ValueKey('alternate-set-master-102'));
+      await tester.ensureVisible(setMaster);
+      await tester.pumpAndSettle();
+      await tester.tap(setMaster);
+      await settle();
+      expect(s.sent, [(poiId: 101, note: '我寫的', version: 1)]);
+      expect(find.text('設為正選？'), findsNothing);
+
+      saves
+          ? saving.complete(9)
+          : saving.completeError(
+              const ApiError(status: 500, code: 'X', message: 'x'),
+            );
+      await settle();
+      expect(find.text('設為正選？'), saves ? findsOneWidget : findsNothing);
+      if (!saves) expect(s.text, '我寫的');
+    });
+  }
 
   testWidgets('還沒輸入就換了地點：直接顯示新地點的備註，沒有說明', (tester) async {
     final s = _Swap(tester);
