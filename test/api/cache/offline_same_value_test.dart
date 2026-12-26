@@ -129,6 +129,28 @@ void main() {
       expect(sim.row, containsPair('amount', 100));
     });
 
+    test('問過還沒選的金額：另外存好名稱後仍要問，不會自己送出', () async {
+      await sim.whileOffline(() => sim.edit({'title': 'A', 'amount': 200}));
+      sim.partner({'title': '旅伴', 'currency': 'USD'});
+      await sim.engine.flushQueue();
+      await sim.look();
+      await sim.whileOffline(() => sim.edit({'currency': 'TWD'}));
+      sim.partner({'note': '旅伴'});
+      await sim.engine.flushQueue();
+      expect(await sim.conflicts(), hasLength(1));
+
+      await sim.look();
+      await sim.edit({'title': 'B'});
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('title', 'B'));
+      expect(sim.row, containsPair('amount', 100));
+      expect(sim.row, containsPair('currency', 'USD'));
+      final conflict = (await sim.conflicts()).single;
+      expect(conflict.ours, containsPair('amount', 200));
+      expect(conflict.ours, containsPair('currency', 'TWD'));
+    });
+
     test('先存好金額再改幣別，旅伴改別欄：不用問', () async {
       await sim.whileOffline(() async {
         await sim.edit({'amount': 200});

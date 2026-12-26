@@ -260,7 +260,12 @@ class SavedEdits {
       );
     }
     final theirs = {...c.theirs, ...saved.ours};
-    final conflicts = left.conflictsWith(theirs, rebase.fieldGroups);
+    final conflicts = combinedConflicts(
+      left,
+      theirs,
+      rebase.fieldGroups,
+      asked: c.conflictFields.toSet(),
+    );
     if (conflicts.isEmpty) {
       await queue.requeue(
         left
