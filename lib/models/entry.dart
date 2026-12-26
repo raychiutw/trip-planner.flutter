@@ -173,7 +173,7 @@ class TimelineEntry {
     master: master?.withNote(note, version: version),
   );
 
-  /// 時間或正選景點在 [other] 是較新版本的，換成 [other] 的；都沒有就回傳自己。
+  /// 時間或正選 POI 在 [other] 是較新版本的，換成 [other] 的；都沒有就回傳自己。
   TimelineEntry keepingNewerOf(TimelineEntry other) {
     final theirs = other.master;
     final newerMaster =

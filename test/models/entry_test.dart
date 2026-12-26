@@ -67,6 +67,7 @@ void main() {
         'reservationUrl': 'https://book.example/abc',
         'description': '招牌豚骨',
         'sortOrder': 2,
+        'version': 3,
       });
 
       expect(poiInfo.poiId, 555);
@@ -83,11 +84,13 @@ void main() {
       expect(poiInfo.reservationUrl, 'https://book.example/abc');
       expect(poiInfo.description, '招牌豚骨');
       expect(poiInfo.sortOrder, 2);
+      expect(poiInfo.version, 3);
     });
 
     test('poiId 以外全 nullable，缺漏為 null', () {
       final poiInfo = EntryPoiInfo.fromJson({'poiId': 1});
 
+      expect(poiInfo.version, isNull);
       expect(poiInfo.name, isNull);
       expect(poiInfo.lat, isNull);
       expect(poiInfo.lng, isNull);

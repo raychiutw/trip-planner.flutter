@@ -133,6 +133,7 @@ Future<void> pumpTimeline(
       ),
     ],
   );
+  addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(
       retry: (retryCount, error) => null,
