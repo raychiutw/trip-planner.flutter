@@ -230,6 +230,16 @@ class FieldEdit {
   }
 }
 
+/// [fields] 加上同組的其他欄位。
+Set<String> withGroupFields(
+  Iterable<String> fields,
+  List<Set<String>> groups,
+) => {
+  ...fields,
+  for (final group in groups)
+    if (fields.any(group.contains)) ...group,
+};
+
 /// 換成雲端內容當底：[base] 裡被 [unsent]（依輸入順序）蓋住的欄位，改用最早那筆的底；
 /// 那筆也不知道時就去掉。
 Map<String, dynamic>? cloudBase(
@@ -385,7 +395,6 @@ List<String> combinedConflicts(
   };
   return {
     ...found,
-    for (final group in groups)
-      if (group.any(found.contains)) ...group.where(theirs.containsKey),
+    ...withGroupFields(found, groups).where(theirs.containsKey),
   }.toList();
 }

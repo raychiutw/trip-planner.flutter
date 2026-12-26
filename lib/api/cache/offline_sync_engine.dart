@@ -54,6 +54,9 @@ class FlushResult {
   static const empty = FlushResult(synced: 0, conflicts: <QueuedMutation>[]);
 }
 
+/// 同步輪次裡送出一筆時的狀態：快取是哪一代，以及這一輪已重抓過的整包內容。
+typedef _Round = ({int generation, Map<String, Future<Object?>> refetched});
+
 /// 管理離線佇列、樂觀快取與 OCC 衝突；只依賴送出函式與持久化快取。
 class OfflineSyncEngine {
   /// [send] 由 transport 注入；引擎自行處理快取與佇列副作用。
@@ -230,7 +233,10 @@ class OfflineSyncEngine {
               .firstOrNull;
         });
         if (m == null) continue;
-        final delivery = await _deliver(m, generation, refetchCache);
+        final delivery = await _deliver(m, (
+          generation: generation,
+          refetched: refetchCache,
+        ));
         if (delivery == Delivery.stopped) break;
         if (delivery == Delivery.retryLater) waiting.add(m.cacheKey);
         if (delivery == Delivery.synced) synced++;
@@ -242,11 +248,10 @@ class OfflineSyncEngine {
 
   Future<Delivery> _deliver(
     QueuedMutation m,
-    int generation,
-    Map<String, Future<Object?>> refetchCache, {
+    _Round round, {
     bool rebased = false,
   }) async {
-    if (_store.generation != generation) return Delivery.stopped;
+    if (_store.generation != round.generation) return Delivery.stopped;
     try {
       final outgoing = m.outgoing;
       final saved = await _send(
@@ -256,14 +261,17 @@ class OfflineSyncEngine {
         query: outgoing.query,
       );
       final more = await _queue.lockedSince(
-        generation,
+        round.generation,
         (q) => _saved.fromQueue(q, m, saved),
       );
-      if (more ?? false) refetchCache.remove(m.cacheKey);
+      if (more ?? false) round.refetched.remove(m.cacheKey);
       return Delivery.synced;
     } on ApiError catch (e) {
-      await _queue.lockedSince(generation, (q) => _unsaved.holdVersion(q, m));
-      return _notSaved(m, e, generation, refetchCache, rebased: rebased);
+      await _queue.lockedSince(
+        round.generation,
+        (q) => _unsaved.holdVersion(q, m),
+      );
+      return _notSaved(m, e, round, rebased: rebased);
     } on OfflineSendFailure catch (e) {
       if (e.isOffline) return Delivery.stopped;
       Error.throwWithStackTrace(e.cause, e.stackTrace);
@@ -273,8 +281,7 @@ class OfflineSyncEngine {
   Future<Delivery> _notSaved(
     QueuedMutation m,
     ApiError e,
-    int generation,
-    Map<String, Future<Object?>> refetchCache, {
+    _Round round, {
     required bool rebased,
   }) async {
     final action = classifyFlushError(
@@ -289,17 +296,15 @@ class OfflineSyncEngine {
         return Delivery.retryLater;
       case FlushErrorAction.synced:
         await _queue.lockedSince(
-          generation,
+          round.generation,
           (q) => _saved.fromQueue(q, m, null),
         );
         return Delivery.synced;
       case FlushErrorAction.rebase:
-        return rebased
-            ? Delivery.retryLater
-            : _rebase(m, generation, refetchCache);
+        return rebased ? Delivery.retryLater : _rebase(m, round);
       case FlushErrorAction.drop:
         final outcome = await _queue.lockedSince(
-          generation,
+          round.generation,
           (q) => _unsaved.rejected(q, m, e),
         );
         return outcome ?? Delivery.stopped;
@@ -312,37 +317,28 @@ class OfflineSyncEngine {
       _queue.lockedSince(generation, (queue) => _saved.deleted(queue, path));
 
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
-  Future<Delivery> _rebase(
-    QueuedMutation m,
-    int generation,
-    Map<String, Future<Object?>> refetchCache,
-  ) async {
+  Future<Delivery> _rebase(QueuedMutation m, _Round round) async {
     final rebase = _registry[m.type]!.rebase!;
     final tripId = _tripIdRe.firstMatch(m.path)!.group(1)!;
     final Object? fresh;
     try {
-      fresh = await refetchCache.putIfAbsent(m.cacheKey, () {
+      fresh = await round.refetched.putIfAbsent(m.cacheKey, () {
         final refetch = rebase.refetch(tripId);
         return _send('GET', refetch.path, query: refetch.query);
       });
     } on OfflineSendFailure catch (e) {
       return e.isOffline ? Delivery.stopped : Delivery.retryLater;
     } on ApiError catch (e) {
-      return _notSaved(m, e, generation, refetchCache, rebased: true);
+      return _notSaved(m, e, round, rebased: true);
     }
     final compared = await _queue.lockedSince(
-      generation,
+      round.generation,
       (queue) => _unsaved.stale(queue, m, fresh, rebase),
     );
     return switch (compared) {
       null => Delivery.stopped,
       (:final outcome, resend: null) => outcome,
-      (outcome: _, :final resend?) => _deliver(
-        resend,
-        generation,
-        refetchCache,
-        rebased: true,
-      ),
+      (outcome: _, :final resend?) => _deliver(resend, round, rebased: true),
     };
   }
 

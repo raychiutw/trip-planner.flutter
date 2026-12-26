@@ -428,7 +428,7 @@ class EntryPoiScreen extends ConsumerWidget {
     try {
       await send(ours, seen.version);
     } on ApiError catch (error) {
-      if (error.status != 409 || error.code != 'STALE_ENTRY') rethrow;
+      if (error.status != 409 || error.code != staleEntry) rethrow;
       final entry = await repository.fetchEntry(
         tripId: tripId,
         entryId: entryId,

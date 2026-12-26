@@ -168,7 +168,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   static const _noPermission = ApiError(
     status: 403,
-    code: 'PERM_DENIED',
+    code: permissionDenied,
     message: '你沒有編輯這趟行程的權限。',
   );
 
@@ -369,7 +369,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   }, entryId: entry.id);
 
   static bool _isStale(Object? error) =>
-      error is ApiError && error.status == 409 && error.code == 'STALE_ENTRY';
+      error is ApiError && error.status == 409 && error.code == staleEntry;
 
   /// 使用者把 [field] 改成 [value]。
   void typed(String field, Object? value) {

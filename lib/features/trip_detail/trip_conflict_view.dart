@@ -1,7 +1,7 @@
 /// 衝突待處理裡停留點與筆記那幾筆的呈現：名稱、欄位標籤、改了什麼、被拒絕的原因。
 library;
 
-import '../../api/api_error.dart' show permissionDenied;
+import '../../api/api_error.dart' show dataNotFound, permissionDenied;
 import '../../api/cache/cache_store.dart';
 import '../../models/day.dart';
 import '../../models/field_merge.dart';
@@ -129,7 +129,7 @@ String? _rejectionMessage(ConflictRecord c) {
   }
   final target = change?.target;
   if (target == null) return null;
-  return c.errorCode == 'DATA_NOT_FOUND'
+  return c.errorCode == dataNotFound
       ? '$target已被刪除，這次的修改沒有存進去。'
       : '伺服器不接受這次修改，沒有存進去。';
 }

@@ -84,7 +84,7 @@ class UnsavedEdits {
   ) async {
     final picked = rebase.pick(fresh, m.args);
     if (picked == null) {
-      return (outcome: await _gone(queue, m, 'DATA_NOT_FOUND'), resend: null);
+      return (outcome: await _gone(queue, m, dataNotFound), resend: null);
     }
     final version = (picked.remove('version') as num?)?.toInt();
     final row = await _gather(
@@ -93,25 +93,29 @@ class UnsavedEdits {
       rebase,
       (c) => c.kind == ConflictKind.stale,
     );
-    final own = FieldEdit.of(m, rebase);
-    final edit = own.changedOnly();
-    final settled = own.without(edit.unsent(picked)).ours.keys.toSet();
-    Set<String> withGroups(Iterable<String> fields) => {
-      ...fields,
-      for (final group in rebase.fieldGroups)
-        if (fields.any(group.contains)) ...group,
-    };
-    final together = withGroups(settled);
-    final touched = withGroups(own.ours.keys);
+    final typedOnce = FieldEdit.of(m, rebase);
+    final changedOnce = typedOnce.changedOnly();
+    final alreadySaved = typedOnce
+        .without(changedOnce.unsent(picked))
+        .ours
+        .keys
+        .toSet();
+    final savedGroups = withGroupFields(alreadySaved, rebase.fieldGroups);
+    final typedGroups = withGroupFields(
+      typedOnce.ours.keys,
+      rebase.fieldGroups,
+    );
     final editedAgain = row.edits
         .skip(1)
-        .any((q) => FieldEdit.of(q, rebase).ours.keys.any(together.contains));
+        .any(
+          (q) => FieldEdit.of(q, rebase).ours.keys.any(savedGroups.contains),
+        );
     if (version != null &&
         !editedAgain &&
-        !row.asked.any(touched.contains) &&
-        combinedConflicts(edit, picked, rebase.fieldGroups).isEmpty &&
-        !await _isDeletionAsking(queue, m, touched)) {
-      return _resend(queue, m, own, edit, picked, version, rebase);
+        !row.asked.any(typedGroups.contains) &&
+        combinedConflicts(changedOnce, picked, rebase.fieldGroups).isEmpty &&
+        !await _isDeletionAsking(queue, m, typedGroups)) {
+      return _resend(queue, m, typedOnce, changedOnce, picked, version, rebase);
     }
     if (await _attachToDeletion(queue, row, picked)) {
       return (outcome: Delivery.merged, resend: null);
@@ -124,16 +128,16 @@ class UnsavedEdits {
       ])
         ...?rebase.pick(fresh, args),
     }..remove('version');
-    final typed = _combine(
+    final typedAll = _combine(
       row.edits,
       row.conflicts,
       rebase,
       asked: theirs.keys.toSet(),
     );
     final asked = {...row.asked, ..._alreadyCloud(row.all, theirs)};
-    final combined = _combine(row.edits, row.conflicts, rebase, asked: asked);
+    final unsentAll = _combine(row.edits, row.conflicts, rebase, asked: asked);
     final conflicts = combinedConflicts(
-      combined,
+      unsentAll,
       theirs,
       rebase.fieldGroups,
       asked: asked,
@@ -142,20 +146,20 @@ class UnsavedEdits {
     // expectedVersion 造成永久 STALE livelock)→ 當衝突上報,交使用者處理。
     // 欄位可能都沒衝突(僅 version 異常),此時退而標記所有 ours 欄位。
     if (version == null && conflicts.isEmpty) {
-      conflicts.addAll(combined.ours.keys);
+      conflicts.addAll(unsentAll.ours.keys);
     }
     if (version != null && conflicts.isEmpty) {
       await queue.removeConflicts(row.conflicts);
       await queue.drop(row.edits.skip(1).toList());
-      return _resend(queue, m, typed, combined, theirs, version, rebase);
+      return _resend(queue, m, typedAll, unsentAll, theirs, version, rebase);
     }
-    final unresolved = combined
-        .only({...conflicts, ...combined.unsent(theirs)})
+    final unresolved = unsentAll
+        .only({...conflicts, ...unsentAll.unsent(theirs)})
         .toMutation(m, rebase);
     await _settleUnlisted(
       queue,
       m,
-      typed,
+      typedAll,
       FieldEdit.of(unresolved, rebase),
       theirs,
       except: row.conflicts,
@@ -190,7 +194,7 @@ class UnsavedEdits {
     final inner = e.payload?['error'];
     final current = inner is Map ? inner['current'] : null;
     final reason = inner is Map ? inner['reason'] : null;
-    if (m.method == 'DELETE' && e.code == 'STALE_ENTRY' && current is Map) {
+    if (m.method == 'DELETE' && e.code == staleEntry && current is Map) {
       await _askBeforeDelete(queue, m, current.cast<String, dynamic>());
       return Delivery.conflict;
     }
@@ -482,7 +486,7 @@ class UnsavedEdits {
         m,
         ours: _registry[m.type]?.rebase?.ours(m.args) ?? const {},
         kind: ConflictKind.deleteStale,
-        errorCode: 'STALE_ENTRY',
+        errorCode: staleEntry,
         theirs: current,
         newVersion: (current['version'] as num?)?.toInt(),
         editToRestore: _editToRestore(

@@ -152,11 +152,7 @@ class OptimisticCache {
       sent.copyWith(entered: {for (final f in typed) f: typedAt}),
       rebase,
     );
-    final related = {
-      ...typed,
-      for (final group in rebase.fieldGroups)
-        if (typed.any(group.contains)) ...group,
-    };
+    final related = withGroupFields(typed, rebase.fieldGroups);
     final carried = <String, FieldEdit>{
       for (final e in _visible(own, shown))
         for (final f in e.ours.keys)

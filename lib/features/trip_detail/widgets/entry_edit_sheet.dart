@@ -320,7 +320,7 @@ class _EntryEditSheetState extends ConsumerState<EntryEditSheet> {
       return true;
     } on ApiError catch (error) {
       if (!mounted) return false;
-      if (error.status == 409 && error.code == 'STALE_ENTRY') {
+      if (error.status == 409 && error.code == staleEntry) {
         final currentVersion = _existingEntry.version;
         final freshAlreadyLoaded =
             submittedVersion != null && currentVersion != submittedVersion;

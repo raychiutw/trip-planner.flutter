@@ -27,7 +27,7 @@ FlushErrorAction classifyFlushError(
   required bool rebasable,
   bool deleting = false,
 }) {
-  if (e.status == 409 && e.code == 'STALE_ENTRY' && rebasable) {
+  if (e.status == 409 && e.code == staleEntry && rebasable) {
     return FlushErrorAction.rebase;
   }
   if (e.status == 401) return FlushErrorAction.stop;
