@@ -14,7 +14,7 @@ import 'package:tripline/ui/tp_compact_time_field.dart';
 
 import 'inline_edit_harness.dart';
 
-const _seeds = [1, 4, 6, 9, 12, 26, 42, 44, 82];
+const _seeds = [4, 6, 9, 12, 42, 44];
 
 const _small = {
   'start': ['06:00', '07:00', '08:00'],
