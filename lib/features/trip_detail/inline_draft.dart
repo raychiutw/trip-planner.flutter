@@ -1,6 +1,8 @@
 /// 就地編輯還沒存好的輸入：逐欄記住值、輸入時看到的雲端內容與先後。
 library;
 
+import 'dart:math';
+
 import '../../models/field_merge.dart' show sameValue;
 import 'widgets/entry_field_merge.dart' show EntryFields;
 
@@ -16,6 +18,9 @@ typedef SavedDraft = ({
   Map<String, ({Object? value, int turn, int? version, int serial})> fields,
 });
 
+/// 輸入原本寫給哪個地點，以及離開那裡時的內容。
+typedef WrittenFor = ({int? poiId, String? name, InlineDraft draft});
+
 /// 雲端內容加上還沒存好的輸入。是否看過對方的內容依版本與輸入時看到的內容判斷。
 class InlineDraft {
   /// [cloud] 是第 [version] 版的內容。
@@ -25,6 +30,7 @@ class InlineDraft {
     this.fields = const {},
     this.staleVersion,
     this.savedSerial = 0,
+    this.writtenFor,
   });
 
   /// 目前已知最新的雲端內容。
@@ -41,6 +47,9 @@ class InlineDraft {
 
   /// 已經算進自己第幾次存好的內容。
   final int savedSerial;
+
+  /// 停留點換了地點時，輸入原本寫給的地點；使用者決定存到現在的地點後為 null。
+  final WrittenFor? writtenFor;
 
   static const _unseen = Object();
 
@@ -64,9 +73,8 @@ class InlineDraft {
       if (_dirty(f) && !sameValue(fields[f]!.seen, cloud[f])) f,
   };
 
-  /// 輸入是寫給另一個地點的。
-  bool get isForOtherPlace =>
-      fields.keys.any((f) => _dirty(f) && identical(fields[f]!.seen, _unseen));
+  /// 還沒存好的輸入是寫給另一個地點的。
+  bool get isForOtherPlace => writtenFor != null && isDirty;
 
   InlineDraft _with({
     EntryFields? cloud,
@@ -80,6 +88,7 @@ class InlineDraft {
     fields: fields ?? this.fields,
     staleVersion: staleVersion == null ? this.staleVersion : staleVersion(),
     savedSerial: savedSerial ?? this.savedSerial,
+    writtenFor: writtenFor,
   );
 
   /// 使用者輸入 [value]。
@@ -90,7 +99,11 @@ class InlineDraft {
         ...fields,
         field: (
           value: value,
-          seen: before == null || !_dirty(field) ? cloud[field] : before.seen,
+          seen: writtenFor != null
+              ? _unseen
+              : before == null || !_dirty(field)
+              ? cloud[field]
+              : before.seen,
           turn: turn,
         ),
       },
@@ -98,7 +111,11 @@ class InlineDraft {
   }
 
   /// 使用者看過對方的內容後仍用自己的。
-  InlineDraft accepted() => _with(
+  InlineDraft accepted() => InlineDraft(
+    cloud: cloud,
+    version: version,
+    staleVersion: staleVersion,
+    savedSerial: savedSerial,
     fields: {
       for (final MapEntry(:key, :value) in fields.entries)
         key: (value: value.value, seen: cloud[key], turn: value.turn),
@@ -129,16 +146,46 @@ class InlineDraft {
     );
   }
 
-  /// 帶到另一個地點：對那裡的內容一無所知。
-  InlineDraft toOtherPlace(EntryFields theirs, int? theirVersion) =>
-      InlineDraft(
-        cloud: theirs,
-        version: theirVersion,
+  /// 停留點從 [from] 換成 [poiId]，那裡目前是 [there]。換回原本的地點時接著原本的
+  /// 編輯，否則還沒存好的輸入要等使用者決定。
+  InlineDraft movedTo(
+    int? poiId,
+    InlineDraft there, {
+    required ({int? poiId, String? name}) from,
+  }) {
+    final origin =
+        writtenFor ?? (poiId: from.poiId, name: from.name, draft: this);
+    if (origin.poiId == poiId) {
+      return origin.draft._with(
         fields: {
-          for (final f in fields.keys.where(_dirty))
-            f: (value: fields[f]!.value, seen: _unseen, turn: fields[f]!.turn),
+          for (final MapEntry(key: f, :value) in fields.entries)
+            f: (
+              value: value.value,
+              seen: (origin.draft.fields[f]?.seen) ?? origin.draft.cloud[f],
+              turn: value.turn,
+            ),
         },
       );
+    }
+    return InlineDraft(
+      cloud: there.cloud,
+      version: there.version,
+      savedSerial: there.savedSerial,
+      fields: {
+        for (final f in fields.keys.where(_dirty))
+          f: (value: fields[f]!.value, seen: _unseen, turn: fields[f]!.turn),
+      },
+      writtenFor: origin,
+    );
+  }
+
+  /// [sent] 已經存到原本的地點：只留更晚的輸入。
+  InlineDraft withoutSent(InlineDraft sent) => _with(
+    fields: {
+      for (final MapEntry(key: f, :value) in fields.entries)
+        if (value.turn > (sent.fields[f]?.turn ?? -1)) f: value,
+    },
+  );
 
   /// 自己存好了 [saved]：較早的輸入不必再存，較晚的改以存好的內容為底。
   InlineDraft afterSaved(SavedDraft saved) {
@@ -189,8 +236,15 @@ class InlineDraft {
 
   /// 和另一次沒存成的 [other] 合在一起，每欄留較晚輸入的。
   InlineDraft mergedWith(InlineDraft other) {
+    int latest(InlineDraft draft) =>
+        draft.fields.values.fold(-1, (turn, f) => max(turn, f.turn));
     final newer = (other.version ?? 0) > (version ?? 0) ? other : this;
-    return newer._with(
+    return InlineDraft(
+      cloud: newer.cloud,
+      version: newer.version,
+      staleVersion: newer.staleVersion,
+      savedSerial: newer.savedSerial,
+      writtenFor: (latest(other) > latest(this) ? other : this).writtenFor,
       fields: {
         for (final f in {...fields.keys, ...other.fields.keys})
           f: switch ((fields[f], other.fields[f])) {

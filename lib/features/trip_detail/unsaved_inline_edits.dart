@@ -20,11 +20,15 @@ typedef UnsavedInlineEditKey = ({
 class UnsavedInlineEdit {
   const UnsavedInlineEdit({
     required this.draft,
+    this.placeName,
     this.error,
     this.dismissNotice,
   });
 
   final InlineDraft draft;
+
+  /// 輸入時的地點名稱。
+  final String? placeName;
   final String? error;
 
   /// 收掉離開時顯示的錯誤橫幅。
@@ -82,6 +86,7 @@ class UnsavedInlineEdits
       ...state,
       key: UnsavedInlineEdit(
         draft: left,
+        placeName: kept.placeName,
         error: kept.error,
         dismissNotice: kept.dismissNotice,
       ),
@@ -105,6 +110,7 @@ class UnsavedInlineEdits
       ...state,
       key: UnsavedInlineEdit(
         draft: kept == null ? left : left.mergedWith(kept.draft),
+        placeName: edit.placeName,
         error: edit.error,
         dismissNotice: () {
           kept?.dismissNotice?.call();

@@ -15,6 +15,7 @@ import '../../../api/api_client.dart' show isOfflineError;
 import '../../../api/api_error.dart';
 import '../../../api/providers.dart';
 import '../../../api/trip_repository.dart';
+import '../../../app/adaptive.dart';
 import '../../../app/app_feedback.dart';
 import '../../../models/entry.dart';
 import '../../../theme/tokens.dart';
@@ -156,7 +157,6 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   void onSent(InlineDraft sent, int? version);
 
   static const _staleMessage = '協作者更新了此停留點，無法直接儲存；你的修改已保留，正在載入新版。';
-  static const _placeChanged = '這個停留點已換成其他地點，你寫的備註還在；再次儲存會存到現在的地點。';
 
   String? get blockedReason => _draft.isStale ? _staleMessage : invalidReason;
 
@@ -188,8 +188,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       _draft = unsavedEdits.update(key, unsaved.draft);
       _adopt(current.cloud, current.version);
     } else {
-      _draft = unsaved.draft.toOtherPlace(_draft.cloud, _draft.version);
-      _error = null;
+      _moveFrom(key.poiId, unsaved.placeName, unsaved.draft);
     }
     if (!isDirty) _error = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -208,6 +207,17 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     if (!wasStale || _draft.isStale) return;
     _error = null;
     _notice = '已載入最新資料；你的修改已保留，請再儲存一次。';
+  }
+
+  /// 停留點從 [before]（[name]）換了地點，[draft] 是在那裡的輸入。
+  void _moveFrom(int? before, String? name, InlineDraft draft) {
+    final (fields, version) = cloud;
+    final there = unsavedEdits.start(_unsavedKey, fields, version);
+    final from = (poiId: before, name: name);
+    _draft = draft.isDirty ? draft.movedTo(poiId, there, from: from) : there;
+    _error = null;
+    _notice = null;
+    _adopt(fields, version);
   }
 
   /// 收到新的雲端內容。
@@ -238,7 +248,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   Future<void> _saveAfterLeaving() async {
     final key = _unsavedKey;
-    final name = entry.master?.name ?? entry.title;
+    final place = entry.master?.name;
     final context = _rootContext;
     final router = _router;
     if (_saving case final saving?) {
@@ -268,6 +278,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       _ => _retryReason,
     };
     final kept = canReturn ? '，輸入的內容還在' : '';
+    final name = _draft.isForOtherPlace
+        ? _draft.writtenFor!.name ?? '原本的地點'
+        : place ?? entry.title;
     VoidCallback? dismiss;
     if (context.mounted) {
       dismiss = showAppError(
@@ -287,6 +300,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       key,
       UnsavedInlineEdit(
         draft: _draft,
+        placeName: place,
         error: switch (failure) {
           null => null,
           _ when _isStale(failure) && !_draft.isStale => null,
@@ -299,7 +313,11 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     );
   }
 
-  String? get _blocked => conflict == null ? blockedReason : '協作者也修改了$conflict';
+  String? get _blocked => _draft.isForOtherPlace
+      ? '這個停留點已換成其他地點。'
+      : conflict == null
+      ? blockedReason
+      : '協作者也修改了$conflict';
 
   /// [error] 確定代表停留點已不存在。
   bool _isGone(Object? error) => error is ApiError && error.status == 404;
@@ -334,13 +352,18 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       try {
         version = await send(sent);
       } on ApiError catch (error) {
-        if (!_isStale(error)) rethrow;
+        if (!_isStale(error) || key != _unsavedKey) rethrow;
         _draft = unsavedEdits.update(key, _draft).rejectedAsStale(sent.version);
         if (_draft.isStale) _reload();
         if (_draft.isStale || _blocked != null) rethrow;
         continue;
       }
       unsavedEdits.saved(key, sent, version);
+      if (key != _unsavedKey) {
+        _draft = _draft.withoutSent(sent);
+        _reload();
+        return;
+      }
       _draft = unsavedEdits.update(key, _draft);
       onSent(sent, version);
       return;
@@ -353,7 +376,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     while (isDirty) {
       if (_settled && !mounted) return true;
       _failure = null;
-      if (!canSave) return false;
+      if (_draft.isForOtherPlace || !canSave) return false;
       if (conflict case final what?) {
         if (!mounted) return false;
         final overwrite = await confirmKeepMyVersion(context, what: what);
@@ -367,7 +390,8 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
         _failure = error;
         if (mounted) {
           setState(
-            () => _error = _isStale(error) && !_draft.isStale
+            () => _error =
+                _draft.isForOtherPlace || _isStale(error) && !_draft.isStale
                 ? null
                 : describe(error),
           );
@@ -402,10 +426,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   /// 錯誤或衝突說明，加上「完成」。存不了時另有「放棄修改」。
   Widget buildFooter(BuildContext context) {
-    final theme = Theme.of(context);
-    final conflictMessage = _draft.isForOtherPlace
-        ? _placeChanged
-        : conflict == null
+    final conflictMessage = conflict == null
         ? null
         : '協作者也修改了$conflict。你的修改已保留；再次儲存前請確認是否覆蓋對方的版本。';
     final failed = _error != null && conflictMessage == null;
@@ -414,20 +435,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (message ?? _notice case final text?)
-          Padding(
-            padding: const EdgeInsets.only(bottom: TpSpacing.s1),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                text,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: message == null
-                      ? theme.colorScheme.onSurfaceVariant
-                      : theme.colorScheme.error,
-                ),
-              ),
-            ),
-          ),
+          buildMessage(context, text, isError: message != null),
         if (_draft.isStale)
           Align(
             alignment: AlignmentDirectional.centerEnd,
@@ -463,6 +471,29 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
           ],
         ),
       ],
+    );
+  }
+
+  /// 欄位下方的說明；[isError] 用紅字。
+  Widget buildMessage(
+    BuildContext context,
+    String text, {
+    required bool isError,
+  }) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: TpSpacing.s1),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          text,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: isError
+                ? theme.colorScheme.error
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -694,8 +725,96 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
   @override
   void didUpdateWidget(covariant EntryNoteEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.poi, widget.poi)) return;
+    final before = oldWidget.poi;
+    if (identical(before, widget.poi)) return;
+    if (before.poiId != poiId) {
+      final key = (
+        tripId: tripId,
+        entryId: entry.id,
+        field: field,
+        poiId: before.poiId,
+      );
+      _moveFrom(before.poiId, before.name, unsavedEdits.update(key, _draft));
+    }
     adoptCloud();
+  }
+
+  /// 把寫給原本地點的備註存到現在的地點；那裡已有備註時先問。
+  Future<void> _saveHere() async {
+    final here = poiId;
+    while (_hasNote) {
+      final theirs = _draft.cloud['note'] as String;
+      final replace = await showAppDestructiveConfirm(
+        context,
+        source: TpDestructiveConfirmSource.direct,
+        title: '取代原本的備註？',
+        message: '${_nameOf(widget.poi.name)}原本的備註「$theirs」會被取代。',
+        confirmLabel: _saveHereLabel,
+      );
+      if (!mounted || !replace) return;
+      if (poiId != here || !_draft.isForOtherPlace) return;
+      if (_draft.cloud['note'] == theirs) break;
+    }
+    setState(() => _draft = _draft.accepted());
+    await controller.close();
+  }
+
+  bool get _hasNote => (_draft.cloud['note'] as String).isNotEmpty;
+
+  Future<void> _discardHere() async {
+    final discard = await showAppDestructiveConfirm(
+      context,
+      source: TpDestructiveConfirmSource.direct,
+      title: '放棄修改？',
+      message: '這段備註會消失，無法復原。',
+      confirmLabel: '放棄修改',
+    );
+    if (mounted && discard) controller.discard();
+  }
+
+  static bool _named(String? name) => name != null && name.trim().isNotEmpty;
+
+  static String _nameOf(String? name) => _named(name) ? '「$name」' : '這個地點';
+
+  String get _saveHereLabel =>
+      '存到${_named(widget.poi.name) ? widget.poi.name : '新地點'}';
+
+  String get _placeChanged {
+    final before = _draft.writtenFor?.name;
+    final now = _named(widget.poi.name) ? '「${widget.poi.name}」' : '其他地點';
+    final note = _named(before) ? '你寫給「$before」的備註' : '你原本寫的備註';
+    return '這個停留點已換成$now。$note還在，沒有存到。';
+  }
+
+  @override
+  Widget buildFooter(BuildContext context) {
+    if (!_draft.isForOtherPlace) return super.buildFooter(context);
+    final idle = _saving == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        buildMessage(context, _placeChanged, isError: true),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: TpSpacing.s2,
+          children: [
+            TpButton(
+              key: const ValueKey('inline-edit-discard'),
+              label: '放棄修改',
+              onPressed: idle ? () => unawaited(_discardHere()) : null,
+              size: TpButtonSize.inline,
+              role: TpButtonRole.destructive,
+            ),
+            TpButton(
+              key: const ValueKey('inline-edit-save-here'),
+              label: _saveHereLabel,
+              onPressed: idle ? () => unawaited(_saveHere()) : null,
+              size: TpButtonSize.inline,
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override

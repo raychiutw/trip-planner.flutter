@@ -28,7 +28,7 @@ HIG 取證的驗收依據：App 的每個路由與彈出層，各對到哪個 mo
 | `/invite` | InviteScreen | 已有場景 | `invite-signed-in` `invite-wrong-account` `invite-wrong-account-pending` `invite-load-failed` `invite-logged-out` `ax-invite-2x` |
 | `/s/:token` | PublicShareScreen | 已有場景 | `public-share` `public-share-signed-in` `ax-public-share-2x` |
 | `/trips` | TripsListScreen | 已有場景 | `trips-list` `trips-list-menu` `trip-card-menu` `trip-card-hold` `ax-trip-card-menu-2x` `trips-list-searching` `trips-list-load-failed` `trips-list-empty` `offline-banner-network` `offline-banner-pending` `ax-trips-list-2x` `ax-trips-list-3x` |
-| `:tripId` | TripTimelineScreen | 已有場景 | `trip-timeline` `trip-stop-expanded` `trip-stop-time-edit` `trip-stop-note-failed` `trip-stop-viewer` `trip-menu` `trip-menu-viewer` `trip-stop-menu` `trip-stop-hold` `trip-sort` `ax-trip-stop-menu-2x` `ax-trip-stop-expanded-2x` `timeline-delete-entry-confirm` `ax-trip-timeline-2x` |
+| `:tripId` | TripTimelineScreen | 已有場景 | `trip-timeline` `trip-stop-expanded` `trip-stop-time-edit` `trip-stop-note-failed` `trip-stop-place-changed` `trip-stop-viewer` `trip-menu` `trip-menu-viewer` `trip-stop-menu` `trip-stop-hold` `trip-sort` `ax-trip-stop-menu-2x` `ax-trip-stop-expanded-2x` `timeline-delete-entry-confirm` `ax-trip-timeline-2x` |
 | `map` | 行程地圖（TripMap） | 已有場景 | `trip-map` `trip-map-type-menu` `trip-map-route-failed` `ax-trip-map-2x` |
 | `notes` | TripNotesScreen | 已有場景 | `trip-notes` `ax-trip-notes-2x` |
 | `:section` | TripNotesScreen（單類清單） | 已有場景 | `trip-notes-empty` `trip-notes-flights` `trip-notes-lodgings` `trip-notes-reservations` `trip-notes-pretrip` `trip-notes-emergency` `trip-notes-viewer` |

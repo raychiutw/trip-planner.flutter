@@ -857,7 +857,12 @@ void main() {
       final repo = inlineEditRepo();
       var server = inlineEditDays();
       stubNote(repo, (_) async {
-        server = inlineEditDays(version: 4, poiId: 109, note: null);
+        server = inlineEditDays(
+          version: 4,
+          poiId: 109,
+          poiName: '玉陵',
+          note: null,
+        );
         throw const ApiError(status: 404, code: 'DATA_NOT_FOUND', message: 'x');
       });
       await pumpTimeline(tester, repo, server: () => server);
@@ -866,11 +871,10 @@ void main() {
       await leave(tester);
       await back(tester);
       expect(find.widgetWithText(TextField, '寫好的'), findsOneWidget);
-      expect(find.textContaining('已換成其他地點'), findsOneWidget);
+      expect(find.text('這個停留點已換成「玉陵」。你寫給「首里城」的備註還在，沒有存到。'), findsOneWidget);
 
       stubNote(repo, (_) async => null);
-      await tapAndSettle(tester, doneButton);
-      await tapAndSettle(tester, find.text('保留我的版本'));
+      await tapAndSettle(tester, find.text('存到玉陵'));
       verify(
         () => repo.updateEntryPoi(
           tripId: 't1',

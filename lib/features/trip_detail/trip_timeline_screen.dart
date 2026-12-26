@@ -890,7 +890,11 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     EntryPoiInfo alternate,
     int dayNum,
   ) async {
-    if (!_settingMasterEntryIds.add(entry.id)) return;
+    if (widget.inlineEdit.isEditing(entry.id, InlineEditField.note) &&
+        !await widget.inlineEdit.close()) {
+      return;
+    }
+    if (!mounted || !_settingMasterEntryIds.add(entry.id)) return;
     final tripId = widget.tripId;
     setState(() {});
     try {
@@ -1515,7 +1519,7 @@ class _DaySection extends ConsumerWidget {
               master != null &&
               inlineEdit.isEditing(entry.id, InlineEditField.note)
           ? EntryNoteEditor(
-              key: ValueKey('entry-note-editor-${master.poiId}'),
+              key: const ValueKey('entry-note-editor'),
               tripId: tripId,
               entry: entry,
               poi: master,
