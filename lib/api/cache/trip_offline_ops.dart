@@ -28,6 +28,7 @@ abstract final class TripOfflineOps {
     type: 'entry.add',
     cacheKey: _daysKey,
     patch: _patcher('entry.add'),
+    keepWhenRejected: true,
   );
 
   static final entryUpdate = OfflineOpSpec(
@@ -35,6 +36,7 @@ abstract final class TripOfflineOps {
     cacheKey: _daysKey,
     patch: _patcher('entry.update'),
     detailCacheKey: (path) => cacheKeyFor('GET', path),
+    keepWhenRejected: true,
     rebase: OfflineRebaseSpec(
       refetch: (tripId) =>
           (path: '/trips/$tripId/days', query: const {'all': '1'}),
@@ -57,12 +59,14 @@ abstract final class TripOfflineOps {
     type: 'note.create',
     cacheKey: _notesKey,
     patch: _patcher('note.create'),
+    keepWhenRejected: true,
   );
 
   static final noteUpdate = OfflineOpSpec(
     type: 'note.update',
     cacheKey: _notesKey,
     patch: _patcher('note.update'),
+    keepWhenRejected: true,
     rebase: OfflineRebaseSpec(
       refetch: (tripId) => (path: '/trips/$tripId/notes', query: null),
       pick: (snapshot, args) => extractNoteFields(
@@ -71,6 +75,7 @@ abstract final class TripOfflineOps {
         args['rowId'] as int,
         _noteFields(args).keys.map(snakeToCamel).toList(),
       ),
+      fieldsKey: 'fields',
       ours: (args) => {
         for (final e in _noteFields(args).entries) snakeToCamel(e.key): e.value,
       },

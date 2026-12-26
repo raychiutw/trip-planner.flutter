@@ -10,6 +10,7 @@ import 'package:tripline/api/cache_read_policy.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/trip_repository.dart';
+import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/destination_input.dart';
 import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/poi_search_result.dart';
@@ -839,6 +840,46 @@ void main() {
     expect(recordedRequests.single.data, isNot(contains('title')));
   });
 
+  test('updateEntry 帶打開時的內容：只送改到的欄位，清空的送 null，沒改就不送', () async {
+    const seen = TimelineEntry(
+      id: 11,
+      title: '首里城',
+      sortOrder: 1,
+      version: 2,
+      description: '原本',
+      startTime: '09:00',
+      endTime: '10:00',
+    );
+    dioAdapter.onPatch(
+      '/trips/okinawa/entries/11',
+      (server) => server.reply(200, {'id': 11, 'version': 3}),
+      data: Matchers.any,
+    );
+    Future<int?> save({String? description, String? endTime}) =>
+        tripRepository.updateEntry(
+          tripId: 'okinawa',
+          entryId: 11,
+          expectedVersion: 2,
+          description: description,
+          startTime: '09:00',
+          endTime: endTime,
+          seen: seen,
+        );
+
+    expect(await save(description: '原本', endTime: '10:00'), 2);
+    expect(recordedRequests, isEmpty);
+    expect(await save(description: '改過', endTime: '10:00'), 3);
+    expect(recordedRequests.last.data, {
+      'description': '改過',
+      'expectedVersion': 2,
+    });
+    await save(description: '原本');
+    expect(recordedRequests.last.data, {
+      'end_time': null,
+      'expectedVersion': 2,
+    });
+  });
+
   test('updateEntry：409 STALE_ENTRY → 拋 ApiError(409)', () async {
     dioAdapter.onPatch(
       '/trips/okinawa/entries/11',
@@ -1640,7 +1681,7 @@ void main() {
     },
   );
 
-  test('updateEntryPoi：PATCH /pois/:poiId 只送有值欄位（無 OCC）', () async {
+  test('updateEntryPoi：PATCH /pois/:poiId 只送有值欄位', () async {
     dioAdapter.onPatch(
       '/trips/okinawa/entries/11/pois/501',
       (server) => server.reply(200, {'entryId': 11, 'poiId': 501}),
@@ -1656,6 +1697,26 @@ void main() {
         poiType: 'restaurant',
       ),
       completes,
+    );
+  });
+
+  test('updateEntryPoi：帶看過的版本，回傳存好後的版本', () async {
+    dioAdapter.onPatch(
+      '/trips/okinawa/entries/11/pois/501',
+      (server) =>
+          server.reply(200, {'entryId': 11, 'poiId': 501, 'version': 4}),
+      data: {'note': '記得訂位', 'expectedVersion': 3},
+    );
+
+    await expectLater(
+      tripRepository.updateEntryPoi(
+        tripId: 'okinawa',
+        entryId: 11,
+        poiId: 501,
+        note: '記得訂位',
+        expectedVersion: 3,
+      ),
+      completion(4),
     );
   });
 
@@ -2073,6 +2134,45 @@ void main() {
       expect((days.first as Map)['timeline'] as List, hasLength(1));
     });
 
+    test('deleteEntry 線上刪除成功 → 那筆的舊衝突與待送修改一併移除，別筆的留著', () async {
+      ConflictRecord conflict(int id) => ConflictRecord(
+        id: 'c$id',
+        type: 'entry.update',
+        path: '/trips/okinawa/entries/$id',
+        body: const {'description': '我的'},
+        args: {'entryId': id, 'description': '我的'},
+        cacheKey: daysKey,
+        ours: const {'description': '我的'},
+        theirs: const {'description': '對方的'},
+        newVersion: 2,
+        conflictFields: const ['description'],
+        createdAt: 't',
+      );
+      QueuedMutation mutation(int id) => QueuedMutation(
+        id: 'm$id',
+        method: 'PATCH',
+        path: '/trips/okinawa/entries/$id',
+        body: const {'description': '我的'},
+        type: 'entry.update',
+        cacheKey: daysKey,
+        args: {'entryId': id, 'description': '我的'},
+        createdAt: 't',
+      );
+      for (final id in [77, 78]) {
+        await cache.appendConflict(conflict(id));
+        await cache.appendMutation(mutation(id));
+      }
+      dioAdapter.onDelete(
+        '/trips/okinawa/entries/77',
+        (server) => server.reply(200, {'ok': true}),
+      );
+
+      await repo.deleteEntry(tripId: 'okinawa', entryId: 77);
+
+      expect((await cache.readConflicts()).map((c) => c.id), ['c78']);
+      expect((await cache.readQueue()).map((m) => m.id), ['m78']);
+    });
+
     test('createNote(pretrip)離線 → 入佇列 + patch 對到 pretripNotes 段', () async {
       final notesKey = cacheKeyFor('GET', '/trips/okinawa/notes');
       await cache.writeResponse(notesKey, {
@@ -2208,6 +2308,57 @@ void main() {
       // base 應含 note row 對應 camelCase 欄位 + version
       expect(base!['title'], '舊餐廳');
       expect(base['version'], 2);
+    });
+
+    Future<QueuedMutation> saveNote(Map<String, dynamic> seen) async {
+      await cache.writeResponse(notesKey, {
+        'reservations': [
+          {
+            'id': 5,
+            'title': '舊餐廳',
+            'reservedAt': null,
+            'partySize': null,
+            'version': 2,
+          },
+        ],
+      });
+      dioAdapter.onPatch(
+        '/trips/okinawa/notes/reservations/5',
+        (server) => server.throws(
+          503,
+          DioException(
+            requestOptions: RequestOptions(
+              path: '/trips/okinawa/notes/reservations/5',
+            ),
+            type: DioExceptionType.connectionError,
+          ),
+        ),
+        data: Matchers.any,
+      );
+      await repo.updateNote(
+        NoteSection.reservations,
+        tripId: 'okinawa',
+        rowId: 5,
+        fields: {'title': '新餐廳'},
+        expectedVersion: 2,
+        seen: seen,
+      );
+      return (await cache.readQueue()).single;
+    }
+
+    test('筆記表單把沒填的欄位顯示成空白：和快取的 null 相同，不必比對', () async {
+      final m = await saveNote({
+        'title': '舊餐廳',
+        'reserved_at': '',
+        'party_size': 0,
+      });
+      expect(m.mustCompare, isFalse);
+      expect(m.base?['reservedAt'], isNull);
+    });
+
+    test('筆記表單上的內容和快取不同：送出前要先比對', () async {
+      final m = await saveNote({'title': '先前沒存成的'});
+      expect(m.mustCompare, isTrue);
     });
   });
 }

@@ -1042,6 +1042,7 @@ void main() {
       expect(op.action, LedgerAction.delete);
       expect(op.id, 'e-1');
       expect(op.expectedVersion, 1);
+      expect(op.seen?['amount'], _ramen['amount']);
       expect(find.text('支出明細'), findsNothing);
     });
 
@@ -1119,6 +1120,7 @@ void main() {
       expect(op.action, LedgerAction.patch);
       expect(op.expectedVersion, 1);
       expect(op.body, {'title': '一蘭拉麵（宵夜）'});
+      expect(op.seen?['splits'], _ramen['splits']);
     });
 
     testWidgets('明細顯示誰記的與最後誰改的', (tester) async {
@@ -1283,6 +1285,7 @@ void main() {
       expect(op.id, 'm-c');
       expect(op.expectedVersion, 1);
       expect(op.body, {'userId': 'u-b'});
+      expect(op.seen?['id'], 'm-c');
     });
 
     testWidgets('已對應的成員可以取消對應；已被存著的成員對應走的帳號不能再選', (tester) async {
@@ -1685,6 +1688,7 @@ void main() {
       expect(op.id, 'r-1');
       expect(op.expectedVersion, 3);
       expect(op.body, {'amount': 1200});
+      expect(op.seen?['fromId'], 'm-a');
     });
 
     testWidgets('全部還清時顯示已結清與還款紀錄，不列每個人', (tester) async {

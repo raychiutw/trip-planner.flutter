@@ -40,6 +40,7 @@ import 'package:tripline/features/account/settings/theme_mode_controller.dart';
 import 'package:tripline/features/favorites/explore/explore_controller.dart';
 import 'package:tripline/features/favorites/favorites_providers.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
+import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/features/trips/edit/edit_trip_screen.dart';
 import 'package:tripline/main.dart';
 import 'package:tripline/models/access_token.dart';
@@ -1548,8 +1549,26 @@ void _day1WithTwoEntries(HigFakes f) {
 }
 
 /// 第一站各種資料都有：評分、備註、訂位與備選；第二站沒有時間與評分。
-void _stopWithDetails(HigFakes f) {
-  const day = TripDay(
+/// [swapped]：正選已從首里城換成玉陵。
+void _stopWithDetails(HigFakes f, {bool swapped = false}) {
+  const shuri = EntryPoiInfo(
+    poiId: 1001,
+    name: '首里城',
+    lat: 26.217,
+    lng: 127.7195,
+    type: 'attraction',
+    rating: 4.5,
+    hours: '08:30–18:00',
+    note: '先看正殿，再走石板路',
+    reservation: '線上購票，現場換票',
+  );
+  const tamaudun = EntryPoiInfo(
+    poiId: 1002,
+    name: '玉陵',
+    type: 'attraction',
+    rating: 4.1,
+  );
+  final day = TripDay(
     id: 1,
     dayNum: 1,
     title: '那霸市區',
@@ -1561,29 +1580,12 @@ void _stopWithDetails(HigFakes f) {
         version: 0,
         startTime: '11:30',
         endTime: '13:00',
-        title: '首里城',
-        travel: Travel(type: 'car', min: 20, distanceM: 6100),
-        master: EntryPoiInfo(
-          poiId: 1001,
-          name: '首里城',
-          lat: 26.217,
-          lng: 127.7195,
-          type: 'attraction',
-          rating: 4.5,
-          hours: '08:30–18:00',
-          note: '先看正殿，再走石板路',
-          reservation: '線上購票，現場換票',
-        ),
-        alternates: [
-          EntryPoiInfo(
-            poiId: 1002,
-            name: '玉陵',
-            type: 'attraction',
-            rating: 4.1,
-          ),
-        ],
+        title: swapped ? '玉陵' : '首里城',
+        travel: const Travel(type: 'car', min: 20, distanceM: 6100),
+        master: swapped ? tamaudun : shuri,
+        alternates: [swapped ? shuri : tamaudun],
       ),
-      TimelineEntry(
+      const TimelineEntry(
         id: 12,
         sortOrder: 1,
         version: 0,
@@ -1782,6 +1784,7 @@ void _noteConflictStub(HigFakes f) {
   when(
     () => f.trips.updateNote(
       NoteSection.flights,
+      seen: any(named: 'seen'),
       tripId: any(named: 'tripId'),
       rowId: any(named: 'rowId'),
       fields: any(named: 'fields'),
@@ -2545,6 +2548,27 @@ List<HigScene> higScenes() => [
       await _scrollTimelineTo(tester, 'entry-card-11');
     },
     proof: () => find.text('放棄修改'),
+  ),
+  HigScene(
+    'trip-stop-place-changed',
+    'flutter#793',
+    location: '/trips/okinawa',
+    stub: _stopWithDetails,
+    act: (tester, f) async {
+      await _expandStop(tester, f);
+      await _tapText(tester, '先看正殿，再走石板路');
+      await tester.enterText(
+        find.byKey(const ValueKey('entry-note-field-11')),
+        '先看正殿，再走石板路到龍潭',
+      );
+      _stopWithDetails(f, swapped: true);
+      ProviderScope.containerOf(
+        tester.element(find.byKey(const ValueKey('entry-card-11'))),
+      ).invalidate(tripDaysProvider('okinawa'));
+      await higSettle(tester);
+      await _scrollTimelineTo(tester, 'entry-card-11');
+    },
+    proof: () => find.text('存到玉陵'),
   ),
   HigScene(
     'trip-stop-viewer',
@@ -3814,6 +3838,7 @@ List<HigScene> higScenes() => [
         when(
           () => f.trips.updateNote(
             NoteSection.flights,
+            seen: any(named: 'seen'),
             tripId: any(named: 'tripId'),
             rowId: any(named: 'rowId'),
             fields: any(named: 'fields'),

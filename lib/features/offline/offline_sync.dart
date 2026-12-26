@@ -77,6 +77,7 @@ class OfflineSyncController extends Notifier<AsyncValue<void>> {
   }
 
   /// 重播離線佇列;成功有同步則 invalidate 受影響讀取(讓 server 真相上畫面)。
+  /// 登入身分還沒確認時先等：確認後才知道佇列是不是這個帳號的。
   Future<void> sync() async {
     if (state.isLoading) {
       _rerunAfterCurrentSync = true;
@@ -84,6 +85,11 @@ class OfflineSyncController extends Notifier<AsyncValue<void>> {
     }
     state = const AsyncLoading();
     try {
+      if (ref.exists(authStateProvider) &&
+          ref.read(authStateProvider).isLoading) {
+        await ref.read(authStateProvider.future);
+        if (!ref.mounted) return;
+      }
       final result = await ref.read(apiClientProvider).flushQueue();
       if (!ref.mounted) return;
       // 衝突已由 flushQueue 寫進 conflict store,syncConflictRecordsProvider

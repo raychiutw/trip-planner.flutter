@@ -1,8 +1,10 @@
 import 'dart:math';
 
 import '../../models/expense_ledger.dart';
+import '../../models/split_core.dart';
 import 'cache_keys.dart';
 import 'offline_op.dart';
+import 'optimistic_patchers.dart' show withSeenVersion;
 
 String ledgerCacheKey(String tripId) =>
     cacheKeyFor('GET', '/trips/${Uri.encodeComponent(tripId)}/ledger');
@@ -36,14 +38,12 @@ const _editableFields = {
   ],
 };
 
-const _fieldGroups = {
-  LedgerCollection.expenses: [
-    {'amount', 'currency', 'splitMethod', 'splits'},
-  ],
-  LedgerCollection.members: <Set<String>>[],
-  LedgerCollection.repayments: [
-    {'amount', 'currency'},
-  ],
+Map<String, dynamic> _editable(
+  LedgerCollection collection,
+  Map<String, dynamic> row,
+) => {
+  for (final f in _editableFields[collection]!) f: row[f],
+  'version': row['version'] ?? 0,
 };
 
 Map<String, dynamic> _body(Map<String, dynamic> args) => {
@@ -64,7 +64,7 @@ List<Map<String, dynamic>> _rows(Map cached, LedgerCollection collection) => [
 ];
 
 /// 依 id 寫入或移除帳本的一筆：PUT 只在 id 不存在時新增（同 api 的冪等建立），
-/// PATCH 合併欄位並換成伺服器成功後的版本，DELETE 依 id 移除。重播多次結果相同。
+/// PATCH 合併欄位，版本停在修改時看到的，DELETE 依 id 移除。重播多次結果相同。
 Object? applyLedgerOp(
   LedgerCollection collection,
   LedgerAction action,
@@ -99,17 +99,57 @@ Object? applyLedgerOp(
       }
     case LedgerAction.patch:
       if (index < 0) return cached;
-      rows[index] = {
-        ...rows[index],
-        ..._body(args),
-        'version': (args['expectedVersion'] as num).toInt() + 1,
-      };
+      rows[index] = withSeenVersion({...rows[index], ..._body(args)}, args);
     case LedgerAction.delete:
       if (index < 0) return cached;
       rows.removeAt(index);
   }
   return {...cached.cast<String, dynamic>(), collection.field: rows};
 }
+
+Map<String, dynamic>? _pick(
+  LedgerCollection collection,
+  Object? snapshot,
+  Map<String, dynamic> args,
+) {
+  if (snapshot is! Map) return null;
+  final row = _rows(
+    snapshot,
+    collection,
+  ).where((r) => r['id'] == args['id']).firstOrNull;
+  return row == null ? null : _editable(collection, row);
+}
+
+bool _fitsAsExpense(Map<String, dynamic> row) {
+  final {'amount': amount, 'splitMethod': method, 'splits': splits} = {
+    'amount': null,
+    'splitMethod': null,
+    'splits': null,
+    ...row,
+  };
+  if (amount is! num || method is! String || splits is! List) return true;
+  final shares = [
+    for (final s in splits) ExpenseSplit.fromJson((s as Map).cast()),
+  ];
+  final members = [for (final s in shares) s.memberId];
+  final currency = '${row['currency']}';
+  final error = validateExpense(
+    Expense(
+      id: '',
+      currency: currency,
+      amount: amount,
+      payerId: members.firstOrNull ?? '',
+      splitMethod: method,
+      splits: shares,
+    ),
+    ValidationContext(memberIds: members, allowedCurrencies: [currency]),
+  );
+  return error != ExpenseError.splitValueInvalid &&
+      error != ExpenseError.splitSumMismatch;
+}
+
+bool _fitsAsRepayment(Map<String, dynamic> row) =>
+    row['fromId'] == null || row['fromId'] != row['toId'];
 
 OfflineOpSpec _spec(LedgerCollection collection, LedgerAction action) =>
     OfflineOpSpec(
@@ -120,21 +160,24 @@ OfflineOpSpec _spec(LedgerCollection collection, LedgerAction action) =>
       rebase: action == LedgerAction.patch
           ? OfflineRebaseSpec(
               refetch: (tripId) => (path: '/trips/$tripId/ledger', query: null),
-              pick: (snapshot, args) {
-                if (snapshot is! Map) return null;
-                final row = _rows(
-                  snapshot,
-                  collection,
-                ).where((r) => r['id'] == args['id']).firstOrNull;
-                if (row == null) return null;
-                return {
-                  for (final f in _editableFields[collection]!) f: row[f],
-                  'version': row['version'] ?? 0,
-                };
-              },
+              pick: (snapshot, args) => _pick(collection, snapshot, args),
               ours: _body,
-              fieldGroups: _fieldGroups[collection]!,
+              fieldGroups: collection.fieldGroups,
+              sameScreen: collection == LedgerCollection.expenses
+                  ? const [
+                      {'splitMethod', 'splits'},
+                    ]
+                  : const [],
+              fits: switch (collection) {
+                LedgerCollection.expenses => _fitsAsExpense,
+                LedgerCollection.repayments => _fitsAsRepayment,
+                LedgerCollection.members => null,
+              },
+              fieldsKey: 'body',
             )
+          : null,
+      pick: action == LedgerAction.delete
+          ? (snapshot, args) => _pick(collection, snapshot, args)
           : null,
     );
 
@@ -152,5 +195,12 @@ abstract final class ExpenseOfflineOps {
     _byOp[(op.collection, op.action)]!,
     tripId,
     {'id': op.id, 'body': op.body, 'expectedVersion': ?op.expectedVersion},
+    seen: switch (op.seen) {
+      null => null,
+      final row => _editable(
+        op.collection,
+        row,
+      )..removeWhere((f, _) => op.recheck.contains(f)),
+    },
   );
 }

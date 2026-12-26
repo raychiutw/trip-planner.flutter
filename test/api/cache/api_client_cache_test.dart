@@ -35,6 +35,28 @@ class SequencedResponseAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// 回應送達之前先登出（清掉快取）的 adapter。
+class _SignOutAdapter implements HttpClientAdapter {
+  _SignOutAdapter(this.cache);
+
+  final CacheStore cache;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    await cache.clear();
+    return jsonResponseBody(200, [
+      {'id': '前一個帳號'},
+    ]);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 ResponseBody jsonResponseBody(
   int statusCode,
   Object? body, {
@@ -62,6 +84,17 @@ void main() {
     cache = InMemoryCacheStore();
     client = ApiClient(dio: dio, cacheStore: cache);
   });
+
+  for (final (name, read) in [
+    ('get', (ApiClient c) => c.get('/my-trips')),
+    ('getStream', (ApiClient c) => c.getStream('/my-trips').toList()),
+  ]) {
+    test('$name 途中登出 → 前一個帳號的內容不寫入快取', () async {
+      dio.httpClientAdapter = _SignOutAdapter(cache);
+      await read(client);
+      expect(await cache.readResponse(cacheKeyFor('GET', '/my-trips')), isNull);
+    });
+  }
 
   test('GET 成功 → write-through 寫入快取', () async {
     adapter.onGet(

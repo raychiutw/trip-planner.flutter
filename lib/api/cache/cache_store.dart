@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import '../../models/field_merge.dart';
 import 'cache_keys.dart';
 
 /// 一筆回應快取:原始 wire JSON + 寫入時間。
@@ -26,6 +27,9 @@ class QueuedMutation {
     required this.args,
     required this.createdAt,
     this.base,
+    this.entered,
+    this.editToRestore,
+    this.mustCompare = false,
   });
 
   final String id;
@@ -41,6 +45,77 @@ class QueuedMutation {
   /// rebase 三方比對用:離線寫入當下受影響欄位的原始值,缺漏舊資料降級為 null。
   final Map<String, dynamic>? base;
 
+  /// 各欄位的輸入時間（微秒），沒有可比對的欄位時是空的；0.55.4 以前排入的是 null，
+  /// 它帶的版本可能是猜的。
+  final Map<String, int>? entered;
+
+  /// 刪除前還沒存好的修改；刪除沒成時重新送出。
+  final QueuedMutation? editToRestore;
+
+  /// 畫面上的內容和雲端不同但版本相同，或是分次輸入拼起來的：送出前要先和雲端比對。
+  final bool mustCompare;
+
+  /// 換掉指定的內容；[editToRestore] 用函式傳入，才能換成 null。
+  QueuedMutation copyWith({
+    String? id,
+    Map<String, dynamic>? query,
+    Object? body,
+    Map<String, dynamic>? args,
+    Map<String, int>? entered,
+    QueuedMutation? Function()? editToRestore,
+    bool? mustCompare,
+  }) => QueuedMutation(
+    id: id ?? this.id,
+    method: method,
+    path: path,
+    query: query ?? this.query,
+    body: body ?? this.body,
+    type: type,
+    cacheKey: cacheKey,
+    args: args ?? this.args,
+    createdAt: createdAt,
+    base: base,
+    entered: entered ?? this.entered,
+    editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
+    mustCompare: mustCompare ?? this.mustCompare,
+  );
+
+  static const _neverReached = 0x7fffffff;
+
+  /// 實際送出的內容；[mustCompare] 時改帶一定不符的版本，讓伺服器擋下來。
+  QueuedMutation get outgoing => switch (expectedVersion) {
+    final version? when mustCompare => withExpectedVersion(
+      version > 1 ? version - 1 : _neverReached,
+    ),
+    _ => this,
+  };
+
+  /// 送出時帶的 OCC 版本。
+  int? get expectedVersion => switch (body) {
+    {'expectedVersion': final num version} => version.toInt(),
+    _ => (query?['expectedVersion'] as num?)?.toInt(),
+  };
+
+  /// 換成伺服器給的 [version]。
+  QueuedMutation withExpectedVersion(int version) => copyWith(
+    body: switch (body) {
+      final Map<dynamic, dynamic> body
+          when body.containsKey('expectedVersion') =>
+        <String, dynamic>{...body, 'expectedVersion': version},
+      _ => null,
+    },
+    query: switch (query) {
+      final query? when query.containsKey('expectedVersion') => {
+        ...query,
+        'expectedVersion': version,
+      },
+      _ => null,
+    },
+    args: args.containsKey('expectedVersion')
+        ? {...args, 'expectedVersion': version}
+        : null,
+  );
+
   Map<String, Object?> toMap() => {
     'id': id,
     'method': method,
@@ -52,6 +127,9 @@ class QueuedMutation {
     'args': args,
     'createdAt': createdAt,
     'base': base,
+    'entered': ?entered,
+    'undone': ?editToRestore?.toMap(),
+    if (mustCompare) 'mustCompare': true,
   };
 
   factory QueuedMutation.fromMap(Map<String, Object?> m) => QueuedMutation(
@@ -65,8 +143,18 @@ class QueuedMutation {
     args: (m['args'] as Map).cast<String, dynamic>(),
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
+    entered: _enteredFrom(m['entered']),
+    editToRestore: _editToRestoreFrom(m['undone']),
+    mustCompare: m['mustCompare'] == true,
   );
 }
+
+Map<String, int>? _enteredFrom(Object? raw) => raw is Map
+    ? {for (final e in raw.entries) e.key as String: (e.value as num).toInt()}
+    : null;
+
+QueuedMutation? _editToRestoreFrom(Object? raw) =>
+    raw is Map ? QueuedMutation.fromMap(raw.cast<String, Object?>()) : null;
 
 enum ConflictKind { stale, rejected, deleteStale }
 
@@ -89,7 +177,31 @@ class ConflictRecord {
     required this.conflictFields,
     required this.createdAt,
     this.base,
+    this.entered,
+    this.editToRestore,
   });
+
+  /// 沒送成的 [m] 記成衝突；[ours] 是它改的欄位（camelCase）。
+  ConflictRecord.of(
+    QueuedMutation m, {
+    required this.ours,
+    this.kind = ConflictKind.stale,
+    this.errorCode,
+    this.reason,
+    this.theirs = const {},
+    this.newVersion,
+    this.conflictFields = const [],
+    this.editToRestore,
+  }) : id = m.id,
+       method = m.method,
+       type = m.type,
+       path = m.path,
+       body = m.body,
+       args = m.args,
+       cacheKey = m.cacheKey,
+       createdAt = m.createdAt,
+       base = m.base,
+       entered = m.entered;
 
   final String id;
   final ConflictKind kind;
@@ -111,6 +223,92 @@ class ConflictRecord {
   /// 缺漏(舊資料/降級)為 null → 重送全送(last-write-wins)。
   final Map<String, dynamic>? base;
 
+  /// 各欄位的輸入時間（微秒）；舊資料沒有。
+  final Map<String, int>? entered;
+
+  /// 刪除前還沒存好的修改；刪除沒成時重新送出。
+  final QueuedMutation? editToRestore;
+
+  /// 換掉指定的內容；[editToRestore] 用函式傳入，才能換成 null。
+  ConflictRecord copyWith({
+    String? id,
+    QueuedMutation? Function()? editToRestore,
+  }) => ConflictRecord(
+    id: id ?? this.id,
+    kind: kind,
+    errorCode: errorCode,
+    reason: reason,
+    method: method,
+    type: type,
+    path: path,
+    body: body,
+    args: args,
+    cacheKey: cacheKey,
+    ours: ours,
+    theirs: theirs,
+    newVersion: newVersion,
+    conflictFields: conflictFields,
+    createdAt: createdAt,
+    base: base,
+    entered: entered,
+    editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
+  );
+
+  /// 離線送出時帶的 OCC 版本。
+  int? get expectedVersion => switch (body) {
+    {'expectedVersion': final num version} => version.toInt(),
+    _ when method == 'DELETE' => (args['expectedVersion'] as num?)?.toInt(),
+    _ => null,
+  };
+
+  /// 還原成可重新送出的佇列操作；[base] 沿用離線當時的，dirty 判斷才會正確。
+  /// 不含 [editToRestore]。
+  QueuedMutation toMutation() {
+    final expected = args['expectedVersion'];
+    return QueuedMutation(
+      id: id,
+      method: method,
+      path: path,
+      query: method == 'DELETE' && expected != null
+          ? {'expectedVersion': expected}
+          : null,
+      body: body,
+      type: type,
+      cacheKey: cacheKey,
+      args: args,
+      createdAt: createdAt,
+      base: base,
+      entered: entered,
+    );
+  }
+
+  /// 送出的欄位（camelCase 或 snake_case 依各操作），不含版本。
+  Map<String, dynamic> get sentFields => {
+    if (body case final Map<dynamic, dynamic> body)
+      for (final MapEntry(:key, :value) in body.entries)
+        if (key != 'expectedVersion') key as String: value,
+  };
+
+  /// 只有我改到、對方沒動的欄位；沒有 [base] 時分不出來，視為沒有。
+  List<String> get autoMergedFields => base == null
+      ? const []
+      : [
+          for (final field in dirtyFields(base, ours))
+            if (!conflictFields.contains(field)) field,
+        ];
+
+  /// 和 [other] 是不是同一份內容；不比版本號。
+  bool sameContent(ConflictRecord other) =>
+      kind == other.kind &&
+      method == other.method &&
+      sameValue(sentFields, other.sentFields) &&
+      sameValue(ours, other.ours) &&
+      sameValue(
+        {...theirs, 'version': null},
+        {...other.theirs, 'version': null},
+      ) &&
+      sameValue(editToRestore?.args, other.editToRestore?.args);
+
   Map<String, Object?> toMap() => {
     'id': id,
     'kind': kind.name,
@@ -128,6 +326,8 @@ class ConflictRecord {
     'conflictFields': conflictFields,
     'createdAt': createdAt,
     'base': base,
+    'entered': ?entered,
+    'undone': ?editToRestore?.toMap(),
   };
 
   factory ConflictRecord.fromMap(Map<String, Object?> m) => ConflictRecord(
@@ -149,11 +349,19 @@ class ConflictRecord {
     conflictFields: (m['conflictFields'] as List).cast<String>(),
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
+    entered: _enteredFrom(m['entered']),
+    editToRestore: _editToRestoreFrom(m['undone']),
   );
 }
 
 /// 回應快取 + 離線寫入佇列介面。
 abstract class CacheStore {
+  /// 期間的寫入一起生效，完成後才通知 [changes]；[action] 丟例外就全部取消。
+  Future<T> transaction<T>(Future<T> Function() action);
+
+  /// 每次 [clear] 就換一個值，讓登出前開始的工作認得出資料已經清掉。
+  int get generation;
+
   // 回應快取
   Future<CacheEntry?> readResponse(String key);
   Future<void> writeResponse(String key, Object? data, {DateTime? cachedAt});
@@ -171,10 +379,16 @@ abstract class CacheStore {
   Future<void> appendMutation(QueuedMutation mutation);
   Future<void> removeMutation(String id);
 
+  /// 換掉同 id 那筆的內容，位置不變；不存在時不動作。
+  Future<void> replaceMutation(QueuedMutation mutation);
+
   // 衝突區(待使用者解決;1A 獨立於主佇列)
   Future<List<ConflictRecord>> readConflicts();
   Future<void> appendConflict(ConflictRecord conflict);
   Future<void> removeConflict(String id);
+
+  /// 把 [id] 那筆換成 [conflict]，位置不變；不存在時不動作。
+  Future<void> replaceConflict(String id, ConflictRecord conflict);
 
   /// 佇列變動(append/remove/clear)事件流,供待同步筆數等 UI 反應式刷新。
   Stream<void> get changes;
@@ -192,6 +406,52 @@ class InMemoryCacheStore implements CacheStore {
 
   @override
   Stream<void> get changes => _changes.stream;
+
+  Future<void>? _transaction;
+  bool _inTransaction = false;
+  bool _changed = false;
+  int _generation = 0;
+
+  @override
+  int get generation => _generation;
+
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) async {
+    while (_transaction != null) {
+      await _transaction;
+    }
+    final done = Completer<void>();
+    _transaction = done.future;
+    final entries = {..._entries};
+    final queue = [..._queue];
+    final conflicts = [..._conflicts];
+    _inTransaction = true;
+    try {
+      return await action();
+    } catch (_) {
+      _entries
+        ..clear()
+        ..addAll(entries);
+      _queue
+        ..clear()
+        ..addAll(queue);
+      _conflicts
+        ..clear()
+        ..addAll(conflicts);
+      _changed = false;
+      rethrow;
+    } finally {
+      _inTransaction = false;
+      _transaction = null;
+      done.complete();
+      if (_changed) _notify();
+    }
+  }
+
+  void _notify() {
+    _changed = _inTransaction;
+    if (!_inTransaction) _changes.add(null);
+  }
 
   @override
   Future<CacheEntry?> readResponse(String key) async => _entries[key];
@@ -234,13 +494,21 @@ class InMemoryCacheStore implements CacheStore {
   @override
   Future<void> appendMutation(QueuedMutation mutation) async {
     _queue.add(mutation);
-    _changes.add(null);
+    _notify();
   }
 
   @override
   Future<void> removeMutation(String id) async {
     _queue.removeWhere((m) => m.id == id);
-    _changes.add(null);
+    _notify();
+  }
+
+  @override
+  Future<void> replaceMutation(QueuedMutation mutation) async {
+    final index = _queue.indexWhere((m) => m.id == mutation.id);
+    if (index < 0) return;
+    _queue[index] = mutation;
+    _notify();
   }
 
   @override
@@ -250,20 +518,32 @@ class InMemoryCacheStore implements CacheStore {
   @override
   Future<void> appendConflict(ConflictRecord conflict) async {
     _conflicts.add(conflict);
-    _changes.add(null);
+    _notify();
   }
 
   @override
   Future<void> removeConflict(String id) async {
     _conflicts.removeWhere((c) => c.id == id);
-    _changes.add(null);
+    _notify();
+  }
+
+  @override
+  Future<void> replaceConflict(String id, ConflictRecord conflict) async {
+    final index = _conflicts.indexWhere((c) => c.id == id);
+    if (index < 0) return;
+    _conflicts[index] = conflict;
+    _notify();
   }
 
   @override
   Future<void> clear() async {
+    _generation++;
+    while (_transaction != null) {
+      await _transaction;
+    }
     _entries.clear();
     _queue.clear();
     _conflicts.clear();
-    _changes.add(null);
+    _notify();
   }
 }

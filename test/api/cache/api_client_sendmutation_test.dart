@@ -305,7 +305,7 @@ void main() {
     expect(
       (repairedTimeline.single as Map)['description'],
       '離線新備註',
-      reason: '當機復原重播的 patch 必須寫回快取，供下一筆修改擷取正確 base',
+      reason: '當機復原重播的 patch 必須寫回快取，供下一筆修改接著看到',
     );
 
     await client.sendMutation(
@@ -319,7 +319,12 @@ void main() {
     );
     final queue = await cache.readQueue();
     expect(queue, hasLength(2));
-    expect(queue.last.base?['description'], '離線新備註');
+    expect(queue.last.base, containsPair('version', 2));
+    expect(
+      queue.last.base,
+      isNot(contains('description')),
+      reason: '前一筆沒有記下原值，自己輸入的不能當成雲端內容',
+    );
   });
 
   test('getStream:單筆 entry stale 會套用 days queue 的 pending update', () async {
@@ -716,6 +721,7 @@ void main() {
         cacheKey: daysKey,
         args: const {'entryId': 201, 'description': '第一版離線備註'},
         createdAt: 't',
+        base: const {'description': '原本的備註', 'version': 2},
       ),
     );
 
@@ -747,7 +753,7 @@ void main() {
     expect(await raceCache.readQueue(), isEmpty);
     expect(
       raceCache.appendedMutations.last.base?['description'],
-      '第一版離線備註',
+      '原本的備註',
       reason: 'flush 不得在 enqueue 擷取 base 前先淘汰同資源快取',
     );
   });

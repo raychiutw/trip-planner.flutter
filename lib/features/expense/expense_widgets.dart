@@ -275,7 +275,12 @@ Future<bool> _submitExpenseDelete(
     await submitLedgerOp(
       ref,
       tripId,
-      LedgerOp.delete(LedgerCollection.expenses, expense.id, expense.version),
+      LedgerOp.delete(
+        LedgerCollection.expenses,
+        expense.id,
+        expense.version,
+        seen: expense.json,
+      ),
     );
     return true;
   } on Exception catch (error) {

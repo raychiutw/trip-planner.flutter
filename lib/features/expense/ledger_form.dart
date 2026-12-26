@@ -7,11 +7,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/expense_draft.dart' show changedFields;
+import '../../models/expense_ledger.dart';
 import '../../models/expense_settings.dart';
 import '../../theme/tokens.dart';
 import '../../ui/dynamic_type.dart';
 import '../../ui/tp_app_bar.dart' show closeAppRouteOrSheet;
+import '../trip_detail/widgets/keep_my_version_confirm.dart';
 import 'expense_providers.dart';
+
+/// 被拒絕後重新修正的一筆：[body] 是離線時改過的欄位；[clashes] 是旅伴後來也改過的
+/// 欄位與說明，存檔前要先問；[version] 是離線修改時看到的版本。
+typedef LedgerCorrection = ({
+  String id,
+  Map<String, dynamic> body,
+  Map<String, String> clashes,
+  int? version,
+});
+
+/// 表單正在編輯的那一筆：[fields] 是打開時的內容，[json] 是帳本的原始回應。
+typedef LedgerFormOrigin = ({
+  int version,
+  Map<String, Object?> fields,
+  Map<String, dynamic>? json,
+});
 
 /// 送出中、失敗與存好後關閉視窗；失敗時輸入留在畫面上。
 mixin LedgerFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
@@ -31,6 +50,68 @@ mixin LedgerFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
 
   VoidCallback? retry(VoidCallback submit) =>
       _failure != null && ledgerWriteRetryable(_failure!) ? submit : null;
+
+  /// 送出表單上的 [body]，會蓋掉旅伴後來改的內容時先問。[existing] 是正在編輯的那一筆，
+  /// 只送和它不同的欄位；null 表示新增。[existing] 還是離線修改時看到的版本時，修正中改回
+  /// 原值的欄位也要送出，由伺服器比對；否則旅伴已經改過時，會沒問就當成處理好了。
+  Future<void> submitEntry(
+    LedgerCollection collection, {
+    required String tripId,
+    required String id,
+    required Map<String, Object?> body,
+    required LedgerFormOrigin? existing,
+    required LedgerCorrection? correction,
+    required Future<void> Function()? onSubmitted,
+  }) async {
+    final changes = existing == null
+        ? body
+        : changedFields(existing.fields, body);
+    if (!await _confirmClashes(correction, changes)) return;
+    final reverted =
+        existing == null ||
+            correction == null ||
+            existing.version > (correction.version ?? 0)
+        ? const <String, Object?>{}
+        : {
+            for (final f in changedFields(correction.body, body).keys)
+              if (correction.body.containsKey(f) && !changes.containsKey(f))
+                f: body[f],
+          };
+    final sent = {...changes, ...reverted};
+    await save(() async {
+      if (existing == null || sent.isNotEmpty) {
+        await submitLedgerOp(
+          ref,
+          tripId,
+          existing == null
+              ? LedgerOp.put(collection, id, sent)
+              : LedgerOp.patch(
+                  collection,
+                  id,
+                  existing.version,
+                  sent,
+                  seen: existing.json,
+                  recheck: reverted.keys.toSet(),
+                ),
+        );
+      }
+      await onSubmitted?.call();
+    });
+  }
+
+  Future<bool> _confirmClashes(
+    LedgerCorrection? correction,
+    Map<String, Object?> changes,
+  ) async {
+    final clashes = {
+      for (final MapEntry(:key, :value)
+          in (correction?.clashes ?? const <String, String>{}).entries)
+        if (changes.containsKey(key)) value,
+    };
+    if (clashes.isEmpty) return true;
+    return await confirmKeepMyVersion(context, what: clashes.join('、')) &&
+        mounted;
+  }
 
   Future<void> save(Future<void> Function() send) async {
     if (busy) return;

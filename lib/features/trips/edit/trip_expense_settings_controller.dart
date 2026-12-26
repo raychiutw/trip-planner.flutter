@@ -147,7 +147,7 @@ class TripExpenseSettingsController extends Notifier<TripExpenseSettingsState> {
             localDraft: state.localDraft,
             error: settingsSaveErrorMessage(error, label),
           );
-          if (error is ApiError && error.code == 'STALE_ENTRY') {
+          if (error is ApiError && error.code == staleEntry) {
             await _load();
           }
         }

@@ -1,6 +1,15 @@
 /// API 錯誤（非 2xx response），對齊 web `src/lib/errors.ts` 行為。
 library;
 
+/// 沒有這趟行程的編輯權限；重試不會變好，和登入狀態無關。
+const permissionDenied = 'PERM_DENIED';
+
+/// 看過的版本已不是最新，要重新讀取再比對。
+const staleEntry = 'STALE_ENTRY';
+
+/// 那筆資料已經不存在。
+const dataNotFound = 'DATA_NOT_FOUND';
+
 /// 後端錯誤包裝；`code` 為穩定機器碼、`message` 為人話。
 class ApiError implements Exception {
   const ApiError({

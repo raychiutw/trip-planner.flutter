@@ -113,7 +113,7 @@ class _RatesFormState extends ConsumerState<_RatesForm> with LedgerFormState {
 
   @override
   String errorReason(Object error) =>
-      error is ApiError && error.code == 'STALE_ENTRY'
+      error is ApiError && error.code == staleEntry
       ? '分帳設定已被其他人修改，請重新整理後再試。'
       : ledgerWriteErrorReason(error) ?? '請連線後再試。';
 

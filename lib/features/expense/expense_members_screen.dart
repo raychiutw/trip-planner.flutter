@@ -118,7 +118,7 @@ Future<void> showMemberFormSheet(
   BuildContext context, {
   required ExpenseLedger ledger,
   LedgerMember? member,
-  ({String id, Map<String, dynamic> body})? correction,
+  LedgerCorrection? correction,
   Future<void> Function()? onSubmitted,
 }) => showAppTaskSheet<void>(
   context,
@@ -140,7 +140,7 @@ class _MemberForm extends ConsumerStatefulWidget {
 
   final ExpenseLedger ledger;
   final LedgerMember? member;
-  final ({String id, Map<String, dynamic> body})? correction;
+  final LedgerCorrection? correction;
   final Future<void> Function()? onSubmitted;
 
   @override
@@ -186,19 +186,24 @@ class _MemberFormState extends ConsumerState<_MemberForm> with LedgerFormState {
     'defaultShares': _shares,
   };
 
-  Map<String, Object?> get _changes {
-    final m = member;
-    if (m == null) return _body;
-    return changedFields(
-      {
+  LedgerFormOrigin? get _existing => switch (member) {
+    null => null,
+    final m => (
+      version: m.version,
+      fields: {
         'name': m.name,
         'userId': m.userId,
         'defaultIncluded': m.defaultIncluded,
         'defaultShares': m.defaultShares,
       },
-      {..._body, 'userId': _userId},
-    );
-  }
+      json: m.json,
+    ),
+  };
+
+  Map<String, Object?> get _edited => {
+    ..._body,
+    if (member != null) 'userId': _userId,
+  };
 
   bool get _valid {
     final name = _name.text.trim();
@@ -208,31 +213,20 @@ class _MemberFormState extends ConsumerState<_MemberForm> with LedgerFormState {
   @override
   bool get changed =>
       widget.correction != null ||
-      _changes.isNotEmpty && (member != null || _name.text.trim().isNotEmpty);
+      switch (_existing) {
+        null => _name.text.trim().isNotEmpty,
+        final existing => changedFields(existing.fields, _edited).isNotEmpty,
+      };
 
-  Future<void> _submit() => save(() async {
-    final m = member;
-    final changes = _changes;
-    if (m == null || changes.isNotEmpty) {
-      await submitLedgerOp(
-        ref,
-        widget.ledger.tripId,
-        m == null
-            ? LedgerOp.put(
-                LedgerCollection.members,
-                widget.correction?.id ?? _newId,
-                _body,
-              )
-            : LedgerOp.patch(
-                LedgerCollection.members,
-                m.id,
-                m.version,
-                changes,
-              ),
-      );
-    }
-    await widget.onSubmitted?.call();
-  });
+  Future<void> _submit() => submitEntry(
+    LedgerCollection.members,
+    tripId: widget.ledger.tripId,
+    id: member?.id ?? widget.correction?.id ?? _newId,
+    body: _edited,
+    existing: _existing,
+    correction: widget.correction,
+    onSubmitted: widget.onSubmitted,
+  );
 
   Future<void> _delete() async {
     final m = member!;
@@ -249,7 +243,12 @@ class _MemberFormState extends ConsumerState<_MemberForm> with LedgerFormState {
       await submitLedgerOp(
         ref,
         widget.ledger.tripId,
-        LedgerOp.delete(LedgerCollection.members, m.id, m.version),
+        LedgerOp.delete(
+          LedgerCollection.members,
+          m.id,
+          m.version,
+          seen: m.json,
+        ),
       );
     } on Exception catch (error) {
       if (mounted) {

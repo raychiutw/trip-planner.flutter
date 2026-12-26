@@ -48,6 +48,51 @@ void cacheStoreContract(
     setUp(() => store = create());
     tearDown(() async => dispose == null ? null : await dispose(store));
 
+    group('transaction', () {
+      test('中途失敗：佇列、衝突區與回應快取都回到原本的內容', () async {
+        await store.appendMutation(_mutation('m1'));
+        await store.writeResponse('GET /x', 1);
+        await expectLater(
+          store.transaction(() async {
+            await store.appendConflict(_conflict('c1'));
+            await store.removeMutation('m1');
+            await store.evictByPrefix('GET /x');
+            throw StateError('關掉');
+          }),
+          throwsStateError,
+        );
+        expect(await store.readConflicts(), isEmpty);
+        expect((await store.readQueue()).single.id, 'm1');
+        expect((await store.readResponse('GET /x'))!.data, 1);
+      });
+
+      test('完成後才通知變動，而且讀得到全部內容', () async {
+        await store.appendMutation(_mutation('m1'));
+        final seen = <(int, int)>[];
+        final listening = store.changes.listen((_) async {
+          seen.add((
+            (await store.readQueue()).length,
+            (await store.readConflicts()).length,
+          ));
+        });
+        final result = await store.transaction(() async {
+          await store.appendConflict(_conflict('c1'));
+          await store.removeMutation('m1');
+          return 'ok';
+        });
+        await pumpEventQueue();
+        await listening.cancel();
+        expect(result, 'ok');
+        expect(seen.toSet(), {(0, 1)});
+      });
+    });
+
+    test('clear 之後 generation 不同', () async {
+      final before = store.generation;
+      await store.clear();
+      expect(store.generation, isNot(before));
+    });
+
     group('回應快取', () {
       test('write 後 read 回 data + cachedAt', () async {
         final at = DateTime.utc(2026, 7, 16, 8, 30);
@@ -211,6 +256,16 @@ void cacheStoreContract(
         expect((await store.readQueue()).map((m) => m.id), ['m1', 'm3']);
       });
 
+      test('replace 換掉內容但不換位置；已移除的不會再出現', () async {
+        await store.appendMutation(_mutation('m1'));
+        await store.appendMutation(_mutation('m2'));
+        await store.replaceMutation(_mutation('m1', base: {'title': 'new'}));
+        await store.replaceMutation(_mutation('m3'));
+        final queue = await store.readQueue();
+        expect(queue.map((m) => m.id), ['m1', 'm2']);
+        expect(queue.first.base, {'title': 'new'});
+      });
+
       test('round-trip 保留 base(rebase 三方比對靠它)', () async {
         await store.appendMutation(_mutation('m1', base: {'title': 'old'}));
         expect((await store.readQueue()).single.base, {'title': 'old'});
@@ -235,6 +290,31 @@ void cacheStoreContract(
         expect(conflicts.single.newVersion, 7);
         await store.removeConflict('c1');
         expect(await store.readConflicts(), isEmpty);
+      });
+
+      test('replace 換掉內容與 id 但不換位置；已移除的不會再出現', () async {
+        await store.appendConflict(_conflict('c1'));
+        await store.appendConflict(_conflict('c2'));
+        await store.replaceConflict('c1', _conflict('c3'));
+        await store.replaceConflict('c9', _conflict('c9'));
+        expect((await store.readConflicts()).map((c) => c.id), ['c3', 'c2']);
+      });
+
+      test('保留輸入時間與刪除前的修改；舊資料沒有這兩項時是 null', () async {
+        await store.appendConflict(_conflict('c1'));
+        await store.appendConflict(
+          ConflictRecord.fromMap({
+            ..._conflict('c2').toMap(),
+            'entered': {'title': 5},
+            'undone': _mutation('m1', base: {'title': 'old'}).toMap(),
+          }),
+        );
+        final [old, now] = await store.readConflicts();
+        expect(old.entered, isNull);
+        expect(old.editToRestore, isNull);
+        expect(now.entered, {'title': 5});
+        expect(now.editToRestore!.base, {'title': 'old'});
+        expect(now.toMap()['undone'], now.editToRestore!.toMap());
       });
 
       test('被拒絕的衝突保留類型、錯誤碼與原本的 method', () async {

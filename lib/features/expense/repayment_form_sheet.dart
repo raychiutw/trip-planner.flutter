@@ -30,7 +30,7 @@ Future<void> showRepaymentFormSheet(
   required ExpenseLedger ledger,
   CurrencyTransfer? suggestion,
   LedgerRepayment? repayment,
-  ({String id, Map<String, dynamic> body})? correction,
+  LedgerCorrection? correction,
   Future<void> Function()? onSubmitted,
 }) => showAppTaskSheet<void>(
   context,
@@ -69,7 +69,7 @@ class _RepaymentForm extends ConsumerStatefulWidget {
   final ExpenseLedger ledger;
   final CurrencyTransfer? suggestion;
   final LedgerRepayment? repayment;
-  final ({String id, Map<String, dynamic> body})? correction;
+  final LedgerCorrection? correction;
   final Future<void> Function()? onSubmitted;
 
   @override
@@ -138,29 +138,22 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm>
       ref.read(expenseCurrenciesProvider),
     ).repayment;
     if (repayment == null) return;
-    await save(() => _send(repaymentBody(_draft, repayment)));
-  }
-
-  Future<void> _send(Map<String, Object?> body) async {
     final existing = widget.repayment;
-    final changes = existing == null
-        ? body
-        : changedFields(_bodyOf(existing), body);
-    if (changes.isNotEmpty) {
-      await submitLedgerOp(
-        ref,
-        ledger.tripId,
-        existing == null
-            ? LedgerOp.put(LedgerCollection.repayments, _draft.id, body)
-            : LedgerOp.patch(
-                LedgerCollection.repayments,
-                existing.id,
-                existing.version,
-                changes,
-              ),
-      );
-    }
-    await widget.onSubmitted?.call();
+    await submitEntry(
+      LedgerCollection.repayments,
+      tripId: ledger.tripId,
+      id: existing?.id ?? _draft.id,
+      body: repaymentBody(_draft, repayment),
+      existing: existing == null
+          ? null
+          : (
+              version: existing.version,
+              fields: _bodyOf(existing),
+              json: existing.json,
+            ),
+      correction: widget.correction,
+      onSubmitted: widget.onSubmitted,
+    );
   }
 
   Map<String, String> _memberOptions(String selected) {

@@ -167,6 +167,7 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
           rowId: row!.id,
           fields: changed,
           expectedVersion: freshRow?.version ?? row.version,
+          seen: (freshRow ?? row).fields,
         );
       } else {
         await repo.createNote(

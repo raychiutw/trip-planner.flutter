@@ -98,11 +98,11 @@ bool ledgerWriteRetryable(Object error) =>
 String? ledgerWriteErrorReason(Object error) {
   if (error is! ApiError) return null;
   return switch (error.code) {
-    'PERM_DENIED' => '你沒有記帳的權限。',
-    'STALE_ENTRY' => '這筆已被其他人修改，請重新整理後再試。',
+    permissionDenied => '你沒有記帳的權限。',
+    staleEntry => '這筆已被其他人修改，請重新整理後再試。',
     'EXPENSE_MEMBER_IN_USE' => '這位成員已出現在支出或還款裡，不能刪除。$kMemberInUseAlternative',
     'EXPENSE_MEMBER_USER_TAKEN' => '這個帳號已經對應到其他分帳成員。',
-    'DATA_NOT_FOUND' => '這筆已經不存在。',
+    dataNotFound => '這筆已經不存在。',
     _ => null,
   };
 }

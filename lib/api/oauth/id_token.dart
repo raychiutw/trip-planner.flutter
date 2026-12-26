@@ -3,6 +3,8 @@ library;
 
 import 'dart:convert';
 
+import '../../models/user.dart';
+
 /// 純解碼 payload,不做任何驗證。身分用途請走 [verifiedIdTokenClaims]。
 Map<String, dynamic> decodeIdTokenClaims(String idToken) {
   final parts = idToken.split('.');
@@ -59,6 +61,19 @@ Map<String, dynamic>? verifiedIdTokenClaims(
   if (!at.isBefore(expiresAt.add(leeway))) return null;
 
   return claims;
+}
+
+/// [idToken] 驗證通過且帶 email 時的使用者；認不出來是 null。
+UserInfo? userFromIdToken(String idToken, {required String clientId}) {
+  final claims = verifiedIdTokenClaims(idToken, clientId: clientId);
+  final email = claims?['email'] as String?;
+  if (claims == null || email == null) return null;
+  return UserInfo(
+    id: claims['sub'] as String? ?? '',
+    email: email,
+    emailVerified: claims['email_verified'] == true,
+    displayName: claims['name'] as String?,
+  );
 }
 
 bool _audienceMatches(Object? audience, String clientId) {

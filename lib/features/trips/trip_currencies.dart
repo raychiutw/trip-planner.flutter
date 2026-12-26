@@ -47,7 +47,7 @@ String settingsSaveErrorMessage(Object error, String Function(String) label) {
     final codes = currenciesInUse(error);
     return '${codes.isEmpty ? '這個幣別' : codes.map(label).join('、')} 已有支出或還款使用，不能移除。';
   }
-  if (error is ApiError && error.code == 'STALE_ENTRY') {
+  if (error is ApiError && error.code == staleEntry) {
     return '幣別設定已被其他人更新，已改成顯示最新的設定，請再改一次。';
   }
   return '幣別設定沒有存到，已回復成原本的設定。請稍後再試。';

@@ -628,7 +628,7 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   /// 上次離開時沒存成的輸入：帶回編輯器，一次一個。
   void _restoreUnsavedEdit() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.inlineEdit.isActive || !widget.canEdit) return;
+      if (!mounted || widget.inlineEdit.isActive) return;
       final key = ref
           .read(unsavedInlineEditsProvider)
           .keys
@@ -755,20 +755,14 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     });
   }
 
-  /// 晚到的讀取若比剛存好的版本舊，保留剛存好的時間與版本。
+  /// 晚到的讀取若比剛存好的版本舊，保留剛存好的內容與版本。
   _EntriesSnapshot _keepNewerSaves(_EntriesSnapshot loaded) {
     TimelineEntry newest(TimelineEntry entry) {
       final saved = _savedEntries[entry.id];
       if (saved == null) return entry;
-      if (entry.version >= saved.version) {
-        _savedEntries.remove(entry.id);
-        return entry;
-      }
-      return entry.withTimes(
-        startTime: saved.startTime,
-        endTime: saved.endTime,
-        version: saved.version,
-      );
+      final kept = entry.keepingNewerOf(saved);
+      if (identical(kept, entry)) _savedEntries.remove(entry.id);
+      return kept;
     }
 
     return {
@@ -780,13 +774,15 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   /// 存檔成功後立刻換上新值；伺服器的內容隨後重新讀取。
   void _replaceEntry(TimelineEntry saved) {
     if (!mounted) return;
-    _savedEntries[saved.id] = saved;
+    TimelineEntry replace(TimelineEntry entry) {
+      if (entry.id != saved.id) return entry;
+      return _savedEntries[entry.id] = saved.keepingNewerOf(entry);
+    }
+
     setState(() {
       _visibleEntriesByDayId = {
         for (final day in _visibleEntriesByDayId.entries)
-          day.key: [
-            for (final entry in day.value) entry.id == saved.id ? saved : entry,
-          ],
+          day.key: [for (final entry in day.value) replace(entry)],
       };
     });
   }
@@ -894,7 +890,11 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     EntryPoiInfo alternate,
     int dayNum,
   ) async {
-    if (!_settingMasterEntryIds.add(entry.id)) return;
+    if (widget.inlineEdit.isEditing(entry.id, InlineEditField.note) &&
+        !await widget.inlineEdit.close()) {
+      return;
+    }
+    if (!mounted || !_settingMasterEntryIds.add(entry.id)) return;
     final tripId = widget.tripId;
     setState(() {});
     try {
@@ -1484,6 +1484,8 @@ class _DaySection extends ConsumerWidget {
     // 排序模式不掛選單（`⋯` 也不顯示），長按自然跟著沒有入口。
     final menuController = isEditing ? null : entryMenuControllers[entry.id];
     final canEditInline = canEdit && !isEditing;
+    bool showsEditor(InlineEditField field) =>
+        !isEditing && inlineEdit.isEditing(entry.id, field);
     final master = entry.master;
     Widget buildTile(BuildContext context) => TimelineEntryTile(
       entry: entry,
@@ -1501,12 +1503,13 @@ class _DaySection extends ConsumerWidget {
                   ? inlineEdit.close()
                   : inlineEdit.open(entry.id, InlineEditField.time),
             ),
-      timeEditor:
-          canEditInline && inlineEdit.isEditing(entry.id, InlineEditField.time)
+      timeEditor: showsEditor(InlineEditField.time)
           ? EntryTimeEditor(
+              key: inlineEdit.editorKey,
               tripId: tripId,
               dayNum: day.dayNum,
               entry: entry,
+              canEdit: canEdit,
               controller: inlineEdit,
               onSaved: onEntrySaved,
             )
@@ -1514,15 +1517,13 @@ class _DaySection extends ConsumerWidget {
       onEditNote: canEditInline && master != null
           ? () => unawaited(inlineEdit.open(entry.id, InlineEditField.note))
           : null,
-      noteEditor:
-          canEditInline &&
-              master != null &&
-              inlineEdit.isEditing(entry.id, InlineEditField.note)
+      noteEditor: master != null && showsEditor(InlineEditField.note)
           ? EntryNoteEditor(
-              key: ValueKey('entry-note-editor-${master.poiId}'),
+              key: inlineEdit.editorKey,
               tripId: tripId,
               entry: entry,
               poi: master,
+              canEdit: canEdit,
               controller: inlineEdit,
               onSaved: onEntrySaved,
             )

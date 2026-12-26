@@ -1372,12 +1372,7 @@ void main() {
         (server) => server.reply(409, {
           'error': {'code': 'STALE_ENTRY', 'message': 'stale'},
         }),
-        data: {
-          'description': '我的離線備註',
-          'start_time': null,
-          'end_time': null,
-          'expectedVersion': 0,
-        },
+        data: {'description': '我的離線備註', 'expectedVersion': 0},
       )
       ..onGet(
         '/trips/okinawa/days',
@@ -1414,9 +1409,14 @@ void main() {
         },
         type: 'entry.update',
         cacheKey: cacheKeyFor('GET', '/trips/okinawa/days', {'all': '1'}),
-        args: const {'entryId': 21, 'description': '我的離線備註'},
+        args: const {
+          'entryId': 21,
+          'description': '我的離線備註',
+          'startTime': null,
+          'endTime': null,
+        },
         createdAt: 't',
-        base: const {'description': null},
+        base: const {'description': null, 'startTime': null, 'endTime': null},
       ),
     );
     final flushed = await tester.runAsync(client.flushQueue);

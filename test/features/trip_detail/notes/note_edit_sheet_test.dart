@@ -112,6 +112,7 @@ bool _canSave(WidgetTester tester) =>
 void _stubUpdate(_MockTripRepository repo) => when(
   () => repo.updateNote(
     any(),
+    seen: any(named: 'seen'),
     tripId: any(named: 'tripId'),
     rowId: any(named: 'rowId'),
     fields: any(named: 'fields'),
@@ -131,6 +132,7 @@ Map<String, dynamic> _updatedFields(_MockTripRepository repo) =>
     verify(
           () => repo.updateNote(
             any(),
+            seen: any(named: 'seen'),
             tripId: 't1',
             rowId: 5,
             fields: captureAny(named: 'fields'),
@@ -261,6 +263,7 @@ void main() {
       when(
         () => repo.updateNote(
           any(),
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           rowId: any(named: 'rowId'),
           fields: any(named: 'fields'),
@@ -316,6 +319,7 @@ void main() {
           rowId: 5,
           fields: {requiredKey: '我的草稿'},
           expectedVersion: 4,
+          seen: any(named: 'seen'),
         ),
       ).called(1);
       expect(find.byKey(const ValueKey('note-edit-submit')), findsNothing);
@@ -440,6 +444,7 @@ void main() {
       when(
         () => repo.updateNote(
           any(),
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           rowId: any(named: 'rowId'),
           fields: any(named: 'fields'),
@@ -480,6 +485,7 @@ void main() {
                   rowId: 5,
                   fields: captureAny(named: 'fields'),
                   expectedVersion: 3,
+                  seen: any(named: 'seen'),
                 ),
               ).captured.single
               as Map<String, dynamic>;
@@ -504,6 +510,7 @@ void main() {
     when(
       () => repo.updateNote(
         any(),
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         rowId: any(named: 'rowId'),
         fields: any(named: 'fields'),
@@ -542,6 +549,7 @@ void main() {
     verify(
       () => repo.updateNote(
         NoteSection.reservations,
+        seen: any(named: 'seen'),
         tripId: 't1',
         rowId: 5,
         fields: any(named: 'fields'),
@@ -556,6 +564,7 @@ void main() {
                 rowId: 5,
                 fields: captureAny(named: 'fields'),
                 expectedVersion: 4,
+                seen: any(named: 'seen'),
               ),
             ).captured.single
             as Map<String, dynamic>;
@@ -575,6 +584,7 @@ void main() {
     when(
       () => repo.updateNote(
         any(),
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         rowId: any(named: 'rowId'),
         fields: any(named: 'fields'),
@@ -614,6 +624,7 @@ void main() {
     verifyNever(
       () => repo.updateNote(
         NoteSection.reservations,
+        seen: any(named: 'seen'),
         tripId: 't1',
         rowId: 5,
         fields: any(named: 'fields'),
@@ -634,6 +645,7 @@ void main() {
         rowId: 5,
         fields: {'title': '我的草稿'},
         expectedVersion: 4,
+        seen: any(named: 'seen'),
       ),
     ).called(1);
     expect(find.text('編輯預訂'), findsNothing);
@@ -656,6 +668,7 @@ void main() {
     when(
       () => repo.updateNote(
         any(),
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         rowId: any(named: 'rowId'),
         fields: any(named: 'fields'),
@@ -714,6 +727,7 @@ void main() {
     when(
       () => repo.updateNote(
         any(),
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         rowId: any(named: 'rowId'),
         fields: any(named: 'fields'),
@@ -856,6 +870,7 @@ void main() {
       when(
         () => repo.updateNote(
           any(),
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           rowId: any(named: 'rowId'),
           fields: any(named: 'fields'),

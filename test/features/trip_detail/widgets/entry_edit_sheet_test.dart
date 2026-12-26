@@ -131,6 +131,7 @@ void main() {
     final repo = _MockTripRepository();
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -155,6 +156,7 @@ void main() {
 
     verify(
       () => repo.updateEntry(
+        seen: any(named: 'seen', that: isNotNull),
         tripId: 't1',
         entryId: 11,
         expectedVersion: 2,
@@ -362,6 +364,7 @@ void main() {
     final repo = _MockTripRepository();
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -405,6 +408,7 @@ void main() {
     await tester.pumpAndSettle();
     verify(
       () => repo.updateEntry(
+        seen: any(named: 'seen', that: isNotNull),
         tripId: 't1',
         entryId: 11,
         expectedVersion: 2,
@@ -420,6 +424,7 @@ void main() {
     final repo = _MockTripRepository();
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -462,6 +467,7 @@ void main() {
 
     verify(
       () => repo.updateEntry(
+        seen: any(named: 'seen', that: isNotNull),
         tripId: 't1',
         entryId: 11,
         expectedVersion: 2,
@@ -528,6 +534,7 @@ void main() {
     final submittedVersions = <int>[];
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -612,6 +619,7 @@ void main() {
     );
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -664,6 +672,7 @@ void main() {
     await tester.pumpAndSettle();
     verify(
       () => repo.updateEntry(
+        seen: any(named: 'seen', that: isNotNull),
         tripId: 't1',
         entryId: 11,
         expectedVersion: 5,
@@ -682,6 +691,7 @@ void main() {
     addTearDown(entries.close);
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -742,6 +752,7 @@ void main() {
     addTearDown(entries.close);
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -824,6 +835,7 @@ void main() {
     addTearDown(entries.close);
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -883,6 +895,7 @@ void main() {
     });
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -976,6 +989,7 @@ void main() {
     expect(submittedVersions, [2, 3]);
     verify(
       () => repo.updateEntry(
+        seen: any(named: 'seen', that: isNotNull),
         tripId: 't1',
         entryId: 11,
         expectedVersion: 3,
@@ -994,6 +1008,7 @@ void main() {
     addTearDown(entries.close);
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -1066,6 +1081,7 @@ void main() {
       final repo = _MockTripRepository();
       when(
         () => repo.updateEntry(
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           entryId: any(named: 'entryId'),
           expectedVersion: any(named: 'expectedVersion'),
@@ -1091,6 +1107,7 @@ void main() {
     final repo = _MockTripRepository();
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -1115,6 +1132,7 @@ void main() {
     await tester.pumpAndSettle();
     verify(
       () => repo.updateEntry(
+        seen: any(named: 'seen', that: isNotNull),
         tripId: 't1',
         entryId: 11,
         expectedVersion: 2,
@@ -1131,6 +1149,7 @@ void main() {
     addTearDown(entries.close);
     when(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -1183,6 +1202,7 @@ void main() {
     expect(find.text('保留你的版本？'), findsNothing);
     verify(
       () => repo.updateEntry(
+        seen: any(named: 'seen', that: isNotNull),
         tripId: 't1',
         entryId: 11,
         expectedVersion: 3,
@@ -1241,6 +1261,7 @@ void main() {
     expect(find.text('未設定'), findsNWidgets(2));
     verifyNever(
       () => repo.updateEntry(
+        seen: any(named: 'seen'),
         tripId: any(named: 'tripId'),
         entryId: any(named: 'entryId'),
         expectedVersion: any(named: 'expectedVersion'),
@@ -1441,6 +1462,7 @@ void main() {
       final repo = _MockTripRepository();
       when(
         () => repo.updateEntry(
+          seen: any(named: 'seen'),
           tripId: any(named: 'tripId'),
           entryId: any(named: 'entryId'),
           expectedVersion: any(named: 'expectedVersion'),

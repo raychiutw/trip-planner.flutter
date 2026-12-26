@@ -73,6 +73,15 @@ class CacheDatabase extends _$CacheDatabase {
 
   @override
   int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    beforeOpen: (_) => customStatement(
+      "UPDATE conflict_rows SET conflict_id = conflict_id || '-' || seq "
+      'WHERE seq NOT IN '
+      '(SELECT MIN(seq) FROM conflict_rows GROUP BY conflict_id)',
+    ),
+  );
 }
 
 class DriftCacheStore implements CacheStore {
@@ -87,6 +96,36 @@ class DriftCacheStore implements CacheStore {
   Future<void> close() async {
     await _changes.close();
     await _db.close();
+  }
+
+  bool _inTransaction = false;
+  bool _changed = false;
+  int _generation = 0;
+
+  @override
+  int get generation => _generation;
+
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) async {
+    try {
+      return await _db.transaction(() async {
+        _inTransaction = true;
+        try {
+          return await action();
+        } catch (_) {
+          _changed = false;
+          rethrow;
+        }
+      });
+    } finally {
+      _inTransaction = false;
+      if (_changed) _notify();
+    }
+  }
+
+  void _notify() {
+    _changed = _inTransaction;
+    if (!_inTransaction) _changes.add(null);
   }
 
   // ── 回應快取 ──────────────────────────────────────────────────────────────
@@ -179,7 +218,7 @@ class DriftCacheStore implements CacheStore {
             payload: jsonEncode(mutation.toMap()),
           ),
         );
-    _changes.add(null);
+    _notify();
   }
 
   @override
@@ -187,7 +226,17 @@ class DriftCacheStore implements CacheStore {
     await (_db.delete(
       _db.mutationQueueRows,
     )..where((t) => t.mutationId.equals(id))).go();
-    _changes.add(null);
+    _notify();
+  }
+
+  @override
+  Future<void> replaceMutation(QueuedMutation mutation) async {
+    await (_db.update(
+      _db.mutationQueueRows,
+    )..where((t) => t.mutationId.equals(mutation.id))).write(
+      MutationQueueRowsCompanion(payload: Value(jsonEncode(mutation.toMap()))),
+    );
+    _notify();
   }
 
   // ── 衝突區 ────────────────────────────────────────────────────────────────
@@ -199,9 +248,10 @@ class DriftCacheStore implements CacheStore {
     )..orderBy([(t) => OrderingTerm.asc(t.seq)])).get();
     return List.unmodifiable(
       rows.map(
-        (r) => ConflictRecord.fromMap(
-          (jsonDecode(r.payload) as Map).cast<String, Object?>(),
-        ),
+        (r) => ConflictRecord.fromMap({
+          ...(jsonDecode(r.payload) as Map).cast<String, Object?>(),
+          'id': r.conflictId,
+        }),
       ),
     );
   }
@@ -216,7 +266,7 @@ class DriftCacheStore implements CacheStore {
             payload: jsonEncode(conflict.toMap()),
           ),
         );
-    _changes.add(null);
+    _notify();
   }
 
   @override
@@ -224,16 +274,30 @@ class DriftCacheStore implements CacheStore {
     await (_db.delete(
       _db.conflictRows,
     )..where((t) => t.conflictId.equals(id))).go();
-    _changes.add(null);
+    _notify();
+  }
+
+  @override
+  Future<void> replaceConflict(String id, ConflictRecord conflict) async {
+    await (_db.update(
+      _db.conflictRows,
+    )..where((t) => t.conflictId.equals(id))).write(
+      ConflictRowsCompanion(
+        conflictId: Value(conflict.id),
+        payload: Value(jsonEncode(conflict.toMap())),
+      ),
+    );
+    _notify();
   }
 
   @override
   Future<void> clear() async {
+    _generation++;
     await _db.batch((b) {
       b.deleteAll(_db.responseCacheRows);
       b.deleteAll(_db.mutationQueueRows);
       b.deleteAll(_db.conflictRows);
     });
-    _changes.add(null);
+    _notify();
   }
 }

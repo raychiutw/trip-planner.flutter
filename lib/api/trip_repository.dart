@@ -6,6 +6,7 @@ import 'dart:convert';
 import '../models/day.dart';
 import '../models/destination_input.dart';
 import '../models/entry.dart';
+import '../models/field_merge.dart' show snakeToCamel;
 import '../models/note_section.dart';
 import '../models/notes.dart';
 import '../models/poi_search_result.dart';
@@ -364,22 +365,34 @@ class TripRepository {
   }
 
   /// PATCH /trips/:id/notes/{section}/:rowId（OCC expectedVersion;409 STALE_ENTRY）。
+  /// [seen] 是表單目前對照的內容。
   Future<void> updateNote(
     NoteSection section, {
     required String tripId,
     required int rowId,
     required Map<String, dynamic> fields,
     int? expectedVersion,
+    Map<String, dynamic>? seen,
   }) {
     return _client.sendMutation(
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}/$rowId',
       body: {...fields, 'expectedVersion': ?expectedVersion},
-      optimistic: OfflineOp(TripOfflineOps.noteUpdate, tripId, {
-        'sectionKey': _notesSectionKey(section),
-        'rowId': rowId,
-        'fields': fields,
-      }),
+      optimistic: OfflineOp(
+        TripOfflineOps.noteUpdate,
+        tripId,
+        {
+          'sectionKey': _notesSectionKey(section),
+          'rowId': rowId,
+          'fields': fields,
+        },
+        seen: seen == null
+            ? null
+            : {
+                for (final MapEntry(:key, :value) in seen.entries)
+                  snakeToCamel(key): value,
+              },
+      ),
     );
   }
 
@@ -540,6 +553,7 @@ class TripRepository {
 
   /// PATCH /trips/:id/entries/:eid（meta 編輯;欄位 snake_case + OCC camelCase expectedVersion）。
   /// 409 STALE_ENTRY 時 ApiClient 丟 ApiError(status 409)。回傳寫入後的 version；離線排入佇列時為 null。
+  /// [seen] 是表單目前對照的內容：只送和它不同的欄位，都相同就不送。
   Future<int?> updateEntry({
     required String tripId,
     required int entryId,
@@ -547,22 +561,37 @@ class TripRepository {
     String? description,
     String? startTime,
     String? endTime,
+    TimelineEntry? seen,
   }) async {
+    bool changed(String? value, String? before) =>
+        seen == null || (value ?? '') != (before ?? '');
+    final changes = {
+      if (changed(description, seen?.description)) 'description': description,
+      if (changed(startTime, seen?.startTime)) 'startTime': startTime,
+      if (changed(endTime, seen?.endTime)) 'endTime': endTime,
+    };
+    if (changes.isEmpty) return expectedVersion;
+    const wire = {'startTime': 'start_time', 'endTime': 'end_time'};
     final body = await _client.sendMutation(
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/entries/$entryId',
       body: {
-        'description': description,
-        'start_time': startTime,
-        'end_time': endTime,
+        for (final MapEntry(:key, :value) in changes.entries)
+          wire[key] ?? key: value,
         'expectedVersion': expectedVersion,
       },
-      optimistic: OfflineOp(TripOfflineOps.entryUpdate, tripId, {
-        'entryId': entryId,
-        'description': description,
-        'startTime': startTime,
-        'endTime': endTime,
-      }),
+      optimistic: OfflineOp(
+        TripOfflineOps.entryUpdate,
+        tripId,
+        {'entryId': entryId, ...changes},
+        seen: seen == null
+            ? null
+            : {
+                'description': seen.description,
+                'startTime': seen.startTime,
+                'endTime': seen.endTime,
+              },
+      ),
     );
     return body is Map ? (body['version'] as num?)?.toInt() : null;
   }
@@ -889,19 +918,27 @@ class TripRepository {
     );
   }
 
-  /// PATCH /trips/:id/entries/:eid/pois/:poiId（per-POI 備註/分類/訂位;LWW 無 OCC）。
-  Future<void> updateEntryPoi({
+  /// PATCH /trips/:id/entries/:eid/pois/:poiId（per-POI 備註/分類/訂位;OCC 為該地點自己的 version）。
+  /// 回傳存好後的版本。
+  Future<int?> updateEntryPoi({
     required String tripId,
     required int entryId,
     required int poiId,
     String? note,
     String? poiType,
     String? reservation,
-  }) {
-    return _client.patch(
+    int? expectedVersion,
+  }) async {
+    final body = await _client.patch(
       '/trips/${Uri.encodeComponent(tripId)}/entries/$entryId/pois/$poiId',
-      body: {'note': ?note, 'poi_type': ?poiType, 'reservation': ?reservation},
+      body: {
+        'note': ?note,
+        'poi_type': ?poiType,
+        'reservation': ?reservation,
+        'expectedVersion': ?expectedVersion,
+      },
     );
+    return body is Map ? (body['version'] as num?)?.toInt() : null;
   }
 
   /// GET /share/:token（公開分享頁,不需登入）。

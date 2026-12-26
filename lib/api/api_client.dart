@@ -76,6 +76,12 @@ abstract interface class DpopKeyProvider {
   Future<ProofKey?> proofKey();
 }
 
+/// 能分辨登入身分是否換過的憑證來源。
+abstract interface class LoginSession {
+  /// 每次登入、登出或密封都會變。
+  int get loginSession;
+}
+
 /// Tripline API client，base = `<origin>/api`。
 class ApiClient {
   ApiClient({
@@ -167,14 +173,21 @@ class ApiClient {
   Future<FlushResult> flushQueue() =>
       _offline?.flushQueue() ?? Future.value(FlushResult.empty);
 
-  Future<void> resolveConflictKeepOurs(ConflictRecord c) =>
+  /// 用離線版本；內容已和 [c] 不同時不套用並回傳 false。
+  Future<bool> resolveConflictKeepOurs(ConflictRecord c) =>
       _offline!.resolveConflictKeepOurs(c);
 
-  Future<void> resolveConflictKeepTheirs(ConflictRecord c) =>
+  /// 放棄這次的離線改動；內容已和 [c] 不同時不套用並回傳 false。
+  Future<bool> resolveConflictKeepTheirs(ConflictRecord c) =>
       _offline!.resolveConflictKeepTheirs(c);
 
-  Future<void> resolveConflictMergeTheirs(ConflictRecord c) =>
+  /// 衝突的欄位用對方的，其餘照樣送出；內容已和 [c] 不同時不套用並回傳 false。
+  Future<bool> resolveConflictMergeTheirs(ConflictRecord c) =>
       _offline!.resolveConflictMergeTheirs(c);
+
+  /// 修正後另外存好了，移除 [c] 裡看過的內容。
+  Future<void> resolveConflictFixed(ConflictRecord c) =>
+      _offline!.resolveConflictFixed(c);
 
   Future<dynamic> get(
     String path, {
@@ -213,7 +226,18 @@ class ApiClient {
     Object? body,
     Map<String, dynamic>? query,
     bool resend = true,
-  }) => _send('DELETE', path, body: body, query: query, resend: resend);
+  }) async {
+    final generation = _cacheStore?.generation;
+    final result = await _send(
+      'DELETE',
+      path,
+      body: body,
+      query: query,
+      resend: resend,
+    );
+    await _offline?.rowDeleted(path, generation: generation!);
+    return result;
+  }
 
   /// SWR 讀取:先 emit 本機快取(stale),再抓網路;fresh 到達後套用尚未 flush 的
   /// 樂觀 patch(維持「快取 = server 真相 + pending patch」不變式)再 emit。
@@ -221,6 +245,7 @@ class ApiClient {
   Stream<dynamic> getStream(String path, {Map<String, dynamic>? query}) async* {
     final store = _cacheStore;
     final key = cacheKeyFor('GET', path, query);
+    final generation = store?.generation;
     var yieldedStale = false;
     if (store != null) {
       final stale = await _offline!.readStale(key);
@@ -241,7 +266,11 @@ class ApiClient {
       if (store == null) {
         yield fresh;
       } else {
-        final patched = await _offline!.reconcileFresh(key, fresh);
+        final patched = await _offline!.reconcileFresh(
+          key,
+          fresh,
+          generation: generation,
+        );
         if (patched != null && !(patched is String && patched.isEmpty)) {
           final capacity = _capacityFor(path);
           if (capacity != null) {
@@ -309,8 +338,21 @@ class ApiClient {
     }
   }
 
+  int? get _login => switch (_bearerSource) {
+    final LoginSession source => source.loginSession,
+    _ => null,
+  };
+
+  static const _loginChanged = ApiError(
+    status: 401,
+    code: 'AUTH_REQUIRED',
+    message: '登入狀態已變更，這次的請求沒有送出。',
+  );
+
+  /// 只有還是 [login] 那次登入時才重送；換了人就不能用新身分重送前一個人的請求。
   Future<retry.RetryDecision> _retryDecision(
     Response<dynamic> response, {
+    required int? login,
     required bool useBearer,
     required bool retryableMethod,
     required bool isRetryAttempt,
@@ -327,10 +369,13 @@ class ApiClient {
     switch (decision) {
       case retry.RetryAfterWait(:final seconds):
         await _waitForRetry(seconds, cancelToken);
-        return decision;
+        return login == _login ? decision : const retry.NoRetry();
       case retry.RetryAfterRefresh():
         final source = _bearerSource;
-        return source != null && await source.refresh()
+        return source != null &&
+                login == _login &&
+                await source.refresh() &&
+                login == _login
             ? decision
             : const retry.NoRetry();
       case retry.NoRetry():
@@ -363,7 +408,10 @@ class ApiClient {
     CacheReadPolicy policy = CacheReadPolicy.cached,
     bool evictMutationCache = true,
   }) async {
+    final generation = _cacheStore?.generation;
+    final login = _login;
     final auth = await _authHeadersFor(method, path);
+    if (login != _login) throw _loginChanged;
 
     final Response<dynamic> response;
     try {
@@ -392,7 +440,8 @@ class ApiClient {
     if (!isRetryAttempt &&
         auth.useDpop &&
         _adoptServerClock(response) &&
-        resend) {
+        resend &&
+        login == _login) {
       return _send(
         method,
         path,
@@ -406,6 +455,7 @@ class ApiClient {
     }
     final decision = await _retryDecision(
       response,
+      login: login,
       useBearer: auth.useBearer,
       retryableMethod: method == 'GET' || method == 'HEAD',
       isRetryAttempt: isRetryAttempt,
@@ -428,7 +478,7 @@ class ApiClient {
     final statusCode = response.statusCode ?? 0;
     if (statusCode == 204) {
       if (evictMutationCache) {
-        await _evictForMutation(method, path, body);
+        await _evictForMutation(method, path, body, generation);
       }
       return null;
     }
@@ -439,7 +489,7 @@ class ApiClient {
     if (method == 'GET') {
       if (policy.writesCache && !isEmpty) {
         final store = _cacheStore;
-        if (store != null) {
+        if (store != null && store.generation == generation) {
           await store.writeResponse(
             cacheKeyFor('GET', path, query),
             responseData,
@@ -454,7 +504,7 @@ class ApiClient {
       }
     } else {
       if (evictMutationCache) {
-        await _evictForMutation(method, path, body);
+        await _evictForMutation(method, path, body, generation);
       }
     }
     return isEmpty ? null : responseData;
@@ -467,7 +517,9 @@ class ApiClient {
     CancelToken? cancelToken,
     bool isRetryAttempt = false,
   }) async* {
+    final login = _login;
     final auth = await _authHeadersFor('GET', path);
+    if (login != _login) throw _loginChanged;
     final response = await _dio.request<ResponseBody>(
       path,
       queryParameters: query,
@@ -492,6 +544,7 @@ class ApiClient {
     }
     final decision = await _retryDecision(
       response,
+      login: login,
       useBearer: auth.useBearer,
       retryableMethod: true,
       isRetryAttempt: isRetryAttempt,
@@ -499,6 +552,7 @@ class ApiClient {
     );
     if (decision is! retry.NoRetry) {
       if (!drained) await response.data?.stream.drain<void>();
+      if (login != _login) throw _loginChanged;
       yield* _getTextStream(
         path,
         query: query,
@@ -587,9 +641,10 @@ class ApiClient {
     String method,
     String path,
     Object? body,
+    int? generation,
   ) async {
     final store = _cacheStore;
-    if (store == null) return;
+    if (store == null || store.generation != generation) return;
     for (final prefix in evictionPrefixesFor(method, path, body)) {
       await store.evictByPrefix(prefix);
     }

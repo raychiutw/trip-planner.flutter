@@ -5,6 +5,10 @@
 /// 一律回傳新結構、不就地改原 cached(避免污染共用的快取物件)。
 library;
 
+import '../../models/field_merge.dart' show snakeToCamel;
+
+export '../../models/field_merge.dart' show snakeToCamel;
+
 typedef OptimisticPatcher =
     Object? Function(Object? cached, Map<String, dynamic> args);
 
@@ -37,14 +41,30 @@ Map<String, dynamic> _asMap(Object? o) => Map<String, dynamic>.from(o as Map);
 int _tempIdFrom(Map<String, dynamic> args) =>
     (args['tempId'] as int?) ?? -DateTime.now().microsecondsSinceEpoch;
 
+/// 待送修改蓋在 [row] 上時，版本停在修改時看到的那一版。
+Map<String, dynamic> withSeenVersion(
+  Map<String, dynamic> row,
+  Map<String, dynamic> args,
+) {
+  final seen = args['expectedVersion'];
+  final version = row['version'];
+  return seen is num && version is num && seen < version
+      ? {...row, 'version': seen}
+      : row;
+}
+
 /// 在 list 內找 id 相符的 Map row 並 merge [fields],其餘原樣;回新 list。
 List<dynamic> _replaceById(
   List<dynamic> source,
   Object? id,
   Map<String, dynamic> fields,
+  Map<String, dynamic> args,
 ) => [
   for (final r in source)
-    if (r is Map && r['id'] == id) {..._asMap(r), ...fields} else r,
+    if (r is Map && r['id'] == id)
+      withSeenVersion({..._asMap(r), ...fields}, args)
+    else
+      r,
 ];
 
 /// 從 list 移除 id 相符的 Map row;回新 list。
@@ -84,7 +104,9 @@ Object? _entryUpdate(Object? cached, Map<String, dynamic> args) {
   final entryId = args['entryId'];
   final fields = _entryUpdateFields(args);
   if (cached is Map) {
-    return cached['id'] == entryId ? {..._asMap(cached), ...fields} : cached;
+    return cached['id'] == entryId
+        ? withSeenVersion({..._asMap(cached), ...fields}, args)
+        : cached;
   }
   if (cached is! List) return cached;
   return [
@@ -92,7 +114,12 @@ Object? _entryUpdate(Object? cached, Map<String, dynamic> args) {
       if (day is Map && day['timeline'] is List)
         {
           ..._asMap(day),
-          'timeline': _replaceById(day['timeline'] as List, entryId, fields),
+          'timeline': _replaceById(
+            day['timeline'] as List,
+            entryId,
+            fields,
+            args,
+          ),
         }
       else
         day,
@@ -191,6 +218,7 @@ Object? _noteUpdate(Object? cached, Map<String, dynamic> args) {
       section,
       args['rowId'],
       _camelKeys(args['fields'] as Map),
+      args,
     ),
   };
 }
@@ -207,13 +235,3 @@ Object? _noteDelete(Object? cached, Map<String, dynamic> args) {
 Map<String, dynamic> _camelKeys(Map<dynamic, dynamic> src) => {
   for (final e in src.entries) snakeToCamel(e.key as String): e.value,
 };
-
-String snakeToCamel(String s) {
-  final parts = s.split('_');
-  if (parts.length == 1) return s;
-  return parts.first +
-      parts
-          .skip(1)
-          .map((p) => p.isEmpty ? '' : p[0].toUpperCase() + p.substring(1))
-          .join();
-}

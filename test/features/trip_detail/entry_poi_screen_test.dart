@@ -666,8 +666,9 @@ void main() {
         note: any(named: 'note'),
         poiType: any(named: 'poiType'),
         reservation: any(named: 'reservation'),
+        expectedVersion: any(named: 'expectedVersion'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     await _pump(tester, repo);
 
     await tester.tap(find.byKey(const ValueKey('poi-edit-master')));
@@ -740,8 +741,9 @@ void main() {
         note: any(named: 'note'),
         poiType: any(named: 'poiType'),
         reservation: any(named: 'reservation'),
+        expectedVersion: any(named: 'expectedVersion'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     await _pump(tester, repo);
     expect(tester.takeException(), isNull);
 
@@ -821,7 +823,7 @@ void main() {
 
   testWidgets('編輯資訊在同一個視窗推入，pending 鎖定且失敗保留全部輸入', (tester) async {
     final repo = _MockTripRepository();
-    final firstAttempt = Completer<void>();
+    final firstAttempt = Completer<int?>();
     var attempts = 0;
     when(
       () => repo.updateEntryPoi(
@@ -831,6 +833,7 @@ void main() {
         note: any(named: 'note'),
         poiType: any(named: 'poiType'),
         reservation: any(named: 'reservation'),
+        expectedVersion: any(named: 'expectedVersion'),
       ),
     ).thenAnswer((_) {
       attempts++;
@@ -928,7 +931,7 @@ void main() {
         poiType: 'attraction',
         reservation: '',
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((_) async => null);
     await _pump(tester, repo);
     await tester.tap(find.byKey(const ValueKey('poi-edit-master')));
     await tester.pumpAndSettle();
@@ -939,6 +942,79 @@ void main() {
     expect(find.byKey(const ValueKey('poi-save')), findsNothing);
     expect(find.text('已儲存'), findsOneWidget);
   });
+
+  for (final (what, theirs, asks) in [
+    ('同一則備註', '旅伴寫的', true),
+    ('別的內容', '世界遺產', false),
+  ]) {
+    testWidgets('編輯資訊時旅伴改了$what：${asks ? '先問再覆蓋' : '合併後存好'}', (tester) async {
+      final repo = _MockTripRepository();
+      final sent = <(String?, String?, int?)>[];
+      TimelineEntry entry(int version, {String? note, String? reservation}) =>
+          TimelineEntry(
+            id: 11,
+            sortOrder: 0,
+            title: '首里城',
+            version: 1,
+            master: EntryPoiInfo(
+              poiId: 501,
+              name: '首里城',
+              type: 'attraction',
+              note: note,
+              reservation: reservation,
+              version: version,
+            ),
+          );
+      when(
+        () => repo.fetchEntry(tripId: 't1', entryId: 11),
+      ).thenAnswer((_) async => entry(8, note: theirs, reservation: '旅伴訂的'));
+      when(
+        () => repo.updateEntryPoi(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          poiId: any(named: 'poiId'),
+          note: any(named: 'note'),
+          poiType: any(named: 'poiType'),
+          reservation: any(named: 'reservation'),
+          expectedVersion: any(named: 'expectedVersion'),
+        ),
+      ).thenAnswer((call) async {
+        final version = call.namedArguments[#expectedVersion] as int?;
+        sent.add((
+          call.namedArguments[#note] as String?,
+          call.namedArguments[#reservation] as String?,
+          version,
+        ));
+        if (version == 8) return 9;
+        throw const ApiError(status: 409, code: 'STALE_ENTRY', message: 'x');
+      });
+      await _pump(tester, repo, entry: entry(7, note: '世界遺產'));
+      await tester.tap(find.byKey(const ValueKey('poi-edit-master')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('poi-note')), '我寫的');
+      await tester.pump();
+      Future<void> save() async {
+        await tester.tap(find.byKey(const ValueKey('poi-save')));
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+      }
+
+      await save();
+      if (asks) {
+        expect(sent, [('我寫的', '', 7)]);
+        await tester.tap(find.text('繼續編輯'));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(TextField, '我寫的'), findsOneWidget);
+        await save();
+        await tester.tap(find.text('保留我的版本'));
+        await tester.pumpAndSettle();
+      }
+      await tester.pump();
+      expect(sent.last, ('我寫的', '旅伴訂的', 8));
+      expect(find.text('已儲存'), findsOneWidget);
+    });
+  }
 
   testWidgets('「…」可以編輯備選的地點資訊', (tester) async {
     await _pump(tester, _MockTripRepository());
@@ -1148,7 +1224,7 @@ void main() {
   testWidgets('送出中鎖定離開與重複提交，失敗保留搜尋與選取供重試', (tester) async {
     final repo = _MockTripRepository();
     final poiRepo = _MockPoiRepository();
-    final firstAttempt = Completer<void>();
+    final firstAttempt = Completer<int?>();
     var attempts = 0;
     when(
       () => repo.addEntryAlternate(

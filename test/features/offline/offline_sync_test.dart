@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/api_client.dart';
+import 'package:tripline/api/auth_repository.dart';
 import 'package:tripline/api/cache/cache_keys.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/offline_op.dart';
@@ -15,6 +16,9 @@ import 'package:tripline/api/providers.dart';
 import 'package:tripline/features/expense/expense_providers.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
+import 'package:tripline/models/user.dart';
+
+import '../../helpers/fake_oauth.dart';
 
 class _ControlledApiClient extends ApiClient {
   _ControlledApiClient() : super();
@@ -29,6 +33,8 @@ class _ControlledApiClient extends ApiClient {
     return response.future;
   }
 }
+
+class _MockAuthRepo extends Mock implements AuthRepository {}
 
 class _MockExpenseRepo extends Mock implements ExpenseRepository {}
 
@@ -295,5 +301,50 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     }
     expect(container.read(offlinePendingCountProvider).value, 1);
+  });
+
+  test('正在登入、還沒確認身分時不送出；換了帳號就不送前一個人的修改', () async {
+    final sent = <String>[];
+    dio.interceptors.insert(
+      0,
+      InterceptorsWrapper(
+        onRequest: (o, h) {
+          sent.add(o.path);
+          h.resolve(
+            Response(requestOptions: o, statusCode: 200, data: const {}),
+          );
+        },
+      ),
+    );
+    await cache.writeResponse('__cache_owner__', 'A|a@x.com');
+    await cache.appendMutation(mut('1'));
+    final repo = _MockAuthRepo();
+    final identified = Completer<UserInfo?>();
+    when(repo.currentUser).thenAnswer((_) => identified.future);
+    final scoped = ProviderContainer(
+      overrides: [
+        cacheStoreProvider.overrideWithValue(cache),
+        apiClientProvider.overrideWithValue(
+          ApiClient(dio: dio, cacheStore: cache),
+        ),
+        authRepositoryProvider.overrideWithValue(repo),
+        ...fakeBrowserLoginOverrides(),
+      ],
+    );
+    addTearDown(scoped.dispose);
+    expect(await scoped.read(authStateProvider.future), isNull);
+    final signingIn = scoped
+        .read(authStateProvider.notifier)
+        .signInWithBrowser();
+    await pumpEventQueue();
+    final syncing = scoped.read(offlineSyncControllerProvider.notifier).sync();
+    await pumpEventQueue();
+    expect(sent, isEmpty);
+
+    identified.complete(const UserInfo(id: 'B', email: 'b@x.com'));
+    await signingIn;
+    await syncing;
+    expect(sent, isEmpty);
+    expect(await cache.readQueue(), isEmpty);
   });
 }
