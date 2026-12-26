@@ -41,11 +41,76 @@ abstract class Subject {
   Future<Object?> delete(OfflineSyncEngine engine, Row seen);
 }
 
-class ExpenseSubject extends Subject {
-  const ExpenseSubject();
+abstract class LedgerSubject extends Subject {
+  const LedgerSubject(this.collection, this.id);
+
+  final LedgerCollection collection;
+  final String id;
 
   @override
-  List<Set<String>> get groups => LedgerCollection.expenses.fieldGroups;
+  List<Set<String>> get groups => collection.fieldGroups;
+  @override
+  bool get needsVersion => true;
+  @override
+  String get path => '/trips/t/${collection.path}/$id';
+  @override
+  String get listPath => '/trips/t/ledger';
+
+  @override
+  Object snapshot(Row? row) => {
+    'tripId': 't',
+    'members': <Object>[],
+    'expenses': <Object>[],
+    'repayments': <Object>[],
+    collection.field: [?row],
+  };
+
+  @override
+  Row? rowIn(Object? snapshot) =>
+      ((snapshot as Map?)?[collection.field] as List?)?.firstOrNull as Row?;
+
+  @override
+  Future<Object?> patch(
+    OfflineSyncEngine engine,
+    Row seen,
+    Row changes, {
+    bool knowsScreen = true,
+  }) {
+    final version = seen['version'] as int;
+    return engine.sendMutation(
+      'PATCH',
+      path,
+      body: {...changes, 'expectedVersion': version},
+      optimistic: ExpenseOfflineOps.forOp(
+        't',
+        LedgerOp.patch(
+          collection,
+          id,
+          version,
+          changes,
+          seen: knowsScreen ? seen : null,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<Object?> delete(OfflineSyncEngine engine, Row seen) {
+    final version = seen['version'] as int;
+    return engine.sendMutation(
+      'DELETE',
+      path,
+      query: {'expectedVersion': version},
+      optimistic: ExpenseOfflineOps.forOp(
+        't',
+        LedgerOp.delete(collection, id, version, seen: seen),
+      ),
+    );
+  }
+}
+
+class ExpenseSubject extends LedgerSubject {
+  const ExpenseSubject() : super(LedgerCollection.expenses, 'e1');
 
   @override
   bool accepts(Row row) {
@@ -59,12 +124,6 @@ class ExpenseSubject extends Subject {
 
   @override
   String get name => '支出';
-  @override
-  bool get needsVersion => true;
-  @override
-  String get path => '/trips/t/expenses/e1';
-  @override
-  String get listPath => '/trips/t/ledger';
   @override
   List<String> get fields => const ['title', 'category', 'note'];
   @override
@@ -84,57 +143,6 @@ class ExpenseSubject extends Subject {
     'note': 'note0',
     'version': 1,
   };
-
-  @override
-  Object snapshot(Row? row) => {
-    'tripId': 't',
-    'members': <Object>[],
-    'expenses': [?row],
-    'repayments': <Object>[],
-  };
-
-  @override
-  Row? rowIn(Object? snapshot) =>
-      ((snapshot as Map?)?['expenses'] as List?)?.firstOrNull as Row?;
-
-  @override
-  Future<Object?> patch(
-    OfflineSyncEngine engine,
-    Row seen,
-    Row changes, {
-    bool knowsScreen = true,
-  }) {
-    final version = seen['version'] as int;
-    return engine.sendMutation(
-      'PATCH',
-      path,
-      body: {...changes, 'expectedVersion': version},
-      optimistic: ExpenseOfflineOps.forOp(
-        't',
-        LedgerOp.patch(
-          LedgerCollection.expenses,
-          'e1',
-          version,
-          changes,
-          seen: knowsScreen ? seen : null,
-        ),
-      ),
-    );
-  }
-
-  @override
-  Future<Object?> delete(OfflineSyncEngine engine, Row seen) {
-    final version = seen['version'] as int;
-    return engine.sendMutation(
-      'DELETE',
-      path,
-      query: {'expectedVersion': version},
-      optimistic: ExpenseOfflineOps.forOp(
-        't',
-        LedgerOp.delete(LedgerCollection.expenses, 'e1', version, seen: seen),
-      ),
-    );
-  }
 }
 
 class EntrySubject extends Subject {
@@ -374,7 +382,7 @@ class SyncSimulation {
   }
 
   ApiError stale(Row now) => failure(409, 'STALE_ENTRY', {
-    if (subject is ExpenseSubject) 'current': {...now},
+    if (subject is LedgerSubject) 'current': {...now},
   });
 
   void partner(Row changes) =>

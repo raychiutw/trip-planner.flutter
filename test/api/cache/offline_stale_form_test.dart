@@ -275,6 +275,23 @@ void main() {
       expect(await sim.conflicts(), isEmpty);
     });
 
+    test('兩張先後打開的表單各改幣別與金額，合起來沒在畫面上出現過：先問', () async {
+      final older = await form();
+      sim.partner({'amount': 150});
+      final newer = await form();
+      await sim.whileOffline(() async {
+        await save(older, {'currency': 'USD'});
+        await save(newer, {'amount': 300});
+      });
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('amount', 150));
+      expect(sim.row, containsPair('currency', 'JPY'));
+      final conflict = await asked();
+      expect(conflict.ours, containsPair('amount', 300));
+      expect(conflict.ours, containsPair('currency', 'USD'));
+    });
+
     test('刪除自己還沒同步的那筆：同步後直接刪除，不問', () async {
       await sim.look();
       await sim.whileOffline(() async {

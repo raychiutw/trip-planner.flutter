@@ -6,6 +6,7 @@ import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
 import 'package:tripline/api/cache/conflict_merge.dart';
 import 'package:tripline/api/cache/offline_sync_engine.dart';
+import 'package:tripline/models/expense_ledger.dart';
 
 import 'stopping_store.dart';
 import 'sync_simulation.dart';
@@ -107,6 +108,9 @@ class _Player {
   final Map<String, int> _sameAsPartner = {};
   final Set<String> _asking = {};
 
+  /// 上一次檢查時還留在裝置上的內容。
+  _Held _previous = const {};
+
   /// 雲端存好了但 App 沒收到回應的欄位；後來又被旅伴改掉就無從得知存過。
   final Set<String> _unconfirmed = {};
   Set<String> _justSaved = const {};
@@ -125,8 +129,8 @@ class _Player {
 
   /// 看著 [row] 改 [count] 欄。
   Row _changes(String who, Row row, int count) {
-    if (subject case final _MoneySubject money) {
-      return money.changes(random, row, repeats: repeats, clock: ++_clock);
+    if (subject case final _FormSubject form) {
+      return form.changes(random, row, repeats: repeats, clock: ++_clock);
     }
     final fields = [...subject.fields]..shuffle(random);
     return {for (final f in fields.take(count)) f: _value(f, who, row[f])};
@@ -141,9 +145,14 @@ class _Player {
 
   /// 還沒存好就又改同一欄：底仍是第一次改時看到的內容。
   Iterable<Object?> _seenBefore(String f) {
-    final last = _last[f];
-    return last == null || _done(f, last) ? const [] : last.seen[f]!;
+    return _pending(f)?.seen[f]! ?? const [];
   }
+
+  /// 最後一次輸入，已存好或放棄時是 null。
+  _Input? _pending(String f) => switch (_last[f]) {
+    final last? when !_done(f, last) => last,
+    _ => null,
+  };
 
   /// 這次輸入已經存好或放棄。
   bool _done(String f, _Input input) =>
@@ -173,6 +182,11 @@ class _Player {
     if (changes.keys.any(_splitFields.contains) &&
         !_splitsShown.contains(_splitOf({...row, ...changes}))) {
       _fail('分攤方式與分攤沒有一起出現過 ${_splitOf({...row, ...changes})}');
+    }
+    final next = {...row, ...changes};
+    if (subject is _FormSubject &&
+        !_groupsShown.containsAll(_groupsOf(next, changes.keys))) {
+      _fail('存好後的整組內容我沒看過 ${_groupsOf(next, changes.keys)}');
     }
     for (final MapEntry(key: f, :value) in changes.entries) {
       final input = _inputOf(f, value);
@@ -213,6 +227,16 @@ class _Player {
               (i.id == 0 || (i.screen[g]?.contains(changes[g]) ?? true)),
         ) ??
         true;
+    bool isOnOneScreen(String f, String g) => _together(f).any(
+      (h) =>
+          changes.containsKey(h) &&
+          (_inputs[h] ?? const <_Input>[]).any(
+            (i) =>
+                i.value == changes[h] &&
+                (i.screen[f]?.contains(changes[f]) ?? false) &&
+                (i.screen[g]?.contains(changes[g]) ?? false),
+          ),
+    );
     bool isLast(String f) => switch (_last[f]) {
       final last? => last.value == changes[f] && !_done(f, last),
       _ => false,
@@ -222,6 +246,7 @@ class _Player {
         if (g != f &&
             !together(f, g) &&
             !together(g, f) &&
+            !isOnOneScreen(f, g) &&
             !(isLast(f) && isLast(g))) {
           _fail('$f=${changes[f]} 配上輸入時沒看到的 $g=${changes[g]}');
         }
@@ -257,11 +282,23 @@ class _Player {
     if (method == 'GET' || !_bumpy) return;
     if (_chance(sim.row != null, 6)) partner();
     if (method == 'DELETE' && sim.row != null) _atDelete = {...sim.row!};
-    if (_chance(true, 12) && _unconfirmed.isEmpty) {
+    if (_chance(true, 12)) {
       log.add('    拒絕 $method');
       throw failure(400, 'DATA_VALIDATION');
     }
   }
+
+  /// 我看過的整組內容：打開的畫面、存檔時的表單，以及處理衝突時選的那一邊。
+  final Set<String> _groupsShown = {};
+
+  Iterable<String> _groupsOf(
+    Map<String, dynamic> row, [
+    Iterable<String>? of,
+  ]) => [
+    for (final group in subject.groups)
+      if (of == null || of.any(group.contains))
+        '${[for (final f in group.where(subject.fields.contains)) _plain(row[f])]}',
+  ];
 
   static const _splitFields = {'splitMethod', 'splits'};
   final Set<String> _splitsShown = {};
@@ -285,6 +322,7 @@ class _Player {
       fresh = false;
     }
     if (screen == null) return;
+    _groupsShown.addAll(_groupsOf(screen!));
     final mine = await _held(conflicts: false);
     if (!_splitFields.any(mine.containsKey)) {
       _splitsShown.add(_splitOf(screen!));
@@ -314,11 +352,18 @@ class _Player {
   Future<void> edit() async {
     if (screen == null) return;
     final form = _form != null && random.nextBool() ? _form! : _open();
+    final isOld =
+        identical(form, _form) && (form.row['version'] as int) < _cloudVersion;
     if (identical(form, _form)) _form = null;
     final seen = form.row;
+    final behind = {
+      for (final f in subject.fields)
+        f: {...form.seen[f]!, if (isOld) _plain(seen[f])},
+    };
     final sent = _changes('M', seen, 1 + random.nextInt(2));
     final changes = _plainRow(sent);
     _splitsShown.add(_splitOf({...seen, ...sent}));
+    _groupsShown.addAll(_groupsOf({...seen, ...sent}));
     log.add('改 $changes（看到 v${seen['version']}，${sim.online ? '連線' : '離線'}）');
     final before = {..._last};
     for (final MapEntry(key: f, :value) in changes.entries) {
@@ -326,14 +371,14 @@ class _Player {
         ++_clock,
         value,
         {
-          for (final g in subject.fields) g: {...form.seen[g]!},
+          for (final g in subject.fields) g: {...behind[g]!},
         }..[f]!.addAll(_seenBefore(f)),
         {
           for (final g in subject.fields)
             g: {_plain(seen[g]), changes[g] ?? _plain(seen[g])},
         },
         restores:
-            form.seen[f]!.contains(value) ||
+            behind[f]!.contains(value) ||
             _seenBefore(f).contains(value) ||
             _seenBehind.containsKey(f) && _seenBehind[f] == value,
         saves: _saves[f] ?? 0,
@@ -385,6 +430,7 @@ class _Player {
     _splitsShown
       ..add(_splitOf(theirsOf))
       ..add(_splitOf({...baseOf, ...oursOf}));
+    _groupsShown.addAll(_groupsOf({...theirsOf, ...baseOf, ...oursOf}));
     final choice = ours ?? random.nextBool();
     log.add(
       '選${choice ? '你的' : '對方的'} ${c.kind.name} ${c.conflictFields} '
@@ -425,7 +471,7 @@ class _Player {
       return;
     }
     if (c.kind == ConflictKind.stale) {
-      if (subject is _MoneySubject) _chosen.add({...?c.base, ...c.ours});
+      if (subject is _FormSubject) _chosen.add({...?c.base, ...c.ours});
       for (final f in asked) {
         final chosen = c.ours.containsKey(f) ? oursOf[f] : baseOf[f];
         for (final input in _inputs.values.expand((inputs) => inputs)) {
@@ -568,7 +614,7 @@ class _Player {
       if (rebase == null) return;
       final edit = FieldEdit.of(m!, rebase);
       add(edit.ours, edit.entered);
-      if (subject is! _MoneySubject || !conflicts) return;
+      if (subject is! _FormSubject || !conflicts) return;
       final together = edit.ours.keys.expand(_together).toSet();
       add({
         for (final f in together)
@@ -596,6 +642,11 @@ class _Player {
     return held;
   }
 
+  /// 裝置上還有我輸入的 [f]；衝突裡只是同組補上的不算。
+  bool _isTyped(String f, _Held held) =>
+      held[f]?.entries.any((e) => e.value > 0 || e.key == _last[f]!.value) ??
+      false;
+
   bool _isSafe(String f, _Held held) {
     final last = _last[f]!;
     return (_savedUpTo[f] ?? 0) >= last.id ||
@@ -610,24 +661,44 @@ class _Player {
 
   /// 各欄最後的輸入合起來不成立：整組改用最後一次輸入時畫面上的，較早的不留。
   bool _replaced(String f) {
-    if (subject is! _MoneySubject || f == 'title') return false;
-    final later = _together(
-      f,
-    ).any((g) => (_last[g]?.id ?? 0) > _last[f]!.id || _chosen.isNotEmpty);
-    return later &&
-        [sim.row, ..._chosen].nonNulls.any((row) {
-          final combined = {
-            ...row,
-            for (final g in _together(f))
-              if (_last[g] case final last?)
-                g: g == 'splits'
-                    ? jsonDecode(last.value! as String)
-                    : last.value,
-          };
-          return !subject.accepts(combined) ||
-              !_splitsShown.contains(_splitOf(combined));
-        });
+    if (subject is! _FormSubject || _together(f).length == 1) return false;
+    final group = _together(f);
+    final later = group.any(
+      (g) => (_last[g]?.id ?? 0) > _last[f]!.id || _chosen.isNotEmpty,
+    );
+    if (!later) return false;
+    final latest = [
+      for (final g in group) ?_last[g],
+    ].reduce((a, b) => b.id > a.id ? b : a);
+    final lastScreen = {
+      ...?sim.row,
+      for (final g in group)
+        if (latest.screen[g] case final shown?) g: _unplain(g, shown.first),
+    };
+    return [sim.row, lastScreen, ..._chosen].nonNulls.any(
+      (row) => [_previous, null].any((held) {
+        final combined = {
+          ...row,
+          for (final g in group)
+            if (_last[g] case final last? when held == null || !_done(g, last))
+              g: _unplain(g, last.value)
+            else if (_newestTyped(held?[g]) case final value?)
+              g: _unplain(g, value),
+        };
+        return !subject.accepts(combined) ||
+            !_splitsShown.contains(_splitOf(combined));
+      }),
+    );
   }
+
+  static Object? _newestTyped(Map<Object?, int>? values) {
+    final typed = {...?values}..removeWhere((_, at) => at == 0);
+    if (typed.isEmpty) return null;
+    return typed.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  }
+
+  static Object? _unplain(String field, Object? value) =>
+      field == 'splits' ? jsonDecode(value! as String) : value;
 
   Future<void> _checkNothingLost() async {
     if (_deleting && sim.row == null) {
@@ -647,21 +718,30 @@ class _Player {
     for (final MapEntry(key: f, value: values) in _mySaved.entries) {
       if (!held.containsKey(f)) _mySaved[f] = {values.last};
     }
+    final settled = <String>{};
     for (final MapEntry(key: f, value: last) in _last.entries) {
       final same =
           _plain(sim.row?[f]) == last.value || _sameAsPartner[f] == last.id;
-      if (same &&
-          !held.containsKey(f) &&
-          (_givenUpTo[f] ?? 0) < last.id &&
-          (_savedUpTo[f] ?? 0) < last.id) {
+      if (!same || _isTyped(f, held)) continue;
+      if (_isTyped(f, _previous)) settled.add(f);
+      if (!_done(f, last)) {
         _raise(_savedUpTo, f, last.id);
         _mySaved[f] = {last.value};
+        settled.add(f);
       }
+    }
+    for (final f in settled) {
+      for (final g in _together(f).where(_asking.contains)) {
+        if (!settled.contains(g)) _raise(_givenUpTo, g, _last[f]!.id);
+      }
+    }
+    for (final MapEntry(key: f, value: last) in _last.entries) {
       if (!_isSafe(f, held)) _fail('$f=${last.value} 不見了');
       if (!(held[f]?.containsKey(last.value) ?? false) && _replaced(f)) {
         _raise(_replacedUpTo, f, last.id);
       }
     }
+    _previous = held;
     final asking = conflicts.where((c) => c.kind != ConflictKind.rejected);
     expect(asking.length, lessThanOrEqualTo(1), reason: log.join('\n'));
     _asking.clear();
@@ -681,8 +761,74 @@ class _Player {
   }
 }
 
+/// 有同組欄位的表單，每次改的內容都湊得起來。
+abstract interface class _FormSubject {
+  /// 看著 [row] 改一次。
+  Row changes(
+    Random random,
+    Row row, {
+    required bool repeats,
+    required int clock,
+  });
+}
+
+/// 還款的金額、幣別與付錢、收錢的人。
+class _RepaymentSubject extends LedgerSubject implements _FormSubject {
+  const _RepaymentSubject() : super(LedgerCollection.repayments, 'r1');
+
+  @override
+  String get name => '還款';
+  @override
+  List<String> get fields => const [
+    'note',
+    'amount',
+    'currency',
+    'fromId',
+    'toId',
+  ];
+  @override
+  Row get original => {
+    'id': 'r1',
+    'currency': 'JPY',
+    'amount': 100,
+    'fromId': 'm1',
+    'toId': 'm2',
+    'date': '2027-01-01',
+    'note': 'note0',
+    'version': 1,
+  };
+
+  @override
+  bool accepts(Row row) => row['fromId'] != row['toId'];
+
+  @override
+  Row changes(
+    Random random,
+    Row row, {
+    required bool repeats,
+    required int clock,
+  }) {
+    final n = repeats ? random.nextInt(2) : clock;
+    String other() => (['m1', 'm2', 'm3', 'm4']
+      ..removeWhere(
+        (m) => m == row['fromId'] || m == row['toId'],
+      ))[random.nextInt(2)];
+    final next = switch (random.nextInt(6)) {
+      0 => {'note': 'N$n'},
+      1 => {'currency': 'C$n'},
+      2 => {'amount': 200 + n},
+      3 => {'fromId': other()},
+      4 => {'toId': other()},
+      _ => {'fromId': row['toId'], 'toId': row['fromId']},
+    };
+    final same = next.entries.every((e) => row[e.key] == e.value);
+    if (same) return {'note': row['note'] == 'N0' ? 'N1' : 'N0'};
+    return accepts({...row, ...next}) ? next : {'toId': other()};
+  }
+}
+
 /// 金額、幣別、分攤方式與分攤值；每次改的內容都湊得起來。
-class _MoneySubject extends ExpenseSubject {
+class _MoneySubject extends ExpenseSubject implements _FormSubject {
   const _MoneySubject();
 
   @override
@@ -705,7 +851,7 @@ class _MoneySubject extends ExpenseSubject {
       {'memberId': 'm${i + 1}', 'value': ?value},
   ];
 
-  /// 看著 [row] 改一次：名稱、幣別、金額或分攤。
+  @override
   Row changes(
     Random random,
     Row row, {
@@ -760,10 +906,14 @@ void main() {
     String when, {
     required bool Function(int seed) stops,
     bool repeats = false,
+    List<int> more = const [],
   }) => test(
     '${subject.name}$when：固定種子的隨機操作，我最後輸入的值不會不見，旅伴的值不會沒問就被蓋掉或刪掉',
     () async {
-      for (var seed = 1; seed <= 300; seed++) {
+      for (final seed in [
+        for (var seed = 1; seed <= 300; seed++) seed,
+        ...more,
+      ]) {
         final player = _Player(
           subject,
           seed,
@@ -779,14 +929,19 @@ void main() {
     },
   );
 
-  for (final subject in const [...subjects, _MoneySubject()]) {
+  for (final subject in const [
+    ...subjects,
+    _MoneySubject(),
+    _RepaymentSubject(),
+  ]) {
     run(subject, '', stops: (_) => false);
-    run(subject, '（隨時可能被關掉）', stops: (_) => true);
+    run(subject, '（隨時可能被關掉）', stops: (_) => true, more: const [1060]);
     run(
       subject,
       '（常輸入相同的值，一半會被關掉）',
       stops: (seed) => seed.isEven,
       repeats: true,
+      more: const [481],
     );
   }
 }
