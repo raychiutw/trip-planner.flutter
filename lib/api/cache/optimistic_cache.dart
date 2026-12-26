@@ -131,7 +131,8 @@ class OptimisticCache {
     final seen = cloudBase(shown, _visible(own, shown));
     final cloud = isLatest ? cloudBase(latest, _visible(own, latest)) : null;
     final different = {
-      ..._givenUpOn(path, seen),
+      for (final f in _givenUpOn(path, seen))
+        if (!(cloud?.containsKey(f) ?? false)) f,
       for (final f in {...?seen?.keys})
         if (f != 'version' &&
             (cloud?.containsKey(f) ?? false) &&

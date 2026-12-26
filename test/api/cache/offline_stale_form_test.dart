@@ -211,6 +211,55 @@ void main() {
       });
     }
 
+    test('捨棄的紀錄裡有已經存好的分攤，之後改金額：直接存，不問', () async {
+      sim.row = {...sim.row!, 'splitMethod': 'shares', 'splits': _split(1, 1)};
+      sim.beforeRequest = (method) {
+        if (method == 'PATCH' && sim.sending['amount'] == 101) {
+          throw failure(400, 'DATA_VALIDATION');
+        }
+      };
+      await sim.look();
+      await sim.whileOffline(() async {
+        await save(await form(), {'splits': _split(2, 3)});
+        await save(await form(), {'amount': 101});
+      });
+      await sim.engine.flushQueue();
+      expect(sim.row, containsPair('splits', _split(2, 3)));
+      final rejected = await asked();
+      expect(rejected.kind, ConflictKind.rejected);
+      await sim.engine.resolveConflictKeepTheirs(rejected);
+
+      await save(await form(), {'amount': 500});
+      expect(sim.row, containsPair('amount', 500));
+      await sim.look();
+      await sim.whileOffline(() async => save(await form(), {'amount': 600}));
+      await sim.engine.flushQueue();
+      expect(sim.row, containsPair('amount', 600));
+      expect(await sim.conflicts(), isEmpty);
+    });
+
+    test('被拒絕又放棄的幣別，旅伴剛好也改成一樣，先前打開的表單再改金額：先問', () async {
+      await sim.look();
+      late Row open;
+      await sim.whileOffline(() async {
+        await save(await form(), {'currency': 'USD'});
+        open = await form();
+      });
+      sim.beforeRequest = (method) {
+        sim.beforeRequest = null;
+        throw failure(400, 'DATA_VALIDATION');
+      };
+      await sim.engine.flushQueue();
+      await sim.engine.resolveConflictKeepTheirs(await asked());
+      sim.partner({'currency': 'USD'});
+      await sim.look();
+      await sim.whileOffline(() => save(open, {'amount': 200}));
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('amount', 100));
+      expect((await asked()).kind, ConflictKind.stale);
+    });
+
     test('畫面上的名稱是自己被拒絕又放棄的，直接刪除：先問', () async {
       await sim.look();
       late Row open;

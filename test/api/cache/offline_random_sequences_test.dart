@@ -686,7 +686,6 @@ class _Player {
             else if (_newestTyped(held?[g]) case final value?)
               g: _unplain(g, value),
         };
-        if (group.any((g) => combined[g] == null)) return false;
         return !subject.accepts(combined) ||
             !_splitsShown.contains(_splitOf(combined));
       }),
@@ -943,7 +942,7 @@ void main() {
       '（常輸入相同的值，一半會被關掉）',
       stops: (seed) => seed.isEven,
       repeats: true,
-      more: const [481],
+      more: const [481, 669, 935],
     );
   }
 }
