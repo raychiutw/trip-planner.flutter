@@ -136,6 +136,22 @@ void main() {
       'base': {...old, 'title': '我1', 'version': 2},
     });
 
+    test('沒有改到任何欄位的修改：不送出，也不變成被拒絕的紀錄', () async {
+      await sim.store.removeConflict('1');
+      final edit = secondEdit().toMap();
+      await sim.store.appendMutation(
+        QueuedMutation.fromMap({
+          ...edit,
+          'base': {...old, 'title': '我2', 'version': 2},
+        }),
+      );
+      await sim.engine.flushQueue();
+
+      expect(sim.row!['title'], '旅伴');
+      expect(await sim.conflicts(), isEmpty);
+      expect(await sim.store.readQueue(), isEmpty);
+    });
+
     test('修改：重新比對後先問，不直接蓋掉旅伴', () async {
       await sim.store.appendMutation(secondEdit());
       await sim.engine.flushQueue();
