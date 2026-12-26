@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tripline/api/cache/cache_store.dart';
 
 import 'sync_simulation.dart';
 
@@ -102,6 +103,30 @@ void main() {
       await sim.engine.flushQueue();
       expect(sim.row, containsPair('title', 'A'));
       expect(await sim.conflicts(), isEmpty);
+    });
+
+    test('較晚改的被拒絕、又改回原值：不會退回衝突裡更早輸入的金額', () async {
+      await sim.whileOffline(() => sim.edit({'amount': 200}));
+      sim.partner({'currency': 'USD'});
+      await sim.engine.flushQueue();
+      await sim.look();
+      await sim.whileOffline(() async {
+        await sim.edit({'amount': 300});
+        await sim.edit({'amount': 100});
+      });
+      sim.partner({'amount': 500});
+      sim.beforeRequest = (method) {
+        sim.beforeRequest = null;
+        throw failure(400, 'DATA_VALIDATION');
+      };
+      await sim.engine.flushQueue();
+      final asking = (await sim.conflicts()).firstWhere(
+        (c) => c.kind == ConflictKind.stale,
+      );
+      await sim.engine.resolveConflictKeepOurs(asking);
+      await sim.engine.flushQueue();
+
+      expect(sim.row, containsPair('amount', 100));
     });
 
     test('先存好金額再改幣別，旅伴改別欄：不用問', () async {

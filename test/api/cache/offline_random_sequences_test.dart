@@ -112,9 +112,12 @@ class _Player {
   /// 還沒存好就又改同一欄：底仍是第一次改時看到的內容。
   Iterable<Object?> _seenBefore(String f) {
     final last = _last[f];
-    final done = max(_savedUpTo[f] ?? 0, _givenUpTo[f] ?? 0);
-    return last == null || last.id <= done ? const [] : last.seen[f]!;
+    return last == null || _done(f, last) ? const [] : last.seen[f]!;
   }
+
+  /// 這次輸入已經存好或放棄。
+  bool _done(String f, _Input input) =>
+      input.id <= max(_savedUpTo[f] ?? 0, _givenUpTo[f] ?? 0);
 
   _Input? _inputOf(String field, Object? value) =>
       _inputs[field]?.where((i) => i.value == value).lastOrNull;
@@ -148,7 +151,9 @@ class _Player {
           ...?input?.seen[g],
           for (final other in _together(f))
             if (changes.containsKey(other))
-              ...?_inputOf(other, changes[other])?.seen[g],
+              for (final i in _inputs[other] ?? const <_Input>[])
+                if (i.value == changes[other] && !_done(other, i))
+                  ...?i.seen[g],
           for (final other in _together(f)) ...?_last[other]?.seen[g],
           if (g != f && _last.containsKey(g)) _last[g]!.value,
           ...?_mySaved[g],
@@ -174,9 +179,16 @@ class _Player {
               (i.id == 0 || (i.screen[g]?.contains(changes[g]) ?? true)),
         ) ??
         true;
+    bool isLast(String f) => switch (_last[f]) {
+      final last? => last.value == changes[f] && !_done(f, last),
+      _ => false,
+    };
     for (final f in changes.keys) {
       for (final g in _together(f).where(changes.containsKey)) {
-        if (g != f && !together(f, g) && !together(g, f)) {
+        if (g != f &&
+            !together(f, g) &&
+            !together(g, f) &&
+            !(isLast(f) && isLast(g))) {
           _fail('$f=${changes[f]} 配上輸入時沒看到的 $g=${changes[g]}');
         }
       }
@@ -190,7 +202,12 @@ class _Player {
       _saves[f] = (_saves[f] ?? 0) + 1;
       if (input == null) continue;
       _byMe[f] = input.rank;
-      _raise(_savedUpTo, f, input.id);
+      final last = _last[f];
+      _raise(
+        _savedUpTo,
+        f,
+        last != null && last.value == value ? last.id : input.id,
+      );
       for (final g in _together(f).where(_asking.contains)) {
         _raise(_givenUpTo, g, _inputOf(f, value)!.id);
       }
@@ -264,6 +281,7 @@ class _Player {
         },
         restores:
             _seenNow()[f]!.contains(value) ||
+            _seenBefore(f).contains(value) ||
             _seenBehind.containsKey(f) && _seenBehind[f] == value,
         saves: _saves[f] ?? 0,
       );
@@ -332,6 +350,9 @@ class _Player {
         for (final f in c.ours.keys)
           if (c.theirs.containsKey(f)) f: c.theirs[f],
       });
+      for (final input in _inputs.values.expand((inputs) => inputs)) {
+        c.ours.forEach((f, value) => (input.screen[f] ??= {}).add(value));
+      }
     }
     if (!choice) {
       _give(

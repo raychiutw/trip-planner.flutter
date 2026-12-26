@@ -498,14 +498,18 @@ class UnsavedEdits {
     );
   }
 
-  /// [m] 沒存成，後面又改回原值的欄位不必送出，回傳這些欄位。
+  /// [m] 沒存成，後面又改回原值的欄位不必送出，回傳這些欄位。衝突裡還有更早的輸入時
+  /// 要留著，否則會退回那次的值。
   Future<Set<String>> _dropReverted(
     LockedQueue queue,
     QueuedMutation m,
     OfflineRebaseSpec rebase,
   ) async {
     final reverted = <String>{};
-    final restored = FieldEdit.of(m, rebase).ours.keys.toSet();
+    final restored = FieldEdit.of(m, rebase).ours.keys.toSet().difference({
+      for (final c in await queue.conflictsAt(m.path))
+        if (c.kind == ConflictKind.stale) ...c.ours.keys,
+    });
     for (final q in (await _editsFrom(queue, m)).skip(1)) {
       final edit = FieldEdit.of(q, rebase);
       final back = edit.ours.keys
