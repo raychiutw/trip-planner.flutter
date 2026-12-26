@@ -678,6 +678,7 @@ class _Player {
     return [sim.row, lastScreen, ..._chosen].nonNulls.any(
       (row) => [_previous, null].any((held) {
         final combined = {
+          ...?sim.row,
           ...row,
           for (final g in group)
             if (_last[g] case final last? when held == null || !_done(g, last))
@@ -685,6 +686,7 @@ class _Player {
             else if (_newestTyped(held?[g]) case final value?)
               g: _unplain(g, value),
         };
+        if (group.any((g) => combined[g] == null)) return false;
         return !subject.accepts(combined) ||
             !_splitsShown.contains(_splitOf(combined));
       }),
