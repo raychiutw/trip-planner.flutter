@@ -1016,6 +1016,201 @@ void main() {
     });
   }
 
+  group('編輯資訊時地點因改分類換了識別碼', () {
+    const seen = TimelineEntry(
+      id: 11,
+      sortOrder: 0,
+      title: '首里城',
+      version: 1,
+      entryPoisVersion: '5',
+      master: EntryPoiInfo(
+        poiId: 501,
+        name: '首里城',
+        type: 'attraction',
+        note: '世界遺產',
+        version: 7,
+      ),
+      alternates: [
+        EntryPoiInfo(
+          poiId: 502,
+          name: '花織そば',
+          type: 'restaurant',
+          note: '賣完就關',
+          version: 3,
+        ),
+      ],
+    );
+    late TimelineEntry cloud;
+    late List<(int, String?, String?, int?)> sent;
+    late _MockTripRepository repo;
+
+    TimelineEntry stop({
+      EntryPoiInfo? master,
+      List<EntryPoiInfo>? alternates,
+      String structure = '5',
+    }) => TimelineEntry(
+      id: 11,
+      sortOrder: 0,
+      title: '首里城',
+      version: 1,
+      entryPoisVersion: structure,
+      master: master ?? seen.master,
+      alternates: alternates ?? seen.alternates,
+    );
+
+    EntryPoiInfo place(
+      int poiId,
+      String type, {
+      String name = '首里城',
+      String note = '世界遺產',
+      int version = 8,
+    }) => EntryPoiInfo(
+      poiId: poiId,
+      name: name,
+      type: type,
+      note: note,
+      version: version,
+    );
+
+    setUp(() {
+      cloud = seen;
+      sent = [];
+      repo = _MockTripRepository();
+      when(
+        () => repo.fetchEntry(tripId: 't1', entryId: 11),
+      ).thenAnswer((_) async => cloud);
+      when(
+        () => repo.updateEntryPoi(
+          tripId: any(named: 'tripId'),
+          entryId: any(named: 'entryId'),
+          poiId: any(named: 'poiId'),
+          note: any(named: 'note'),
+          poiType: any(named: 'poiType'),
+          reservation: any(named: 'reservation'),
+          expectedVersion: any(named: 'expectedVersion'),
+        ),
+      ).thenAnswer((call) async {
+        final poiId = call.namedArguments[#poiId] as int;
+        final version = call.namedArguments[#expectedVersion] as int?;
+        sent.add((
+          poiId,
+          call.namedArguments[#note] as String?,
+          call.namedArguments[#poiType] as String?,
+          version,
+        ));
+        final row = [
+          ?cloud.master,
+          ...cloud.alternates,
+        ].where((poi) => poi.poiId == poiId).firstOrNull;
+        if (row == null) {
+          throw const ApiError(
+            status: 404,
+            code: 'DATA_NOT_FOUND',
+            message: 'x',
+          );
+        }
+        if (row.version != version) {
+          throw const ApiError(status: 409, code: 'STALE_ENTRY', message: 'x');
+        }
+        return version! + 1;
+      });
+    });
+
+    Future<void> save(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('poi-save')));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    Future<void> openMaster(WidgetTester tester) async {
+      await _pump(tester, repo, entry: seen);
+      await tester.tap(find.byKey(const ValueKey('poi-edit-master')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> typeNote(WidgetTester tester) async {
+      await tester.enterText(find.byKey(const ValueKey('poi-note')), '我寫的');
+      await tester.pump();
+    }
+
+    testWidgets('旅伴只改分類：備註存到同一個地點，分類留旅伴的', (tester) async {
+      await openMaster(tester);
+      await typeNote(tester);
+      cloud = stop(master: place(901, 'shopping'));
+      await save(tester);
+      expect(sent.last, (901, '我寫的', 'shopping', 8));
+      expect(find.text('已儲存'), findsOneWidget);
+    });
+
+    testWidgets('備選被改分類也一樣', (tester) async {
+      await _pump(tester, repo, entry: seen);
+      await _openMore(tester, 502);
+      await tester.tap(find.text('編輯地點資訊').last);
+      await tester.pumpAndSettle();
+      await typeNote(tester);
+      cloud = stop(
+        alternates: [
+          place(902, 'shopping', name: '花織そば', note: '賣完就關', version: 4),
+        ],
+      );
+      await save(tester);
+      expect(sent.last, (902, '我寫的', 'shopping', 4));
+      expect(find.text('已儲存'), findsOneWidget);
+    });
+
+    testWidgets('旅伴改分類又改了同一則備註：先問', (tester) async {
+      await openMaster(tester);
+      await typeNote(tester);
+      cloud = stop(master: place(901, 'shopping', note: '旅伴寫的'));
+      await save(tester);
+      expect(sent, hasLength(1));
+      await tester.tap(find.text('保留我的版本'));
+      await tester.pumpAndSettle();
+      expect(sent.last, (901, '我寫的', 'shopping', 8));
+    });
+
+    testWidgets('我改分類的回應遺失，再按一次就完成，不重複寫入', (tester) async {
+      await openMaster(tester);
+      await tester.tap(find.byKey(const ValueKey('poi-type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('購物').last);
+      await tester.pumpAndSettle();
+      await typeNote(tester);
+      cloud = stop(master: place(901, 'shopping', note: '我寫的'));
+      await save(tester);
+      expect(sent, [(501, '我寫的', 'shopping', 7)]);
+      expect(find.text('已儲存'), findsOneWidget);
+      expect(find.byKey(const ValueKey('poi-save')), findsNothing);
+    });
+
+    for (final (what, changed) in [
+      (
+        '換成同名的另一家',
+        stop(master: place(555, 'shopping', version: 9), structure: '6'),
+      ),
+      ('同一個位置是別的名稱', stop(master: place(555, 'shopping', name: '別的店'))),
+      ('版本沒有增加', stop(master: place(555, 'shopping', version: 7))),
+      (
+        '原本就在清單裡的備選補上來',
+        stop(
+          master: place(502, 'restaurant', version: 9),
+          alternates: const [],
+        ),
+      ),
+    ]) {
+      testWidgets('不能確定是同一個地點（$what）：不存，輸入還在', (tester) async {
+        await openMaster(tester);
+        await typeNote(tester);
+        cloud = changed;
+        await save(tester);
+        expect(sent, hasLength(1));
+        expect(find.text('儲存失敗，輸入內容已保留，請重試'), findsOneWidget);
+        expect(find.widgetWithText(TextField, '我寫的'), findsOneWidget);
+      });
+    }
+  });
+
   testWidgets('「…」可以編輯備選的地點資訊', (tester) async {
     await _pump(tester, _MockTripRepository());
     await _openMore(tester, 502);

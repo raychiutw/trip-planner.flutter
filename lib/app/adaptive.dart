@@ -57,14 +57,23 @@ class AppKeyboardDismissRegion extends StatelessWidget {
 
 final _sheetBarrierColor = Colors.black.withValues(alpha: 0.38);
 
-Future<bool> showAppDiscardConfirm(BuildContext context) =>
-    showAppDestructiveConfirm(
-      context,
-      source: TpDestructiveConfirmSource.direct,
-      title: '捨棄未儲存的變更？',
-      message: '離開後，本次修改不會保留。',
-      confirmLabel: '捨棄',
-    );
+/// 離開會丟掉還沒存的內容時先問，回傳是否離開。
+///
+/// [reason] 是內容已經無法儲存的原因；[copyText] 有值時多一個先複製再離開的選擇。
+Future<bool> showAppDiscardConfirm(
+  BuildContext context, {
+  String? reason,
+  String? copyText,
+}) => showAppDestructiveConfirm(
+  context,
+  source: TpDestructiveConfirmSource.direct,
+  title: '捨棄未儲存的變更？',
+  message: '${reason ?? ''}離開後，本次修改不會保留。',
+  confirmLabel: '捨棄',
+  alternative: copyText == null || copyText.isEmpty
+      ? null
+      : (label: '複製並離開', onPressed: () => copyWithNotice(context, copyText)),
+);
 
 /// 確認框破壞性動作的文字樣式：Tripline 破壞性紅（#551）。
 ///
@@ -76,7 +85,8 @@ TextStyle tpDestructiveActionStyle(BuildContext context) =>
 
 /// 顯示 HIG「確認 / 取消」對話框,回傳使用者是否確認。
 ///
-/// 使用者關閉(點外部/返回)視同取消,回傳 `false`。
+/// 使用者關閉(點外部/返回)視同取消,回傳 `false`。[alternative] 是完成後同樣算確認的
+/// 另一個做法。
 Future<bool> showAppConfirm(
   BuildContext context, {
   required String title,
@@ -84,6 +94,7 @@ Future<bool> showAppConfirm(
   required String confirmLabel,
   String cancelLabel = '取消',
   bool isDestructive = false,
+  ({String label, Future<void> Function() onPressed})? alternative,
 }) async {
   final result = await showCupertinoDialog<bool>(
     context: context,
@@ -96,6 +107,14 @@ Future<bool> showAppConfirm(
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: Text(cancelLabel),
         ),
+        if (alternative != null)
+          CupertinoDialogAction(
+            onPressed: () async {
+              await alternative.onPressed();
+              if (dialogContext.mounted) Navigator.of(dialogContext).pop(true);
+            },
+            child: Text(alternative.label),
+          ),
         CupertinoDialogAction(
           isDestructiveAction: isDestructive,
           isDefaultAction: !isDestructive,
@@ -146,6 +165,8 @@ enum TpDestructiveConfirmSource {
 /// 不帶錨點,補上得改動所有選單呼叫端的簽章。alert 至少滿足 HIG 要求 action
 /// sheet 的理由(出現在與選單不同的位置、需要刻意關閉),且 `action-sheets`
 /// 頁明文允許 alert 確認破壞性動作。
+///
+/// [alternative] 同 [showAppConfirm]，只能用在 [TpDestructiveConfirmSource.direct]。
 Future<bool> showAppDestructiveConfirm(
   BuildContext context, {
   required TpDestructiveConfirmSource source,
@@ -153,7 +174,9 @@ Future<bool> showAppDestructiveConfirm(
   String? message,
   required String confirmLabel,
   String cancelLabel = '取消',
+  ({String label, Future<void> Function() onPressed})? alternative,
 }) async {
+  assert(alternative == null || source == TpDestructiveConfirmSource.direct);
   if (source == TpDestructiveConfirmSource.direct ||
       appIsRegularSizeClass(context)) {
     return showAppConfirm(
@@ -163,6 +186,7 @@ Future<bool> showAppDestructiveConfirm(
       confirmLabel: confirmLabel,
       cancelLabel: cancelLabel,
       isDestructive: true,
+      alternative: alternative,
     );
   }
   final confirmed = await showAppActionSheet<bool>(
@@ -1271,7 +1295,9 @@ class _SearchClearIcon extends Icon {
 
 /// 顯示頂部滑入橫幅（安全區內、約 2.5 秒後消失）。
 void showAppNotice(BuildContext context, String message) {
-  final overlay = Overlay.of(context, rootOverlay: true);
+  final overlay =
+      Overlay.maybeOf(context, rootOverlay: true) ??
+      Navigator.of(context, rootNavigator: true).overlay!;
   late OverlayEntry entry;
   var removed = false;
   entry = OverlayEntry(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 final _bannerVisible = ValueNotifier<bool>(false);
@@ -27,15 +28,61 @@ class AppErrorBannerInset extends StatelessWidget {
   );
 }
 
+/// 目前有沒有錯誤橫幅；被別則取代時不變，最後一則收掉才變成 false。
+ValueListenable<bool> get appErrorVisible => _bannerVisible;
+
+/// 換頁時不跟著 Hero 飛的橫幅：橫幅展開到一半就換頁，飛行途中的高度會放不下內容。
+class _AppErrorBanner extends MaterialBanner {
+  const _AppErrorBanner({
+    super.key,
+    required super.content,
+    required super.actions,
+    super.leading,
+    super.backgroundColor,
+    super.animation,
+  });
+
+  @override
+  MaterialBanner withAnimation(
+    Animation<double> newAnimation, {
+    Key? fallbackKey,
+  }) => _AppErrorBanner(
+    key: key ?? fallbackKey,
+    content: content,
+    actions: actions,
+    leading: leading,
+    backgroundColor: backgroundColor,
+    animation: newAnimation,
+  );
+
+  @override
+  State<MaterialBanner> createState() => _AppErrorBannerState();
+}
+
+class _AppErrorBannerState extends State<MaterialBanner> {
+  @override
+  Widget build(BuildContext context) => HeroMode(
+    enabled: false,
+    child: MaterialBanner(
+      content: widget.content,
+      actions: widget.actions,
+      leading: widget.leading,
+      backgroundColor: widget.backgroundColor,
+      animation: widget.animation,
+    ),
+  );
+}
+
 /// 顯示會持續留在畫面上的錯誤訊息，直到使用者關閉或重試。
 ///
-/// 回傳的函式收掉這一則；已被別則取代時不動作。
+/// 回傳的函式收掉這一則；已被別則取代時不動作。[onClose] 在使用者按「關閉」時呼叫。
 VoidCallback showAppError(
   BuildContext context,
   String message, {
   VoidCallback? onRetry,
   bool allowDismiss = true,
   String retryLabel = '重試',
+  VoidCallback? onClose,
 }) {
   assert(
     allowDismiss || onRetry != null,
@@ -49,7 +96,7 @@ VoidCallback showAppError(
   _bannerVisible.value = true;
   final shown = ++_bannerSerial;
   final controller = messenger.showMaterialBanner(
-    MaterialBanner(
+    _AppErrorBanner(
       key: const ValueKey('app-error-banner'),
       leading: Icon(
         CupertinoIcons.exclamationmark_circle,
@@ -75,7 +122,13 @@ VoidCallback showAppError(
             child: Text(retryLabel),
           ),
         if (allowDismiss)
-          TextButton(onPressed: dismiss, child: const Text('關閉')),
+          TextButton(
+            onPressed: () {
+              dismiss();
+              onClose?.call();
+            },
+            child: const Text('關閉'),
+          ),
       ],
     ),
   );

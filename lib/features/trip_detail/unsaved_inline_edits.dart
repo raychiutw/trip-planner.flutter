@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/providers.dart';
+import '../../app/app_feedback.dart' show appErrorVisible;
 import 'inline_draft.dart';
 import 'widgets/entry_field_merge.dart' show EntryFields;
 
@@ -20,22 +21,17 @@ typedef UnsavedInlineEditKey = ({
 });
 
 class UnsavedInlineEdit {
-  const UnsavedInlineEdit({
-    required this.draft,
-    this.placeName,
-    this.error,
-    this.dismissNotice,
-  });
+  const UnsavedInlineEdit({required this.draft, this.placeName, this.error});
 
   final InlineDraft draft;
 
   /// 輸入時的地點名稱。
   final String? placeName;
   final String? error;
-
-  /// 收掉離開時顯示的錯誤橫幅。
-  final void Function()? dismissNotice;
 }
+
+/// 顯示一則提示，回傳收掉它的函式。
+typedef ShowNotice = void Function() Function();
 
 /// 只放記憶體；換帳號或登出就清空。
 class UnsavedInlineEdits
@@ -44,6 +40,12 @@ class UnsavedInlineEdits
 
   /// 各欄最近一次和雲端相同的輸入先後；更早沒存成的輸入不必再存。
   final _settled = <UnsavedInlineEditKey, Map<String, int>>{};
+
+  /// 使用者還沒關閉或回去處理的提示，最近顯示的在最後；被別則取代的也在。
+  final _notices = <Object, ({ShowNotice show, void Function() dismiss})>{};
+
+  /// 使用者正回去處理其中一則；處理完或又離開之前不提醒別則。
+  bool _isReturning = false;
 
   String? get owner => ref.read(authStateProvider).value?.id;
 
@@ -55,9 +57,17 @@ class UnsavedInlineEdits
       (_, _) {
         _saved.clear();
         _settled.clear();
+        final shown = _notices.values.toList();
+        _notices.clear();
+        _isReturning = false;
+        for (final notice in shown) {
+          notice.dismiss();
+        }
         state = const {};
       },
     );
+    appErrorVisible.addListener(_onBannerChanged);
+    ref.onDispose(() => appErrorVisible.removeListener(_onBannerChanged));
     return const {};
   }
 
@@ -106,14 +116,16 @@ class UnsavedInlineEdits
     final kept = state[key];
     if (kept == null) return;
     final left = update(key, kept.draft).unsavedOnly();
-    if (!left.isDirty) return remove(key);
+    if (!left.isDirty) {
+      remove(key);
+      return remindNext();
+    }
     state = {
       ...state,
       key: UnsavedInlineEdit(
         draft: left,
         placeName: kept.placeName,
         error: kept.error,
-        dismissNotice: kept.dismissNotice,
       ),
     };
   }
@@ -137,10 +149,6 @@ class UnsavedInlineEdits
         draft: kept == null ? left : left.mergedWith(kept.draft),
         placeName: edit.placeName,
         error: edit.error,
-        dismissNotice: () {
-          kept?.dismissNotice?.call();
-          edit.dismissNotice?.call();
-        },
       ),
     };
     return true;
@@ -151,8 +159,38 @@ class UnsavedInlineEdits
 
   void remove(UnsavedInlineEditKey key) {
     if (!ref.mounted || !state.containsKey(key)) return;
-    state[key]?.dismissNotice?.call();
+    _notices.remove(key)?.dismiss();
     state = {...state}..remove(key);
+  }
+
+  /// 任何錯誤橫幅收掉後，接著提醒被它取代的提示。
+  void _onBannerChanged() {
+    if (!appErrorVisible.value && !_isReturning) remindNext();
+  }
+
+  /// 提示 [key] 沒有存到；被別則取代時記著，橫幅收掉後再顯示，直到 [acknowledge]。
+  void notify(Object key, ShowNotice show) {
+    if (!ref.mounted) return;
+    _isReturning = false;
+    _notices.remove(key);
+    _notices[key] = (show: show, dismiss: show());
+  }
+
+  /// 使用者看過 [key] 的提示了，不必再提醒。
+  void acknowledge(Object key) => _notices.remove(key);
+
+  /// 使用者要回去處理 [key]。
+  void returnTo(UnsavedInlineEditKey key) {
+    acknowledge(key);
+    _isReturning = true;
+  }
+
+  /// 還有被取代的提示時，再顯示最近的一則；別的橫幅還在時等它收掉。
+  void remindNext() {
+    _isReturning = false;
+    if (!ref.mounted || _notices.isEmpty || appErrorVisible.value) return;
+    final MapEntry(:key, :value) = _notices.entries.last;
+    notify(key, value.show);
   }
 }
 

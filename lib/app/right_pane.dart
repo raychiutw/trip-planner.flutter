@@ -40,6 +40,7 @@ abstract interface class AppRightPaneGuard {
 
 class AppRightPaneController extends ChangeNotifier {
   final _guards = <AppRightPaneGuard>[];
+  final _mainGuards = <AppRightPaneGuard>[];
   final _focusScope = FocusScopeNode(debugLabel: 'right-pane');
   GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   Object? _id;
@@ -73,6 +74,14 @@ class AppRightPaneController extends ChangeNotifier {
   /// 有未儲存內容時先確認；使用者選擇留下就回 `false`。
   Future<bool> requestClose() =>
       _closing ??= _confirmAndClose().whenComplete(() => _closing = null);
+
+  /// 離開行程頁前呼叫：主區的內容先確認，再關閉右欄。
+  Future<bool> confirmLeave() async {
+    for (final guard in _mainGuards.toList()) {
+      if (!await guard.confirmLeave()) return false;
+    }
+    return requestClose();
+  }
 
   Future<bool> _confirmLeave() async {
     for (final guard in _guards.reversed.toList()) {
@@ -109,6 +118,13 @@ class AppRightPaneController extends ChangeNotifier {
   void registerGuard(AppRightPaneGuard guard) => _guards.add(guard);
 
   void unregisterGuard(AppRightPaneGuard guard) => _guards.remove(guard);
+
+  /// 主區（右欄以外）的內容離開前也要能回答；和右欄開關無關。
+  void registerMainGuard(AppRightPaneGuard guard) => _mainGuards.add(guard);
+
+  /// 取消 [registerMainGuard]。
+  void unregisterMainGuard(AppRightPaneGuard guard) =>
+      _mainGuards.remove(guard);
 
   void _attach(Object host, AppPaneLayout layout) {
     _host = host;
@@ -215,6 +231,10 @@ abstract final class AppRightPane {
   /// 離開行程或換行程前呼叫；沒有右欄或沒有未儲存內容時直接回 `true`。
   static Future<bool> confirmClose(BuildContext context) =>
       _find(context)?.requestClose() ?? Future.value(true);
+
+  /// 從行程頁外面換到別的行程前呼叫；主區與右欄的內容都確認過才回 `true`。
+  static Future<bool> confirmLeave(BuildContext context) =>
+      _find(context)?.confirmLeave() ?? Future.value(true);
 
   static AppRightPaneController? _find(BuildContext context) =>
       context.getInheritedWidgetOfExactType<AppRightPaneScope>()?.controller;

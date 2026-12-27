@@ -5,9 +5,10 @@ import 'cache_store.dart';
 import 'conflict_merge.dart';
 import 'offline_op.dart';
 import 'offline_queue.dart';
-import 'rebase_merge.dart' show dirtyFields, sameValue;
+import 'rebase_merge.dart' show dirtyFields, sameValue, snakeToCamel;
 
 typedef _GivenUp = ({int? version, FieldEdit edit});
+typedef _SavedValue = ({int version, Object? value});
 
 /// 快取與待送修改合成的畫面資料；排入修改時據此記下它的底。
 class OptimisticCache {
@@ -19,6 +20,9 @@ class OptimisticCache {
 
   /// 各筆放棄的修改，連同當時看到的版本；只有還開著的畫面會用到，不必存下來。
   final Map<String, List<_GivenUp>> _givenUp = {};
+
+  /// 各筆欄位最近存好的值與存好後的版本；畫面還停在更早的版本時，拿它當底。
+  final Map<String, Map<String, _SavedValue>> _savedValues = {};
   int _generation = 0;
 
   /// 讀 stale，並補回當機前已入隊但尚未寫入快取的 patch。
@@ -116,7 +120,14 @@ class OptimisticCache {
           ? op.args
           : {...op.args, 'tempId': stamp.tempId},
       createdAt: stamp.at.toIso8601String(),
-      entered: rebase == null ? const {} : null,
+      entered: switch (body) {
+        _ when rebase != null => null,
+        final Map<dynamic, dynamic> body when method == 'PUT' => await _stamped(
+          queue,
+          body.keys.cast<String>().map(snakeToCamel),
+        ),
+        _ => const {},
+      },
     );
     if (pick == null) return sent;
     final latest = pick(cached?.data, op.args);
@@ -153,6 +164,7 @@ class OptimisticCache {
       sent.copyWith(entered: {for (final f in typed) f: typedAt}),
       rebase,
     );
+    final saved = _savedSince(path, shown, typed);
     final related = withGroupFields(typed, rebase.fieldGroups);
     final carried = <String, FieldEdit>{
       for (final e in _visible(own, shown))
@@ -166,8 +178,10 @@ class OptimisticCache {
       },
       base: seen == null
           ? null
-          : ({...seen}..removeWhere(
-              (f, _) => typed.contains(f) && different.contains(f),
+          : ({...seen, ...saved}..removeWhere(
+              (f, _) =>
+                  typed.contains(f) && different.contains(f) ||
+                  saved.containsKey(f) && sameValue(ours[f], saved[f]),
             )),
       entered: {
         ...edit.entered,
@@ -185,10 +199,47 @@ class OptimisticCache {
         : mutation;
   }
 
+  Future<Map<String, int>> _stamped(
+    LockedQueue queue,
+    Iterable<String> fields,
+  ) async {
+    final typedAt = await queue.newInputTime();
+    return {for (final f in fields) f: typedAt};
+  }
+
   void _forgetCleared() {
     if (_generation == _store.generation) return;
     _givenUp.clear();
+    _savedValues.clear();
     _generation = _store.generation;
+  }
+
+  /// [m] 存好了，[response] 是伺服器回的那一筆。
+  void saved(QueuedMutation m, Object? response) {
+    _forgetCleared();
+    final rebase = m.method == 'PATCH' ? _registry[m.type]?.rebase : null;
+    final version = response is Map ? response['version'] : null;
+    if (rebase == null || version is! num) return;
+    (_savedValues[m.path] ??= {}).addAll({
+      for (final MapEntry(:key, :value) in FieldEdit.of(m, rebase).ours.entries)
+        key: (version: version.toInt(), value: value),
+    });
+  }
+
+  /// [fields] 裡，畫面 [shown] 還沒反映、我已經存好的值。
+  Map<String, Object?> _savedSince(
+    String path,
+    Map<String, dynamic>? shown,
+    Iterable<String> fields,
+  ) {
+    _forgetCleared();
+    final version = shown?['version'];
+    return {
+      for (final f in fields)
+        if (_savedValues[path]?[f] case final saved?
+            when version is num && saved.version > version)
+          f: saved.value,
+    };
   }
 
   /// [shown] 畫面上我已經放棄的內容是哪些欄位。

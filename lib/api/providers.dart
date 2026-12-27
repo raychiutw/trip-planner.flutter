@@ -138,9 +138,7 @@ class AuthNotifier extends AsyncNotifier<UserInfo?> {
     // 第一次 build 才是冷啟動；之後 invalidate 重建時憑證在快取裡，不會有新的系統驗證。
     final coldStart = !_coldStartDone;
     _coldStartDone = true;
-    final user = await _resolveUser(coldStart: coldStart);
-    await _enforceCacheOwner(user);
-    return user;
+    return _resolveOwner(coldStart: coldStart);
   }
 
   /// [explicit]：使用者主動登入／解鎖。[coldStart]：冷啟動第一次還原。
@@ -224,11 +222,18 @@ class AuthNotifier extends AsyncNotifier<UserInfo?> {
     }
   }
 
-  /// 身分與上次快取擁有者不同(同裝置換帳號)→ 清離線快取 + 佇列,避免跨帳號外洩。
-  /// 同一帳號(含重新登入)則保留快取與待同步佇列。登出的清除由 logout() 負責。
-  Future<void> _enforceCacheOwner(UserInfo? user) async {
-    if (user == null) return;
-    await ref.read(cacheOwnerProvider).claim(user);
+  /// 查出目前的使用者，並讓離線快取歸這個人：與上次的擁有者不同(同裝置換帳號)→ 清離線
+  /// 快取 + 佇列,避免跨帳號外洩。同一帳號(含重新登入)則保留快取與待同步佇列。登出的清除由
+  /// logout() 負責。
+  Future<UserInfo?> _resolveOwner({
+    bool explicit = false,
+    bool coldStart = false,
+  }) async {
+    final owner = ref.read(cacheOwnerProvider);
+    final login = owner.login;
+    final user = await _resolveUser(explicit: explicit, coldStart: coldStart);
+    if (user != null) await owner.confirm(user, login: login);
+    return user;
   }
 
   /// 用系統瀏覽器登入(PKCE)。使用者取消不算錯誤,維持未登入。
@@ -245,11 +250,7 @@ class AuthNotifier extends AsyncNotifier<UserInfo?> {
       return false;
     }
     ref.read(authLockedProvider.notifier).set(false);
-    state = await AsyncValue.guard(() async {
-      final user = await _resolveUser(explicit: true);
-      await _enforceCacheOwner(user);
-      return user;
-    });
+    state = await AsyncValue.guard(() => _resolveOwner(explicit: true));
     return result.enableBiometric;
   }
 
@@ -258,11 +259,7 @@ class AuthNotifier extends AsyncNotifier<UserInfo?> {
   /// 失敗（保留的憑證先不刪），或憑證已失效（refresh 被拒、生物特徵變更）並已清掉。
   Future<void> unlock() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      final user = await _resolveUser(explicit: true);
-      await _enforceCacheOwner(user);
-      return user;
-    });
+    state = await AsyncValue.guard(() => _resolveOwner(explicit: true));
   }
 
   /// PATCH /account/profile；畫面離開後仍由認證 owner 刷新帳號資料。

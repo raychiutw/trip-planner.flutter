@@ -28,6 +28,7 @@ class QueuedMutation {
     required this.createdAt,
     this.base,
     this.entered,
+    this.versions,
     this.editToRestore,
     this.mustCompare = false,
   });
@@ -48,6 +49,9 @@ class QueuedMutation {
   /// 各欄位的輸入時間（微秒），沒有可比對的欄位時是空的；0.55.4 以前排入的是 null，
   /// 它帶的版本可能是猜的。
   final Map<String, int>? entered;
+
+  /// 多次輸入合成的修改裡，各欄位輸入時畫面上的版本；沒有時都是同一版。
+  final Map<String, int>? versions;
 
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
   final QueuedMutation? editToRestore;
@@ -76,6 +80,7 @@ class QueuedMutation {
     createdAt: createdAt,
     base: base,
     entered: entered ?? this.entered,
+    versions: versions,
     editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
     mustCompare: mustCompare ?? this.mustCompare,
   );
@@ -128,6 +133,7 @@ class QueuedMutation {
     'createdAt': createdAt,
     'base': base,
     'entered': ?entered,
+    'versions': ?versions,
     'undone': ?editToRestore?.toMap(),
     if (mustCompare) 'mustCompare': true,
   };
@@ -143,13 +149,14 @@ class QueuedMutation {
     args: (m['args'] as Map).cast<String, dynamic>(),
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
-    entered: _enteredFrom(m['entered']),
+    entered: _intsFrom(m['entered']),
+    versions: _intsFrom(m['versions']),
     editToRestore: _editToRestoreFrom(m['undone']),
     mustCompare: m['mustCompare'] == true,
   );
 }
 
-Map<String, int>? _enteredFrom(Object? raw) => raw is Map
+Map<String, int>? _intsFrom(Object? raw) => raw is Map
     ? {for (final e in raw.entries) e.key as String: (e.value as num).toInt()}
     : null;
 
@@ -178,6 +185,7 @@ class ConflictRecord {
     required this.createdAt,
     this.base,
     this.entered,
+    this.versions,
     this.editToRestore,
   });
 
@@ -201,7 +209,8 @@ class ConflictRecord {
        cacheKey = m.cacheKey,
        createdAt = m.createdAt,
        base = m.base,
-       entered = m.entered;
+       entered = m.entered,
+       versions = m.versions;
 
   final String id;
   final ConflictKind kind;
@@ -225,6 +234,9 @@ class ConflictRecord {
 
   /// 各欄位的輸入時間（微秒）；舊資料沒有。
   final Map<String, int>? entered;
+
+  /// 多次輸入合成的修改裡，各欄位輸入時畫面上的版本；沒有時都是同一版。
+  final Map<String, int>? versions;
 
   /// 刪除前還沒存好的修改；刪除沒成時重新送出。
   final QueuedMutation? editToRestore;
@@ -251,6 +263,7 @@ class ConflictRecord {
     createdAt: createdAt,
     base: base,
     entered: entered,
+    versions: versions,
     editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),
   );
 
@@ -279,6 +292,7 @@ class ConflictRecord {
       createdAt: createdAt,
       base: base,
       entered: entered,
+      versions: versions,
     );
   }
 
@@ -327,6 +341,7 @@ class ConflictRecord {
     'createdAt': createdAt,
     'base': base,
     'entered': ?entered,
+    'versions': ?versions,
     'undone': ?editToRestore?.toMap(),
   };
 
@@ -349,7 +364,8 @@ class ConflictRecord {
     conflictFields: (m['conflictFields'] as List).cast<String>(),
     createdAt: m['createdAt'] as String,
     base: (m['base'] as Map?)?.cast<String, dynamic>(),
-    entered: _enteredFrom(m['entered']),
+    entered: _intsFrom(m['entered']),
+    versions: _intsFrom(m['versions']),
     editToRestore: _editToRestoreFrom(m['undone']),
   );
 }

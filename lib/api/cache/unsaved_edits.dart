@@ -180,12 +180,13 @@ class UnsavedEdits {
 
   /// 宣告「被拒絕時入庫」的類型存進衝突待處理；刪除撞到 STALE 且回應附上
   /// 伺服器目前那筆時，存成「刪除與修改衝突」讓人選仍要刪除或保留對方的。沒有權限時
-  /// 不分類型都入庫。
+  /// 不分類型都入庫。[isRestoredLater] 時 [cloud] 是重抓的整包內容，讀不到時是 null。
   Future<Delivery> rejected(
     LockedQueue queue,
     QueuedMutation m,
-    ApiError e,
-  ) async {
+    ApiError e, {
+    Object? cloud,
+  }) async {
     final spec = _registry[m.type];
     final rebase = spec?.rebase;
     if (m.method == 'PATCH' && e.status == 404 && rebase != null) {
@@ -218,7 +219,12 @@ class UnsavedEdits {
     }
     if (m.editToRestore case final edit?) await queue.requeue(edit);
     if (m.method == 'PATCH' && rebase != null) {
-      final reverted = await _dropReverted(queue, m, rebase);
+      final reverted = await _dropReverted(
+        queue,
+        m,
+        rebase,
+        rebase.pick(cloud, m.args),
+      );
       final edit = FieldEdit.of(m, rebase);
       final left = edit.without(reverted);
       if (left.ours.isEmpty) {
@@ -226,6 +232,14 @@ class UnsavedEdits {
         return Delivery.merged;
       }
       kept = left.toMutation(m, rebase);
+    }
+    final edits = m.method == 'PUT' && keep && (m.entered?.isNotEmpty ?? false)
+        ? await _rejectedAt(queue, m.path, 'PATCH')
+        : const <ConflictRecord>[];
+    kept = _withTypedLater(kept, edits.map((c) => c.toMutation()));
+    if (keep && await _joinRejectedAdd(queue, kept)) {
+      await queue.drop(dropped);
+      return Delivery.conflict;
     }
     if (keep) {
       await queue.saveConflict(
@@ -236,6 +250,7 @@ class UnsavedEdits {
           errorCode: e.code,
           reason: reason is String ? reason : null,
         ),
+        replacing: edits,
       );
     }
     await queue.drop(dropped);
@@ -301,6 +316,15 @@ class UnsavedEdits {
       await queue.removeConflicts(row.conflicts);
     } else {
       final kept = row.combined.toMutation(m, rebase);
+      if (await _joinRejectedAdd(
+        queue,
+        kept,
+        hasOlder: row.conflicts.isNotEmpty,
+      )) {
+        await queue.removeConflicts(row.conflicts);
+        await queue.drop(row.edits);
+        return Delivery.conflict;
+      }
       await queue.saveConflict(
         ConflictRecord.of(
           kept,
@@ -313,6 +337,62 @@ class UnsavedEdits {
     }
     await queue.drop(row.edits);
     return Delivery.conflict;
+  }
+
+  Future<List<ConflictRecord>> _rejectedAt(
+    LockedQueue queue,
+    String path,
+    String method,
+  ) async => [
+    for (final c in await queue.conflictsAt(path))
+      if (c.kind == ConflictKind.rejected && c.method == method) c,
+  ];
+
+  /// 新增被拒絕的紀錄還在時，之後的修改 [edit] 併進去，同一筆只列一次；沒有那種紀錄時
+  /// 回傳 false。
+  ///
+  /// [hasOlder] 表示 [edit] 含有更早的紀錄；新增沒有記下輸入順序時分不出先後，不併。
+  Future<bool> _joinRejectedAdd(
+    LockedQueue queue,
+    QueuedMutation edit, {
+    bool hasOlder = false,
+  }) async {
+    if (edit.method != 'PATCH') return false;
+    final add = (await _rejectedAt(queue, edit.path, 'PUT')).lastOrNull;
+    if (add == null || hasOlder && (add.entered?.isEmpty ?? true)) return false;
+    await queue.saveConflict(
+      ConflictRecord.of(
+        _withTypedLater(add.toMutation(), [edit]),
+        ours: add.ours,
+        kind: add.kind,
+        errorCode: add.errorCode,
+        reason: add.reason,
+      ),
+      replacing: [add],
+    );
+    return true;
+  }
+
+  /// 新增 [add] 加上 [edits] 裡比它晚輸入的欄位；[add] 沒有記下順序的欄位視為較早。
+  QueuedMutation _withTypedLater(
+    QueuedMutation add,
+    Iterable<QueuedMutation> edits,
+  ) {
+    final later = [
+      for (final m in edits)
+        if (_registry[m.type]?.rebase case final rebase?)
+          switch (FieldEdit.of(m, rebase)) {
+            final edit =>
+              edit
+                  .only(
+                    edit.ours.keys.where(
+                      (f) => edit.entered[f]! > (add.entered?[f] ?? -1),
+                    ),
+                  )
+                  .toMutation(m, rebase),
+          },
+    ];
+    return later.isEmpty ? add : _withLaterFields(add, later);
   }
 
   Future<List<QueuedMutation>> _editsFrom(
@@ -515,18 +595,44 @@ class UnsavedEdits {
     return m.copyWith(
       body: body,
       args: {...m.args, if (m.args.containsKey('body')) 'body': body},
+      entered: {
+        for (final q in [m, ...later]) ...?q.entered,
+      },
     );
   }
 
+  /// [m] 後面又把同一欄改回原值。
+  Future<bool> isRestoredLater(LockedQueue queue, QueuedMutation m) async {
+    final rebase = m.method == 'PATCH' ? _registry[m.type]?.rebase : null;
+    if (rebase == null) return false;
+    final typed = FieldEdit.of(m, rebase).ours.keys.toSet();
+    return (await _editsFrom(queue, m)).skip(1).any((q) {
+      final edit = FieldEdit.of(q, rebase);
+      final changed = edit.changedOnly().ours;
+      return edit.ours.keys.any(
+        (f) => typed.contains(f) && !changed.containsKey(f),
+      );
+    });
+  }
+
   /// [m] 沒存成，後面又改回原值的欄位不必送出，回傳這些欄位。衝突裡還有更早的輸入時
-  /// 要留著，否則會退回那次的值。
+  /// 要留著，否則會退回那次的值。雲端 [cloud] 已經是 [m] 的值（存好了但沒收到回應）或讀不到
+  /// [cloud] 時，改回原值的那次也留著，底視為未知。
   Future<Set<String>> _dropReverted(
     LockedQueue queue,
     QueuedMutation m,
     OfflineRebaseSpec rebase,
+    Map<String, dynamic>? cloud,
   ) async {
     final reverted = <String>{};
-    final restored = FieldEdit.of(m, rebase).ours.keys.toSet().difference({
+    final rejected = FieldEdit.of(m, rebase);
+    final inCloud = {
+      for (final f in rejected.ours.keys)
+        if (cloud == null ||
+            cloud.containsKey(f) && sameValue(cloud[f], rejected.ours[f]))
+          f,
+    };
+    final restored = rejected.ours.keys.toSet().difference({
       for (final c in await queue.conflictsAt(m.path))
         if (c.kind == ConflictKind.stale) ...c.ours.keys,
     });
@@ -537,11 +643,18 @@ class UnsavedEdits {
           .difference(edit.changedOnly().ours.keys.toSet())
           .intersection(restored);
       reverted.addAll(back);
-      final left = edit.without(back);
+      final saved = back.intersection(inCloud);
+      final left = edit
+          .without(back.difference(saved))
+          .copyWith(
+            base: saved.isEmpty
+                ? null
+                : ({...?edit.base}..removeWhere((f, _) => saved.contains(f))),
+          );
       restored.removeAll(edit.ours.keys);
       if (left.ours.isEmpty) {
         await queue.drop([q]);
-      } else if (left.ours.length < edit.ours.length) {
+      } else if (saved.isNotEmpty || left.ours.length < edit.ours.length) {
         await queue.replace(left.toMutation(q, rebase));
       }
     }

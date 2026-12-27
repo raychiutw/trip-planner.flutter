@@ -25,6 +25,7 @@ class _Input {
     this.screen, {
     this.restores = false,
     this.saves = 0,
+    this.afterMine = false,
   }) : rank = id;
 
   final int id;
@@ -37,6 +38,9 @@ class _Input {
   /// 改回當時的雲端內容；之前的修改都沒存的話，等於沒改。
   final bool restores;
   final int saves;
+
+  /// 輸入時 App 知道雲端已經是我存好的值；改回更早的內容也要存或問。
+  final bool afterMine;
 
   /// 先後；看過較新的內容後仍選它時會往後排。
   int rank;
@@ -67,6 +71,7 @@ class _Player {
     sim.loseResponse = () {
       if (!_chance(_bumpy, 12)) return false;
       _unconfirmed.addAll(_justSaved);
+      _knownMine.removeAll(_justSaved);
       return true;
     };
   }
@@ -114,6 +119,9 @@ class _Player {
   /// 雲端存好了但 App 沒收到回應的欄位；後來又被旅伴改掉就無從得知存過。
   final Set<String> _unconfirmed = {};
   Set<String> _justSaved = const {};
+
+  /// 雲端是我存的，而且這次開啟的 App 收到了回應。
+  final Set<String> _knownMine = {};
 
   /// 處理衝突時，還要送出的修改背後的雲端內容。
   final Row _seenBehind = {};
@@ -273,6 +281,7 @@ class _Player {
     }
     _justSaved = changes.keys.toSet();
     _unconfirmed.removeAll(_justSaved);
+    _knownMine.addAll(_justSaved);
     log.add('    存好 $changes');
   }
 
@@ -342,6 +351,7 @@ class _Player {
         _sameAsPartner[f] = mine.id;
       }
       _byPartner.add(f);
+      _knownMine.remove(f);
       _byMe.remove(f);
     }
     log.add('  旅伴 $changes');
@@ -382,6 +392,7 @@ class _Player {
             _seenBefore(f).contains(value) ||
             _seenBehind.containsKey(f) && _seenBehind[f] == value,
         saves: _saves[f] ?? 0,
+        afterMine: _knownMine.contains(f),
       );
       (_inputs[f] ??= []).add(input);
       _last[f] = input;
@@ -527,6 +538,7 @@ class _Player {
       return;
     }
     _unconfirmed.addAll(_justSaved);
+    _knownMine.clear();
     await pumpEventQueue();
     store.restart();
     sim.openEngine();
@@ -564,6 +576,7 @@ class _Player {
         await Future.wait([flush(), edit()]);
       case 17:
         log.add('重開 App');
+        _knownMine.clear();
         sim.openEngine();
         await look();
       case 18:
@@ -655,6 +668,8 @@ class _Player {
         (_replacedUpTo[f] ?? 0) >= last.id ||
         _replaced(f) ||
         last.restores &&
+            !(last.afterMine && _knownMine.contains(f)) &&
+            (_byPartner.contains(f) || !_unconfirmed.contains(f)) &&
             (last.saves == (_saves[f] ?? 0) ||
                 _unconfirmed.contains(f) && _byPartner.contains(f));
   }

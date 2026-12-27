@@ -43,7 +43,7 @@ final bearerTokenSourceProvider = Provider<StoredBearerTokenSource>(
       final user = idToken == null
           ? null
           : userFromIdToken(idToken, clientId: OAuthConfig.clientId);
-      if (user != null) await ref.read(cacheOwnerProvider).claim(user);
+      await ref.read(cacheOwnerProvider).enter(user);
     },
   ),
 );

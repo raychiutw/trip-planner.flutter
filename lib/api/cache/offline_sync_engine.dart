@@ -165,6 +165,7 @@ class OfflineSyncEngine {
         );
         await _queue.lockedSince(generation, (queue) async {
           if (method == 'DELETE') return _saved.deleted(queue, path);
+          _cache.saved(direct, result);
           await _saved.direct(queue, direct);
         });
         if (_store.generation == generation) {
@@ -260,10 +261,10 @@ class OfflineSyncEngine {
         body: outgoing.body,
         query: outgoing.query,
       );
-      final more = await _queue.lockedSince(
-        round.generation,
-        (q) => _saved.fromQueue(q, m, saved),
-      );
+      final more = await _queue.lockedSince(round.generation, (q) {
+        _cache.saved(m, saved);
+        return _saved.fromQueue(q, m, saved);
+      });
       if (more ?? false) round.refetched.remove(m.cacheKey);
       return Delivery.synced;
     } on ApiError catch (e) {
@@ -303,9 +304,27 @@ class OfflineSyncEngine {
       case FlushErrorAction.rebase:
         return rebased ? Delivery.retryLater : _rebase(m, round);
       case FlushErrorAction.drop:
+        Object? cloud;
+        if (await _queue.lockedSince(
+              round.generation,
+              (q) => _unsaved.isRestoredLater(q, m),
+            ) ??
+            false) {
+          try {
+            cloud = await _latest(m, round);
+          } on OfflineSendFailure catch (e) {
+            return e.isOffline ? Delivery.stopped : Delivery.retryLater;
+          } on ApiError catch (e) {
+            final failed = classifyFlushError(e, rebasable: false);
+            if (failed == FlushErrorAction.stop) return Delivery.stopped;
+            if (failed == FlushErrorAction.retryLater) {
+              return Delivery.retryLater;
+            }
+          }
+        }
         final outcome = await _queue.lockedSince(
           round.generation,
-          (q) => _unsaved.rejected(q, m, e),
+          (q) => _unsaved.rejected(q, m, e, cloud: cloud),
         );
         return outcome ?? Delivery.stopped;
     }
@@ -316,16 +335,20 @@ class OfflineSyncEngine {
   Future<void> rowDeleted(String path, {required int generation}) =>
       _queue.lockedSince(generation, (queue) => _saved.deleted(queue, path));
 
+  Future<Object?> _latest(QueuedMutation m, _Round round) {
+    final tripId = _tripIdRe.firstMatch(m.path)!.group(1)!;
+    return round.refetched.putIfAbsent(m.cacheKey, () {
+      final refetch = _registry[m.type]!.rebase!.refetch(tripId);
+      return _send('GET', refetch.path, query: refetch.query);
+    });
+  }
+
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
   Future<Delivery> _rebase(QueuedMutation m, _Round round) async {
     final rebase = _registry[m.type]!.rebase!;
-    final tripId = _tripIdRe.firstMatch(m.path)!.group(1)!;
     final Object? fresh;
     try {
-      fresh = await round.refetched.putIfAbsent(m.cacheKey, () {
-        final refetch = rebase.refetch(tripId);
-        return _send('GET', refetch.path, query: refetch.query);
-      });
+      fresh = await _latest(m, round);
     } on OfflineSendFailure catch (e) {
       return e.isOffline ? Delivery.stopped : Delivery.retryLater;
     } on ApiError catch (e) {
@@ -388,7 +411,9 @@ class OfflineSyncEngine {
         await queue.append(
           chosen.copyWith(
             id: queue.newStamp().id,
-            entered: chosen.method == 'PATCH' ? null : const {},
+            entered: chosen.method == 'PATCH'
+                ? null
+                : chosen.entered ?? const {},
           ),
         );
         queued = true;

@@ -12,6 +12,8 @@ import 'package:tripline/features/expense/expense_providers.dart';
 import 'package:tripline/features/offline/offline_status_banner.dart';
 import 'package:tripline/features/offline/offline_sync.dart';
 import 'package:tripline/theme/app_theme.dart';
+import 'package:tripline/ui/tp_action_item.dart';
+import 'package:tripline/ui/tp_more_menu.dart';
 
 QueuedMutation _mut(String id) => QueuedMutation(
   id: id,
@@ -60,16 +62,20 @@ void main() {
     addTearDown(container.dispose);
   });
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {Widget? above}) async {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
           theme: AppTheme.light(),
-          home: const Scaffold(
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: OfflineStatusBanner(),
+          home: Scaffold(
+            body: Column(
+              children: [
+                Expanded(
+                  child: Align(alignment: Alignment.bottomRight, child: above),
+                ),
+                const OfflineStatusBanner(),
+              ],
             ),
           ),
         ),
@@ -187,6 +193,42 @@ void main() {
     );
     expect(find.text('1 筆同步衝突'), findsOneWidget);
     expect(find.text('檢視'), findsOneWidget);
+  });
+
+  testWidgets('按著「⋯」時才出現衝突提示：放開後選單照樣打開', (tester) async {
+    await pump(
+      tester,
+      above: TpMoreMenuButton<String>(
+        plain: true,
+        items: const [TpActionItem(value: 'move', label: '移動')],
+        onSelected: (_) {},
+      ),
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(find.byType(TpMoreMenuButton<String>)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await cache.appendConflict(_conflict('c1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('1 筆同步衝突'), findsOneWidget);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(find.text('移動'), findsOneWidget);
+  });
+
+  testWidgets('按著「檢視」時衝突筆數改變：放開後照樣打開', (tester) async {
+    await cache.appendConflict(_conflict('c1'));
+    await pump(tester);
+    final press = await tester.startGesture(tester.getCenter(find.text('檢視')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await cache.appendConflict(_conflict('c2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('2 筆同步衝突'), findsOneWidget);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('conflict-card-c1')), findsOneWidget);
   });
 
   testWidgets('點檢視 → 開視窗,逐筆二選一(用對方的)', (tester) async {

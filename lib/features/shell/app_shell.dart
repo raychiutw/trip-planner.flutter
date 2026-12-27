@@ -69,7 +69,9 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     if (selectedIndex == navigationShell.currentIndex &&
-        !await _rightPane.requestClose()) {
+        !await (selectedIndex == RootTab.trips.index
+            ? _rightPane.confirmLeave()
+            : _rightPane.requestClose())) {
       return;
     }
     navigationShell.goBranch(

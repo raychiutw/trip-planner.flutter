@@ -21,6 +21,7 @@ import '../../../models/entry.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_button.dart';
 import '../../../ui/tp_compact_time_field.dart';
+import '../../trips/current_trip_provider.dart';
 import '../entry_mutations.dart';
 import '../inline_draft.dart';
 import '../unsaved_inline_edits.dart';
@@ -46,6 +47,12 @@ class InlineEditController extends ChangeNotifier {
 
   /// 有還沒存的輸入。
   bool get hasChanges => _hasChanges;
+
+  /// 編輯途中被改成只能檢視：輸入留在畫面上，但已經不能儲存。
+  bool get isReadOnly => !(_editor?.canEdit ?? true);
+
+  /// 目前輸入裡可以複製的文字；沒有就是 null。
+  String? get copyableText => _editor?.copyableText;
 
   bool isEditing(int entryId, InlineEditField field) =>
       _target == (entryId: entryId, field: field);
@@ -106,6 +113,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   );
   late final UnsavedInlineEdits unsavedEdits = ref.read(
     unsavedInlineEditsProvider.notifier,
+  );
+  late final CurrentTripController _currentTrip = ref.read(
+    currentTripIdProvider.notifier,
   );
   late BuildContext _rootContext;
   GoRouter? _router;
@@ -183,6 +193,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     super.initState();
     repository;
     mutations;
+    _currentTrip;
     _owner = unsavedEdits.owner;
     controller._editor = this;
     _closeIfNothingToShow();
@@ -278,9 +289,10 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   @override
   void dispose() {
     if (identical(controller._editor, this)) controller._editor = null;
-    if (!_settled && (isDirty || _saving != null)) {
-      unawaited(_saveAfterLeaving());
-    }
+    final leaving = !_settled && (isDirty || _saving != null)
+        ? _saveAfterLeaving()
+        : Future<void>.value();
+    unawaited(leaving.whenComplete(unsavedEdits.remindNext));
     super.dispose();
   }
 
@@ -289,6 +301,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     final place = entry.master?.name;
     final context = _rootContext;
     final router = _router;
+    final copyable = isDirty ? copyableText : null;
     if (_saving case final saving?) {
       if (await saving) return;
     } else if (!canEdit) {
@@ -322,21 +335,27 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     final name = _draft.isForOtherPlace
         ? _draft.writtenFor!.name ?? '原本的地點'
         : place ?? entry.title;
-    VoidCallback? dismiss;
-    if (context.mounted) {
-      dismiss = showAppError(
-        context,
-        '「$name」的$_what沒有存到$kept。$reason',
-        retryLabel: '回去處理',
-        onRetry: canReturn && router != null
-            ? () => router.go(
-                '/trips/${Uri.encodeComponent(key.tripId)}'
-                '?entry=${key.entryId}',
-              )
-            : null,
-      );
+    final message = '「$name」的$_what沒有存到$kept。$reason';
+    if (!canReturn) {
+      final notice = Object();
+      unsavedEdits.notify(notice, () {
+        if (!context.mounted) return () {};
+        return showAppError(
+          context,
+          message,
+          retryLabel: '複製',
+          onRetry: copyable == null || copyable.isEmpty
+              ? null
+              : () {
+                  if (!unsavedEdits.ownedBy(_owner)) return;
+                  unsavedEdits.acknowledge(notice);
+                  unawaited(copyWithNotice(context, copyable));
+                },
+          onClose: () => unsavedEdits.acknowledge(notice),
+        );
+      });
+      return;
     }
-    if (!canReturn) return;
     unsavedEdits.keep(
       key,
       UnsavedInlineEdit(
@@ -348,10 +367,28 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
           final Exception error => describe(error),
           _ => _keptMessage(reason),
         },
-        dismissNotice: dismiss,
       ),
       owner: _owner,
     );
+    unsavedEdits.notify(key, () {
+      if (!context.mounted) return () {};
+      return showAppError(
+        context,
+        message,
+        retryLabel: '回去處理',
+        onRetry: router == null
+            ? null
+            : () {
+                unsavedEdits.returnTo(key);
+                unawaited(_currentTrip.select(key.tripId));
+                router.go(
+                  '/trips/${Uri.encodeComponent(key.tripId)}'
+                  '?entry=${key.entryId}',
+                );
+              },
+        onClose: () => unsavedEdits.acknowledge(key),
+      );
+    });
   }
 
   String? get _blocked => _draft.isForOtherPlace

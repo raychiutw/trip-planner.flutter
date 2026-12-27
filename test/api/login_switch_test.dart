@@ -17,6 +17,7 @@ import 'package:tripline/api/oauth/stored_bearer_token_source.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/models/expense_ledger.dart';
 import 'package:tripline/models/oauth_tokens.dart';
+import 'package:tripline/models/user.dart';
 
 class _Repo extends Mock implements OAuthRepository {}
 
@@ -40,6 +41,7 @@ void main() {
   late ProviderContainer container;
   late StoredBearerTokenSource source;
   late ApiClient client;
+  late Dio dio;
 
   /// 每個請求的方法、路徑與憑證。
   late List<String> sent;
@@ -73,17 +75,37 @@ void main() {
     );
     addTearDown(container.dispose);
     source = container.read(bearerTokenSourceProvider);
-    final dio = Dio()
+    dio = Dio()
       ..interceptors.add(
         InterceptorsWrapper(
           onRequest: (o, h) async {
             sent.add('${o.method} ${o.path} ${o.headers['Authorization']}');
-            h.resolve(await answer(o));
+            try {
+              h.resolve(await answer(o));
+            } on DioException catch (e) {
+              h.reject(e);
+            }
           },
         ),
       );
     client = ApiClient(dio: dio, bearerSource: source, cacheStore: cache);
   });
+
+  /// 重開 App：只有落地的憑證與快取還在。
+  void reopenApp() {
+    container = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        oauthTokenStoreProvider.overrideWithValue(store),
+        oauthRepositoryProvider.overrideWithValue(repo),
+        cacheStoreProvider.overrideWithValue(cache),
+        apiClientProvider.overrideWith((_) => client),
+      ],
+    );
+    addTearDown(container.dispose);
+    source = container.read(bearerTokenSourceProvider);
+    client = ApiClient(dio: dio, bearerSource: source, cacheStore: cache);
+  }
 
   const patch = LedgerOp.patch(LedgerCollection.expenses, 'x', 1, {
     'amount': 5,
@@ -286,6 +308,156 @@ void main() {
 
     test('認不出是誰時先不清，等確認身分', () async {
       await source.adopt(_tokens('B', '1', identified: false));
+      expect(await cache.readQueue(), hasLength(1));
+    });
+  });
+
+  group('登入後認不出是誰，前一個帳號 A 的修改還沒送出', () {
+    late Future<Response<dynamic>> Function(RequestOptions) whoAmI;
+
+    Map<String, Object?> account(String who) => {
+      'id': who,
+      'email': '$who@x.com',
+    };
+    final failures =
+        <String, Future<Response<dynamic>> Function(RequestOptions)>{
+          '401': (o) async => reply(o, 401, {
+            'error': {'code': 'AUTH_REQUIRED', 'message': 'x'},
+          }),
+          '503': (o) async => reply(o, 503, {
+            'error': {'code': 'SYS_UNAVAILABLE', 'message': 'x'},
+          }),
+          '離線': (o) async => throw DioException.connectionError(
+            requestOptions: o,
+            reason: 'offline',
+          ),
+        };
+
+    Future<UserInfo?> resolve() async {
+      container.invalidate(authStateProvider);
+      return container
+          .read(authStateProvider.future)
+          .then<UserInfo?>((user) => user, onError: (Object _) => null);
+    }
+
+    Iterable<String> edits() => sent.where((s) => s.startsWith('PATCH'));
+
+    setUp(() async {
+      when(
+        () => repo.refresh(
+          refreshToken: any(named: 'refreshToken'),
+          clientId: any(named: 'clientId'),
+          proofKey: any(named: 'proofKey'),
+        ),
+      ).thenAnswer((i) async {
+        final old = i.namedArguments[#refreshToken] as String;
+        return _tokens(old.contains('A') ? 'A' : 'B', '2', identified: false);
+      });
+      reopenApp();
+      await cache.writeResponse('__cache_owner__', 'A|A@x.com');
+      await cache.writeResponse('GET /oauth/userinfo', account('A'));
+      await queueEdit();
+      answer = (o) => o.path == '/oauth/userinfo'
+          ? whoAmI(o)
+          : Future.value(reply(o, 200, {'ok': true}));
+    });
+
+    for (final MapEntry(key: name, value: failure) in failures.entries) {
+      test('查詢帳號 $name：確認前不送出，重開 App 也一樣', () async {
+        whoAmI = failure;
+        await source.adopt(_tokens('B', '1', identified: false));
+        expect(await resolve(), isNull);
+        await client.flushQueue();
+        reopenApp();
+        expect(await resolve(), isNull);
+        await client.flushQueue();
+        expect(edits(), isEmpty);
+        expect(await cache.readQueue(), hasLength(1));
+      });
+
+      test('查詢帳號 $name 之後查到是 B：清掉 A 的修改，不送出', () async {
+        whoAmI = failure;
+        await source.adopt(_tokens('B', '1', identified: false));
+        await resolve();
+        await client.flushQueue();
+        whoAmI = (o) async => reply(o, 200, account('B'));
+        expect((await resolve())?.id, 'B');
+        await client.flushQueue();
+        expect(edits(), isEmpty);
+        expect(await cache.readQueue(), isEmpty);
+      });
+
+      test('查詢帳號 $name 之後查到還是 A：這時才送出', () async {
+        whoAmI = failure;
+        await source.adopt(_tokens('A', '2', identified: false));
+        await resolve();
+        await client.flushQueue();
+        expect(edits(), isEmpty);
+        whoAmI = (o) async => reply(o, 200, account('A'));
+        expect((await resolve())?.id, 'A');
+        await client.flushQueue();
+        expect(edits().single, contains('AT-A2'));
+        expect(await cache.readQueue(), isEmpty);
+      });
+    }
+
+    test('A 沒有重新登入、離線開啟：恢復連線後照常送出', () async {
+      whoAmI = failures['離線']!;
+      await store.write(_tokens('A', '1', identified: false));
+      expect((await resolve())?.id, 'A');
+      await client.flushQueue();
+      expect(edits(), hasLength(1));
+    });
+
+    test('同步到一半換成認不出的帳號：剩下的不用新帳號送出', () async {
+      await source.adopt(_tokens('A', '1'));
+      final first = (await cache.readQueue()).single;
+      await cache.appendMutation(
+        QueuedMutation(
+          id: 'q2',
+          method: 'PATCH',
+          path: '/trips/t/expenses/y',
+          body: first.body,
+          type: first.type,
+          cacheKey: first.cacheKey,
+          args: {...first.args, 'id': 'y'},
+          createdAt: first.createdAt,
+          base: first.base,
+          entered: first.entered,
+        ),
+      );
+      final started = Completer<void>();
+      final hold = Completer<void>();
+      answer = (o) async {
+        if (!started.isCompleted) started.complete();
+        await hold.future;
+        return reply(o, 200, {'ok': true});
+      };
+      final flushing = client.flushQueue();
+      await started.future;
+      await source.adopt(_tokens('B', '1', identified: false));
+      hold.complete();
+      await flushing;
+      expect(sent.where((s) => s.contains('AT-B')), isEmpty);
+      expect(await cache.readQueue(), hasLength(1));
+    });
+
+    test('A 的帳號查詢在 B 登入後才回來：不算確認過', () async {
+      final asked = Completer<void>();
+      final hold = Completer<void>();
+      whoAmI = (o) async {
+        if (!asked.isCompleted) asked.complete();
+        await hold.future;
+        return reply(o, 200, account('A'));
+      };
+      await store.write(_tokens('A', '1', identified: false));
+      final resolving = resolve();
+      await asked.future;
+      await source.adopt(_tokens('B', '1', identified: false));
+      hold.complete();
+      await resolving;
+      await client.flushQueue();
+      expect(edits(), isEmpty);
       expect(await cache.readQueue(), hasLength(1));
     });
   });

@@ -152,6 +152,29 @@ class TimelineEntry {
   final EntryPoiInfo? master;
   final List<EntryPoiInfo> alternates;
 
+  /// 正選在前，後面是備選；沒有正選時第一個是 null。
+  List<EntryPoiInfo?> get _places => [master, ...alternates];
+
+  /// 目前清單裡和 [seen] 的 [poi] 同一個的地點。改分類會換識別碼：清單沒有增減或重排、
+  /// 同一個位置、同名、版本較新，也不是 [seen] 裡的其他地點才算；不能確定時是 null。
+  EntryPoiInfo? samePlace(TimelineEntry seen, EntryPoiInfo poi) {
+    for (final place in _places) {
+      if (place?.poiId == poi.poiId) return place;
+    }
+    final at = seen._places.indexWhere((place) => place?.poiId == poi.poiId);
+    if (at < 0 || at >= _places.length) return null;
+    if (entryPoisVersion == null || entryPoisVersion != seen.entryPoisVersion) {
+      return null;
+    }
+    final place = _places[at];
+    final version = poi.version;
+    if (place == null || version == null || (place.version ?? -1) <= version) {
+      return null;
+    }
+    final isKnown = seen._places.any((other) => other?.poiId == place.poiId);
+    return isKnown || place.name != poi.name ? null : place;
+  }
+
   /// 只換起訖時間；其餘照舊。[version] 是伺服器寫入後的版本。
   TimelineEntry withTimes({
     required String? startTime,
