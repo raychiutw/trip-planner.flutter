@@ -111,6 +111,33 @@ class InlineEditController extends ChangeNotifier {
   }
 }
 
+/// 提示輸入存不進去也回不去；有 [copyable] 時可以複製。[owner] 是輸入的人。
+void notifyLostEdit(
+  UnsavedInlineEdits unsavedEdits,
+  BuildContext context,
+  String message, {
+  required String? copyable,
+  required String? owner,
+}) {
+  final notice = Object();
+  unsavedEdits.notify(notice, () {
+    if (!context.mounted) return () {};
+    return showAppError(
+      context,
+      message,
+      retryLabel: '複製',
+      onRetry: copyable == null || copyable.isEmpty
+          ? null
+          : () {
+              if (!unsavedEdits.ownedBy(owner)) return;
+              unsavedEdits.acknowledge(notice);
+              unawaited(copyWithNotice(context, copyable));
+            },
+      onClose: () => unsavedEdits.acknowledge(notice),
+    );
+  });
+}
+
 /// 兩種編輯器共用的儲存、錯誤、衝突與離開時的處理。
 abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     extends ConsumerState<T> {
@@ -354,23 +381,13 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
         : place ?? entry.title;
     final message = '「$name」的$_what沒有存到$kept。$reason';
     if (!canReturn) {
-      final notice = Object();
-      unsavedEdits.notify(notice, () {
-        if (!context.mounted) return () {};
-        return showAppError(
-          context,
-          message,
-          retryLabel: '複製',
-          onRetry: copyable == null || copyable.isEmpty
-              ? null
-              : () {
-                  if (!unsavedEdits.ownedBy(_owner)) return;
-                  unsavedEdits.acknowledge(notice);
-                  unawaited(copyWithNotice(context, copyable));
-                },
-          onClose: () => unsavedEdits.acknowledge(notice),
-        );
-      });
+      notifyLostEdit(
+        unsavedEdits,
+        context,
+        message,
+        copyable: copyable,
+        owner: _owner,
+      );
       return;
     }
     unsavedEdits.keep(

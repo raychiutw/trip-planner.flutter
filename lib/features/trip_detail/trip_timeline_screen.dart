@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../api/api_error.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_feedback.dart';
@@ -623,6 +624,10 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   var _programmaticScrollGeneration = 0;
   final _expandedEntryIds = <int>{};
   final _savedEntries = <int, TimelineEntry>{};
+
+  /// 正在向伺服器確認還在不在的停留點，以及已為它重新讀取過行程的。
+  final _checkingEntryIds = <int>{};
+  final _reloadedForEntryIds = <int>{};
   var _reorderSubmitting = false;
   final _settingMasterEntryIds = <int>{};
   Timer? _autoScrollTimer;
@@ -650,21 +655,21 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   void _restoreUnsavedEdit() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.inlineEdit.isActive) return;
-      final key = ref
+      final keys = ref
           .read(unsavedInlineEditsProvider)
           .keys
-          .where(
-            (key) => key.tripId == widget.tripId && !_isAwaiting(key.entryId),
-          )
-          .firstOrNull;
+          .where((key) => key.tripId == widget.tripId)
+          .toList();
+      for (final key in keys) {
+        if (_isAwaiting(key.entryId)) unawaited(_checkAwaited(key.entryId));
+      }
+      final key = keys.where((key) => !_isAwaiting(key.entryId)).firstOrNull;
       if (key == null) {
         return ref.read(unsavedInlineEditsProvider.notifier).remindNext();
       }
       final entryId = _savedAs(key.entryId)?.id ?? key.entryId;
       if (!_entryKeys.containsKey(entryId)) {
-        ref.read(unsavedInlineEditsProvider.notifier).remove(key);
-        showAppError(context, '此停留點已被刪除，你的修改無法儲存');
-        return;
+        return _dropEditOfRemovedEntry(key);
       }
       if (key.field == InlineEditField.note &&
           !_expandedEntryIds.contains(entryId)) {
@@ -672,6 +677,58 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
       }
       unawaited(widget.inlineEdit.open(entryId, key.field));
     });
+  }
+
+  /// 向伺服器確認離線新增的 [entryId] 還在不在：還在就重新讀取行程，
+  /// 已被刪除就說明並讓使用者複製輸入；連不上時等下次讀取再確認。
+  Future<void> _checkAwaited(int entryId) async {
+    final tripId = widget.tripId;
+    final repository = ref.read(tripRepositoryProvider);
+    if (!_checkingEntryIds.add(entryId)) return;
+    var isGone = false;
+    try {
+      await repository.fetchEntry(
+        tripId: tripId,
+        entryId: repository.currentId(entryId),
+      );
+      if (mounted && _reloadedForEntryIds.add(entryId)) {
+        ref.invalidate(tripDaysProvider(tripId));
+      }
+    } on ApiError catch (error) {
+      isGone = error.status == 404;
+    } on Exception {
+      return;
+    } finally {
+      _checkingEntryIds.remove(entryId);
+    }
+    if (!isGone || !mounted || widget.tripId != tripId) return;
+    final kept = ref.read(unsavedInlineEditsProvider).keys;
+    for (final key in [...kept]) {
+      if (key.tripId == tripId && key.entryId == entryId) {
+        _dropEditOfRemovedEntry(key);
+      }
+    }
+  }
+
+  /// [key] 的停留點已被刪除：不再留著輸入，說明原因並可複製備註。
+  void _dropEditOfRemovedEntry(UnsavedInlineEditKey key) {
+    final unsavedEdits = ref.read(unsavedInlineEditsProvider.notifier);
+    final edit = ref.read(unsavedInlineEditsProvider)[key];
+    if (edit == null) return;
+    final draft = edit.draft;
+    final note = draft.fields['note'] ?? draft.writtenFor?.draft.fields['note'];
+    final place = draft.isForOtherPlace
+        ? draft.writtenFor!.name
+        : edit.placeName;
+    final what = key.field == InlineEditField.note ? '備註' : '時間';
+    unsavedEdits.remove(key);
+    notifyLostEdit(
+      unsavedEdits,
+      Navigator.of(context, rootNavigator: true).context,
+      '「${place ?? '停留點'}」的$what沒有存到。此停留點已被刪除',
+      copyable: note?.value as String?,
+      owner: unsavedEdits.owner,
+    );
   }
 
   @override
@@ -840,7 +897,9 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
   void _followSavedEntries() {
     final kept = ref.read(unsavedInlineEditsProvider).keys;
     if (kept.any(
-      (key) => key.tripId == widget.tripId && _savedAs(key.entryId) != null,
+      (key) =>
+          key.tripId == widget.tripId &&
+          (_savedAs(key.entryId) != null || _isAwaiting(key.entryId)),
     )) {
       _restoreUnsavedEdit();
     }
