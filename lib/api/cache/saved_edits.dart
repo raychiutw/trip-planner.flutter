@@ -7,12 +7,18 @@ import 'offline_op.dart';
 import 'offline_queue.dart';
 import 'rebase_merge.dart' show sameValue;
 
+/// 沒有採用的較早輸入：是哪一筆 [conflict] 的哪些 [fields]。
+typedef NotAdopted = ({ConflictRecord conflict, List<String> fields});
+
 /// 依剛存好的內容更新同一筆的後續修改與衝突。
 class SavedEdits {
   /// 可合併的欄位由 [registry] 宣告。
-  const SavedEdits(this._registry);
+  const SavedEdits(this._registry, {this.onNotAdopted});
 
   final OfflineOpRegistry _registry;
+
+  /// 較早的衝突因後來的存檔收掉時，回報同組裡沒再輸入、又和存好的不同的欄位。
+  final void Function(NotAdopted dropped)? onNotAdopted;
 
   /// 佇列裡的 [m] 存好了；回傳後面是否還有同一筆的操作。
   Future<bool> fromQueue(
@@ -54,7 +60,7 @@ class SavedEdits {
         }
         if (!identical(next, q)) await queue.replace(next);
       }
-      await _settleConflicts(queue, m.path, saved);
+      await _settleConflicts(queue, m.path, saved, isMySave: true);
     }
     await queue.drop([m]);
     return later.isNotEmpty;
@@ -93,7 +99,12 @@ class SavedEdits {
     if (m.method == 'PUT') return clearRejected(queue, m.path, 'PUT');
     final rebase = _registry[m.type]?.rebase;
     if (rebase != null) {
-      await _settleConflicts(queue, m.path, FieldEdit.of(m, rebase));
+      await _settleConflicts(
+        queue,
+        m.path,
+        FieldEdit.of(m, rebase),
+        isMySave: true,
+      );
     }
   }
 
@@ -284,6 +295,7 @@ class SavedEdits {
     String path,
     FieldEdit saved, {
     bool wholeGroups = true,
+    bool isMySave = false,
     List<ConflictRecord> except = const [],
   }) async {
     final skipped = {for (final c in except) c.id};
@@ -309,9 +321,38 @@ class SavedEdits {
           rebase,
           seen: c.kind == ConflictKind.stale ? c.theirs : c.base,
           wholeGroups: wholeGroups && c.kind == ConflictKind.stale,
+          isMySave: isMySave,
         );
       }
     }
+  }
+
+  Future<void> _reportNotAdopted(
+    LockedQueue queue,
+    ConflictRecord c,
+    FieldEdit left,
+    FieldEdit saved,
+    Map<String, dynamic>? seen,
+  ) async {
+    final retypedLater = {
+      for (final q in await queue.mutations())
+        if (q.path == c.path && q.method == 'PATCH')
+          for (final MapEntry(key: f, value: at) in {...?q.entered}.entries)
+            if (at > saved.latest) f,
+    };
+    final now = {...?seen, ...?saved.base, ...saved.ours};
+    final retyped = saved.changedOnly().ours;
+    final before = FieldEdit.ofConflict(c).changedOnly().ours;
+    final fields = [
+      for (final MapEntry(key: f, :value) in before.entries)
+        if (!left.ours.containsKey(f) &&
+            !retyped.containsKey(f) &&
+            !retypedLater.contains(f) &&
+            now.containsKey(f) &&
+            !sameValue(value, now[f]))
+          f,
+    ];
+    if (fields.isNotEmpty) onNotAdopted?.call((conflict: c, fields: fields));
   }
 
   Future<void> _settleConflict(
@@ -321,6 +362,7 @@ class SavedEdits {
     OfflineRebaseSpec rebase, {
     Map<String, dynamic>? seen,
     bool wholeGroups = false,
+    bool isMySave = false,
   }) async {
     final left = FieldEdit.ofConflict(c).withoutSettledBy(
       saved,
@@ -329,6 +371,7 @@ class SavedEdits {
       groups: wholeGroups ? rebase.fieldGroups : const [],
     );
     if (left == null) return;
+    if (isMySave) await _reportNotAdopted(queue, c, left, saved, seen);
     if (left.ours.isEmpty) return queue.removeConflicts([c]);
     final edit = left.toMutation(c.toMutation(), rebase);
     if (c.kind == ConflictKind.rejected) {

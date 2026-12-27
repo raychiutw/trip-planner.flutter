@@ -187,7 +187,8 @@ ExpenseDraft newExpenseDraft(
 Currency? _currency(List<Currency> currencies, String code) =>
     currencies.where((c) => c.code == code).firstOrNull;
 
-String _percentText(int value) {
+/// 比例（萬分之一）顯示成百分比的數字。
+String percentText(int value) {
   final whole = value ~/ 100;
   final frac = value % 100;
   if (frac == 0) return '$whole';
@@ -230,7 +231,7 @@ ExpenseDraft draftFromExpense(
                 ? money(v)
                 : '',
             percent: expense.splitMethod == SplitMethod.percent && v != null
-                ? _percentText(v)
+                ? percentText(v)
                 : '',
             shares: expense.splitMethod == SplitMethod.shares && v != null
                 ? '$v'

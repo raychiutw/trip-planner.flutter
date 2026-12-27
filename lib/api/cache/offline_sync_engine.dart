@@ -68,20 +68,26 @@ class OfflineSyncEngine {
        _store = store,
        _registry = registry,
        _queue = OfflineQueue(store),
-       _cache = OptimisticCache(store, registry),
-       _saved = SavedEdits(registry);
+       _cache = OptimisticCache(store, registry);
 
   final OfflineSend _send;
   final CacheStore _store;
   final OfflineOpRegistry _registry;
   final OfflineQueue _queue;
   final OptimisticCache _cache;
-  final SavedEdits _saved;
+  final _notAdopted = StreamController<NotAdopted>.broadcast();
+  late final SavedEdits _saved = SavedEdits(
+    _registry,
+    onNotAdopted: _notAdopted.add,
+  );
   late final UnsavedEdits _unsaved = UnsavedEdits(_registry, _saved);
   final Map<String, Future<void>> _mutationResourceTails = {};
 
   /// 新寫入排在 idle queue 後時通知同步層；由同步層統一處理結果、錯誤與 provider refresh。
   Stream<void> get queueFlushRequests => _queue.flushRequests;
+
+  /// 較早的輸入因後來的存檔而沒有採用時發出。
+  Stream<NotAdopted> get notAdopted => _notAdopted.stream;
 
   /// 在佇列臨界區讀 stale，並補回當機前已入隊但尚未寫入快取的 patch。
   Future<CacheEntry?> readStale(String key) =>
