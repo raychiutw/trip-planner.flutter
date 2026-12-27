@@ -51,7 +51,8 @@ void main() {
         });
         var sent = 0;
         sim.beforeRequest = (method) {
-          if (method == 'PATCH') sent++;
+          if (method != 'PATCH') return;
+          sent++;
           throw failure(403, 'PERM_DENIED');
         };
 
@@ -68,7 +69,9 @@ void main() {
           await sim.edit({f: 'A', g: 'B'});
           await sim.edit({f: original});
         });
-        sim.beforeRequest = (_) => throw failure(403, 'PERM_DENIED');
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH') throw failure(403, 'PERM_DENIED');
+        };
 
         await sim.engine.flushQueue();
 

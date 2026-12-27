@@ -314,8 +314,12 @@ class OfflineSyncEngine {
             cloud = await _latest(m, round);
           } on OfflineSendFailure catch (e) {
             return e.isOffline ? Delivery.stopped : Delivery.retryLater;
-          } on ApiError {
-            cloud = null;
+          } on ApiError catch (e) {
+            final failed = classifyFlushError(e, rebasable: false);
+            if (failed == FlushErrorAction.stop) return Delivery.stopped;
+            if (failed == FlushErrorAction.retryLater) {
+              return Delivery.retryLater;
+            }
           }
         }
         final outcome = await _queue.lockedSince(

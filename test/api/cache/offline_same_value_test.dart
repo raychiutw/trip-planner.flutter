@@ -267,6 +267,49 @@ void main() {
         });
       }
 
+      for (final (status, code) in [
+        (401, 'AUTH_REQUIRED'),
+        (429, 'RATE_LIMITED'),
+        (503, 'SYS_DB_ERROR'),
+        (403, 'PERM_DENIED'),
+        (404, 'DATA_NOT_FOUND'),
+      ]) {
+        test('存好了但沒收到回應、重送又被拒絕，重抓得到 $status：改回原值不會不見', () async {
+          await sim.look();
+          sim.loseResponse = () => true;
+          await sim.edit({f: 'A'});
+          sim.loseResponse = null;
+          await sim.whileOffline(() => sim.edit({f: subject.original[f]}));
+          final sent = <String>[];
+          sim.beforeRequest = (method) {
+            sent.add(method);
+            if (method == 'GET') throw failure(status, code);
+            if (status == 403) throw failure(403, 'PERM_DENIED');
+            throw failure(400, 'DATA_VALIDATION');
+          };
+          await sim.engine.flushQueue();
+          if (status == 403 || status == 404) {
+            expect(await sim.store.readQueue(), isEmpty);
+            final ours = (await sim.conflicts()).map((c) => c.ours[f]);
+            expect(ours, contains(subject.original[f]));
+            return;
+          }
+          expect(sent, ['PATCH', 'GET']);
+          expect(await sim.store.readQueue(), hasLength(2));
+
+          var rejected = false;
+          sim.beforeRequest = (method) {
+            if (method != 'PATCH' || rejected) return;
+            rejected = true;
+            throw failure(400, 'DATA_VALIDATION');
+          };
+          await sim.engine.flushQueue();
+          final conflict = (await sim.conflicts()).single;
+          expect(conflict.ours[f], subject.original[f]);
+          expect(conflict.theirs[f], 'A');
+        });
+      }
+
       test('存好了但沒收到回應、重送又被拒絕，之後改回原值：先問，不會不見', () async {
         await sim.look();
         sim.loseResponse = () => true;

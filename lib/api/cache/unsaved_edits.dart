@@ -180,7 +180,7 @@ class UnsavedEdits {
 
   /// 宣告「被拒絕時入庫」的類型存進衝突待處理；刪除撞到 STALE 且回應附上
   /// 伺服器目前那筆時，存成「刪除與修改衝突」讓人選仍要刪除或保留對方的。沒有權限時
-  /// 不分類型都入庫。[cloud] 是重抓的整包內容，只有 [isRestoredLater] 時才需要。
+  /// 不分類型都入庫。[isRestoredLater] 時 [cloud] 是重抓的整包內容，讀不到時是 null。
   Future<Delivery> rejected(
     LockedQueue queue,
     QueuedMutation m,
@@ -616,8 +616,8 @@ class UnsavedEdits {
   }
 
   /// [m] 沒存成，後面又改回原值的欄位不必送出，回傳這些欄位。衝突裡還有更早的輸入時
-  /// 要留著，否則會退回那次的值。雲端 [cloud] 已經是 [m] 的值（存好了但沒收到回應）時，改回
-  /// 原值的那次也留著，底視為未知。
+  /// 要留著，否則會退回那次的值。雲端 [cloud] 已經是 [m] 的值（存好了但沒收到回應）或讀不到
+  /// [cloud] 時，改回原值的那次也留著，底視為未知。
   Future<Set<String>> _dropReverted(
     LockedQueue queue,
     QueuedMutation m,
@@ -628,9 +628,8 @@ class UnsavedEdits {
     final rejected = FieldEdit.of(m, rebase);
     final inCloud = {
       for (final f in rejected.ours.keys)
-        if (cloud != null &&
-            cloud.containsKey(f) &&
-            sameValue(cloud[f], rejected.ours[f]))
+        if (cloud == null ||
+            cloud.containsKey(f) && sameValue(cloud[f], rejected.ours[f]))
           f,
     };
     final restored = rejected.ours.keys.toSet().difference({
