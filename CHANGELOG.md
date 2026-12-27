@@ -2,6 +2,18 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.56.2] - 2026-12-27
+
+### 修正
+
+- 換帳號後認不出是誰登入時，確認前不會送出先前的離線修改（#796）。
+- 就地編輯沒存到的提示不再互相蓋掉，換頁時也不會超出畫面（#797）。
+- 編輯到一半被改成只能檢視時，離開前會先問，備註可以複製（#798）。
+- 連續發生同步衝突時，先後改的欄位都會保留（raychiutw/trip-planner#1951）。
+- 離線改回原本的內容，不會無聲消失（raychiutw/trip-planner#1946）。
+- 離線新增的支出被拒絕後再修改，同步衝突清單只列一次（raychiutw/trip-planner#1948）。
+- 旅伴只改了分類時，編輯地點仍能存到同一個地點（raychiutw/trip-planner#1955）。
+
 ## [0.56.0] - 2026-12-26
 
 ### 新增
