@@ -185,7 +185,7 @@ class EntryPoiScreen extends ConsumerWidget {
             TpFormRow(
               key: const ValueKey('poi-edit-master'),
               label: '編輯地點資訊',
-              onTap: () => _editPoiInfo(context, ref, master),
+              onTap: () => _editPoiInfo(context, ref, entry, master),
             ),
           ],
           TpFormRow(
@@ -296,7 +296,7 @@ class EntryPoiScreen extends ConsumerWidget {
             ],
           ]),
           onSelected: (action) => unawaited(switch (action) {
-            _AlternateAction.edit => _editPoiInfo(context, ref, alt),
+            _AlternateAction.edit => _editPoiInfo(context, ref, entry, alt),
             _AlternateAction.moveUp => _moveAlternate(
               context,
               ref,
@@ -383,6 +383,7 @@ class EntryPoiScreen extends ConsumerWidget {
   Future<void> _editPoiInfo(
     BuildContext context,
     WidgetRef ref,
+    TimelineEntry entry,
     EntryPoiInfo poi,
   ) => pushAppFormStep<void>(
     context,
@@ -394,6 +395,7 @@ class EntryPoiScreen extends ConsumerWidget {
         () => _savePoiInfo(
           formContext,
           ref.read(tripRepositoryProvider),
+          entry,
           poi,
           result,
         ),
@@ -403,18 +405,19 @@ class EntryPoiScreen extends ConsumerWidget {
     ),
   );
 
-  /// 帶看過的版本送出；旅伴改過時合併，改到同一項先問。
+  /// 帶看過的版本送出；旅伴改過時合併，改到同一項先問。[opened] 是打開表單時的停留點。
   Future<void> _savePoiInfo(
     BuildContext context,
     TripRepository repository,
+    TimelineEntry opened,
     EntryPoiInfo seen,
     _PoiInfoValue mine,
   ) async {
-    Future<void> send(Map<String, dynamic> fields, int? version) =>
+    Future<void> send(int poiId, Map<String, dynamic> fields, int? version) =>
         repository.updateEntryPoi(
           tripId: tripId,
           entryId: entryId,
-          poiId: seen.poiId,
+          poiId: poiId,
           note: fields['note'] as String,
           poiType: fields['type'] as String,
           reservation: fields['reservation'] as String,
@@ -426,17 +429,15 @@ class EntryPoiScreen extends ConsumerWidget {
       'reservation': mine.reservation,
     };
     try {
-      await send(ours, seen.version);
+      await send(seen.poiId, ours, seen.version);
     } on ApiError catch (error) {
-      if (error.status != 409 || error.code != staleEntry) rethrow;
+      final isStale = error.status == 409 && error.code == staleEntry;
+      if (!isStale && error.status != 404) rethrow;
       final entry = await repository.fetchEntry(
         tripId: tripId,
         entryId: entryId,
       );
-      final latest = [
-        ?entry.master,
-        ...entry.alternates,
-      ].where((poi) => poi.poiId == seen.poiId).firstOrNull;
+      final latest = entry.samePlace(opened, seen);
       if (latest == null) rethrow;
       final theirs = _poiInfoFields(latest);
       final (mine: changes, :clashes) = reapplyFields(
@@ -455,7 +456,9 @@ class EntryPoiScreen extends ConsumerWidget {
         );
         if (!keep) rethrow;
       }
-      await send({...theirs, ...changes}, latest.version);
+      final next = {...theirs, ...changes};
+      if (dirtyFields(theirs, next).isEmpty) return;
+      await send(latest.poiId, next, latest.version);
     }
   }
 
