@@ -231,6 +231,42 @@ void main() {
         await expectAsked('B');
       });
 
+      for (final again in ['A', 'B']) {
+        Future<void> saveThenRestoreOnOldScreen() async {
+          final old = (await sim.look())!;
+          await subject.patch(sim.engine, old, {f: 'A'});
+          await sim.whileOffline(() async {
+            await subject.patch(sim.engine, old, {f: again});
+            await subject.patch(
+              sim.engine,
+              {...old, f: again},
+              {f: subject.original[f]},
+            );
+          });
+        }
+
+        test('自己存好 A 後，用舊畫面改成 $again 再改回原值：原值不會不見', () async {
+          await saveThenRestoreOnOldScreen();
+          sim.openEngine();
+          await sim.engine.flushQueue();
+          for (final c in await sim.conflicts()) {
+            expect(c.ours[f], subject.original[f]);
+            await sim.engine.resolveConflictKeepOurs(c);
+          }
+          expect(sim.row, containsPair(f, subject.original[f]));
+        });
+
+        test('自己存好 A 後，用舊畫面改成 $again 再改回原值，旅伴也改：先問', () async {
+          await saveThenRestoreOnOldScreen();
+          sim.partner({f: 'P'});
+          await sim.engine.flushQueue();
+          expect(sim.row, containsPair(f, 'P'));
+          final conflict = (await sim.conflicts()).single;
+          expect(conflict.ours[f], subject.original[f]);
+          expect(conflict.theirs[f], 'P');
+        });
+      }
+
       test('第一次的修改被拒絕，之後改回原值：不再送出，也不蓋掉旅伴', () async {
         await sim.look();
         await sim.whileOffline(() async {

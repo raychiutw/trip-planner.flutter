@@ -165,6 +165,7 @@ class OfflineSyncEngine {
         );
         await _queue.lockedSince(generation, (queue) async {
           if (method == 'DELETE') return _saved.deleted(queue, path);
+          _cache.saved(direct, result);
           await _saved.direct(queue, direct);
         });
         if (_store.generation == generation) {
@@ -260,10 +261,10 @@ class OfflineSyncEngine {
         body: outgoing.body,
         query: outgoing.query,
       );
-      final more = await _queue.lockedSince(
-        round.generation,
-        (q) => _saved.fromQueue(q, m, saved),
-      );
+      final more = await _queue.lockedSince(round.generation, (q) {
+        _cache.saved(m, saved);
+        return _saved.fromQueue(q, m, saved);
+      });
       if (more ?? false) round.refetched.remove(m.cacheKey);
       return Delivery.synced;
     } on ApiError catch (e) {
