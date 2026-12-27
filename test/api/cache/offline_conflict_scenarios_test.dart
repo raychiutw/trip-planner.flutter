@@ -1130,6 +1130,56 @@ void main() {
         expect((await onlyOne()).body, {'title': '晚餐', 'amount': 100});
       });
 
+      Future<void> shift(ConflictRecord c, {required bool withoutOrder}) =>
+          sim.store.replaceConflict(
+            c.id,
+            ConflictRecord.fromMap({
+              ...c.toMap(),
+              'createdAt': DateTime.now()
+                  .add(const Duration(hours: 16))
+                  .toIso8601String(),
+              if (withoutOrder) 'entered': const <String, int>{},
+              if (!withoutOrder && c.method == 'PATCH')
+                'entered': {
+                  for (final MapEntry(:key, :value) in c.entered!.entries)
+                    key: value + const Duration(hours: 16).inMicroseconds,
+                },
+            }),
+          );
+
+      for (final withoutOrder in [false, true]) {
+        test('新增後時區往西或時鐘往回調${withoutOrder ? '（舊紀錄）' : ''}：較晚的修改不會不見', () async {
+          await shift(
+            (await sim.conflicts()).single,
+            withoutOrder: withoutOrder,
+          );
+          expect((await onlyOne()).body, {'title': '晚餐', 'amount': 100});
+          await patch({'title': '宵夜'});
+          expect((await onlyOne()).body, {'title': '宵夜', 'amount': 100});
+        });
+      }
+
+      test('修改紀錄之後時鐘往回調，再重新新增：內容是最後一次輸入', () async {
+        await sim.store.removeConflict((await sim.conflicts()).single.id);
+        await sim.engine.flushQueue();
+        await shift((await sim.conflicts()).single, withoutOrder: false);
+        await put({'title': '宵夜', 'amount': 200});
+        expect((await onlyOne()).body, {'title': '宵夜', 'amount': 200});
+      });
+
+      test('舊的新增沒有輸入順序、清單已有修改紀錄：分不出先後就兩筆都留', () async {
+        await sim.store.removeConflict((await sim.conflicts()).single.id);
+        await sim.engine.flushQueue();
+        await put({'title': '宵夜', 'amount': 200});
+        final queued = (await sim.store.readQueue()).single;
+        await sim.store.replaceMutation(queued.copyWith(entered: const {}));
+        await sim.engine.flushQueue();
+        expect((await sim.conflicts()).map((c) => c.method).toSet(), {
+          'PATCH',
+          'PUT',
+        });
+      });
+
       test('按「修正」重存又被拒絕：只列一筆，內容是最後一次輸入', () async {
         await sim.engine.flushQueue();
         final adding = (await sim.conflicts()).firstWhere(

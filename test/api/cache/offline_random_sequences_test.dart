@@ -669,6 +669,7 @@ class _Player {
         _replaced(f) ||
         last.restores &&
             !(last.afterMine && _knownMine.contains(f)) &&
+            (_byPartner.contains(f) || !_unconfirmed.contains(f)) &&
             (last.saves == (_saves[f] ?? 0) ||
                 _unconfirmed.contains(f) && _byPartner.contains(f));
   }

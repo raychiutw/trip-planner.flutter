@@ -304,9 +304,23 @@ class OfflineSyncEngine {
       case FlushErrorAction.rebase:
         return rebased ? Delivery.retryLater : _rebase(m, round);
       case FlushErrorAction.drop:
+        Object? cloud;
+        if (await _queue.lockedSince(
+              round.generation,
+              (q) => _unsaved.isRestoredLater(q, m),
+            ) ??
+            false) {
+          try {
+            cloud = await _latest(m, round);
+          } on OfflineSendFailure catch (e) {
+            return e.isOffline ? Delivery.stopped : Delivery.retryLater;
+          } on ApiError {
+            cloud = null;
+          }
+        }
         final outcome = await _queue.lockedSince(
           round.generation,
-          (q) => _unsaved.rejected(q, m, e),
+          (q) => _unsaved.rejected(q, m, e, cloud: cloud),
         );
         return outcome ?? Delivery.stopped;
     }
@@ -317,16 +331,20 @@ class OfflineSyncEngine {
   Future<void> rowDeleted(String path, {required int generation}) =>
       _queue.lockedSince(generation, (queue) => _saved.deleted(queue, path));
 
+  Future<Object?> _latest(QueuedMutation m, _Round round) {
+    final tripId = _tripIdRe.firstMatch(m.path)!.group(1)!;
+    return round.refetched.putIfAbsent(m.cacheKey, () {
+      final refetch = _registry[m.type]!.rebase!.refetch(tripId);
+      return _send('GET', refetch.path, query: refetch.query);
+    });
+  }
+
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
   Future<Delivery> _rebase(QueuedMutation m, _Round round) async {
     final rebase = _registry[m.type]!.rebase!;
-    final tripId = _tripIdRe.firstMatch(m.path)!.group(1)!;
     final Object? fresh;
     try {
-      fresh = await round.refetched.putIfAbsent(m.cacheKey, () {
-        final refetch = rebase.refetch(tripId);
-        return _send('GET', refetch.path, query: refetch.query);
-      });
+      fresh = await _latest(m, round);
     } on OfflineSendFailure catch (e) {
       return e.isOffline ? Delivery.stopped : Delivery.retryLater;
     } on ApiError catch (e) {
@@ -389,7 +407,9 @@ class OfflineSyncEngine {
         await queue.append(
           chosen.copyWith(
             id: queue.newStamp().id,
-            entered: chosen.method == 'PATCH' ? null : const {},
+            entered: chosen.method == 'PATCH'
+                ? null
+                : chosen.entered ?? const {},
           ),
         );
         queued = true;

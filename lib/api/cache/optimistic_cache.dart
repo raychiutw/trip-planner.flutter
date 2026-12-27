@@ -5,7 +5,7 @@ import 'cache_store.dart';
 import 'conflict_merge.dart';
 import 'offline_op.dart';
 import 'offline_queue.dart';
-import 'rebase_merge.dart' show dirtyFields, sameValue;
+import 'rebase_merge.dart' show dirtyFields, sameValue, snakeToCamel;
 
 typedef _GivenUp = ({int? version, FieldEdit edit});
 typedef _SavedValue = ({int version, Object? value});
@@ -120,7 +120,14 @@ class OptimisticCache {
           ? op.args
           : {...op.args, 'tempId': stamp.tempId},
       createdAt: stamp.at.toIso8601String(),
-      entered: rebase == null ? const {} : null,
+      entered: switch (body) {
+        _ when rebase != null => null,
+        final Map<dynamic, dynamic> body when method == 'PUT' => await _stamped(
+          queue,
+          body.keys.cast<String>().map(snakeToCamel),
+        ),
+        _ => const {},
+      },
     );
     if (pick == null) return sent;
     final latest = pick(cached?.data, op.args);
@@ -190,6 +197,14 @@ class OptimisticCache {
     return carried.isEmpty
         ? mutation.copyWith(body: sent.body, args: sent.args)
         : mutation;
+  }
+
+  Future<Map<String, int>> _stamped(
+    LockedQueue queue,
+    Iterable<String> fields,
+  ) async {
+    final typedAt = await queue.newInputTime();
+    return {for (final f in fields) f: typedAt};
   }
 
   void _forgetCleared() {

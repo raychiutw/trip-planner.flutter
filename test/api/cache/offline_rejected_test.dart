@@ -50,8 +50,8 @@ void main() {
           await sim.edit({f: original});
         });
         var sent = 0;
-        sim.beforeRequest = (_) {
-          sent++;
+        sim.beforeRequest = (method) {
+          if (method == 'PATCH') sent++;
           throw failure(403, 'PERM_DENIED');
         };
 
