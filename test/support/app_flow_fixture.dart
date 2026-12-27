@@ -313,6 +313,9 @@ class AppFlowFixture {
       () => apiClient.queueFlushRequests,
     ).thenAnswer((_) => const Stream<void>.empty());
     when(
+      () => apiClient.notAdopted,
+    ).thenAnswer((_) => const Stream<NotAdopted>.empty());
+    when(
       () => apiClient.get(
         '/account/access-tokens',
         policy: CacheReadPolicy.noStore,

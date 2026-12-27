@@ -1,9 +1,12 @@
 /// 衝突待處理裡分帳那幾筆的呈現：類型標籤、名稱、依幣別格式化的金額與分攤、被拒絕的原因。
 library;
 
+import 'package:flutter/foundation.dart' show mapEquals;
+
 import '../../api/api_error.dart'
     show dataNotFound, permissionDenied, staleEntry;
 import '../../api/cache/cache_store.dart';
+import '../../api/cache/rebase_merge.dart' show sameValue;
 import '../../models/expense_draft.dart';
 import '../../models/expense_ledger.dart';
 import '../../models/split_core.dart';
@@ -72,7 +75,8 @@ const _fieldLabels = {
   'splits': '分攤',
 };
 
-String _labelOf(String field) => _fieldLabels[field] ?? field;
+/// 分帳欄位的名稱。
+String ledgerFieldLabel(String field) => _fieldLabels[field] ?? field;
 
 bool _isGrouped(LedgerConflictEntity entity, String field) =>
     entity.collection.fieldGroups.any((group) => group.contains(field));
@@ -102,7 +106,7 @@ List<LedgerFieldGroup> describeLedgerFields(
         (
           fields: together,
           name: together.length == 1
-              ? _labelOf(together.first)
+              ? ledgerFieldLabel(together.first)
               : entity == LedgerConflictEntity.repayment
               ? '金額與付錢、收錢的人'
               : '金額與分攤',
@@ -113,7 +117,7 @@ List<LedgerFieldGroup> describeLedgerFields(
       if (!_isGrouped(entity, f))
         (
           fields: [f],
-          name: _labelOf(f),
+          name: ledgerFieldLabel(f),
           mine: [text.value(f, mine[f])],
           theirs: [text.value(f, theirs[f])],
         ),
@@ -156,6 +160,23 @@ class _LedgerText {
       ? ''
       : '${member(f['fromId'])} → ${member(f['toId'])}';
 
+  /// 每個分攤的人，以及他的份數、比例或金額。
+  String shares(Map<String, dynamic> f) {
+    final splits = f['splits'];
+    if (splits is! List) return '';
+    String share(Object? value) => switch (f['splitMethod']) {
+      _ when value is! num => '',
+      'exact' => ' ${money({...f, 'amount': value})}',
+      'percent' => ' ${percentText(value.toInt())}%',
+      'shares' => ' $value 份',
+      _ => '',
+    };
+    return [
+      for (final s in splits.whereType<Map<dynamic, dynamic>>())
+        '${member(s['memberId'])}${share(s['value'])}',
+    ].join('、');
+  }
+
   List<String> moneyLines(Map<String, dynamic> f) => [
     for (final line in [
       money(f),
@@ -181,6 +202,14 @@ class _LedgerText {
 String? ledgerConflictTripId(ConflictRecord c) {
   final id = _path.firstMatch(c.path)?.group(1);
   return id == null ? null : Uri.decodeComponent(id);
+}
+
+/// 較早輸入的 [fields] 沒有採用時的說明；不是分帳的紀錄時是 null。
+String? notAdoptedMessage(ConflictRecord c, List<String> fields) {
+  final view = describeLedgerConflict(c, null, const []);
+  if (view == null) return null;
+  final labels = fields.map(ledgerFieldLabel).join('、');
+  return '「${view.title}」較早改的$labels沒有採用，以你最後存的內容為準。';
 }
 
 /// 分帳路徑（`/trips/:id/(expenses|expense-members|repayments)/:id`）的衝突才有值。
@@ -266,7 +295,25 @@ LedgerConflictView? describeLedgerConflict(
           if (theirs.containsKey(f) && '${theirs[f]}' != '${base[f]}') f,
       ];
       final lines = entity != LedgerConflictEntity.member
-          ? text.moneyLines(theirs)
+          ? [
+              if (base.isEmpty)
+                ...text.moneyLines(theirs)
+              else if (changed.contains('amount') ||
+                  changed.contains('currency'))
+                '${text.money(base)} → ${text.money(theirs)}',
+              if (entity == LedgerConflictEntity.expense &&
+                  _isSplitDifferent(base, theirs))
+                '分攤：${text.split(theirs)}，${text.shares(theirs)}',
+              if (base.isNotEmpty)
+                for (final f in changed)
+                  if (!const {
+                    'amount',
+                    'currency',
+                    'splitMethod',
+                    'splits',
+                  }.contains(f))
+                    '${_fieldLabels[f]}：${text.value(f, theirs[f])}',
+            ]
           : [
               for (final f in changed)
                 '${_fieldLabels[f]}：${text.value(f, theirs[f])}',
@@ -298,16 +345,36 @@ LedgerConflictView? describeLedgerConflict(
             theirs: theirs,
             ledger: ledger,
             currencies: currencies,
-          ))
+          )) ...[
             ConflictGroup(
               group.fields.length > 1 ? '${group.name}（一起選）' : group.name,
               group.mine,
               group.theirs,
             ),
+            if (entity == LedgerConflictEntity.expense &&
+                _isGrouped(entity, group.fields.first) &&
+                _isSplitDifferent(mine, theirs))
+              ConflictGroup('每人', [text.shares(mine)], [text.shares(theirs)]),
+          ],
         ],
-        autoMerged: autoMergedMessage(c.autoMergedFields.map(_labelOf)),
+        autoMerged: autoMergedMessage(c.autoMergedFields.map(ledgerFieldLabel)),
       );
   }
+}
+
+bool _isSplitDifferent(Map<String, dynamic> a, Map<String, dynamic> b) {
+  Map<Object?, Object?>? sharesOf(Object? splits) => splits is List
+      ? {
+          for (final s in splits.whereType<Map<dynamic, dynamic>>())
+            s['memberId']: s['value'],
+        }
+      : null;
+  final mine = sharesOf(a['splits']);
+  final theirs = sharesOf(b['splits']);
+  return mine != null &&
+      theirs != null &&
+      !(sameValue(a['splitMethod'], b['splitMethod']) &&
+          mapEquals(mine, theirs));
 }
 
 String _rejectionMessage(ConflictRecord c, Map<String, dynamic> fields) {

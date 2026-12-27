@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../../helpers/semantics_flags.dart';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -385,6 +386,8 @@ void main() {
       expect(inCard('s1', '一蘭 · 金額與分攤（一起選）'), findsOneWidget);
       expect(inCard('s1', '你的：¥2,000，2 人均分'), findsOneWidget);
       expect(inCard('s1', '小美的：¥1,000，1 人指定金額'), findsOneWidget);
+      expect(inCard('s1', '每人：阿明、小美'), findsOneWidget);
+      expect(inCard('s1', '每人：小美 ¥1,000'), findsOneWidget);
       expect(inCard('s1', '名稱只有你改到，會自動合併。'), findsOneWidget);
       expect(inCard('s1', '放棄這次修改'), findsOneWidget);
       expect(inCard('s1', '保留雲端版本，你的變更都不送出'), findsOneWidget);

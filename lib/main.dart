@@ -12,6 +12,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'api/api_client.dart';
 import 'api/cache/cache_migration.dart';
 import 'api/cache/drift_cache_store.dart';
 import 'api/dpop/proof_key_store.dart';
@@ -32,6 +33,7 @@ import 'app/router.dart';
 import 'app/shared_preferences_settings_store.dart';
 import 'features/account/account_sheet.dart';
 import 'features/account/settings/theme_mode_controller.dart';
+import 'features/expense/expense_conflict_view.dart' show notAdoptedMessage;
 import 'features/offline/offline_sync.dart';
 import 'theme/app_theme.dart';
 import 'theme/tokens.dart';
@@ -154,6 +156,10 @@ class TriplineApp extends ConsumerStatefulWidget {
 class _TriplineAppState extends ConsumerState<TriplineApp> {
   late final AppLifecycleListener _lifecycle;
   late final StreamSubscription<bool> _connectivity;
+  late final ProviderSubscription<ApiClient> _apiClient;
+  late final ProviderSubscription<String?> _userId;
+  StreamSubscription<NotAdopted>? _notAdopted;
+  final List<VoidCallback> _dismissNotAdopted = [];
 
   @override
   void initState() {
@@ -166,9 +172,35 @@ class _TriplineAppState extends ConsumerState<TriplineApp> {
               .handleNetworkAvailability(isOnline),
           onError: (_) {},
         );
+    _apiClient = ref.listenManual(apiClientProvider, (_, client) {
+      unawaited(_notAdopted?.cancel());
+      _notAdopted = client.notAdopted.listen(_explainNotAdopted);
+    }, fireImmediately: true);
+    _userId = ref.listenManual(
+      authStateProvider.select((auth) => auth.value?.id),
+      (_, _) {
+        for (final dismiss in _dismissNotAdopted) {
+          dismiss();
+        }
+        _dismissNotAdopted.clear();
+      },
+    );
     _lifecycle = AppLifecycleListener(onResume: _syncOffline);
     // 冷啟動時也排空上次離線殘留的佇列。
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncOffline());
+  }
+
+  void _explainNotAdopted(NotAdopted dropped) {
+    final context = ref
+        .read(appRouterProvider)
+        .routerDelegate
+        .navigatorKey
+        .currentContext;
+    final message = notAdoptedMessage(dropped.conflict, dropped.fields);
+    if (context == null || message == null) return;
+    _dismissNotAdopted.add(
+      showAppNotice(context, message, visibleFor: const Duration(seconds: 8)),
+    );
   }
 
   void _syncOffline() =>
@@ -177,6 +209,9 @@ class _TriplineAppState extends ConsumerState<TriplineApp> {
   @override
   void dispose() {
     unawaited(_connectivity.cancel());
+    unawaited(_notAdopted?.cancel());
+    _apiClient.close();
+    _userId.close();
     _lifecycle.dispose();
     super.dispose();
   }

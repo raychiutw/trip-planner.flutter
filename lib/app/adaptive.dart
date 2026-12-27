@@ -1293,24 +1293,32 @@ class _SearchClearIcon extends Icon {
   );
 }
 
-/// 顯示頂部滑入橫幅（安全區內、約 2.5 秒後消失）。
-void showAppNotice(BuildContext context, String message) {
+/// 顯示頂部滑入橫幅（安全區內、[visibleFor] 後消失）；回傳立即收掉它的函式。
+VoidCallback showAppNotice(
+  BuildContext context,
+  String message, {
+  Duration visibleFor = const Duration(milliseconds: 2500),
+}) {
   final overlay =
       Overlay.maybeOf(context, rootOverlay: true) ??
       Navigator.of(context, rootNavigator: true).overlay!;
   late OverlayEntry entry;
   var removed = false;
+  void dismiss() {
+    if (removed) return;
+    removed = true;
+    entry.remove();
+  }
+
   entry = OverlayEntry(
     builder: (_) => _TopNoticeBanner(
       message: message,
-      onDismissed: () {
-        if (removed) return;
-        removed = true;
-        entry.remove();
-      },
+      visibleFor: visibleFor,
+      onDismissed: dismiss,
     ),
   );
   overlay.insert(entry);
+  return dismiss;
 }
 
 /// 把 [text] 放進剪貼簿，完成後以 [showAppNotice] 顯示 [notice]。
@@ -1323,11 +1331,16 @@ Future<void> copyWithNotice(
   if (context.mounted) showAppNotice(context, notice);
 }
 
-/// 頂部通知橫幅:下一幀滑入、停留約 2.5 秒後滑出,結束時呼叫 [onDismissed]。
+/// 頂部通知橫幅:下一幀滑入、停留 [visibleFor] 後滑出,結束時呼叫 [onDismissed]。
 class _TopNoticeBanner extends StatefulWidget {
-  const _TopNoticeBanner({required this.message, required this.onDismissed});
+  const _TopNoticeBanner({
+    required this.message,
+    required this.visibleFor,
+    required this.onDismissed,
+  });
 
   final String message;
+  final Duration visibleFor;
   final VoidCallback onDismissed;
 
   @override
@@ -1344,7 +1357,7 @@ class _TopNoticeBannerState extends State<_TopNoticeBanner> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _visible = true);
     });
-    _timer = Timer(const Duration(milliseconds: 2500), () {
+    _timer = Timer(widget.visibleFor, () {
       if (mounted) setState(() => _visible = false);
     });
   }

@@ -13,6 +13,7 @@ import 'cache/cache_store.dart';
 import 'cache/expense_offline_ops.dart';
 import 'cache/offline_op.dart';
 import 'cache/offline_sync_engine.dart';
+import 'cache/saved_edits.dart' show NotAdopted;
 import 'cache/trip_offline_ops.dart';
 import 'dpop/dpop_clock.dart';
 import 'dpop/dpop_proof.dart';
@@ -20,6 +21,7 @@ import 'dpop/proof_key.dart';
 import 'retry_policy.dart' as retry;
 
 export 'cache/offline_sync_engine.dart' show FlushResult;
+export 'cache/saved_edits.dart' show NotAdopted;
 
 /// 本 build 連線的 API origin。預設新 api 的正式站，可用
 /// --dart-define=TRIPLINE_API_ORIGIN 覆寫（本機開發指向本機後端、回切舊入口）。
@@ -153,6 +155,10 @@ class ApiClient {
   /// 新寫入排在 idle queue 後時通知同步層；由同步層統一處理結果、錯誤與 provider refresh。
   Stream<void> get queueFlushRequests =>
       _offline?.queueFlushRequests ?? const Stream<void>.empty();
+
+  /// 較早的輸入因後來的存檔而沒有採用時發出。
+  Stream<NotAdopted> get notAdopted =>
+      _offline?.notAdopted ?? const Stream<NotAdopted>.empty();
 
   Future<dynamic> sendMutation(
     String method,
