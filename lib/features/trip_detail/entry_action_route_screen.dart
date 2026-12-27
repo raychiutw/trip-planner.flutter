@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/app_form_page.dart';
 import '../../app/app_loading_skeleton.dart';
@@ -114,8 +115,12 @@ class _EntryActionRouteScreenState
     final slot => slot.range,
   };
 
+  int get _entryId => widget.entryId < 0
+      ? ref.read(tripRepositoryProvider).currentId(widget.entryId)
+      : widget.entryId;
+
   bool _isSource(TripDay day) =>
-      day.timeline.any((entry) => entry.id == widget.entryId);
+      day.timeline.any((entry) => entry.id == _entryId);
 
   bool _selectable(TripDay day) =>
       _action == EntryRouteAction.copy || !_isSource(day);
@@ -130,7 +135,7 @@ class _EntryActionRouteScreenState
   TimelineEntry? _entry(List<TripDay> days) {
     for (final day in days) {
       for (final entry in day.timeline) {
-        if (entry.id == widget.entryId) return entry;
+        if (entry.id == _entryId) return entry;
       }
     }
     return null;

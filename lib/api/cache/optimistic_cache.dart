@@ -47,13 +47,13 @@ class OptimisticCache {
     return _added[id]?.id ?? id;
   }
 
-  /// [path] 裡已存好的臨時編號換成伺服器給的編號。
+  /// [path] 裡已存好的臨時編號換成伺服器給的編號；地點的編號另外配發，不在這裡換。
   String currentPath(String path) => path.replaceAllMapped(
     _tempIdInPath,
     (m) => '${currentId(int.parse(m[0]!))}',
   );
 
-  static final _tempIdInPath = RegExp(r'(?<=/)-\d+(?=/|$)');
+  static final _tempIdInPath = RegExp(r'(?<=/)(?<!/pois/)-\d+(?=/|$)');
 
   /// 畫面還拿著臨時編號而那筆已經存好時，[write] 換成伺服器的編號與畫面內容所在的版本。
   Write current(Write write) {

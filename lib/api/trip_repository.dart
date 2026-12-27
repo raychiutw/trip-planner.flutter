@@ -630,7 +630,7 @@ class TripRepository {
         'updates': [
           for (final u in updates)
             {
-              'id': u.id,
+              'id': u.id < 0 ? currentId(u.id) : u.id,
               'sort_order': u.sortOrder,
               'day_id': ?u.dayId,
               if (time != null && time.entryId == u.id) ...{

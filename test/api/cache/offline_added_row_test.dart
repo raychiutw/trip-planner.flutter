@@ -109,6 +109,20 @@ void main() {
       expect(trip.server.row, isNull);
     });
 
+    test('地點的臨時編號不會換成停留點的編號', () async {
+      await trip.client.flushQueue();
+
+      expect(trip.repo.currentId(added.id), 5);
+      final sent = trip.client.patch(
+        '/trips/t/entries/${added.id}/pois/${added.id}',
+        body: {'note': '備註'},
+      );
+      await expectLater(
+        sent,
+        throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)),
+      );
+    });
+
     test('登出再登入後，不沿用上一次的編號對照', () async {
       await trip.client.flushQueue();
       expect(trip.repo.currentId(added.id), 5);

@@ -65,6 +65,13 @@ class InlineEditController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 離線新增的停留點存好、編號從 [from] 換成 [to]：編輯目標跟著換，輸入不動。
+  void follow(int from, int to) {
+    if (_target case (entryId: final id, :final field) when id == from) {
+      _target = (entryId: to, field: field);
+    }
+  }
+
   /// 儲存並關閉。回 false 代表還有存不了的內容，編輯器維持開著。
   Future<bool> close() async {
     if (_target == null) return true;
@@ -206,14 +213,14 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
               .where(
                 (key) =>
                     key.tripId == tripId &&
-                    key.entryId == entry.id &&
+                    _currentId(key.entryId) == entry.id &&
                     key.field == field,
               )
               .firstOrNull;
     if (key == null) return;
     final unsaved = kept[key]!;
     _error = unsaved.error;
-    if (key == _unsavedKey) {
+    if (key.poiId == poiId || _isOfflineAdd(key)) {
       final current = _draft;
       _draft = unsavedEdits.update(key, unsaved.draft);
       _adopt(current.cloud, current.version);
@@ -243,6 +250,12 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     super.didUpdateWidget(oldWidget);
     _closeIfNothingToShow();
   }
+
+  int _currentId(int id) => id < 0 ? repository.currentId(id) : id;
+
+  /// [key] 是離線新增時的編號，停留點與地點共用；存好後兩個編號都會換，仍是同一個地點。
+  bool _isOfflineAdd(UnsavedInlineEditKey key) =>
+      key.entryId < 0 && key.poiId == key.entryId && key.entryId != entry.id;
 
   UnsavedInlineEditKey get _unsavedKey =>
       (tripId: tripId, entryId: entry.id, field: field, poiId: poiId);
@@ -850,13 +863,13 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
     super.didUpdateWidget(oldWidget);
     final before = oldWidget.poi;
     if (identical(before, widget.poi)) return;
-    if (before.poiId != poiId) {
-      final key = (
-        tripId: tripId,
-        entryId: entry.id,
-        field: field,
-        poiId: before.poiId,
-      );
+    final key = (
+      tripId: tripId,
+      entryId: oldWidget.entry.id,
+      field: field,
+      poiId: before.poiId,
+    );
+    if (before.poiId != poiId && !_isOfflineAdd(key)) {
       _moveFrom(before.poiId, before.name, unsavedEdits.update(key, _draft));
     }
     adoptCloud();
