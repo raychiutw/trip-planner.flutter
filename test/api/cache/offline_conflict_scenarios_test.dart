@@ -1082,6 +1082,74 @@ void main() {
       expect(conflict.body, {'title': '晚餐', 'amount': 100});
     });
 
+    group('新增被拒絕，之後看著還沒更新的畫面又改', () {
+      const path = '/trips/t/expenses/e2';
+      Future<void> put(Row body) {
+        final op = LedgerOp.put(LedgerCollection.expenses, 'e2', body);
+        return sim.whileOffline(
+          () => sim.engine.sendMutation(
+            'PUT',
+            path,
+            body: op.body,
+            optimistic: ExpenseOfflineOps.forOp('t', op),
+          ),
+        );
+      }
+
+      Future<void> patch(Row body) {
+        final op = LedgerOp.patch(LedgerCollection.expenses, 'e2', 1, body);
+        return sim.whileOffline(
+          () => sim.engine.sendMutation(
+            'PATCH',
+            path,
+            body: {...op.body, 'expectedVersion': 1},
+            optimistic: ExpenseOfflineOps.forOp('t', op),
+          ),
+        );
+      }
+
+      Future<ConflictRecord> onlyOne() async {
+        await sim.engine.flushQueue();
+        final left = (await sim.conflicts()).single;
+        expect(left.method, 'PUT');
+        expect(left.errorCode, 'DATA_VALIDATION');
+        return left;
+      }
+
+      setUp(() async {
+        sim.beforeRequest = (method) {
+          if (method == 'PUT') throw failure(400, 'DATA_VALIDATION');
+          if (method == 'PATCH') throw failure(404, 'DATA_NOT_FOUND');
+        };
+        await put({'title': '午餐', 'amount': 100});
+        await sim.engine.flushQueue();
+        await patch({'title': '晚餐'});
+      });
+
+      test('修改找不到那筆：併進新增，只列一筆', () async {
+        expect((await onlyOne()).body, {'title': '晚餐', 'amount': 100});
+      });
+
+      test('按「修正」重存又被拒絕：只列一筆，內容是最後一次輸入', () async {
+        await sim.engine.flushQueue();
+        final adding = (await sim.conflicts()).firstWhere(
+          (c) => c.method == 'PUT',
+        );
+        await put({'title': '宵夜', 'amount': 200});
+        await sim.engine.resolveConflictFixed(adding);
+        expect((await onlyOne()).body, {'title': '宵夜', 'amount': 200});
+      });
+
+      test('清單已有找不到的修改紀錄，新增才被拒絕：只列一筆，內容是最後一次輸入', () async {
+        final adding = (await sim.conflicts()).single;
+        await sim.store.removeConflict(adding.id);
+        await sim.engine.flushQueue();
+        expect((await sim.conflicts()).single.method, 'PATCH');
+        await put({'title': '宵夜', 'amount': 200});
+        expect((await onlyOne()).body, {'title': '宵夜', 'amount': 200});
+      });
+    });
+
     test('離線新增後又刪除，新增被拒絕：不留下任何東西', () async {
       const put = LedgerOp.put(LedgerCollection.expenses, 'e2', {
         'title': '午餐',

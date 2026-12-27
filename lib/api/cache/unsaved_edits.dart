@@ -227,6 +227,14 @@ class UnsavedEdits {
       }
       kept = left.toMutation(m, rebase);
     }
+    final edits = m.method == 'PUT' && keep
+        ? await _rejectedAt(queue, m.path, 'PATCH')
+        : const <ConflictRecord>[];
+    kept = _withTypedLater(kept, edits.map((c) => c.toMutation()));
+    if (keep && await _joinRejectedAdd(queue, kept)) {
+      await queue.drop(dropped);
+      return Delivery.conflict;
+    }
     if (keep) {
       await queue.saveConflict(
         ConflictRecord.of(
@@ -236,6 +244,7 @@ class UnsavedEdits {
           errorCode: e.code,
           reason: reason is String ? reason : null,
         ),
+        replacing: edits,
       );
     }
     await queue.drop(dropped);
@@ -301,6 +310,11 @@ class UnsavedEdits {
       await queue.removeConflicts(row.conflicts);
     } else {
       final kept = row.combined.toMutation(m, rebase);
+      if (await _joinRejectedAdd(queue, kept)) {
+        await queue.removeConflicts(row.conflicts);
+        await queue.drop(row.edits);
+        return Delivery.conflict;
+      }
       await queue.saveConflict(
         ConflictRecord.of(
           kept,
@@ -313,6 +327,57 @@ class UnsavedEdits {
     }
     await queue.drop(row.edits);
     return Delivery.conflict;
+  }
+
+  Future<List<ConflictRecord>> _rejectedAt(
+    LockedQueue queue,
+    String path,
+    String method,
+  ) async => [
+    for (final c in await queue.conflictsAt(path))
+      if (c.kind == ConflictKind.rejected && c.method == method) c,
+  ];
+
+  /// 新增被拒絕的紀錄還在時，之後的修改 [edit] 併進去，同一筆只列一次；沒有那種紀錄時
+  /// 回傳 false。
+  Future<bool> _joinRejectedAdd(LockedQueue queue, QueuedMutation edit) async {
+    if (edit.method != 'PATCH') return false;
+    final add = (await _rejectedAt(queue, edit.path, 'PUT')).lastOrNull;
+    if (add == null) return false;
+    await queue.saveConflict(
+      ConflictRecord.of(
+        _withTypedLater(add.toMutation(), [edit]),
+        ours: add.ours,
+        kind: add.kind,
+        errorCode: add.errorCode,
+        reason: add.reason,
+      ),
+      replacing: [add],
+    );
+    return true;
+  }
+
+  /// 新增 [add] 加上 [edits] 裡比它晚輸入的欄位。
+  QueuedMutation _withTypedLater(
+    QueuedMutation add,
+    Iterable<QueuedMutation> edits,
+  ) {
+    final addedAt = DateTime.tryParse(add.createdAt)?.microsecondsSinceEpoch;
+    final later = [
+      for (final m in edits)
+        if (_registry[m.type]?.rebase case final rebase?)
+          switch (FieldEdit.of(m, rebase)) {
+            final edit =>
+              edit
+                  .only(
+                    edit.ours.keys.where(
+                      (f) => edit.entered[f]! > (addedAt ?? 0),
+                    ),
+                  )
+                  .toMutation(m, rebase),
+          },
+    ];
+    return later.isEmpty ? add : _withLaterFields(add, later);
   }
 
   Future<List<QueuedMutation>> _editsFrom(
