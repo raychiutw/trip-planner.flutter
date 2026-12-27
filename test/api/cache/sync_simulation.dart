@@ -167,6 +167,7 @@ class EntrySubject extends Subject {
   @override
   Row get original => {
     'id': 5,
+    'sortOrder': 0,
     'title': '首里城',
     'description': 'description0',
     'startTime': 'startTime0',
@@ -177,6 +178,7 @@ class EntrySubject extends Subject {
   @override
   Object snapshot(Row? row) => [
     {
+      'id': 1,
       'dayNum': 1,
       'timeline': [?row],
     },
