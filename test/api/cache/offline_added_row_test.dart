@@ -1,12 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_client.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
+import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/models/entry.dart';
 import 'package:tripline/models/note_section.dart';
 import 'package:tripline/models/notes.dart';
 
 import 'sync_simulation.dart';
 import 'trip_server.dart';
+
+class _MockApiClient extends Mock implements ApiClient {}
 
 void main() {
   late TripServer trip;
@@ -121,6 +126,35 @@ void main() {
         sent,
         throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)),
       );
+    });
+
+    test('同步完後從還沒更新的畫面排序：送出伺服器的編號', () async {
+      final client = _MockApiClient();
+      when(() => client.currentId(-8)).thenReturn(5);
+      when(
+        () => client.patch(any(), body: any(named: 'body')),
+      ).thenAnswer((_) async => null);
+      await TripRepository(client: client).reorderEntries(
+        tripId: 't',
+        updates: [(id: -8, sortOrder: 0, dayId: null)],
+        time: (entryId: -8, start: '09:00', end: '10:00'),
+      );
+
+      verify(
+        () => client.patch(
+          '/trips/t/entries/batch',
+          body: {
+            'updates': [
+              {
+                'id': 5,
+                'sort_order': 0,
+                'start_time': '09:00',
+                'end_time': '10:00',
+              },
+            ],
+          },
+        ),
+      ).called(1);
     });
 
     test('登出再登入後，不沿用上一次的編號對照', () async {

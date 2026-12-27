@@ -49,6 +49,7 @@ Widget _buildScreen(
   bool useRepositoryDays = false,
   List<TripDay> days = _days,
   List<TripSegment> segments = const [],
+  int entryId = 11,
 }) {
   if (!useRepositoryDays) {
     when(() => repo.watchDays('trip-1')).thenAnswer((_) => Stream.value(days));
@@ -68,7 +69,7 @@ Widget _buildScreen(
           fallbackLocation: '/trips/trip-1',
           child: EntryActionRouteScreen(
             tripId: 'trip-1',
-            entryId: 11,
+            entryId: entryId,
             action: action,
           ),
         ),
@@ -110,12 +111,19 @@ Future<void> _open(
   EntryRouteAction action, {
   List<TripDay> days = _days,
   List<TripSegment> segments = const [],
+  int entryId = 11,
 }) async {
   tester.view.physicalSize = const Size(390, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    _buildScreen(repo, action, days: days, segments: segments),
+    _buildScreen(
+      repo,
+      action,
+      days: days,
+      segments: segments,
+      entryId: entryId,
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -185,6 +193,15 @@ void main() {
   setUpAll(
     () => registerFallbackValue(<({int id, int sortOrder, int? dayId})>[]),
   );
+
+  testWidgets('拿著離線新增時的編號，同步完仍找得到那個停留點', (tester) async {
+    final repo = _MockTripRepository();
+    when(() => repo.currentId(-8)).thenReturn(11);
+    await _open(tester, repo, EntryRouteAction.move, entryId: -8);
+
+    expect(find.text('這個停留點已被刪除'), findsNothing);
+    expect(find.textContaining('首里城'), findsWidgets);
+  });
 
   testWidgets('複製初載失敗可原地重試並選擇目的 Day', (tester) async {
     final repo = _MockTripRepository();

@@ -220,7 +220,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     if (key == null) return;
     final unsaved = kept[key]!;
     _error = unsaved.error;
-    if (key.poiId == poiId || _isOfflineAdd(key)) {
+    if (key.poiId == poiId || _isOfflineAdd(key, unsaved.placeName)) {
       final current = _draft;
       _draft = unsavedEdits.update(key, unsaved.draft);
       _adopt(current.cloud, current.version);
@@ -253,9 +253,13 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
 
   int _currentId(int id) => id < 0 ? repository.currentId(id) : id;
 
-  /// [key] 是離線新增時的編號，停留點與地點共用；存好後兩個編號都會換，仍是同一個地點。
-  bool _isOfflineAdd(UnsavedInlineEditKey key) =>
-      key.entryId < 0 && key.poiId == key.entryId && key.entryId != entry.id;
+  /// [key] 是離線新增時的編號，停留點與地點共用；存好後兩個編號都會換。
+  /// 地點名稱仍是 [name] 才算同一個地點，否則交給使用者決定。
+  bool _isOfflineAdd(UnsavedInlineEditKey key, String? name) =>
+      key.entryId < 0 &&
+      key.poiId == key.entryId &&
+      key.entryId != entry.id &&
+      name?.trim() == entry.master?.name?.trim();
 
   UnsavedInlineEditKey get _unsavedKey =>
       (tripId: tripId, entryId: entry.id, field: field, poiId: poiId);
@@ -869,7 +873,7 @@ class _EntryNoteEditorState extends _InlineEditorState<EntryNoteEditor> {
       field: field,
       poiId: before.poiId,
     );
-    if (before.poiId != poiId && !_isOfflineAdd(key)) {
+    if (before.poiId != poiId && !_isOfflineAdd(key, before.name)) {
       _moveFrom(before.poiId, before.name, unsavedEdits.update(key, _draft));
     }
     adoptCloud();
