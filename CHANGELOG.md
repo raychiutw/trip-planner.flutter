@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.56.8] - 2026-12-27
+
+### 修正
+
+- 離線新增的停留點同步後馬上被刪除時，還沒存好的備註會說明原因並可複製（#806）。
+
 ## [0.56.6] - 2026-12-27
 
 ### 修正
