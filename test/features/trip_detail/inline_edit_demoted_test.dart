@@ -4,15 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tripline/api/api_error.dart';
+import 'package:tripline/api/providers.dart';
 import 'package:tripline/app/app_feedback.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/features/trip_detail/unsaved_inline_edits.dart';
+import 'package:tripline/models/user.dart';
 
 import 'inline_edit_harness.dart';
 
 const _message = '你沒有編輯這趟行程的權限，你的修改無法儲存。';
 final _discard = find.byKey(const ValueKey('inline-edit-discard'));
 final _copy = find.byKey(const ValueKey('inline-edit-copy'));
+
+class _Auth extends AuthNotifier {
+  @override
+  Future<UserInfo?> build() async => const UserInfo(id: 'u1', email: 'a@b.c');
+
+  void become(UserInfo? user) => state = AsyncData(user);
+}
 
 /// 編輯途中被改成只能檢視。
 class _Demotion {
@@ -30,6 +39,7 @@ class _Demotion {
   Future<void> start({
     Size size = const Size(390, 1400),
     bool inShell = false,
+    AuthNotifier Function()? auth,
   }) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -61,6 +71,7 @@ class _Demotion {
       currentRole: () => role,
       size: size,
       inShell: inShell,
+      auth: auth,
     );
   }
 
@@ -150,6 +161,40 @@ void main() {
     expect(s.copied, '我寫的');
     expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
   });
+
+  for (final (what, next) in [
+    ('登出', null),
+    ('換帳號', const UserInfo(id: 'u2', email: 'c@d.e')),
+  ]) {
+    for (final replaced in [false, true]) {
+      testWidgets('可以複製的提示${replaced ? '被別的錯誤取代' : '還在畫面上'}時$what：前一人的備註不再出現', (
+        tester,
+      ) async {
+        final s = _Demotion(tester);
+        await s.start(auth: _Auth.new);
+        await s.container.read(authStateProvider.future);
+        await s.writeNote();
+        await s.demote();
+        await s.go('/trips');
+        expect(find.text('複製'), findsOneWidget);
+        if (replaced) {
+          showAppError(tester.element(find.byType(Scaffold).first), '別的錯誤');
+          await tester.pumpAndSettle();
+        }
+        (s.container.read(authStateProvider.notifier) as _Auth).become(next);
+        await tester.pump();
+        if (!replaced) {
+          await tester.pump(const Duration(milliseconds: 20));
+          final copy = find.text('複製').hitTestable();
+          if (copy.evaluate().isNotEmpty) await tester.tap(copy);
+        }
+        await tester.pumpAndSettle();
+        if (replaced) await tapAndSettle(tester, find.text('關閉'));
+        expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
+        expect(s.copied, isNull);
+      });
+    }
+  }
 
   final back = find.byKey(const ValueKey('trip-timeline-back'));
   final leaves = <String, ({Size size, bool inShell, Finder Function() by})>{

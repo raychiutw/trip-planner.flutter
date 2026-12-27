@@ -289,9 +289,10 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   @override
   void dispose() {
     if (identical(controller._editor, this)) controller._editor = null;
-    if (!_settled && (isDirty || _saving != null)) {
-      unawaited(_saveAfterLeaving());
-    }
+    final leaving = !_settled && (isDirty || _saving != null)
+        ? _saveAfterLeaving()
+        : Future<void>.value();
+    unawaited(leaving.whenComplete(unsavedEdits.remindNext));
     super.dispose();
   }
 
@@ -346,6 +347,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
           onRetry: copyable == null || copyable.isEmpty
               ? null
               : () {
+                  if (!unsavedEdits.ownedBy(_owner)) return;
                   unsavedEdits.acknowledge(notice);
                   unawaited(copyWithNotice(context, copyable));
                 },

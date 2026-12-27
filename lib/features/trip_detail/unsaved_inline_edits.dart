@@ -57,8 +57,12 @@ class UnsavedInlineEdits
       (_, _) {
         _saved.clear();
         _settled.clear();
+        final shown = _notices.values.toList();
         _notices.clear();
         _isReturning = false;
+        for (final notice in shown) {
+          notice.dismiss();
+        }
         state = const {};
       },
     );

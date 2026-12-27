@@ -67,6 +67,16 @@ void main() {
     expect(_banner, findsNothing);
   });
 
+  testWidgets('回去處理後直接離開並自動存好：接著提醒另一筆', (tester) async {
+    await leaveTwoUnsaved(tester);
+    await tapAndSettle(tester, _return);
+    expect(timeEditor, findsOneWidget);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/trips');
+    await tester.pumpAndSettle();
+    expect(_timeNotice, findsNothing);
+    expect(_noteNotice, findsOneWidget);
+  });
+
   testWidgets('提示被別的錯誤取代：關閉那則錯誤後再提醒', (tester) async {
     await leaveTwoUnsaved(tester);
     showAppError(tester.element(find.byType(Scaffold).first), '別的錯誤');

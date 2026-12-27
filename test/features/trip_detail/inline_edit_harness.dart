@@ -118,6 +118,7 @@ Future<void> pumpTimeline(
   Future<List<TripDay>> Function(List<TripDay> Function() server)? read,
   Size size = const Size(390, 1400),
   bool inShell = false,
+  AuthNotifier Function()? auth,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -147,6 +148,7 @@ Future<void> pumpTimeline(
       retry: (retryCount, error) => null,
       overrides: [
         unstubbedApiClientOverride,
+        if (auth != null) authStateProvider.overrideWith(auth),
         tripRepositoryProvider.overrideWithValue(repo),
         for (final id in const ['t1', 't2']) ...[
           tripDetailProvider(
