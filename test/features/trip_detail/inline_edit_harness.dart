@@ -127,7 +127,8 @@ Future<void> pumpTimeline(
         routes: [
           GoRoute(
             path: ':id',
-            builder: (context, state) => const TripTimelineScreen(tripId: 't1'),
+            builder: (context, state) =>
+                TripTimelineScreen(tripId: state.pathParameters['id']!),
           ),
         ],
       ),
@@ -140,22 +141,25 @@ Future<void> pumpTimeline(
       overrides: [
         unstubbedApiClientOverride,
         tripRepositoryProvider.overrideWithValue(repo),
-        tripDetailProvider(
-          't1',
-        ).overrideWith((ref) => Stream.value(const Trip(id: 't1', name: '沖繩'))),
-        tripDaysProvider('t1').overrideWith(
-          (ref) => Stream.fromFuture(read?.call(server) ?? Future(server)),
-        ),
-        tripSegmentsProvider(
-          't1',
-        ).overrideWith((ref) => Stream.value(const <TripSegment>[])),
+        for (final id in const ['t1', 't2']) ...[
+          tripDetailProvider(
+            id,
+          ).overrideWith((ref) => Stream.value(Trip(id: id, name: '沖繩'))),
+          tripDaysProvider(id).overrideWith(
+            (ref) => Stream.fromFuture(read?.call(server) ?? Future(server)),
+          ),
+          tripSegmentsProvider(
+            id,
+          ).overrideWith((ref) => Stream.value(const <TripSegment>[])),
+        ],
         myTripsProvider.overrideWith(
           (ref) => Stream.value([
-            TripSummary(
-              tripId: 't1',
-              name: '沖繩',
-              role: currentRole?.call() ?? role,
-            ),
+            for (final id in const ['t1', 't2'])
+              TripSummary(
+                tripId: id,
+                name: '沖繩',
+                role: currentRole?.call() ?? role,
+              ),
           ]),
         ),
       ],

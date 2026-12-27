@@ -634,7 +634,9 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
           .keys
           .where((key) => key.tripId == widget.tripId)
           .firstOrNull;
-      if (key == null) return;
+      if (key == null) {
+        return ref.read(unsavedInlineEditsProvider.notifier).remindNext();
+      }
       if (!_entryKeys.containsKey(key.entryId)) {
         ref.read(unsavedInlineEditsProvider.notifier).remove(key);
         showAppError(context, '此停留點已被刪除，你的修改無法儲存');

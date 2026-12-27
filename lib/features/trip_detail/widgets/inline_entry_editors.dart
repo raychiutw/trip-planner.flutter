@@ -21,6 +21,7 @@ import '../../../models/entry.dart';
 import '../../../theme/tokens.dart';
 import '../../../ui/tp_button.dart';
 import '../../../ui/tp_compact_time_field.dart';
+import '../../trips/current_trip_provider.dart';
 import '../entry_mutations.dart';
 import '../inline_draft.dart';
 import '../unsaved_inline_edits.dart';
@@ -107,6 +108,9 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
   late final UnsavedInlineEdits unsavedEdits = ref.read(
     unsavedInlineEditsProvider.notifier,
   );
+  late final CurrentTripController _currentTrip = ref.read(
+    currentTripIdProvider.notifier,
+  );
   late BuildContext _rootContext;
   GoRouter? _router;
   String? _owner;
@@ -183,6 +187,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     super.initState();
     repository;
     mutations;
+    _currentTrip;
     _owner = unsavedEdits.owner;
     controller._editor = this;
     _closeIfNothingToShow();
@@ -322,21 +327,17 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     final name = _draft.isForOtherPlace
         ? _draft.writtenFor!.name ?? '原本的地點'
         : place ?? entry.title;
-    VoidCallback? dismiss;
-    if (context.mounted) {
-      dismiss = showAppError(
-        context,
-        '「$name」的$_what沒有存到$kept。$reason',
-        retryLabel: '回去處理',
-        onRetry: canReturn && router != null
-            ? () => router.go(
-                '/trips/${Uri.encodeComponent(key.tripId)}'
-                '?entry=${key.entryId}',
-              )
-            : null,
-      );
+    final message = '「$name」的$_what沒有存到$kept。$reason';
+    if (!canReturn) {
+      if (context.mounted) {
+        showAppError(
+          context,
+          message,
+          onClose: () => unsavedEdits.remindNext(replacing: true),
+        );
+      }
+      return;
     }
-    if (!canReturn) return;
     unsavedEdits.keep(
       key,
       UnsavedInlineEdit(
@@ -348,10 +349,30 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
           final Exception error => describe(error),
           _ => _keptMessage(reason),
         },
-        dismissNotice: dismiss,
       ),
       owner: _owner,
     );
+    unsavedEdits.notify(key, () {
+      if (!context.mounted) return () {};
+      return showAppError(
+        context,
+        message,
+        retryLabel: '回去處理',
+        onRetry: router == null
+            ? null
+            : () {
+                unsavedEdits.acknowledge(key);
+                unawaited(_currentTrip.select(key.tripId));
+                router.go(
+                  '/trips/${Uri.encodeComponent(key.tripId)}'
+                  '?entry=${key.entryId}',
+                );
+              },
+        onClose: () => unsavedEdits
+          ..acknowledge(key)
+          ..remindNext(replacing: true),
+      );
+    });
   }
 
   String? get _blocked => _draft.isForOtherPlace

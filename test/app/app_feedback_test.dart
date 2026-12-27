@@ -126,4 +126,36 @@ void main() {
       throwsAssertionError,
     );
   });
+
+  testWidgets('橫幅正要出現時換頁：換頁途中不超出畫面', (tester) async {
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              page = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    showAppError(page, '「首里城」的備註沒有存到。', onRetry: () {}, retryLabel: '回去處理');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    Navigator.of(page)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('下一頁')),
+          ),
+        )
+        .ignore();
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(tester.takeException(), isNull, reason: '第 $i 格');
+    }
+    expect(find.text('下一頁'), findsOneWidget);
+    expect(find.text('「首里城」的備註沒有存到。'), findsOneWidget);
+  });
 }
