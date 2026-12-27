@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/cache/cache_store.dart';
@@ -66,6 +68,97 @@ void main() {
       expect(sim.row, containsPair('currency', 'TWD'));
       expect(sim.row, containsPair('splitMethod', 'equal'));
       expect(sim.row, containsPair('splits', _equal));
+    });
+
+    test('衝突合併後，再看著同一版改另一欄：同一版改的幣別仍保留', () async {
+      sim.row = {...sim.row!, 'splitMethod': 'exact', 'splits': _split(60, 40)};
+      final first = await form();
+      await sim.whileOffline(
+        () => save(first, {'amount': 200, 'splits': _split(120, 80)}),
+      );
+      sim.partner({'splitMethod': 'equal', 'splits': _equal});
+      await sim.engine.flushQueue();
+      final second = await form();
+      await sim.whileOffline(() => save(second, {'currency': 'USD'}));
+      sim.partner({'amount': 150});
+      await sim.engine.flushQueue();
+      sim.openEngine();
+      await sim.whileOffline(() => save(second, {'amount': 300}));
+      await sim.engine.flushQueue();
+
+      await sim.engine.resolveConflictKeepOurs(await asked());
+      await sim.engine.flushQueue();
+      expect(sim.row, containsPair('amount', 300));
+      expect(sim.row, containsPair('currency', 'USD'));
+      expect(sim.row, containsPair('splitMethod', 'equal'));
+      expect(sim.row, containsPair('splits', _equal));
+    });
+
+    test('固定種子的隨機操作：衝突合併後看著同一版改的每一欄都保留', () async {
+      for (var seed = 1; seed <= 300; seed++) {
+        final random = Random(seed);
+        sim = SyncSimulation(const ExpenseSubject());
+        final isExact = random.nextBool();
+        final exact = {'splitMethod': 'exact', 'splits': _split(60, 40)};
+        final equal = {'splitMethod': 'equal', 'splits': _equal};
+        sim.row = {...sim.row!, ...isExact ? equal : exact};
+        final first = await form();
+        await sim.whileOffline(
+          () => save(
+            first,
+            isExact
+                ? random.nextBool()
+                      ? {'amount': 200}
+                      : {'currency': 'EUR'}
+                : {
+                    'amount': 200,
+                    'splits': _split(120, 80),
+                    if (random.nextBool()) 'currency': 'EUR',
+                  },
+          ),
+        );
+        sim.partner(isExact ? exact : equal);
+        await sim.engine.flushQueue();
+        final second = await form();
+        final typed = <String, Object?>{};
+        final log = <String>['v2 $second'];
+        for (var i = 0; i < 4; i++) {
+          final Row next = switch (random.nextInt(3)) {
+            0 => {'currency': 'C$i'},
+            1 => {'title': 'T$i'},
+            _ when isExact => {'splits': _split(10 + i, 90 - i)},
+            _ => {'amount': 300 + i},
+          };
+          log.add('$next');
+          final seen = {...second, if (random.nextBool()) ...typed};
+          await sim.whileOffline(() => save(seen, next));
+          typed.addAll(next);
+          if (i == 0 || random.nextBool()) {
+            sim.partner({
+              if (isExact)
+                'splits': _split(45 + i, 55 - i)
+              else
+                'amount': 500 + i,
+            });
+            log.add('旅伴 ${sim.row}');
+          }
+          if (random.nextBool()) await sim.engine.flushQueue();
+        }
+        await sim.engine.flushQueue();
+        for (var i = 0; i < 3; i++) {
+          for (final c in await sim.conflicts()) {
+            await sim.engine.resolveConflictKeepOurs(c);
+          }
+          await sim.engine.flushQueue();
+        }
+        for (final MapEntry(:key, :value) in typed.entries) {
+          expect(
+            sim.row,
+            containsPair(key, value),
+            reason: '種子 $seed\n${log.join('\n')}',
+          );
+        }
+      }
     });
 
     test('改幣別被拒絕後，看著那個幣別改的金額不會配上原本的幣別', () async {

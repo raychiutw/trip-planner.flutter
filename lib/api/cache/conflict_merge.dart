@@ -15,6 +15,7 @@ class FieldEdit {
     required this.entered,
     this.wire = const {},
     this.version,
+    this.versions = const {},
     this.isMixed = false,
   });
 
@@ -25,6 +26,7 @@ class FieldEdit {
     required String createdAt,
     required Object? body,
     required int? version,
+    required Map<String, int>? versions,
     bool isMixed = false,
   }) {
     final changed = entered == null
@@ -41,6 +43,7 @@ class FieldEdit {
             if (key != _version) snakeToCamel(key): key,
       },
       version: (base?['version'] as num?)?.toInt() ?? version,
+      versions: versions ?? const {},
       isMixed: isMixed,
     );
   }
@@ -54,6 +57,7 @@ class FieldEdit {
         createdAt: m.createdAt,
         body: m.body,
         version: m.expectedVersion,
+        versions: m.versions,
         isMixed: m.mustCompare,
       );
 
@@ -65,6 +69,7 @@ class FieldEdit {
     createdAt: c.createdAt,
     body: c.body,
     version: c.expectedVersion,
+    versions: c.versions,
   );
 
   /// 改到的欄位與新值。
@@ -82,11 +87,17 @@ class FieldEdit {
   /// 輸入時畫面上那一筆的版本。
   final int? version;
 
+  /// 合成過的修改裡，各欄位輸入時畫面上的版本；沒列出的是 [version]。
+  final Map<String, int> versions;
+
   /// 是否由不同畫面上的輸入拼成，要先問過才能存。
   final bool isMixed;
 
   /// 最晚的輸入時間。
   int get latest => entered.values.fold(0, max);
+
+  /// 輸入 [field] 時畫面上那一筆的版本。
+  int? versionOf(String field) => versions[field] ?? version;
 
   /// 換掉部分內容；沒有輸入時間的欄位記為 0，不會被當成較新的輸入。
   FieldEdit copyWith({
@@ -94,6 +105,7 @@ class FieldEdit {
     Map<String, dynamic>? base,
     Map<String, int>? entered,
     Map<String, String>? wire,
+    Map<String, int>? versions,
     bool? isMixed,
   }) {
     final next = ours ?? this.ours;
@@ -104,6 +116,11 @@ class FieldEdit {
       entered: {for (final f in next.keys) f: times[f] ?? 0},
       wire: wire ?? this.wire,
       version: version,
+      versions: {
+        for (final MapEntry(:key, :value)
+            in (versions ?? this.versions).entries)
+          if (next.containsKey(key)) key: value,
+      },
       isMixed: isMixed ?? this.isMixed,
     );
   }
@@ -128,8 +145,9 @@ class FieldEdit {
   );
 
   /// 以雲端內容 [theirs] 為底，只留還需要送出的欄位。
-  FieldEdit ontoCloud(Map<String, dynamic> theirs) =>
-      only(unsent(theirs)).copyWith(base: theirs, isMixed: false);
+  FieldEdit ontoCloud(Map<String, dynamic> theirs) => only(
+    unsent(theirs),
+  ).copyWith(base: theirs, versions: const {}, isMixed: false);
 
   /// 衝突的欄位組補成整組，沒改到的用當時看到的值。
   FieldEdit withWholeGroups(
@@ -225,6 +243,7 @@ class FieldEdit {
       createdAt: like.createdAt,
       base: base,
       entered: entered,
+      versions: versions.isEmpty ? null : versions,
       mustCompare: isMixed,
     );
   }
@@ -282,6 +301,7 @@ FieldEdit combineEdits(
 FieldEdit _combine(List<FieldEdit> edits, OfflineRebaseSpec rebase) {
   final ours = <String, dynamic>{};
   final entered = <String, int>{};
+  final versions = <String, int>{};
   final base = <String, dynamic>{};
   int enteredAt(FieldEdit edit, Iterable<String> fields) =>
       fields.fold(-1, (at, f) => max(at, edit.entered[f] ?? -1));
@@ -292,6 +312,8 @@ FieldEdit _combine(List<FieldEdit> edits, OfflineRebaseSpec rebase) {
   void take(String f, FieldEdit from) {
     ours[f] = from.ours[f];
     entered[f] = from.entered[f]!;
+    versions.remove(f);
+    if (from.versionOf(f) case final version?) versions[f] = version;
     base.remove(f);
     if (from.base?.containsKey(f) ?? false) base[f] = from.base![f];
   }
@@ -349,10 +371,18 @@ FieldEdit _combine(List<FieldEdit> edits, OfflineRebaseSpec rebase) {
     }
     if (isOnScreen(group, latest)) continue;
     if (!isValid()) {
-      final sameVersion = edits
-          .where((e) => e.version == latest.version)
-          .toList();
-      final kept = sameVersion.length < edits.length
+      final version = latest.versionOf(
+        latest.ours.keys
+            .where(group.contains)
+            .reduce((a, b) => latest.entered[b]! >= latest.entered[a]! ? b : a),
+      );
+      final sameVersion = [
+        for (final e in edits)
+          e.only(e.ours.keys.where((f) => e.versionOf(f) == version)),
+      ].where((e) => e.ours.isNotEmpty).toList();
+      int count(Iterable<FieldEdit> among) =>
+          among.fold(0, (n, e) => n + e.ours.length);
+      final kept = count(sameVersion) < count(edits)
           ? _combine(sameVersion, rebase)
           : latest;
       final shown = screen(kept);
@@ -363,6 +393,7 @@ FieldEdit _combine(List<FieldEdit> edits, OfflineRebaseSpec rebase) {
         } else {
           ours.remove(f);
           entered.remove(f);
+          versions.remove(f);
         }
       }
       baseFrom(kept);
@@ -375,6 +406,7 @@ FieldEdit _combine(List<FieldEdit> edits, OfflineRebaseSpec rebase) {
     entered: entered,
     wire: {for (final e in edits) ...e.wire},
     version: edits.isEmpty ? null : latestOf(edits, ours.keys).version,
+    versions: versions,
     isMixed: isMixed,
   );
 }
