@@ -1,6 +1,8 @@
 /// 離線時畫面看到的內容：快取疊上待送修改，並記得修改當下看到的是哪一版。
 library;
 
+import 'dart:math';
+
 import 'cache_store.dart';
 import 'conflict_merge.dart';
 import 'offline_op.dart';
@@ -9,6 +11,14 @@ import 'rebase_merge.dart' show dirtyFields, sameValue, snakeToCamel;
 
 typedef _GivenUp = ({int? version, FieldEdit edit});
 typedef _SavedValue = ({int version, Object? value});
+
+/// 一次寫入的請求與它的離線操作。
+typedef Write = ({
+  String path,
+  Object? body,
+  Map<String, dynamic>? query,
+  OfflineOp op,
+});
 
 /// 快取與待送修改合成的畫面資料；排入修改時據此記下它的底。
 class OptimisticCache {
@@ -23,7 +33,63 @@ class OptimisticCache {
 
   /// 各筆欄位最近存好的值與存好後的版本；畫面還停在更早的版本時，拿它當底。
   final Map<String, Map<String, _SavedValue>> _savedValues = {};
+
+  /// 離線新增的臨時編號對到伺服器給的編號與版本；只有還開著的畫面會用到，不必存下來。
+  final Map<int, ({int id, int version})> _added = {};
+
+  /// 各筆由我存好的版本：送出時的版本對到存好後的版本。
+  final Map<String, Map<int, int>> _ownVersions = {};
   int _generation = 0;
+
+  /// 離線新增的 [id] 存好後，換成伺服器給的編號；其他編號原樣回傳。
+  int currentId(int id) {
+    _forgetCleared();
+    return _added[id]?.id ?? id;
+  }
+
+  /// [path] 裡已存好的臨時編號換成伺服器給的編號；地點的編號另外配發，不在這裡換。
+  String currentPath(String path) => path.replaceAllMapped(
+    _tempIdInPath,
+    (m) => '${currentId(int.parse(m[0]!))}',
+  );
+
+  static final _tempIdInPath = RegExp(r'(?<=/)(?<!/pois/)-\d+(?=/|$)');
+
+  /// 畫面還拿著臨時編號而那筆已經存好時，[write] 換成伺服器的編號與畫面內容所在的版本。
+  Write current(Write write) {
+    _forgetCleared();
+    final op = write.op;
+    final key = op.spec.rowIdKey;
+    final added = key == null ? null : _added[op.args[key]];
+    if (added == null) return write;
+    final path = currentPath(write.path);
+    int latest(Object? shown) {
+      final saved = _ownVersions[path] ?? const {};
+      var version = max((shown as num).toInt(), added.version);
+      while (saved.containsKey(version)) {
+        version = saved[version]!;
+      }
+      return version;
+    }
+
+    Map<String, dynamic>? withLatest(Object? fields) => switch (fields) {
+      final Map<dynamic, dynamic> fields => {
+        ...fields.cast<String, dynamic>(),
+        if (fields['expectedVersion'] case final shown?)
+          'expectedVersion': latest(shown),
+      },
+      _ => null,
+    };
+    return (
+      path: path,
+      body: withLatest(write.body) ?? write.body,
+      query: withLatest(write.query),
+      op: OfflineOp(op.spec, op.tripId, {
+        ...op.args,
+        key!: added.id,
+      }, seen: op.seen),
+    );
+  }
 
   /// 讀 stale，並補回當機前已入隊但尚未寫入快取的 patch。
   Future<CacheEntry?> read(LockedQueue queue, String key) async {
@@ -50,24 +116,14 @@ class OptimisticCache {
 
   /// 排進佇列並立刻反映在畫面上。快取已被清掉時以 [fallback] 為準。
   Future<void> enqueue(
-    LockedQueue queue, {
-    required String method,
-    required String path,
-    required Object? body,
-    required Map<String, dynamic>? query,
-    required OfflineOp op,
+    LockedQueue queue,
+    String method,
+    Write write, {
     required CacheEntry? fallback,
   }) async {
+    final op = write.op;
     final cached = await _store.readResponse(op.cacheKey) ?? fallback;
-    final mutation = await _describe(
-      queue,
-      method: method,
-      path: path,
-      body: body,
-      query: query,
-      op: op,
-      cached: cached,
-    );
+    final mutation = await _describe(queue, method, write, cached: cached);
     await queue.append(mutation);
     final patched = op.spec.patch(cached?.data, {
       ...mutation.args,
@@ -79,32 +135,24 @@ class OptimisticCache {
 
   /// 連線直接送出的寫入，以同樣的方式描述它的內容、底與輸入時間，但不排進佇列。
   Future<QueuedMutation> describe(
-    LockedQueue queue, {
-    required String method,
-    required String path,
-    required Object? body,
-    required Map<String, dynamic>? query,
-    required OfflineOp op,
+    LockedQueue queue,
+    String method,
+    Write write, {
     required CacheEntry? fallback,
   }) async => _describe(
     queue,
-    method: method,
-    path: path,
-    body: body,
-    query: query,
-    op: op,
-    cached: await _store.readResponse(op.cacheKey) ?? fallback,
+    method,
+    write,
+    cached: await _store.readResponse(write.op.cacheKey) ?? fallback,
   );
 
   Future<QueuedMutation> _describe(
-    LockedQueue queue, {
-    required String method,
-    required String path,
-    required Object? body,
-    required Map<String, dynamic>? query,
-    required OfflineOp op,
+    LockedQueue queue,
+    String method,
+    Write write, {
     required CacheEntry? cached,
   }) async {
+    final (:path, :body, :query, :op) = write;
     final stamp = queue.newStamp();
     final rebase = op.spec.rebase;
     final pick = rebase?.pick ?? op.spec.pick;
@@ -216,19 +264,55 @@ class OptimisticCache {
     if (_generation == _store.generation) return;
     _givenUp.clear();
     _savedValues.clear();
+    _added.clear();
+    _ownVersions.clear();
     _generation = _store.generation;
   }
 
   /// [m] 存好了，[response] 是伺服器回的那一筆。
-  void saved(QueuedMutation m, Object? response) {
+  Future<void> saved(QueuedMutation m, Object? response) async {
     _forgetCleared();
+    if (m.method == 'POST') return _addedRow(m, response);
     final rebase = m.method == 'PATCH' ? _registry[m.type]?.rebase : null;
     final version = response is Map ? response['version'] : null;
     if (rebase == null || version is! num) return;
+    if (m.expectedVersion case final sent?) {
+      (_ownVersions[m.path] ??= {})[sent] = version.toInt();
+    }
     (_savedValues[m.path] ??= {}).addAll({
       for (final MapEntry(:key, :value) in FieldEdit.of(m, rebase).ours.entries)
         key: (version: version.toInt(), value: value),
     });
+  }
+
+  /// 離線新增的 [m] 存好了：記下它的編號，快取裡的那筆也換過來。
+  Future<void> _addedRow(QueuedMutation m, Object? response) async {
+    final tempId = m.args['tempId'];
+    if (tempId is! int || response is! Map) return;
+    final id = response['id'];
+    final version = response['version'];
+    if (id is! num || version is! num) return;
+    _added[tempId] = (id: id.toInt(), version: version.toInt());
+    Object? renamed(Object? data) => switch (data) {
+      final List<dynamic> rows => [for (final row in rows) renamed(row)],
+      final Map<dynamic, dynamic> row => {
+        for (final MapEntry(:key, :value)
+            in row.cast<String, dynamic>().entries)
+          key: renamed(value),
+        if (row['id'] == tempId) ...{
+          'id': id.toInt(),
+          'version': version.toInt(),
+        },
+      },
+      _ => data,
+    };
+    if (await _store.readResponse(m.cacheKey) case final cached?) {
+      await _store.writeResponse(
+        m.cacheKey,
+        renamed(cached.data),
+        cachedAt: cached.cachedAt,
+      );
+    }
   }
 
   /// [fields] 裡，畫面 [shown] 還沒反映、我已經存好的值。

@@ -500,6 +500,9 @@ class TripRepository {
     );
   }
 
+  /// 離線新增的 [id] 存好後，換成伺服器給的編號；其他編號原樣回傳。
+  int currentId(int id) => _client.currentId(id);
+
   /// POST /trips/:id/days/:num/entries（direct add,body snake_case;後端自動 find-or-create POI）。
   Future<void> addEntryToDay({
     required String tripId,
@@ -627,7 +630,7 @@ class TripRepository {
         'updates': [
           for (final u in updates)
             {
-              'id': u.id,
+              'id': u.id < 0 ? currentId(u.id) : u.id,
               'sort_order': u.sortOrder,
               'day_id': ?u.dayId,
               if (time != null && time.entryId == u.id) ...{

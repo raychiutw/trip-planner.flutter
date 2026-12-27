@@ -653,21 +653,24 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
       final key = ref
           .read(unsavedInlineEditsProvider)
           .keys
-          .where((key) => key.tripId == widget.tripId)
+          .where(
+            (key) => key.tripId == widget.tripId && !_isAwaiting(key.entryId),
+          )
           .firstOrNull;
       if (key == null) {
         return ref.read(unsavedInlineEditsProvider.notifier).remindNext();
       }
-      if (!_entryKeys.containsKey(key.entryId)) {
+      final entryId = _savedAs(key.entryId)?.id ?? key.entryId;
+      if (!_entryKeys.containsKey(entryId)) {
         ref.read(unsavedInlineEditsProvider.notifier).remove(key);
         showAppError(context, '此停留點已被刪除，你的修改無法儲存');
         return;
       }
       if (key.field == InlineEditField.note &&
-          !_expandedEntryIds.contains(key.entryId)) {
-        setState(() => _expandedEntryIds.add(key.entryId));
+          !_expandedEntryIds.contains(entryId)) {
+        setState(() => _expandedEntryIds.add(entryId));
       }
-      unawaited(widget.inlineEdit.open(key.entryId, key.field));
+      unawaited(widget.inlineEdit.open(entryId, key.field));
     });
   }
 
@@ -678,7 +681,10 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     final daysChanged = !identical(oldWidget.days, widget.days);
     if (daysChanged && !_reorderSubmitting) {
       _visibleEntriesByDayId = _keepNewerSaves(_entriesFromDays(widget.days));
-      if (!tripChanged) _closeEditOfRemovedEntry();
+      if (!tripChanged) {
+        _followSavedEntries();
+        _closeEditOfRemovedEntry();
+      }
     }
     if (tripChanged) {
       _daySectionKeys = {};
@@ -810,6 +816,42 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     });
   }
 
+  /// 離線新增的 [entryId] 已存好、畫面也換成伺服器的編號時，回傳那個停留點。
+  TimelineEntry? _savedAs(int entryId) {
+    if (entryId >= 0) return null;
+    final savedId = ref.read(tripRepositoryProvider).currentId(entryId);
+    if (savedId == entryId) return null;
+    return _visibleEntriesByDayId.values
+        .expand((entries) => entries)
+        .where((entry) => entry.id == savedId)
+        .firstOrNull;
+  }
+
+  /// 離線新增的 [entryId] 已存好，但畫面收到的是存好之前讀的內容，還沒有那個停留點。
+  bool _isAwaiting(int entryId) =>
+      entryId < 0 &&
+      ref.read(tripRepositoryProvider).currentId(entryId) != entryId &&
+      _savedAs(entryId) == null &&
+      !_visibleEntriesByDayId.values.any(
+        (entries) => entries.any((entry) => entry.id == entryId),
+      );
+
+  /// 離線新增的停留點存好、編號換了：展開狀態與就地編輯跟著換。
+  void _followSavedEntries() {
+    final kept = ref.read(unsavedInlineEditsProvider).keys;
+    if (kept.any(
+      (key) => key.tripId == widget.tripId && _savedAs(key.entryId) != null,
+    )) {
+      _restoreUnsavedEdit();
+    }
+    for (final id in {?widget.inlineEdit.entryId, ..._expandedEntryIds}) {
+      final entry = _savedAs(id);
+      if (entry == null) continue;
+      if (_expandedEntryIds.remove(id)) _expandedEntryIds.add(entry.id);
+      widget.inlineEdit.follow(id, entry.id);
+    }
+  }
+
   /// 正在就地編輯的停留點被協作者刪除：說明輸入為什麼不見。
   void _closeEditOfRemovedEntry() {
     final entryId = widget.inlineEdit.entryId;
@@ -817,6 +859,13 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
         _visibleEntriesByDayId.values.any(
           (entries) => entries.any((entry) => entry.id == entryId),
         )) {
+      return;
+    }
+    if (_isAwaiting(entryId)) {
+      // 編輯器離開畫面時自己存或留住輸入，停留點出現後再交還。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.inlineEdit.discard();
+      });
       return;
     }
     final hadChanges = widget.inlineEdit.hasChanges;

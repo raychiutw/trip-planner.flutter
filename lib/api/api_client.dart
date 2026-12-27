@@ -174,6 +174,9 @@ class ApiClient {
     );
   }
 
+  /// 離線新增的 [id] 存好後，換成伺服器給的編號；其他編號原樣回傳。
+  int currentId(int id) => _offline?.currentId(id) ?? id;
+
   Future<FlushResult> flushQueue() =>
       _offline?.flushQueue() ?? Future.value(FlushResult.empty);
 
@@ -239,7 +242,10 @@ class ApiClient {
       query: query,
       resend: resend,
     );
-    await _offline?.rowDeleted(path, generation: generation!);
+    await _offline?.rowDeleted(
+      _offline.currentPath(path),
+      generation: generation!,
+    );
     return result;
   }
 
@@ -412,6 +418,7 @@ class ApiClient {
     CacheReadPolicy policy = CacheReadPolicy.cached,
     bool evictMutationCache = true,
   }) async {
+    path = _offline?.currentPath(path) ?? path;
     final generation = _cacheStore?.generation;
     final login = _login;
     final auth = await _authHeadersFor(method, path);
