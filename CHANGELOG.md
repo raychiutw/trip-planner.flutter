@@ -2,6 +2,12 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.56.10] - 2026-12-28
+
+### 修正
+
+- 支出的同步衝突列出每個人的份數、比例或金額；較早改的欄位沒有採用時會說明是哪一欄（raychiutw/trip-planner#1960）。
+
 ## [0.56.8] - 2026-12-27
 
 ### 修正
