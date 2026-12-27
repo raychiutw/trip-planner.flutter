@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/models/day.dart';
 import 'package:tripline/models/entry.dart';
@@ -47,10 +49,15 @@ void main() {
   late MockTripRepository repo;
   late List<TripDay> server;
 
+  void stubEntry(Future<TimelineEntry> Function() answer) => when(
+    () => repo.fetchEntry(tripId: 't1', entryId: _savedId),
+  ).thenAnswer((_) => answer());
+
   setUp(() {
     repo = inlineEditRepo();
     server = _offline;
     when(() => repo.currentId(_tempId)).thenReturn(_tempId);
+    stubEntry(() async => _synced.single.timeline.single);
   });
 
   Future<void> sync(WidgetTester tester, [List<TripDay>? loaded]) async {
@@ -189,5 +196,84 @@ void main() {
         expectedVersion: 1,
       ),
     ).called(1);
+  });
+
+  group('同步後那個停留點馬上被刪除', () {
+    const gone = ApiError(status: 404, code: 'DATA_NOT_FOUND', message: 'x');
+    const message = '「首里城」的備註沒有存到。此停留點已被刪除';
+
+    late List<String> copied;
+    setUp(() {
+      copied = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      stubNote(repo, (_) async => throw gone);
+      stubEntry(() async => throw gone);
+    });
+
+    Future<void> expectCopyable(WidgetTester tester) async {
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('回去處理'), findsNothing);
+      await tapAndSettle(tester, find.text('複製'));
+      expect(copied, ['先看正殿']);
+      expect(find.text(message), findsNothing);
+    }
+
+    testWidgets('正在寫備註：說明已被刪除，可以複製', (tester) async {
+      await pumpTimeline(tester, repo, server: () => server);
+      await writeNote(tester);
+      await sync(tester, _beforeSaved);
+
+      await expectCopyable(tester);
+    });
+
+    testWidgets('離開後才同步，再回來：說明已被刪除，可以複製', (tester) async {
+      stubNote(repo, (_) async => throw Exception('offline'));
+      await pumpTimeline(tester, repo, server: () => server);
+      await writeNote(tester);
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+      router.go('/trips');
+      await tester.pumpAndSettle();
+      await sync(tester, _beforeSaved);
+      router.go('/trips/t1');
+      await tester.pumpAndSettle();
+
+      await expectCopyable(tester);
+    });
+
+    testWidgets('當下連不上：先留著，下次讀取再確認', (tester) async {
+      stubEntry(() async => throw Exception('offline'));
+      await pumpTimeline(tester, repo, server: () => server);
+      await writeNote(tester);
+      await sync(tester, _beforeSaved);
+      expect(find.textContaining('已被刪除'), findsNothing);
+
+      stubEntry(() async => throw gone);
+      await sync(tester, [..._beforeSaved]);
+      await expectCopyable(tester);
+    });
+  });
+
+  testWidgets('停留點還在、只是清單較舊：自己重新讀取一次並交還輸入', (tester) async {
+    stubNote(repo, (_) async => throw Exception('400'));
+    stubEntry(() async {
+      server = _synced;
+      return _synced.single.timeline.single;
+    });
+    await pumpTimeline(tester, repo, server: () => server);
+    await writeNote(tester);
+    await sync(tester, _beforeSaved);
+
+    expect(find.textContaining('已被刪除'), findsNothing);
+    expect(find.widgetWithText(TextField, '先看正殿'), findsOneWidget);
   });
 }
