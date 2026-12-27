@@ -6,7 +6,7 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/providers.dart';
-import '../../app/app_feedback.dart' show isAppErrorVisible;
+import '../../app/app_feedback.dart' show appErrorVisible;
 import 'inline_draft.dart';
 import 'widgets/entry_field_merge.dart' show EntryFields;
 
@@ -42,8 +42,10 @@ class UnsavedInlineEdits
   final _settled = <UnsavedInlineEditKey, Map<String, int>>{};
 
   /// 使用者還沒關閉或回去處理的提示，最近顯示的在最後；被別則取代的也在。
-  final _notices =
-      <UnsavedInlineEditKey, ({ShowNotice show, void Function() dismiss})>{};
+  final _notices = <Object, ({ShowNotice show, void Function() dismiss})>{};
+
+  /// 使用者正回去處理其中一則；處理完或又離開之前不提醒別則。
+  bool _isReturning = false;
 
   String? get owner => ref.read(authStateProvider).value?.id;
 
@@ -56,9 +58,12 @@ class UnsavedInlineEdits
         _saved.clear();
         _settled.clear();
         _notices.clear();
+        _isReturning = false;
         state = const {};
       },
     );
+    appErrorVisible.addListener(_onBannerChanged);
+    ref.onDispose(() => appErrorVisible.removeListener(_onBannerChanged));
     return const {};
   }
 
@@ -154,20 +159,32 @@ class UnsavedInlineEdits
     state = {...state}..remove(key);
   }
 
-  /// 提示 [key] 沒有存到；被別則取代時記著，等 [remindNext] 再顯示。
-  void notify(UnsavedInlineEditKey key, ShowNotice show) {
+  /// 任何錯誤橫幅收掉後，接著提醒被它取代的提示。
+  void _onBannerChanged() {
+    if (!appErrorVisible.value && !_isReturning) remindNext();
+  }
+
+  /// 提示 [key] 沒有存到；被別則取代時記著，橫幅收掉後再顯示，直到 [acknowledge]。
+  void notify(Object key, ShowNotice show) {
     if (!ref.mounted) return;
+    _isReturning = false;
     _notices.remove(key);
     _notices[key] = (show: show, dismiss: show());
   }
 
   /// 使用者看過 [key] 的提示了，不必再提醒。
-  void acknowledge(UnsavedInlineEditKey key) => _notices.remove(key);
+  void acknowledge(Object key) => _notices.remove(key);
 
-  /// 還有被取代的提示時，再顯示最近的一則；[replacing] 表示目前的橫幅正要收掉。
-  void remindNext({bool replacing = false}) {
-    if (!ref.mounted || _notices.isEmpty) return;
-    if (isAppErrorVisible && !replacing) return;
+  /// 使用者要回去處理 [key]。
+  void returnTo(UnsavedInlineEditKey key) {
+    acknowledge(key);
+    _isReturning = true;
+  }
+
+  /// 還有被取代的提示時，再顯示最近的一則；別的橫幅還在時等它收掉。
+  void remindNext() {
+    _isReturning = false;
+    if (!ref.mounted || _notices.isEmpty || appErrorVisible.value) return;
     final MapEntry(:key, :value) = _notices.entries.last;
     notify(key, value.show);
   }

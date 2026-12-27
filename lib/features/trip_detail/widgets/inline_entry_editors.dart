@@ -336,20 +336,22 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
         : place ?? entry.title;
     final message = '「$name」的$_what沒有存到$kept。$reason';
     if (!canReturn) {
-      if (context.mounted) {
-        showAppError(
+      final notice = Object();
+      unsavedEdits.notify(notice, () {
+        if (!context.mounted) return () {};
+        return showAppError(
           context,
           message,
           retryLabel: '複製',
           onRetry: copyable == null || copyable.isEmpty
               ? null
               : () {
+                  unsavedEdits.acknowledge(notice);
                   unawaited(copyWithNotice(context, copyable));
-                  unsavedEdits.remindNext(replacing: true);
                 },
-          onClose: () => unsavedEdits.remindNext(replacing: true),
+          onClose: () => unsavedEdits.acknowledge(notice),
         );
-      }
+      });
       return;
     }
     unsavedEdits.keep(
@@ -375,16 +377,14 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
         onRetry: router == null
             ? null
             : () {
-                unsavedEdits.acknowledge(key);
+                unsavedEdits.returnTo(key);
                 unawaited(_currentTrip.select(key.tripId));
                 router.go(
                   '/trips/${Uri.encodeComponent(key.tripId)}'
                   '?entry=${key.entryId}',
                 );
               },
-        onClose: () => unsavedEdits
-          ..acknowledge(key)
-          ..remindNext(replacing: true),
+        onClose: () => unsavedEdits.acknowledge(key),
       );
     });
   }

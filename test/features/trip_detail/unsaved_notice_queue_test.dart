@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tripline/api/api_error.dart';
+import 'package:tripline/app/app_feedback.dart';
 import 'package:tripline/features/trips/current_trip_provider.dart';
 
 import 'inline_edit_harness.dart';
@@ -63,6 +64,19 @@ void main() {
     await tapAndSettle(tester, _return);
     expect(tester.widget<TextField>(noteField).controller!.text, '我寫的');
     await tapAndSettle(tester, doneButton);
+    expect(_banner, findsNothing);
+  });
+
+  testWidgets('提示被別的錯誤取代：關閉那則錯誤後再提醒', (tester) async {
+    await leaveTwoUnsaved(tester);
+    showAppError(tester.element(find.byType(Scaffold).first), '別的錯誤');
+    await tester.pumpAndSettle();
+    expect(_timeNotice, findsNothing);
+    await tapAndSettle(tester, _close);
+    expect(_timeNotice, findsOneWidget);
+    await tapAndSettle(tester, _close);
+    expect(_noteNotice, findsOneWidget);
+    await tapAndSettle(tester, _close);
     expect(_banner, findsNothing);
   });
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 final _bannerVisible = ValueNotifier<bool>(false);
@@ -27,8 +28,8 @@ class AppErrorBannerInset extends StatelessWidget {
   );
 }
 
-/// 目前有沒有錯誤橫幅。
-bool get isAppErrorVisible => _bannerVisible.value;
+/// 目前有沒有錯誤橫幅；被別則取代時不變，最後一則收掉才變成 false。
+ValueListenable<bool> get appErrorVisible => _bannerVisible;
 
 /// 換頁時不跟著 Hero 飛的橫幅：橫幅展開到一半就換頁，飛行途中的高度會放不下內容。
 class _AppErrorBanner extends MaterialBanner {

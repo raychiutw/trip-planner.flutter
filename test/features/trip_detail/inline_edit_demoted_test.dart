@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tripline/api/api_error.dart';
+import 'package:tripline/app/app_feedback.dart';
 import 'package:tripline/app/my_trips.dart';
 import 'package:tripline/features/trip_detail/unsaved_inline_edits.dart';
 
@@ -133,6 +134,21 @@ void main() {
     expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
     await s.go('/trips/t1');
     expect(find.text(_message), findsNothing);
+  });
+
+  testWidgets('可以複製的提示被別的錯誤取代：關閉那則錯誤後還能複製', (tester) async {
+    final s = _Demotion(tester);
+    await s.start();
+    await s.writeNote();
+    await s.demote();
+    await s.go('/trips');
+    showAppError(tester.element(find.byType(Scaffold).first), '別的錯誤');
+    await tester.pumpAndSettle();
+    expect(find.text('複製'), findsNothing);
+    await tapAndSettle(tester, find.text('關閉'));
+    await tapAndSettle(tester, find.text('複製'));
+    expect(s.copied, '我寫的');
+    expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
   });
 
   final back = find.byKey(const ValueKey('trip-timeline-back'));
