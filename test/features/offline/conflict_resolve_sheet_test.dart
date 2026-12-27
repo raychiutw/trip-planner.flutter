@@ -1245,6 +1245,40 @@ void main() {
       });
     }
 
+    testWidgets('刪除的筆記旅伴剛改過：顯示名稱與改了什麼，選仍要刪除或保留', (tester) async {
+      await open(
+        tester,
+        ConflictRecord(
+          id: 'x1',
+          kind: ConflictKind.deleteStale,
+          errorCode: 'STALE_ENTRY',
+          method: 'DELETE',
+          type: 'note.delete',
+          path: '/trips/t/notes/flights/9',
+          body: null,
+          args: const {'sectionKey': 'flights', 'rowId': 9},
+          cacheKey: 'GET /trips/t/x',
+          ours: const {},
+          theirs: const {'flightNo': 'NH1', 'note': '改過的', 'version': 2},
+          base: const {'flightNo': 'NH1', 'note': '原本', 'version': 1},
+          newVersion: 2,
+          conflictFields: const [],
+          createdAt: 't',
+        ),
+      );
+      expect(inCard('x1', 'NH1 · 刪除與修改衝突'), findsOneWidget);
+      expect(inCard('x1', '仍要刪除'), findsOneWidget);
+      expect(inCard('x1', '保留對方的'), findsOneWidget);
+      expect(inCard('x1', '備註：改過的'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('conflict-keep-theirs-x1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('conflict-apply')));
+      await tester.pumpAndSettle();
+      expect(await cache.readConflicts(), isEmpty);
+      expect(await cache.readQueue(), isEmpty);
+    });
+
     testWidgets('支出沒有權限：說明原因', (tester) async {
       await open(
         tester,

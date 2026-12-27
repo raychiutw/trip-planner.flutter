@@ -1,3 +1,5 @@
+import '../../models/note_section.dart';
+import '../../models/notes.dart';
 import 'cache_keys.dart';
 import 'offline_op.dart';
 import 'optimistic_patchers.dart';
@@ -22,6 +24,27 @@ List<String> _entryFieldKeys(Map<String, dynamic> args) => [
 
 Map<String, dynamic> _noteFields(Map<String, dynamic> args) =>
     (args['fields'] as Map).cast<String, dynamic>();
+
+OfflineRefetch _notesRefetch(String tripId) =>
+    (path: '/trips/$tripId/notes', query: null);
+
+Map<String, dynamic>? _noteRow(Object? snapshot, Map<String, dynamic> args) {
+  if (snapshot is! Map) return null;
+  final section = NoteSection.values
+      .where((s) => s.responseKey == args['sectionKey'])
+      .firstOrNull;
+  if (section == null) return null;
+  final row = TripNotes.fromJson({
+    section.responseKey: snapshot[section.responseKey],
+  }).editableRow(section, args['rowId'] as int);
+  return row == null
+      ? null
+      : {
+          for (final MapEntry(:key, :value) in row.fields.entries)
+            snakeToCamel(key): value,
+          'version': row.version,
+        };
+}
 
 abstract final class TripOfflineOps {
   static final entryAdd = OfflineOpSpec(
@@ -67,8 +90,9 @@ abstract final class TripOfflineOps {
     cacheKey: _notesKey,
     patch: _patcher('note.update'),
     keepWhenRejected: true,
+    rowIdKey: 'rowId',
     rebase: OfflineRebaseSpec(
-      refetch: (tripId) => (path: '/trips/$tripId/notes', query: null),
+      refetch: _notesRefetch,
       pick: (snapshot, args) => extractNoteFields(
         snapshot,
         args['sectionKey'] as String,
@@ -86,6 +110,9 @@ abstract final class TripOfflineOps {
     type: 'note.delete',
     cacheKey: _notesKey,
     patch: _patcher('note.delete'),
+    rowIdKey: 'rowId',
+    pick: _noteRow,
+    refetch: _notesRefetch,
   );
 
   static final specs = [

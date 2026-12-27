@@ -151,7 +151,12 @@ class OptimisticCache {
           f,
     };
     if (rebase == null) {
-      return sent.copyWith(mustCompare: different.isNotEmpty);
+      return sent.copyWith(
+        mustCompare: different.isNotEmpty,
+        base: op.spec.refetch == null || shown == null
+            ? null
+            : {...shown, ..._savedSince(path, shown, shown.keys)},
+      );
     }
 
     final typedAt = await queue.newInputTime();

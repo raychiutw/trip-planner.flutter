@@ -28,6 +28,11 @@ class SavedEdits {
         ? (response['version'] as num?)?.toInt()
         : null;
     final sent = m.expectedVersion;
+    if (m.method == 'POST') {
+      final renamed = await _useServerId(queue, m, response, version);
+      await queue.drop([m]);
+      return renamed;
+    }
     final later = await queue.after(m);
     if (m.method == 'PUT') await clearRejected(queue, m.path, 'PUT');
     final rebase = _registry[m.type]?.rebase;
@@ -53,6 +58,34 @@ class SavedEdits {
     }
     await queue.drop([m]);
     return later.isNotEmpty;
+  }
+
+  /// 新增的 [m] 存好了：後面以臨時編號改或刪同一筆的，換成伺服器給的編號與版本。
+  Future<bool> _useServerId(
+    LockedQueue queue,
+    QueuedMutation m,
+    Object? response,
+    int? version,
+  ) async {
+    final id = response is Map ? response['id'] : null;
+    final tempId = m.args['tempId'];
+    if (id is! num || tempId == null) return false;
+    var renamed = false;
+    for (final q in await queue.mutations()) {
+      final key = _registry[q.type]?.rowIdKey;
+      if (key == null || q.args[key] != tempId) continue;
+      final next = q.copyWith(
+        path: q.path.replaceFirst(RegExp(r'[^/]+$'), '${id.toInt()}'),
+        args: {...q.args, key: id.toInt()},
+      );
+      await queue.replace(
+        version == null || next.expectedVersion == null
+            ? next
+            : next.withExpectedVersion(version),
+      );
+      renamed = true;
+    }
+    return renamed;
   }
 
   /// 沒經過佇列、連線直接送出的 [m] 存好了。

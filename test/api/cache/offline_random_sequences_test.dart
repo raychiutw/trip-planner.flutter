@@ -718,7 +718,7 @@ class _Player {
 
   Future<void> _checkNothingLost() async {
     if (_deleting && sim.row == null) {
-      if (subject.needsVersion) {
+      if (subject.asksBeforeDelete) {
         for (final f in _byPartner) {
           final seen = {...?_seenAtDelete[f], ...?_mySaved[f]};
           if (!seen.contains(_plain(_atDelete?[f]))) {

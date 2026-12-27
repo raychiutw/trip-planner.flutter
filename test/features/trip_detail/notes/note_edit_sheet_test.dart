@@ -1050,6 +1050,8 @@ void main() {
         any(),
         tripId: any(named: 'tripId'),
         rowId: any(named: 'rowId'),
+        expectedVersion: any(named: 'expectedVersion'),
+        seen: any(named: 'seen'),
       ),
     ).thenAnswer((_) async {
       if (attempts++ == 0) {
@@ -1073,6 +1075,8 @@ void main() {
         any(),
         tripId: any(named: 'tripId'),
         rowId: any(named: 'rowId'),
+        expectedVersion: any(named: 'expectedVersion'),
+        seen: any(named: 'seen'),
       ),
     );
     await tester.tap(find.text('刪除航班').last);
@@ -1086,6 +1090,93 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppFormPage), findsNothing);
     expect(attempts, 2);
+  });
+
+  group('刪除時旅伴剛改過', () {
+    late _MockTripRepository repo;
+    late List<int> sentVersions;
+
+    setUp(() {
+      repo = _MockTripRepository();
+      sentVersions = [];
+      when(
+        () => repo.deleteNote(
+          any(),
+          tripId: any(named: 'tripId'),
+          rowId: any(named: 'rowId'),
+          expectedVersion: any(named: 'expectedVersion'),
+          seen: any(named: 'seen'),
+        ),
+      ).thenAnswer((call) async {
+        final version = call.namedArguments[#expectedVersion] as int;
+        sentVersions.add(version);
+        if (version < 4) {
+          throw const ApiError(status: 409, code: 'STALE_ENTRY', message: 'x');
+        }
+      });
+    });
+
+    Future<void> pressDelete(WidgetTester tester) async {
+      await _show(tester, 'note-delete');
+      await _tap(tester, 'note-delete');
+      await tester.tap(find.text('刪除航班').last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(WidgetTester tester) => _open(
+      tester,
+      repo,
+      section: NoteSection.flights,
+      initialFields: const TripFlight(
+        id: 5,
+        sortOrder: 0,
+        version: 3,
+        flightNo: 'NH1863',
+      ).toEditFields(),
+      rowId: 5,
+      version: 3,
+    );
+
+    testWidgets('說明改了哪一欄且沒有刪除，再按一次就刪除', (tester) async {
+      when(() => repo.fetchFreshNotes(any())).thenAnswer(
+        (_) async => const TripNotes(
+          flights: [
+            TripFlight(
+              id: 5,
+              sortOrder: 0,
+              version: 4,
+              flightNo: 'NH1863',
+              note: '旅伴的',
+            ),
+          ],
+        ),
+      );
+      await open(tester);
+      await pressDelete(tester);
+      expect(find.text('沒有刪除。協作者剛修改了備註，仍要刪除請再按一次。'), findsOneWidget);
+      expect(find.byType(AppFormPage), findsOneWidget);
+
+      await pressDelete(tester);
+      expect(find.byType(AppFormPage), findsNothing);
+      expect(sentVersions, [3, 4]);
+    });
+
+    testWidgets('讀不到最新內容：說明沒有刪除', (tester) async {
+      when(() => repo.fetchFreshNotes(any())).thenThrow(Exception('x'));
+      await open(tester);
+      await pressDelete(tester);
+      expect(find.text('沒有刪除。這一則剛被更新過，請關閉後重新打開再試。'), findsOneWidget);
+    });
+
+    testWidgets('那一則已經不在：當作刪除完成', (tester) async {
+      when(
+        () => repo.fetchFreshNotes(any()),
+      ).thenAnswer((_) async => const TripNotes());
+      await open(tester);
+      await pressDelete(tester);
+      expect(find.byType(AppFormPage), findsNothing);
+      expect(find.text('已刪除'), findsOneWidget);
+    });
   });
 
   testWidgets('新增時沒有刪除', (tester) async {

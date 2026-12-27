@@ -156,13 +156,7 @@ class OfflineSyncEngine {
       }
       if (_store.generation != generation) throw _signedOut;
       try {
-        final outgoing = direct.outgoing;
-        final result = await _send(
-          method,
-          path,
-          body: outgoing.body,
-          query: outgoing.query,
-        );
+        final result = await _sendDirect(direct);
         await _queue.lockedSince(generation, (queue) async {
           if (method == 'DELETE') return _saved.deleted(queue, path);
           _cache.saved(direct, result);
@@ -180,6 +174,37 @@ class OfflineSyncEngine {
         return null;
       }
     });
+  }
+
+  Future<Object?> _sendOut(QueuedMutation m) {
+    final outgoing = m.outgoing;
+    return _send(m.method, m.path, body: outgoing.body, query: outgoing.query);
+  }
+
+  /// 連線直接送出 [m]。刪除被版本擋下時重抓比對：內容沒變就用新版本再送，已經不在就算完成，
+  /// 其餘原樣丟出。
+  Future<Object?> _sendDirect(QueuedMutation m) async {
+    try {
+      return await _sendOut(m);
+    } on ApiError catch (e, stackTrace) {
+      final spec = _registry[m.type]!;
+      if (e.code != staleEntry ||
+          m.method != 'DELETE' ||
+          spec.refetch == null) {
+        rethrow;
+      }
+      final Object? fresh;
+      try {
+        fresh = await _fetchLatest(m);
+      } on Exception {
+        Error.throwWithStackTrace(e, stackTrace);
+      }
+      final current = spec.pick!(fresh, m.args);
+      if (current == null) return null;
+      final next = _unsaved.unchangedDeletion(m, current);
+      if (next == null) rethrow;
+      return _sendOut(next);
+    }
   }
 
   static const _signedOut = ApiError(
@@ -254,13 +279,7 @@ class OfflineSyncEngine {
   }) async {
     if (_store.generation != round.generation) return Delivery.stopped;
     try {
-      final outgoing = m.outgoing;
-      final saved = await _send(
-        m.method,
-        m.path,
-        body: outgoing.body,
-        query: outgoing.query,
-      );
+      final saved = await _sendOut(m);
       final more = await _queue.lockedSince(round.generation, (q) {
         _cache.saved(m, saved);
         return _saved.fromQueue(q, m, saved);
@@ -287,7 +306,7 @@ class OfflineSyncEngine {
   }) async {
     final action = classifyFlushError(
       e,
-      rebasable: _registry[m.type]?.rebase != null,
+      rebasable: _refetchOf(m) != null,
       deleting: m.method == 'DELETE',
     );
     switch (action) {
@@ -335,17 +354,23 @@ class OfflineSyncEngine {
   Future<void> rowDeleted(String path, {required int generation}) =>
       _queue.lockedSince(generation, (queue) => _saved.deleted(queue, path));
 
-  Future<Object?> _latest(QueuedMutation m, _Round round) {
+  Future<Object?> _latest(QueuedMutation m, _Round round) =>
+      round.refetched.putIfAbsent(m.cacheKey, () => _fetchLatest(m));
+
+  OfflineRefetch Function(String tripId)? _refetchOf(QueuedMutation m) {
+    final spec = _registry[m.type];
+    return spec?.rebase?.refetch ?? spec?.refetch;
+  }
+
+  Future<Object?> _fetchLatest(QueuedMutation m) {
     final tripId = _tripIdRe.firstMatch(m.path)!.group(1)!;
-    return round.refetched.putIfAbsent(m.cacheKey, () {
-      final refetch = _registry[m.type]!.rebase!.refetch(tripId);
-      return _send('GET', refetch.path, query: refetch.query);
-    });
+    final refetch = _refetchOf(m)!(tripId);
+    return _send('GET', refetch.path, query: refetch.query);
   }
 
   /// STALE 重抓 server 真相 → 三方 merge → 無衝突重送 / 有衝突入 conflict store。
   Future<Delivery> _rebase(QueuedMutation m, _Round round) async {
-    final rebase = _registry[m.type]!.rebase!;
+    final rebase = _registry[m.type]!.rebase;
     final Object? fresh;
     try {
       fresh = await _latest(m, round);
@@ -356,7 +381,9 @@ class OfflineSyncEngine {
     }
     final compared = await _queue.lockedSince(
       round.generation,
-      (queue) => _unsaved.stale(queue, m, fresh, rebase),
+      (queue) => rebase == null
+          ? _unsaved.staleDeletion(queue, m, fresh)
+          : _unsaved.stale(queue, m, fresh, rebase),
     );
     return switch (compared) {
       null => Delivery.stopped,

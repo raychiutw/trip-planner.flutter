@@ -6,6 +6,7 @@ import '../../api/cache/cache_store.dart';
 import '../../models/day.dart';
 import '../../models/field_merge.dart';
 import '../../models/note_section.dart';
+import '../../models/notes.dart';
 import '../offline/conflict_view.dart';
 import 'notes/note_field_spec.dart';
 
@@ -68,12 +69,28 @@ ConflictView describeTripConflict(ConflictRecord c, List<TripDay>? days) {
           [_value(c.ours[field])],
           [_value(c.theirs[field])],
         ),
+      if (c.kind == ConflictKind.deleteStale)
+        ConflictGroup(
+          '',
+          const ['刪除這則'],
+          [
+            for (final spec
+                in section == null
+                    ? const <NoteFieldSpec>[]
+                    : noteSectionSpecs(section))
+              if (_changedIn(c, snakeToCamel(spec.key)) case final value?)
+                '${spec.fullName}：$value',
+          ],
+        ),
     ],
     autoMerged: autoMergedMessage(c.autoMergedFields.map(label)),
     summary: _summary(c, label),
     message: _rejectionMessage(c),
   );
 }
+
+String? _changedIn(ConflictRecord c, String field) =>
+    sameValue(c.theirs[field], c.base?[field]) ? null : _value(c.theirs[field]);
 
 String? _summary(ConflictRecord c, String Function(String field) label) {
   String? list(Map<String, dynamic>? base, Map<String, dynamic> ours) {
@@ -104,7 +121,21 @@ String _title(ConflictRecord c, NoteSection? section, List<TripDay>? days) {
   for (final title in [c.args['title'], c.ours['title']]) {
     if (title is String && title.isNotEmpty) return title;
   }
-  if (section != null) return noteSectionTitles[section]!;
+  if (section != null) {
+    return c.kind == ConflictKind.deleteStale
+        ? noteRowName(
+            section,
+            NoteRow(
+              id: 0,
+              version: 0,
+              fields: {
+                for (final spec in noteSectionSpecs(section))
+                  spec.key: c.theirs[snakeToCamel(spec.key)],
+              },
+            ),
+          )
+        : noteSectionTitles[section]!;
+  }
   if (_TripChange.of(c) != _TripChange.entryUpdate) {
     return '${c.type} · ${c.path}';
   }

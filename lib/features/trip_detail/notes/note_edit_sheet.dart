@@ -267,7 +267,7 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
   });
 
   Future<void> _delete() async {
-    final row = widget.row!;
+    final row = _freshRow ?? widget.row!;
     final confirmed = await showAppDestructiveConfirm(
       context,
       source: TpDestructiveConfirmSource.direct,
@@ -281,8 +281,45 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
       '已刪除',
       () => ref
           .read(tripRepositoryProvider)
-          .deleteNote(widget.section, tripId: widget.tripId, rowId: row.id),
+          .deleteNote(
+            widget.section,
+            tripId: widget.tripId,
+            rowId: row.id,
+            expectedVersion: row.version,
+            seen: row.fields,
+          ),
+      onStale: () => _explainStaleDelete(row),
     );
+  }
+
+  Future<void> _explainStaleDelete(NoteRow shown) async {
+    final NoteRow? latest;
+    try {
+      latest =
+          (await ref
+                  .read(tripRepositoryProvider)
+                  .fetchFreshNotes(widget.tripId))
+              .editableRow(widget.section, shown.id);
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _errorMessage = '沒有刪除。這一則剛被更新過，請關閉後重新打開再試。';
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (latest == null) return _close('已刪除');
+    final changed = [
+      for (final spec in _specs)
+        if (latest.fields[spec.key] != shown.fields[spec.key]) spec.fullName,
+    ];
+    setState(() {
+      _busy = false;
+      _freshRow = latest;
+      _errorMessage =
+          '沒有刪除。協作者剛修改了${changed.isEmpty ? '這一則' : changed.join('、')}，仍要刪除請再按一次。';
+    });
   }
 
   Future<void> _reassign() => _run(
@@ -302,8 +339,9 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
   Future<void> _run(
     String failure,
     String notice,
-    Future<void> Function() action,
-  ) async {
+    Future<void> Function() action, {
+    Future<void> Function()? onStale,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -313,6 +351,10 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
       await action();
     } on Exception catch (error) {
       if (!mounted) return;
+      if (onStale != null && error is ApiError && error.code == staleEntry) {
+        ref.invalidate(tripNotesProvider(widget.tripId));
+        return onStale();
+      }
       setState(() => _busy = false);
       if (error is ApiError &&
           (error.status == 409 || error.code == 'NOTES_AI_JOB_STALE')) {

@@ -70,13 +70,6 @@ class TripRepository {
 
   final ApiClient _client;
 
-  /// 聚合 GET /notes 的 response 段名(pretrip/emergency 與 URL 段名不同)。
-  String _notesSectionKey(NoteSection s) => switch (s) {
-    NoteSection.pretrip => 'pretripNotes',
-    NoteSection.emergency => 'emergencyContacts',
-    _ => s.name,
-  };
-
   // 一次性 fetch 與 SWR watch 共用的解析器(消成對重複)。
   static T _one<T>(Object? body, T Function(Map<String, dynamic>) fromJson) =>
       fromJson(body as Map<String, dynamic>);
@@ -358,7 +351,7 @@ class TripRepository {
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}',
       body: fields,
       optimistic: OfflineOp(TripOfflineOps.noteCreate, tripId, {
-        'sectionKey': _notesSectionKey(section),
+        'sectionKey': section.responseKey,
         'fields': fields,
       }),
     );
@@ -378,37 +371,35 @@ class TripRepository {
       'PATCH',
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}/$rowId',
       body: {...fields, 'expectedVersion': ?expectedVersion},
-      optimistic: OfflineOp(
-        TripOfflineOps.noteUpdate,
-        tripId,
-        {
-          'sectionKey': _notesSectionKey(section),
-          'rowId': rowId,
-          'fields': fields,
-        },
-        seen: seen == null
-            ? null
-            : {
-                for (final MapEntry(:key, :value) in seen.entries)
-                  snakeToCamel(key): value,
-              },
-      ),
+      optimistic: OfflineOp(TripOfflineOps.noteUpdate, tripId, {
+        'sectionKey': section.responseKey,
+        'rowId': rowId,
+        'fields': fields,
+      }, seen: _camelFields(seen)),
     );
   }
 
-  /// DELETE /trips/:id/notes/{section}/:rowId（回 200 {ok:true},忽略 body）。
+  static Map<String, dynamic>? _camelFields(Map<String, dynamic>? fields) =>
+      fields?.map((key, value) => MapEntry(snakeToCamel(key), value));
+
+  /// DELETE /trips/:id/notes/{section}/:rowId?expectedVersion=N（回 200 {ok:true}）。
+  /// 那則在 [expectedVersion] 之後內容被改過時不刪除：連線時丟 409 STALE_ENTRY，離線排入的
+  /// 進同步衝突。[seen] 是畫面上的內容，只有排序變動時據此直接刪除。
   Future<void> deleteNote(
     NoteSection section, {
     required String tripId,
     required int rowId,
+    required int expectedVersion,
+    required Map<String, dynamic> seen,
   }) {
     return _client.sendMutation(
       'DELETE',
       '/trips/${Uri.encodeComponent(tripId)}/notes/${section.name}/$rowId',
+      query: {'expectedVersion': expectedVersion},
       optimistic: OfflineOp(TripOfflineOps.noteDelete, tripId, {
-        'sectionKey': _notesSectionKey(section),
+        'sectionKey': section.responseKey,
         'rowId': rowId,
-      }),
+      }, seen: _camelFields(seen)),
     );
   }
 
