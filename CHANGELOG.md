@@ -2,6 +2,13 @@
 
 本專案的重要變更紀錄。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/),版本依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.56.4] - 2026-12-27
+
+### 修正
+
+- 刪除筆記時旅伴剛改過，會先讓你選刪除或保留；離線刪除的列在同步衝突（raychiutw/trip-planner#1965）。
+- 離線新增筆記後再修改或刪除，連線後會正確同步（raychiutw/trip-planner#1965）。
+
 ## [0.56.2] - 2026-12-27
 
 ### 修正
