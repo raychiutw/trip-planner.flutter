@@ -167,7 +167,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    dropped.add((
+    final notAdopted = (
       conflict: ConflictRecord(
         id: 'c',
         type: 'expense.patch',
@@ -182,10 +182,26 @@ void main() {
         createdAt: 't',
       ),
       fields: ['currency'],
-    ));
+    );
+    dropped.add(notAdopted);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('「晚餐」較早改的幣別沒有採用，以你最後存的內容為準。'), findsOneWidget);
-    await tester.pumpAndSettle(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.textContaining('較早改的幣別沒有採用'), findsOneWidget);
+
+    dropped.add(notAdopted);
+    await tester.pump();
+    expect(find.textContaining('較早改的幣別沒有採用'), findsNWidgets(2));
+
+    ProviderScope.containerOf(
+      tester.element(find.byType(TriplineApp)),
+    ).read(authStateProvider.notifier).state = const AsyncData(
+      null,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('較早改的幣別沒有採用'), findsNothing);
+    await tester.pumpAndSettle();
   });
 }

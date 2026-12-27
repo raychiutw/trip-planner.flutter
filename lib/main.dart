@@ -157,7 +157,9 @@ class _TriplineAppState extends ConsumerState<TriplineApp> {
   late final AppLifecycleListener _lifecycle;
   late final StreamSubscription<bool> _connectivity;
   late final ProviderSubscription<ApiClient> _apiClient;
+  late final ProviderSubscription<String?> _userId;
   StreamSubscription<NotAdopted>? _notAdopted;
+  final List<VoidCallback> _dismissNotAdopted = [];
 
   @override
   void initState() {
@@ -174,6 +176,15 @@ class _TriplineAppState extends ConsumerState<TriplineApp> {
       unawaited(_notAdopted?.cancel());
       _notAdopted = client.notAdopted.listen(_explainNotAdopted);
     }, fireImmediately: true);
+    _userId = ref.listenManual(
+      authStateProvider.select((auth) => auth.value?.id),
+      (_, _) {
+        for (final dismiss in _dismissNotAdopted) {
+          dismiss();
+        }
+        _dismissNotAdopted.clear();
+      },
+    );
     _lifecycle = AppLifecycleListener(onResume: _syncOffline);
     // 冷啟動時也排空上次離線殘留的佇列。
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncOffline());
@@ -187,7 +198,9 @@ class _TriplineAppState extends ConsumerState<TriplineApp> {
         .currentContext;
     final message = notAdoptedMessage(dropped.conflict, dropped.fields);
     if (context == null || message == null) return;
-    showAppNotice(context, message);
+    _dismissNotAdopted.add(
+      showAppNotice(context, message, visibleFor: const Duration(seconds: 8)),
+    );
   }
 
   void _syncOffline() =>
@@ -198,6 +211,7 @@ class _TriplineAppState extends ConsumerState<TriplineApp> {
     unawaited(_connectivity.cancel());
     unawaited(_notAdopted?.cancel());
     _apiClient.close();
+    _userId.close();
     _lifecycle.dispose();
     super.dispose();
   }

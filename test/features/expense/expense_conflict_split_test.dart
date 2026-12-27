@@ -24,6 +24,7 @@ ConflictRecord _record(
   Map<String, dynamic> theirs, {
   Map<String, dynamic>? base,
   ConflictKind kind = ConflictKind.stale,
+  List<String> fields = _fields,
 }) => ConflictRecord(
   id: 'c',
   type: kind == ConflictKind.stale ? 'expense.patch' : 'expense.delete',
@@ -37,7 +38,7 @@ ConflictRecord _record(
   theirs: theirs,
   base: base ?? mine,
   newVersion: 2,
-  conflictFields: kind == ConflictKind.stale ? _fields : const [],
+  conflictFields: kind == ConflictKind.stale ? fields : const [],
   createdAt: 't',
 );
 
@@ -87,7 +88,37 @@ void main() {
       null,
       const [],
     )!;
-    expect(view.groups.single.theirs.last, '已刪除的成員 2 份、已刪除的成員 1 份');
+    expect(view.groups.single.theirs, ['分攤：2 人依份數，已刪除的成員 2 份、已刪除的成員 1 份']);
+  });
+
+  test('要刪除的支出，旅伴改了金額和名稱：列出改前改後與名稱', () {
+    final view = describeLedgerConflict(
+      _record(
+        const {},
+        {
+          ..._expense('shares', [1, 1], amount: 1300),
+          'title': '宵夜',
+        },
+        base: _expense('shares', [1, 1]),
+        kind: ConflictKind.deleteStale,
+      ),
+      null,
+      const [],
+    )!;
+    expect(view.groups.single.theirs, ['JPY 1000 → JPY 1300', '名稱：宵夜']);
+  });
+
+  test('名稱也衝突時，每人緊接在金額與分攤後面', () {
+    final record = _record(
+      _expense('shares', [1, 1]),
+      {
+        ..._expense('shares', [1, 2]),
+        'title': '宵夜',
+      },
+      fields: ['title', ..._fields],
+    );
+    final view = describeLedgerConflict(record, null, const [])!;
+    expect(view.groups.map((g) => g.label), ['金額與分攤（一起選）', '每人', '名稱']);
   });
 
   test('較早的輸入沒有採用：說明是哪一筆的哪一欄', () {

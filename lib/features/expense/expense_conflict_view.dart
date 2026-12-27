@@ -172,7 +172,7 @@ class _LedgerText {
       _ => '',
     };
     return [
-      for (final s in splits.cast<Map<dynamic, dynamic>>())
+      for (final s in splits.whereType<Map<dynamic, dynamic>>())
         '${member(s['memberId'])}${share(s['value'])}',
     ].join('、');
   }
@@ -296,10 +296,23 @@ LedgerConflictView? describeLedgerConflict(
       ];
       final lines = entity != LedgerConflictEntity.member
           ? [
-              ...text.moneyLines(theirs),
+              if (base.isEmpty)
+                ...text.moneyLines(theirs)
+              else if (changed.contains('amount') ||
+                  changed.contains('currency'))
+                '${text.money(base)} → ${text.money(theirs)}',
               if (entity == LedgerConflictEntity.expense &&
                   _isSplitDifferent(base, theirs))
-                text.shares(theirs),
+                '分攤：${text.split(theirs)}，${text.shares(theirs)}',
+              if (base.isNotEmpty)
+                for (final f in changed)
+                  if (!const {
+                    'amount',
+                    'currency',
+                    'splitMethod',
+                    'splits',
+                  }.contains(f))
+                    '${_fieldLabels[f]}：${text.value(f, theirs[f])}',
             ]
           : [
               for (final f in changed)
@@ -332,18 +345,17 @@ LedgerConflictView? describeLedgerConflict(
             theirs: theirs,
             ledger: ledger,
             currencies: currencies,
-          ))
+          )) ...[
             ConflictGroup(
               group.fields.length > 1 ? '${group.name}（一起選）' : group.name,
               group.mine,
               group.theirs,
             ),
-          if (entity == LedgerConflictEntity.expense &&
-              c.conflictFields.any(
-                entity.collection.fieldGroups.first.contains,
-              ) &&
-              _isSplitDifferent(mine, theirs))
-            ConflictGroup('每人', [text.shares(mine)], [text.shares(theirs)]),
+            if (entity == LedgerConflictEntity.expense &&
+                _isGrouped(entity, group.fields.first) &&
+                _isSplitDifferent(mine, theirs))
+              ConflictGroup('每人', [text.shares(mine)], [text.shares(theirs)]),
+          ],
         ],
         autoMerged: autoMergedMessage(c.autoMergedFields.map(ledgerFieldLabel)),
       );
@@ -353,7 +365,7 @@ LedgerConflictView? describeLedgerConflict(
 bool _isSplitDifferent(Map<String, dynamic> a, Map<String, dynamic> b) {
   Map<Object?, Object?>? sharesOf(Object? splits) => splits is List
       ? {
-          for (final s in splits.cast<Map<dynamic, dynamic>>())
+          for (final s in splits.whereType<Map<dynamic, dynamic>>())
             s['memberId']: s['value'],
         }
       : null;
