@@ -717,12 +717,15 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
     if (edit == null) return;
     final draft = edit.draft;
     final note = draft.fields['note'] ?? draft.writtenFor?.draft.fields['note'];
+    final place = draft.isForOtherPlace
+        ? draft.writtenFor!.name
+        : edit.placeName;
     final what = key.field == InlineEditField.note ? '備註' : '時間';
     unsavedEdits.remove(key);
     notifyLostEdit(
       unsavedEdits,
       Navigator.of(context, rootNavigator: true).context,
-      '「${edit.placeName ?? '停留點'}」的$what沒有存到。此停留點已被刪除',
+      '「${place ?? '停留點'}」的$what沒有存到。此停留點已被刪除',
       copyable: note?.value as String?,
       owner: unsavedEdits.owner,
     );

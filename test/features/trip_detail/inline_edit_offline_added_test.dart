@@ -250,6 +250,20 @@ void main() {
       await expectCopyable(tester);
     });
 
+    testWidgets('備註寫給換掉前的地點：提示用原本的地點名稱', (tester) async {
+      await pumpTimeline(tester, repo, server: () => server);
+      await writeNote(tester);
+      await sync(tester, _moved);
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+      router.go('/trips');
+      await tester.pumpAndSettle();
+      await sync(tester, _beforeSaved);
+      router.go('/trips/t1');
+      await tester.pumpAndSettle();
+
+      await expectCopyable(tester);
+    });
+
     testWidgets('當下連不上：先留著，下次讀取再確認', (tester) async {
       stubEntry(() async => throw Exception('offline'));
       await pumpTimeline(tester, repo, server: () => server);
