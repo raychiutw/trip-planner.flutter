@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'api_error.dart';
 import 'cache_read_policy.dart';
 import 'cache/cache_keys.dart';
+import 'cache/cache_owner.dart';
 import 'cache/cache_store.dart';
 import 'cache/expense_offline_ops.dart';
 import 'cache/offline_op.dart';
@@ -126,6 +127,9 @@ class ApiClient {
     Object? body,
     Map<String, dynamic>? query,
   }) async {
+    final login = _login;
+    final isOwner = await CacheOwner.isConfirmed(_cacheStore!);
+    if (!isOwner || login != _login) throw _loginChanged;
     try {
       return await _send(
         method,
@@ -428,7 +432,8 @@ class ApiClient {
       if (policy.readsCache &&
           method == 'GET' &&
           store != null &&
-          isOfflineError(e)) {
+          isOfflineError(e) &&
+          await CacheOwner.isConfirmed(store)) {
         final cached = await store.readResponse(
           cacheKeyFor('GET', path, query),
         );
