@@ -126,9 +126,12 @@ class LockedQueue {
 
   /// 這筆資料在衝突區的紀錄。
   Future<List<ConflictRecord>> conflictsAt(String path) async => [
-    for (final c in await _store.readConflicts())
+    for (final c in await conflicts())
       if (c.path == path) c,
   ];
+
+  /// 衝突區的所有紀錄。
+  Future<List<ConflictRecord>> conflicts() => _store.readConflicts();
 
   /// 畫面上看到的 [seen] 目前的內容；已不在時是 null。
   Future<ConflictRecord?> current(ConflictRecord seen) async =>

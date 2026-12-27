@@ -17,7 +17,13 @@ import 'package:tripline/models/notes.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/theme/tokens.dart';
 
-class _MockTripRepository extends Mock implements TripRepository {}
+class _MockTripRepository extends Mock implements TripRepository {
+  _MockTripRepository() {
+    when(
+      () => currentId(any()),
+    ).thenAnswer((call) => call.positionalArguments.single as int);
+  }
+}
 
 Future<void> _open(
   WidgetTester tester,
@@ -1159,6 +1165,32 @@ void main() {
       await pressDelete(tester);
       expect(find.byType(AppFormPage), findsNothing);
       expect(sentVersions, [3, 4]);
+    });
+
+    testWidgets('視窗還拿著臨時編號：以伺服器編號找到最新內容，不誤報已刪除', (tester) async {
+      when(() => repo.currentId(-8)).thenReturn(5);
+      when(() => repo.fetchFreshNotes(any())).thenAnswer(
+        (_) async => const TripNotes(
+          flights: [
+            TripFlight(id: 5, sortOrder: 0, version: 4, flightNo: 'NH1'),
+          ],
+        ),
+      );
+      await _open(
+        tester,
+        repo,
+        section: NoteSection.flights,
+        initialFields: const TripFlight(
+          id: -8,
+          sortOrder: 0,
+          version: 0,
+          flightNo: 'NH1863',
+        ).toEditFields(),
+        rowId: -8,
+        version: 0,
+      );
+      await pressDelete(tester);
+      expect(find.text('沒有刪除。協作者剛修改了航班編號，仍要刪除請再按一次。'), findsOneWidget);
     });
 
     testWidgets('讀不到最新內容：說明沒有刪除', (tester) async {

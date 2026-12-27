@@ -87,7 +87,13 @@ ExpenseLedger fixtureLedger(
   'canWrite': canWrite,
 });
 
-class MockTripRepository extends Mock implements TripRepository {}
+class MockTripRepository extends Mock implements TripRepository {
+  MockTripRepository() {
+    when(
+      () => currentId(any()),
+    ).thenAnswer((call) => call.positionalArguments.single as int);
+  }
+}
 
 class MockCollabRepository extends Mock implements CollabRepository {}
 

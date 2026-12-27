@@ -60,6 +60,7 @@ abstract final class TripOfflineOps {
     patch: _patcher('entry.update'),
     detailCacheKey: (path) => cacheKeyFor('GET', path),
     keepWhenRejected: true,
+    rowIdKey: 'entryId',
     rebase: OfflineRebaseSpec(
       refetch: (tripId) =>
           (path: '/trips/$tripId/days', query: const {'all': '1'}),
@@ -76,6 +77,7 @@ abstract final class TripOfflineOps {
     type: 'entry.delete',
     cacheKey: _daysKey,
     patch: _patcher('entry.delete'),
+    rowIdKey: 'entryId',
   );
 
   static final noteCreate = OfflineOpSpec(

@@ -100,6 +100,12 @@ class OfflineSyncEngine {
       ) ??
       fresh;
 
+  /// 離線新增的 [id] 存好後，換成伺服器給的編號；其他編號原樣回傳。
+  int currentId(int id) => _cache.currentId(id);
+
+  /// [path] 裡已存好的臨時編號換成伺服器給的編號。
+  String currentPath(String path) => _cache.currentPath(path);
+
   /// 寫入:線上直送(成功即依失效表 evict);離線且帶 [optimistic] → 入持久化佇列
   /// + 對 op.cacheKey 套樂觀 patch + 回 null(樂觀成功)。非離線錯誤往上拋。
   Future<dynamic> sendMutation(
@@ -122,15 +128,14 @@ class OfflineSyncEngine {
     return _withMutationResourceLock(optimistic.cacheKey, () async {
       final fallback = await cachedBeforeWait;
       if (_store.generation != generation) throw _signedOut;
-      Future<void> enqueue(LockedQueue queue) => _cache.enqueue(
-        queue,
-        method: method,
+      Write write() => _cache.current((
         path: path,
         body: body,
         query: query,
         op: optimistic,
-        fallback: fallback,
-      );
+      ));
+      Future<void> enqueue(LockedQueue queue) =>
+          _cache.enqueue(queue, method, write(), fallback: fallback);
       final prepared = await _queue.lockedSince(generation, (queue) async {
         final pending = await queue.mutations();
         if (pending.any((m) => m.cacheKey == optimistic.cacheKey)) {
@@ -139,11 +144,8 @@ class OfflineSyncEngine {
         }
         final direct = await _cache.describe(
           queue,
-          method: method,
-          path: path,
-          body: body,
-          query: query,
-          op: optimistic,
+          method,
+          write(),
           fallback: fallback,
         );
         return (direct: direct, needsFlush: false);
@@ -158,12 +160,12 @@ class OfflineSyncEngine {
       try {
         final result = await _sendDirect(direct);
         await _queue.lockedSince(generation, (queue) async {
-          if (method == 'DELETE') return _saved.deleted(queue, path);
-          _cache.saved(direct, result);
+          if (method == 'DELETE') return _saved.deleted(queue, direct.path);
+          await _cache.saved(direct, result);
           await _saved.direct(queue, direct);
         });
         if (_store.generation == generation) {
-          await evictForMutation(_store, method, path, body);
+          await evictForMutation(_store, method, direct.path, body);
         }
         return result;
       } on OfflineSendFailure catch (e) {
@@ -280,8 +282,8 @@ class OfflineSyncEngine {
     if (_store.generation != round.generation) return Delivery.stopped;
     try {
       final saved = await _sendOut(m);
-      final more = await _queue.lockedSince(round.generation, (q) {
-        _cache.saved(m, saved);
+      final more = await _queue.lockedSince(round.generation, (q) async {
+        await _cache.saved(m, saved);
         return _saved.fromQueue(q, m, saved);
       });
       if (more ?? false) round.refetched.remove(m.cacheKey);

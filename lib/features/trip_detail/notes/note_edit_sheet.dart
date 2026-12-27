@@ -233,7 +233,7 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
     try {
       final latest = (await repo.fetchFreshNotes(
         widget.tripId,
-      )).editableRow(widget.section, widget.row!.id);
+      )).editableRow(widget.section, repo.currentId(widget.row!.id));
       if (!mounted) return;
       if (latest == null) {
         setState(() {
@@ -294,12 +294,11 @@ class _NoteEditSheetState extends ConsumerState<NoteEditSheet> {
 
   Future<void> _explainStaleDelete(NoteRow shown) async {
     final NoteRow? latest;
+    final repo = ref.read(tripRepositoryProvider);
     try {
-      latest =
-          (await ref
-                  .read(tripRepositoryProvider)
-                  .fetchFreshNotes(widget.tripId))
-              .editableRow(widget.section, shown.id);
+      latest = (await repo.fetchFreshNotes(
+        widget.tripId,
+      )).editableRow(widget.section, repo.currentId(shown.id));
     } on Exception {
       if (!mounted) return;
       setState(() {

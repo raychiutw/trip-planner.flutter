@@ -360,6 +360,7 @@ class SyncSimulation {
       return subject.snapshot(row == null ? null : {...row!});
     }
     if (method == 'POST') return row = subject.created(body! as Map);
+    if (path.contains('/-')) throw failure(400, 'DATA_VALIDATION');
     final now = row;
     if (now == null) throw failure(404, 'DATA_NOT_FOUND');
     if (path != subject.path) throw failure(404, 'DATA_NOT_FOUND');

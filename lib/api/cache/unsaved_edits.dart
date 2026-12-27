@@ -227,6 +227,7 @@ class UnsavedEdits {
     ApiError e, {
     Object? cloud,
   }) async {
+    if (await _dropDeletedAdd(queue, m)) return Delivery.merged;
     final spec = _registry[m.type];
     final rebase = spec?.rebase;
     if (m.method == 'PATCH' && e.status == 404 && rebase != null) {
@@ -295,6 +296,43 @@ class UnsavedEdits {
     }
     await queue.drop(dropped);
     return Delivery.conflict;
+  }
+
+  /// 離線新增又刪除的那筆，新增被拒絕：雲端本來就沒有它，相關的操作與紀錄都移除。
+  /// [m] 是那個新增或刪除；不是這種情形時回傳 false。
+  Future<bool> _dropDeletedAdd(LockedQueue queue, QueuedMutation m) async {
+    int? rowId(QueuedMutation q) => switch (_registry[q.type]?.rowIdKey) {
+      final key? => q.args[key] as int?,
+      null => null,
+    };
+    final pending = await queue.mutations();
+    final records = await queue.conflicts();
+    final int? tempId;
+    if (m.method == 'POST') {
+      tempId = m.args['tempId'] as int?;
+      if (!pending.any((q) => q.method == 'DELETE' && rowId(q) == tempId)) {
+        return false;
+      }
+    } else {
+      tempId = rowId(m);
+      if (m.method != 'DELETE' ||
+          !records.any(
+            (c) => c.method == 'POST' && c.args['tempId'] == tempId,
+          )) {
+        return false;
+      }
+    }
+    bool isRow(QueuedMutation q) =>
+        q.method == 'POST' ? q.args['tempId'] == tempId : rowId(q) == tempId;
+    await queue.removeConflicts([
+      for (final c in records)
+        if (isRow(c.toMutation())) c,
+    ]);
+    await queue.drop([
+      for (final q in pending)
+        if (isRow(q)) q,
+    ]);
+    return true;
   }
 
   Future<({Delivery outcome, QueuedMutation? resend})> _resend(
