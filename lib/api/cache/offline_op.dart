@@ -53,6 +53,8 @@ class OfflineOpSpec {
     required this.patch,
     this.rebase,
     this.pick,
+    this.refetch,
+    this.rowIdKey,
     this.detailCacheKey,
     this.keepWhenRejected = false,
   });
@@ -67,6 +69,12 @@ class OfflineOpSpec {
     Map<String, dynamic> args,
   )?
   pick;
+
+  /// 刪除被版本擋下而回應沒附目前內容時，重抓整包來比對；null 表示不比對。
+  final OfflineRefetch Function(String tripId)? refetch;
+
+  /// args 裡放這筆編號的鍵；同一筆是離線新增的，存好後要換成伺服器給的編號。
+  final String? rowIdKey;
   final String Function(String path)? detailCacheKey;
   final bool keepWhenRejected;
 }

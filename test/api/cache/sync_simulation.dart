@@ -19,6 +19,9 @@ abstract class Subject {
   Row get original;
   List<String> get fields;
   bool get needsVersion => false;
+
+  /// 刪除時雲端已被改過會先問。
+  bool get asksBeforeDelete => needsVersion;
   List<Set<String>> get groups => const [];
 
   /// 伺服器是否接受存成 [row]。
@@ -27,6 +30,13 @@ abstract class Subject {
   String get cacheKey => listQuery == null
       ? 'GET $listPath'
       : 'GET $listPath?${listQuery!.entries.map((e) => '${e.key}=${e.value}').join('&')}';
+
+  /// 新增後伺服器回的那一筆。
+  Row created(Map<dynamic, dynamic> body) => {
+    ...original,
+    for (final e in body.entries) snakeToCamel(e.key as String): e.value,
+    'version': 0,
+  };
 
   Object snapshot(Row? row);
   Row? rowIn(Object? snapshot);
@@ -167,6 +177,7 @@ class EntrySubject extends Subject {
   @override
   Row get original => {
     'id': 5,
+    'sortOrder': 0,
     'title': '首里城',
     'description': 'description0',
     'startTime': 'startTime0',
@@ -177,6 +188,7 @@ class EntrySubject extends Subject {
   @override
   Object snapshot(Row? row) => [
     {
+      'id': 1,
       'dayNum': 1,
       'timeline': [?row],
     },
@@ -232,6 +244,8 @@ class NoteSubject extends Subject {
   @override
   String get name => '筆記';
   @override
+  bool get asksBeforeDelete => true;
+  @override
   String get path => '/trips/t/notes/flights/9';
   @override
   String get listPath => '/trips/t/notes';
@@ -280,10 +294,11 @@ class NoteSubject extends Subject {
       engine.sendMutation(
         'DELETE',
         path,
+        query: {'expectedVersion': seen['version']},
         optimistic: OfflineOp(TripOfflineOps.noteDelete, 't', const {
           'sectionKey': 'flights',
           'rowId': 9,
-        }),
+        }, seen: seen),
       );
 }
 
@@ -344,6 +359,7 @@ class SyncSimulation {
     if (method == 'GET') {
       return subject.snapshot(row == null ? null : {...row!});
     }
+    if (method == 'POST') return row = subject.created(body! as Map);
     final now = row;
     if (now == null) throw failure(404, 'DATA_NOT_FOUND');
     if (path != subject.path) throw failure(404, 'DATA_NOT_FOUND');

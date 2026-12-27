@@ -178,6 +178,46 @@ class UnsavedEdits {
     return (outcome: Delivery.conflict, resend: null);
   }
 
+  /// 刪除 [m] 的版本過期：重抓的 [fresh] 和刪除時畫面上的內容相同就用新版本重送，不同就問
+  /// 使用者，已經不在就算刪除完成。
+  Future<({Delivery outcome, QueuedMutation? resend})> staleDeletion(
+    LockedQueue queue,
+    QueuedMutation m,
+    Object? fresh,
+  ) async {
+    final current = _registry[m.type]!.pick!(fresh, m.args);
+    if (current == null) {
+      await _saved.fromQueue(queue, m, null);
+      return (outcome: Delivery.synced, resend: null);
+    }
+    if (unchangedDeletion(m, current) case final next?) {
+      await queue.replace(next);
+      return (outcome: Delivery.synced, resend: next);
+    }
+    await _askBeforeDelete(queue, m, current);
+    return (outcome: Delivery.conflict, resend: null);
+  }
+
+  /// 雲端的 [current] 和刪除 [m] 時畫面上的內容相同（例如只重新排序）時，回傳帶新版本的
+  /// 刪除；不同或不知道時是 null。
+  QueuedMutation? unchangedDeletion(
+    QueuedMutation m,
+    Map<String, dynamic> current,
+  ) {
+    final seen = m.base;
+    final version = current['version'];
+    final isSame =
+        seen != null &&
+        current.entries.every(
+          (e) =>
+              e.key == 'version' ||
+              seen.containsKey(e.key) && sameValue(seen[e.key], e.value),
+        );
+    return isSame && version is int
+        ? m.copyWith(mustCompare: false).withExpectedVersion(version)
+        : null;
+  }
+
   /// 宣告「被拒絕時入庫」的類型存進衝突待處理；刪除撞到 STALE 且回應附上
   /// 伺服器目前那筆時，存成「刪除與修改衝突」讓人選仍要刪除或保留對方的。沒有權限時
   /// 不分類型都入庫。[isRestoredLater] 時 [cloud] 是重抓的整包內容，讀不到時是 null。

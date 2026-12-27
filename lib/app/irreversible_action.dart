@@ -14,6 +14,7 @@ import 'app_feedback.dart';
 ///
 /// [source] 由呼叫端指定 —— 同一個動作可能同時掛在選單與右滑上(時間軸的刪除
 /// 景點就是),確認界面依觸發來源決定,不可綁在這裡。
+/// [refusalReason] 有值的失敗原樣重試也不會成功:顯示那個說明,不提供重試。
 Future<void> confirmAndRunIrreversibleAction(
   BuildContext context, {
   required TpDestructiveConfirmSource source,
@@ -24,6 +25,7 @@ Future<void> confirmAndRunIrreversibleAction(
   required String successMessage,
   required String failureMessage,
   required Future<bool> Function() action,
+  String? Function(Exception error)? refusalReason,
   VoidCallback? onSuccess,
   Key progressKey = const ValueKey('irreversible-action-progress'),
 }) async {
@@ -61,10 +63,11 @@ Future<void> confirmAndRunIrreversibleAction(
     );
 
     var succeeded = false;
+    String? refused;
     try {
       succeeded = await action();
-    } on Exception {
-      succeeded = false;
+    } on Exception catch (error) {
+      refused = refusalReason?.call(error);
     }
     if (!context.mounted) return;
 
@@ -77,8 +80,8 @@ Future<void> confirmAndRunIrreversibleAction(
     }
     showAppError(
       context,
-      failureMessage,
-      onRetry: () => unawaited(runAction()),
+      refused ?? failureMessage,
+      onRetry: refused == null ? () => unawaited(runAction()) : null,
     );
   }
 
@@ -94,6 +97,7 @@ Future<void> confirmAndDelete(
   required Future<void> Function() delete,
   String actionLabel = '刪除',
   VoidCallback? onSuccess,
+  String? Function(Exception error)? refusalReason,
 }) {
   return confirmAndRunIrreversibleAction(
     context,
@@ -109,6 +113,7 @@ Future<void> confirmAndDelete(
       await delete();
       return true;
     },
+    refusalReason: refusalReason,
     onSuccess: onSuccess,
   );
 }

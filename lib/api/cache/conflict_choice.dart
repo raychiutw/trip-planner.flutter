@@ -11,6 +11,7 @@ QueuedMutation? keepOurs(ConflictRecord c, OfflineRebaseSpec? rebase) {
     return c.toMutation().copyWith(
       query: {'expectedVersion': c.newVersion},
       args: {...c.args, 'expectedVersion': c.newVersion},
+      base: c.base == null ? null : c.theirs,
       editToRestore: () => c.editToRestore,
     );
   }

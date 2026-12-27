@@ -1778,9 +1778,10 @@ void main() {
     );
   });
 
-  test('deleteNote：DELETE /notes/{section}/:id（200 {ok:true}）', () async {
+  test('deleteNote：DELETE /notes/{section}/:id?expectedVersion=N', () async {
     dioAdapter.onDelete(
       '/trips/okinawa/notes/emergency/7',
+      queryParameters: {'expectedVersion': 0},
       (server) => server.reply(200, {'ok': true}),
     );
     await expectLater(
@@ -1788,6 +1789,8 @@ void main() {
         NoteSection.emergency,
         tripId: 'okinawa',
         rowId: 7,
+        expectedVersion: 0,
+        seen: const {'name': '警察'},
       ),
       completes,
     );

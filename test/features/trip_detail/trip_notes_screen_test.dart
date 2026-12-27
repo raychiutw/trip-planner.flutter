@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:tripline/ui/tp_dialog.dart';
 import 'package:tripline/app/my_trips.dart';
+import 'package:tripline/api/api_error.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/features/trip_detail/trip_notes_screen.dart';
@@ -509,6 +510,8 @@ void main() {
         any(),
         tripId: any(named: 'tripId'),
         rowId: any(named: 'rowId'),
+        expectedVersion: any(named: 'expectedVersion'),
+        seen: any(named: 'seen'),
       ),
     ).thenAnswer((_) async {});
     await tester.pumpWidget(
@@ -539,8 +542,55 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(
-      () => repo.deleteNote(NoteSection.flights, tripId: 'trip-1', rowId: 1),
+      () => repo.deleteNote(
+        NoteSection.flights,
+        tripId: 'trip-1',
+        rowId: 1,
+        expectedVersion: _sampleNotes().flights.first.version,
+        seen: _sampleNotes().flights.first.toEditFields(),
+      ),
     ).called(1);
+  });
+
+  testWidgets('左滑刪除時旅伴剛改過：說明沒有刪除並重讀，不提供照舊版本重試', (tester) async {
+    final repo = _MockTripRepository();
+    when(
+      () => repo.deleteNote(
+        any(),
+        tripId: any(named: 'tripId'),
+        rowId: any(named: 'rowId'),
+        expectedVersion: any(named: 'expectedVersion'),
+        seen: any(named: 'seen'),
+      ),
+    ).thenThrow(const ApiError(status: 409, code: 'STALE_ENTRY', message: 'x'));
+    await tester.pumpWidget(
+      _buildScreen(_sampleNotes(), repo: repo, section: NoteSection.flights),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('note-dismiss-flights-1')),
+      const Offset(-500, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(
+        const ValueKey<Object>((
+          'swipe-delete-action',
+          ValueKey('note-dismiss-flights-1'),
+        )),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TpAlertDialog),
+        matching: find.text('刪除航班'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('沒有刪除。協作者剛改過這一則，請看過最新內容再刪一次。'), findsOneWidget);
+    expect(find.text('重試'), findsNothing);
   });
 
   testWidgets('刪除筆記的確認對話框具名:顯示該筆內容而非區名', (tester) async {

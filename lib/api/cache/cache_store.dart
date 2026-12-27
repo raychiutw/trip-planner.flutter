@@ -44,6 +44,7 @@ class QueuedMutation {
   final String createdAt;
 
   /// rebase 三方比對用:離線寫入當下受影響欄位的原始值,缺漏舊資料降級為 null。
+  /// 刪除時是畫面上那一筆的內容，含自己還沒存好的修改。
   final Map<String, dynamic>? base;
 
   /// 各欄位的輸入時間（微秒），沒有可比對的欄位時是空的；0.55.4 以前排入的是 null，
@@ -62,23 +63,25 @@ class QueuedMutation {
   /// 換掉指定的內容；[editToRestore] 用函式傳入，才能換成 null。
   QueuedMutation copyWith({
     String? id,
+    String? path,
     Map<String, dynamic>? query,
     Object? body,
     Map<String, dynamic>? args,
+    Map<String, dynamic>? base,
     Map<String, int>? entered,
     QueuedMutation? Function()? editToRestore,
     bool? mustCompare,
   }) => QueuedMutation(
     id: id ?? this.id,
     method: method,
-    path: path,
+    path: path ?? this.path,
     query: query ?? this.query,
     body: body ?? this.body,
     type: type,
     cacheKey: cacheKey,
     args: args ?? this.args,
     createdAt: createdAt,
-    base: base,
+    base: base ?? this.base,
     entered: entered ?? this.entered,
     versions: versions,
     editToRestore: editToRestore == null ? this.editToRestore : editToRestore(),

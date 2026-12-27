@@ -5,7 +5,7 @@ library;
 import '../api_error.dart';
 
 enum FlushErrorAction {
-  /// 409 STALE_ENTRY 且型別可 rebase → 重抓 server 真相三方 merge。
+  /// 409 STALE_ENTRY 且型別可重抓比對 → 重抓 server 真相，修改三方 merge、刪除比對內容。
   rebase,
 
   /// 5xx、429 與原因不明的 403 → 同一個行程的先留著待重試，避免永久遺失離線編輯。
@@ -21,7 +21,7 @@ enum FlushErrorAction {
   drop,
 }
 
-/// 依錯誤決定單筆的下一步；[rebasable] 是可三方比對的類型，[deleting] 是刪除。
+/// 依錯誤決定單筆的下一步；[rebasable] 是可重抓比對的類型，[deleting] 是刪除。
 FlushErrorAction classifyFlushError(
   ApiError e, {
   required bool rebasable,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../api/api_error.dart';
 import '../../api/providers.dart';
 import '../../app/adaptive.dart';
 import '../../app/adaptive_content.dart';
@@ -375,7 +376,18 @@ class _SectionList extends ConsumerWidget {
         actionLabel: '刪除$_title',
         delete: () => ref
             .read(tripRepositoryProvider)
-            .deleteNote(section, tripId: tripId, rowId: row.id),
+            .deleteNote(
+              section,
+              tripId: tripId,
+              rowId: row.id,
+              expectedVersion: row.version,
+              seen: row.fields,
+            ),
+        refusalReason: (error) {
+          if (error is! ApiError || error.code != staleEntry) return null;
+          ref.invalidate(tripNotesProvider(tripId));
+          return '沒有刪除。協作者剛改過這一則，請看過最新內容再刪一次。';
+        },
         onSuccess: () => ref.invalidate(tripNotesProvider(tripId)),
       );
 
