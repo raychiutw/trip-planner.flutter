@@ -99,16 +99,33 @@ class TripTimelineScreen extends ConsumerStatefulWidget {
   ConsumerState<TripTimelineScreen> createState() => _TripTimelineScreenState();
 }
 
-class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
+class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen>
+    implements AppRightPaneGuard {
   int? _activeDayNum;
   int? _bodyStartDayNum;
   SelectedDay? _lastObservedShared;
   TripDaysIndex? _lastIndex;
   String? _editingTripId;
   final _inlineEdit = InlineEditController();
+  AppRightPaneController? _shell;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shell = AppRightPaneScope.maybeOf(context)?.controller;
+    if (identical(shell, _shell)) return;
+    _shell?.unregisterMainGuard(this);
+    _shell = shell?..registerMainGuard(this);
+  }
+
+  /// 還能儲存的內容離開後會自己存；已經不能存的才要先問。
+  @override
+  Future<bool> confirmLeave() async =>
+      !mounted || !_inlineEdit.isReadOnly || await _finishInlineEdit();
 
   @override
   void dispose() {
+    _shell?.unregisterMainGuard(this);
     _inlineEdit.dispose();
     super.dispose();
   }
@@ -117,7 +134,11 @@ class _TripTimelineScreenState extends ConsumerState<TripTimelineScreen> {
   Future<bool> _finishInlineEdit() async {
     if (!_inlineEdit.isActive || await _inlineEdit.close()) return true;
     if (!mounted) return false;
-    final discard = await showAppDiscardConfirm(context);
+    final discard = await showAppDiscardConfirm(
+      context,
+      reason: _inlineEdit.isReadOnly ? '你沒有編輯這趟行程的權限，無法儲存。' : null,
+      copyText: _inlineEdit.isReadOnly ? _inlineEdit.copyableText : null,
+    );
     if (discard) _inlineEdit.discard();
     return discard;
   }

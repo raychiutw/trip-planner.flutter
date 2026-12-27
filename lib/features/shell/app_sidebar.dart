@@ -68,7 +68,7 @@ class AppSidebar extends ConsumerWidget {
     String tripId, {
     required bool isCurrent,
   }) async {
-    if (!isCurrent && !await AppRightPane.confirmClose(context)) return;
+    if (!isCurrent && !await AppRightPane.confirmLeave(context)) return;
     if (!context.mounted) return;
     unawaited(ref.read(currentTripIdProvider.notifier).select(tripId));
     context.go('/trips/${Uri.encodeComponent(tripId)}');

@@ -48,6 +48,12 @@ class InlineEditController extends ChangeNotifier {
   /// 有還沒存的輸入。
   bool get hasChanges => _hasChanges;
 
+  /// 編輯途中被改成只能檢視：輸入留在畫面上，但已經不能儲存。
+  bool get isReadOnly => !(_editor?.canEdit ?? true);
+
+  /// 目前輸入裡可以複製的文字；沒有就是 null。
+  String? get copyableText => _editor?.copyableText;
+
   bool isEditing(int entryId, InlineEditField field) =>
       _target == (entryId: entryId, field: field);
 
@@ -294,6 +300,7 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
     final place = entry.master?.name;
     final context = _rootContext;
     final router = _router;
+    final copyable = isDirty ? copyableText : null;
     if (_saving case final saving?) {
       if (await saving) return;
     } else if (!canEdit) {
@@ -333,6 +340,13 @@ abstract class _InlineEditorState<T extends ConsumerStatefulWidget>
         showAppError(
           context,
           message,
+          retryLabel: '複製',
+          onRetry: copyable == null || copyable.isEmpty
+              ? null
+              : () {
+                  unawaited(copyWithNotice(context, copyable));
+                  unsavedEdits.remindNext(replacing: true);
+                },
           onClose: () => unsavedEdits.remindNext(replacing: true),
         );
       }

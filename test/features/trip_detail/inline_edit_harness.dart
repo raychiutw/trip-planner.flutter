@@ -10,6 +10,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:tripline/api/providers.dart';
 import 'package:tripline/api/trip_repository.dart';
 import 'package:tripline/app/my_trips.dart';
+import 'package:tripline/app/root_tabs.dart';
 import 'package:tripline/features/trip_detail/trip_providers.dart';
 import 'package:tripline/features/trip_detail/trip_timeline_screen.dart';
 import 'package:tripline/models/day.dart';
@@ -20,6 +21,7 @@ import 'package:tripline/models/trip.dart';
 import 'package:tripline/theme/app_theme.dart';
 
 import '../../helpers/fake_oauth.dart';
+import '../../helpers/root_tab_probe_router.dart';
 
 class MockTripRepository extends Mock implements TripRepository {}
 
@@ -106,7 +108,7 @@ void stubNote(MockTripRepository repo, Answer<Future<int?>> answer) => when(
   ),
 ).thenAnswer(answer);
 
-/// 每次重新讀取都回 [server] 目前的內容。
+/// 每次重新讀取都回 [server] 目前的內容；[inShell] 時放在有主分頁的外殼裡。
 Future<void> pumpTimeline(
   WidgetTester tester,
   MockTripRepository repo, {
@@ -114,26 +116,31 @@ Future<void> pumpTimeline(
   String role = 'owner',
   String Function()? currentRole,
   Future<List<TripDay>> Function(List<TripDay> Function() server)? read,
+  Size size = const Size(390, 1400),
+  bool inShell = false,
 }) async {
-  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final router = GoRouter(
-    initialLocation: '/trips/t1',
+  final trips = GoRoute(
+    path: '/trips',
+    builder: (context, state) => const Scaffold(body: Text('trips-page')),
     routes: [
       GoRoute(
-        path: '/trips',
-        builder: (context, state) => const Scaffold(body: Text('trips-page')),
-        routes: [
-          GoRoute(
-            path: ':id',
-            builder: (context, state) =>
-                TripTimelineScreen(tripId: state.pathParameters['id']!),
-          ),
-        ],
+        path: ':id',
+        builder: (context, state) =>
+            TripTimelineScreen(tripId: state.pathParameters['id']!),
       ),
     ],
   );
+  final router = inShell
+      ? rootTabProbeRouter(
+          initialLocation: '/trips/t1',
+          branches: {
+            RootTab.trips: StatefulShellBranch(routes: [trips]),
+          },
+        )
+      : GoRouter(initialLocation: '/trips/t1', routes: [trips]);
   addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(

@@ -23,7 +23,28 @@ class _Demotion {
   var sent = 0;
   Object? error;
 
-  Future<void> start() async {
+  /// 剪貼簿收到的文字。
+  String? copied;
+
+  Future<void> start({
+    Size size = const Size(390, 1400),
+    bool inShell = false,
+  }) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
     Future<int?> answer(Invocation _) async {
       sent++;
       if (error case final error?) throw error;
@@ -37,6 +58,8 @@ class _Demotion {
       repo,
       server: inlineEditDays,
       currentRole: () => role,
+      size: size,
+      inShell: inShell,
     );
   }
 
@@ -68,22 +91,6 @@ class _Demotion {
 
 void main() {
   testWidgets('備註寫到一半被改成只能檢視：說明原因，原文留著可以複製，不能再改', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
     final s = _Demotion(tester);
     await s.start();
     await s.writeNote();
@@ -95,7 +102,7 @@ void main() {
     expect(field.readOnly, isTrue);
     expect(doneButton, findsNothing);
     await tapAndSettle(tester, _copy);
-    expect(copied, '我寫的');
+    expect(s.copied, '我寫的');
 
     await tapAndSettle(tester, _discard);
     expect(noteField, findsNothing);
@@ -111,7 +118,7 @@ void main() {
     expect(find.text(_message), findsNothing);
   });
 
-  testWidgets('被改成只能檢視後離開：不送出，也不再提示回去處理', (tester) async {
+  testWidgets('沒辦法先問就離開：不送出，說明原因並可以複製', (tester) async {
     final s = _Demotion(tester);
     await s.start();
     await s.writeNote();
@@ -121,8 +128,61 @@ void main() {
     expect(find.text('回去處理'), findsNothing);
     expect(s.sent, 0);
     expect(s.kept, 0);
+    await tapAndSettle(tester, find.text('複製'));
+    expect(s.copied, '我寫的');
+    expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
     await s.go('/trips/t1');
     expect(find.text(_message), findsNothing);
+  });
+
+  final back = find.byKey(const ValueKey('trip-timeline-back'));
+  final leaves = <String, ({Size size, bool inShell, Finder Function() by})>{
+    '返回': (size: const Size(390, 1400), inShell: false, by: () => back),
+    '再按一次行程分頁': (
+      size: const Size(390, 1400),
+      inShell: true,
+      by: () => find.bySemanticsLabel('行程'),
+    ),
+    '側欄的另一趟行程': (
+      size: const Size(1194, 1400),
+      inShell: true,
+      by: () => find.byKey(const ValueKey('trip-sidebar-item-t2')),
+    ),
+  };
+  for (final MapEntry(key: name, value: leave) in leaves.entries) {
+    testWidgets('只能檢視後離開（$name）：先問，可以留下、複製或捨棄', (tester) async {
+      final s = _Demotion(tester);
+      await s.start(size: leave.size, inShell: leave.inShell);
+      await s.writeNote();
+      await s.demote();
+
+      await tapAndSettle(tester, leave.by());
+      expect(find.text('捨棄未儲存的變更？'), findsOneWidget);
+      expect(find.textContaining('你沒有編輯這趟行程的權限，無法儲存'), findsOneWidget);
+      await tapAndSettle(tester, find.text('取消'));
+      expect(tester.widget<TextField>(noteField).controller!.text, '我寫的');
+
+      await tapAndSettle(tester, leave.by());
+      await tapAndSettle(tester, find.text('複製並離開'));
+      expect(s.copied, '我寫的');
+      expect(noteField, findsNothing);
+      expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
+      expect(s.sent, 0);
+    });
+  }
+
+  testWidgets('時間改到一半只能檢視後離開：先問，沒有文字可以複製', (tester) async {
+    final s = _Demotion(tester);
+    await s.start();
+    await tapAndSettle(tester, timeButton);
+    await pickTime(tester, 'start', 10, 15);
+    await s.demote();
+    await tapAndSettle(tester, back);
+    expect(find.textContaining('你沒有編輯這趟行程的權限，無法儲存'), findsOneWidget);
+    expect(find.text('複製並離開'), findsNothing);
+    await tapAndSettle(tester, find.text('捨棄'));
+    expect(find.text('trips-page'), findsOneWidget);
+    expect(find.byKey(const ValueKey('app-error-banner')), findsNothing);
   });
 
   testWidgets('時間改到一半被改成只能檢視：看得到改過的時間，可以放棄', (tester) async {
