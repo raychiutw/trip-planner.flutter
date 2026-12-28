@@ -17,7 +17,6 @@ import 'package:tripline/models/trip_poi_health.dart';
 import 'package:tripline/theme/app_theme.dart';
 import 'package:tripline/ui/tp_chip.dart';
 import 'package:tripline/ui/tp_settings_group.dart';
-import 'package:tripline/ui/tp_tag.dart';
 
 class MockTripRepository extends Mock implements TripRepository {}
 
@@ -175,16 +174,16 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('行程健檢'), findsOneWidget);
-    expect(find.text('沖繩家族旅行'), findsOneWidget);
+    expect(find.text('1 件事可以調整'), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-health-results')), findsOneWidget);
     expect(find.text('Day 1 時間太滿'), findsOneWidget);
     expect(find.textContaining('刪減一個停留點。'), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-health-poi-card')), findsOneWidget);
     expect(find.text('已歇業餐廳'), findsOneWidget);
-    expect(find.text('高優先'), findsOneWidget);
-    expect(find.textContaining('共 1 項建議'), findsOneWidget);
+    expect(find.text('高優先'), findsNWidgets(2), reason: '色磚與分段標題');
+    expect(find.text('Day 1 · 時間'), findsOneWidget);
+    expect(find.textContaining('1 天、1 個停留點'), findsOneWidget);
     expect(find.byType(TpChip), findsNothing);
-    expect(find.byType(TpTag), findsNothing);
     expect(find.byType(Card), findsOneWidget, reason: '只有請 Bot 處理是卡片');
   });
 
@@ -230,10 +229,6 @@ void main() {
     );
     expect(tester.getTopLeft(high).dy, lessThan(tester.getTopLeft(low).dy));
     expect(
-      find.descendant(of: high, matching: find.text('2 項')),
-      findsOneWidget,
-    );
-    expect(
       find.descendant(of: high, matching: find.text('轉車時間不足')),
       findsOneWidget,
     );
@@ -242,8 +237,46 @@ void main() {
       findsOneWidget,
     );
     expect(tester.getSize(low).width, tester.getSize(high).width);
-    expect(find.text('移動'), findsOneWidget);
+    expect(find.text('Day 1 · 移動'), findsOneWidget);
     expect(find.text('距離'), findsNothing);
+  });
+
+  testWidgets('點色磚只看那一級，再點一次看全部；數量是 0 的不能點', (tester) async {
+    final semantics = tester.ensureSemantics();
+    when(
+      () => repository.fetchHealthReport('trip-1'),
+    ).thenAnswer((_) async => groupedReport);
+    await pumpScreen(tester);
+
+    final low = find.byKey(const ValueKey('trip-health-tile-low'));
+    final high = find.byKey(const ValueKey('trip-health-tile-high'));
+    expect(
+      tester.getSemantics(high),
+      isSemantics(label: '高優先，2 件', isButton: true, isEnabled: true),
+    );
+    expect(
+      tester.getSemantics(
+        find.byKey(const ValueKey('trip-health-tile-medium')),
+      ),
+      isSemantics(label: '中等，0 件', isButton: true, isEnabled: false),
+    );
+
+    await tester.tap(low);
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(low), isSemantics(isSelected: true));
+    expect(find.text('午餐尚未安排'), findsOneWidget);
+    expect(find.text('轉車時間不足'), findsNothing);
+
+    await tester.tap(high);
+    await tester.pumpAndSettle();
+    expect(find.text('午餐尚未安排'), findsNothing);
+    expect(find.text('轉車時間不足'), findsOneWidget);
+
+    await tester.tap(high);
+    await tester.pumpAndSettle();
+    expect(find.text('午餐尚未安排'), findsOneWidget);
+    expect(find.text('轉車時間不足'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('點建議整列就會前往；沒有目的地的列不能點', (tester) async {
@@ -273,7 +306,11 @@ void main() {
     when(
       () => repository.fetchHealthReport('trip-1'),
     ).thenAnswer((_) async => groupedReport);
-    await tester.tap(find.byKey(const ValueKey('trip-health-refresh-button')));
+    await tester.fling(
+      find.byKey(const ValueKey('trip-health-content')),
+      const Offset(0, 400),
+      1200,
+    );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       bot,
@@ -301,7 +338,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('用詞人話化:不外洩 POI／Day／原始代碼', (tester) async {
+  testWidgets('用詞人話化:不外洩 POI／原始代碼', (tester) async {
     when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
       (_) async => const TripHealthReport(
         tripId: 'trip-1',
@@ -343,10 +380,10 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('景點狀態'), findsOneWidget);
-    expect(find.text('前往第 2 天'), findsOneWidget);
+    expect(find.text('Day 2'), findsOneWidget);
     expect(find.text('已永久歇業'), findsOneWidget);
     expect(find.text('缺少營業資料'), findsOneWidget);
-    for (final leak in ['POI', 'Day ', 'CLOSED_', 'NO_HOURS', '#', 'system']) {
+    for (final leak in ['POI', 'CLOSED_', 'NO_HOURS', '#', 'system']) {
       expect(find.textContaining(leak), findsNothing, reason: leak);
     }
   });
@@ -373,9 +410,9 @@ void main() {
     );
 
     await pumpScreenWithRouter(tester);
-    await tester.ensureVisible(find.text('前往停留點'));
+    await tester.ensureVisible(find.text('Day 1 時間太滿'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('前往停留點'));
+    await tester.tap(find.text('Day 1 時間太滿'));
     await tester.pumpAndSettle();
 
     expect(find.text('edit trip-1 101'), findsOneWidget);
@@ -401,9 +438,9 @@ void main() {
     );
 
     await pumpScreenWithRouter(tester);
-    await tester.ensureVisible(find.text('前往第 2 天'));
+    await tester.ensureVisible(find.text('Day 2 午餐空窗'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('前往第 2 天'));
+    await tester.tap(find.text('Day 2 午餐空窗'));
     await tester.pumpAndSettle();
 
     expect(find.text('trip trip-1 day 2'), findsOneWidget);
@@ -505,7 +542,10 @@ void main() {
 
     await pumpScreen(tester);
 
-    expect(find.textContaining('由 MuseBot 產生於 2026-12-11'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^MuseBot · 2026/12/1\d \d\d:\d\d 檢查 · ')),
+      findsOneWidget,
+    );
     expect(find.text('由 AI 產生，僅供參考。'), findsNothing);
   });
 
@@ -522,9 +562,11 @@ void main() {
 
     await pumpScreen(tester);
 
-    expect(find.byKey(const ValueKey('trip-health-no-issues')), findsOneWidget);
-    expect(find.textContaining('產生於 2026-12-11'), findsOneWidget);
-    expect(find.textContaining('由 '), findsNothing);
+    expect(find.byKey(const ValueKey('trip-health-clean')), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^2026/12/1\d \d\d:\d\d 檢查 · ')),
+      findsOneWidget,
+    );
   });
 
   for (final (name, health, title) in [
@@ -596,11 +638,11 @@ void main() {
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
 
-    expect(find.text('沖繩家族旅行'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trip-health-empty')), findsOneWidget);
     expect(find.byKey(const ValueKey('trip-health-load-error')), findsNothing);
   });
 
-  testWidgets('regular dark 與最大文字仍限制內容寬度並保留 Header actions', (tester) async {
+  testWidgets('regular dark 與最大文字仍限制內容寬度', (tester) async {
     tester.view.physicalSize = const Size(1024, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -615,7 +657,6 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('trip-health-content'))).width,
       lessThanOrEqualTo(720),
     );
-    expect(find.byKey(const ValueKey('trip-health-refresh-button')), findsOne);
     expect(find.byKey(const ValueKey('account-avatar-button')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -650,12 +691,131 @@ void main() {
       isTrue,
     );
     await pumpScreen(tester, tripId: 'trip-2');
-    expect(find.text('東京旅行'), findsOneWidget);
+    expect(find.text('幫我健檢『東京旅行』'), findsOneWidget);
 
     oldTrip.complete(trip);
     await tester.pumpAndSettle();
 
-    expect(find.text('東京旅行'), findsOneWidget);
-    expect(find.text('沖繩家族旅行'), findsNothing);
+    expect(find.text('幫我健檢『東京旅行』'), findsOneWidget);
+    expect(find.text('幫我健檢『沖繩家族旅行』'), findsNothing);
+  });
+
+  const stopsDays = [
+    TripDay(
+      id: 1,
+      dayNum: 1,
+      version: 0,
+      timeline: [
+        TimelineEntry(
+          id: 101,
+          sortOrder: 0,
+          title: '首里城',
+          version: 1,
+          master: EntryPoiInfo(poiId: 1),
+        ),
+        TimelineEntry(
+          id: 102,
+          sortOrder: 1,
+          title: '午餐',
+          version: 1,
+          master: EntryPoiInfo(poiId: 2),
+          alternates: [EntryPoiInfo(poiId: 12)],
+        ),
+      ],
+    ),
+    TripDay(
+      id: 2,
+      dayNum: 2,
+      version: 0,
+      timeline: [
+        TimelineEntry(
+          id: 201,
+          sortOrder: 0,
+          title: '海軍壕',
+          version: 1,
+          master: EntryPoiInfo(poiId: 11),
+        ),
+        TimelineEntry(
+          id: 202,
+          sortOrder: 1,
+          title: '茶房',
+          version: 1,
+          master: EntryPoiInfo(poiId: 12),
+        ),
+      ],
+    ),
+  ];
+  const stopsHealth = TripPoiHealthReport(
+    version: 1,
+    closed: 1,
+    missing: 1,
+    items: [
+      TripPoiHealthItem(
+        poiId: 11,
+        poiName: '舊海軍壕',
+        status: TripPoiHealthStatus.closed,
+        reason: 'CLOSED_PERMANENTLY',
+      ),
+      TripPoiHealthItem(
+        poiId: 12,
+        poiName: '琉球茶房',
+        status: TripPoiHealthStatus.missing,
+        reason: 'NO_HOURS_DATA',
+      ),
+    ],
+  );
+
+  for (final (role, destination) in [
+    ('owner', 'edit trip-1 201'),
+    ('viewer', 'trip trip-1 day 2'),
+  ]) {
+    testWidgets('景點狀態寫出第幾天第幾站，$role 點了到「$destination」', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 1600);
+      addTearDown(tester.view.reset);
+      when(
+        () => repository.fetchDays('trip-1'),
+      ).thenAnswer((_) async => stopsDays);
+      when(
+        () => repository.fetchPoiHealth('trip-1'),
+      ).thenAnswer((_) async => stopsHealth);
+      when(repository.watchMyTrips).thenAnswer(
+        (_) => Stream.value([
+          TripSummary(tripId: 'trip-1', name: 'okinawa-trip', role: role),
+        ]),
+      );
+      await pumpScreenWithRouter(tester);
+
+      expect(find.text('Day 2 第 1 站 · 已永久歇業'), findsOneWidget);
+      expect(find.text('已歇業'), findsOneWidget);
+      expect(find.text('缺少營業資料'), findsOneWidget);
+      expect(find.text('Day 1 第 2 站備選'), findsOneWidget);
+      expect(find.text('Day 2 第 2 站'), findsOneWidget);
+      await tester.tap(find.text('舊海軍壕'));
+      await tester.pumpAndSettle();
+      expect(find.text(destination), findsOneWidget);
+    });
+  }
+
+  testWidgets('重新整理失敗時保留報告並可重試', (tester) async {
+    var fail = false;
+    when(() => repository.fetchHealthReport('trip-1')).thenAnswer((_) async {
+      if (fail) throw Exception('offline');
+      return groupedReport;
+    });
+    await pumpScreen(tester);
+    fail = true;
+    await tester.fling(
+      find.byKey(const ValueKey('trip-health-content')),
+      const Offset(0, 400),
+      1200,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trip-health-error')), findsOneWidget);
+    expect(find.text('3 件事可以調整'), findsOneWidget);
+    fail = false;
+    await tester.tap(find.byKey(const ValueKey('trip-health-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trip-health-error')), findsNothing);
   });
 }

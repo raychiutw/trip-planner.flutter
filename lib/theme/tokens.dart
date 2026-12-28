@@ -32,7 +32,7 @@ abstract final class TpSystemColorsLight {
   static const opaqueSeparator = Color(0xFF8F7A65);
 
   static const destructive = Color(0xFFB3261E);
-  static const destructiveBackground = Color(0xFFFDE4DF);
+  static const destructiveBackground = Color(0xFFFBE3DE);
 
   static const disabled = Color(0x66655241);
   static const overlay = Color(0x522A1F18);
@@ -88,6 +88,46 @@ extension TpLookColors on ColorScheme {
 
   Color get menuGlass =>
       _isLight ? TpSystemColorsLight.menuGlass : TpSystemColorsDark.menuGlass;
+
+  /// 健檢「高優先」。
+  TpToneColors get alertTone => TpToneColors(
+    fill: error,
+    onFill: onError,
+    container: _isLight
+        ? TpSystemColorsLight.destructiveBackground
+        : TpSystemColorsDark.destructiveBackground,
+    foreground: error,
+  );
+
+  /// 健檢「中等」。
+  TpToneColors get cautionTone => _isLight
+      ? const TpToneColors(
+          fill: Color(0xFFF48C06),
+          onFill: TpSystemColorsLight.label,
+          container: Color(0xFFFEEED8),
+          foreground: Color(0xFF9C5600),
+        )
+      : const TpToneColors(
+          fill: Color(0xFFFAA94B),
+          onFill: TpSystemColorsDark.onTint,
+          container: Color(0xFF443526),
+          foreground: Color(0xFFFAA94B),
+        );
+
+  /// 健檢「低」。
+  TpToneColors get calmTone => _isLight
+      ? const TpToneColors(
+          fill: Color(0xFF077659),
+          onFill: TpSystemColorsLight.onTint,
+          container: Color(0xFFE1F1E7),
+          foreground: Color(0xFF077659),
+        )
+      : const TpToneColors(
+          fill: Color(0xFF7EC89A),
+          onFill: TpSystemColorsDark.onTint,
+          container: Color(0xFF2B3627),
+          foreground: Color(0xFF7EC89A),
+        );
 
   TpToneColors tone(TpTone tone) => switch ((tone, _isLight)) {
     (TpTone.brown, true) => const TpToneColors(
