@@ -60,6 +60,55 @@ void main() {
     });
   }
 
+  for (final (name, read, fill, container, text) in [
+    (
+      '高優先',
+      (ColorScheme s) => s.alertTone,
+      (0xFFB3261E, 0xFFFF8A7A),
+      (0xFFFBE3DE, 0xFF4C2A24),
+      (0xFFB3261E, 0xFFFF8A7A),
+    ),
+    (
+      '中等',
+      (ColorScheme s) => s.cautionTone,
+      (0xFFF48C06, 0xFFFAA94B),
+      (0xFFFEEED8, 0xFF443526),
+      (0xFF9C5600, 0xFFFAA94B),
+    ),
+    (
+      '低',
+      (ColorScheme s) => s.calmTone,
+      (0xFF077659, 0xFF7EC89A),
+      (0xFFE1F1E7, 0xFF2B3627),
+      (0xFF077659, 0xFF7EC89A),
+    ),
+  ]) {
+    test('健檢「$name」照色票，文字至少 4.5:1', () {
+      for (final (scheme, tone, values) in [
+        (light, read(light), (fill.$1, container.$1, text.$1)),
+        (dark, read(dark), (fill.$2, container.$2, text.$2)),
+      ]) {
+        expect(tone.fill, Color(values.$1));
+        expect(tone.container, Color(values.$2));
+        expect(tone.foreground, Color(values.$3));
+        expect(
+          wcagContrast(tone.onFill, tone.fill, under: tone.fill),
+          greaterThan(4.5),
+        );
+        for (final surface in [
+          tone.container,
+          scheme.surface,
+          scheme.surfaceContainerLow,
+        ]) {
+          expect(
+            wcagContrast(tone.foreground, surface, under: surface),
+            greaterThan(4.5),
+          );
+        }
+      }
+    });
+  }
+
   for (final (name, scheme) in [
     ('淺色', light),
     ('深色', dark),

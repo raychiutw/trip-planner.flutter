@@ -1,6 +1,9 @@
 /// POI availability health summary for a trip.
 library;
 
+import 'day.dart';
+import 'display_format.dart';
+
 enum TripPoiHealthStatus { closed, missing, unknown }
 
 TripPoiHealthStatus parseTripPoiHealthStatus(String? value) =>
@@ -57,6 +60,38 @@ class TripPoiHealthReport {
         items: _items(json['items']),
       );
 }
+
+/// 景點在行程裡的位置。
+class TripPoiStop {
+  const TripPoiStop({
+    required this.entryId,
+    required this.dayNum,
+    required this.stopNumber,
+    required this.isAlternate,
+  });
+
+  final int entryId;
+  final int dayNum;
+  final int stopNumber;
+  final bool isAlternate;
+
+  String get label =>
+      '${dayLabel(dayNum)} 第 $stopNumber 站${isAlternate ? '備選' : ''}';
+}
+
+/// 用到 [poiId] 的停留點，依天數與順序排列。
+List<TripPoiStop> tripPoiStops(List<TripDay> days, int poiId) => [
+  for (final day in [...days]..sort((a, b) => a.dayNum.compareTo(b.dayNum)))
+    for (final (index, entry) in day.timeline.indexed)
+      if (entry.master?.poiId == poiId ||
+          entry.alternates.any((poi) => poi.poiId == poiId))
+        TripPoiStop(
+          entryId: entry.id,
+          dayNum: day.dayNum,
+          stopNumber: index + 1,
+          isAlternate: entry.master?.poiId != poiId,
+        ),
+];
 
 List<TripPoiHealthItem> _items(Object? value) {
   if (value is! List) return const [];

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripline/app/adaptive.dart';
+import 'package:tripline/theme/tokens.dart';
 import 'package:tripline/ui/tp_app_bar.dart';
 import 'package:tripline/ui/tp_glass_surface.dart';
 import 'package:tripline/ui/tp_root_scaffold.dart';
@@ -383,7 +384,8 @@ Color? _solidColor(Widget widget) => switch (widget) {
   _ => null,
 };
 
-/// 色票只有柔褐同色相與紅；綠、藍、橘黃等不屬於色票（日別色只在地圖標記上）。
+/// 色票只有柔褐同色相與紅；綠、藍、橘黃等不屬於色票（日別色只在地圖標記上，
+/// 健檢的「低」是唯一的綠字）。
 bool _offPalette(Color color) {
   final hsl = HSLColor.fromColor(color);
   return hsl.saturation > 0.2 && hsl.hue > 45 && hsl.hue < 345;
@@ -412,7 +414,9 @@ void _checkText(
   if (color == null || label.trim().isEmpty) return;
   if (color == _white) found.add('純白文字：$label');
   if (color == _black) found.add('純黑文字：$label');
-  if (_offPalette(color)) found.add('色票外的顏色：$label');
+  if (_offPalette(color) && color != scheme.calmTone.foreground) {
+    found.add('色票外的顏色：$label');
+  }
   if (label.startsWith('圖示@')) return;
   if (_isDisabled(element)) return;
   final background = _backgroundOf(element);

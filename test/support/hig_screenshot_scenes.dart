@@ -969,6 +969,13 @@ List<HigScene> higPadScenes() => [
     proof: () => _inRightPane(find.text('管理地點')),
   ),
   HigScene(
+    'pad-trip-health-report',
+    '#812',
+    location: '/trips/okinawa/health',
+    stub: _healthReport,
+    proof: () => find.text('3 件事可以調整'),
+  ),
+  HigScene(
     'pad-travel-edit',
     '#759',
     location: '/trips/okinawa',
@@ -1978,6 +1985,56 @@ Future<void> _swapCustom(WidgetTester tester, HigFakes f) async {
   await _openSwap(tester, f);
   await _tapText(tester, '自訂');
   await _pickAddress(tester, f);
+}
+
+void _healthReport(HigFakes f) {
+  when(() => f.fixture.trips.fetchPoiHealth(any())).thenAnswer(
+    (_) async => const TripPoiHealthReport(
+      version: 1,
+      closed: 1,
+      missing: 0,
+      items: [
+        TripPoiHealthItem(
+          poiId: 9001,
+          poiName: '舊海軍壕',
+          status: TripPoiHealthStatus.closed,
+          reason: 'CLOSED_PERMANENTLY',
+        ),
+      ],
+    ),
+  );
+  when(() => f.fixture.trips.fetchHealthReport(any())).thenAnswer(
+    (_) async => const TripHealthReport(
+      tripId: 'okinawa',
+      userId: 'u-1',
+      status: TripHealthStatus.completed,
+      createdAt: '2026-10-10T00:00:00Z',
+      sourceBotName: 'MuseBot',
+      findings: [
+        TripHealthFinding(
+          severity: TripHealthSeverity.high,
+          dimension: TripHealthDimension.timing,
+          title: '飛機還沒到就要取車',
+          description: '航班 11:00 抵達，租車卻約在 10:30。',
+          suggestion: '取車改到 11:45，下一站往後移一小時。',
+          actionTarget: TripHealthActionTarget(day: 1, entryId: 11),
+        ),
+        TripHealthFinding(
+          severity: TripHealthSeverity.medium,
+          dimension: TripHealthDimension.meals,
+          title: 'Day 1 沒有安排午餐',
+          description: '首里城 13:00 結束，13:30 就到下一站。',
+          actionTarget: TripHealthActionTarget(day: 1),
+        ),
+        TripHealthFinding(
+          severity: TripHealthSeverity.low,
+          dimension: TripHealthDimension.distance,
+          title: '第二天要開 31 km',
+          description: '這是整趟最長的一段。',
+        ),
+      ],
+    ),
+  );
 }
 
 void _poiHealthOk(HigFakes f) =>
