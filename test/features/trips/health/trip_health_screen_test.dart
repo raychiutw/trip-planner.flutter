@@ -79,7 +79,7 @@ void main() {
           path: '/trips/:tripId',
           builder: (context, state) => Scaffold(
             body: Text(
-              'trip ${state.pathParameters['tripId']} day ${state.uri.queryParameters['day']}',
+              'trip ${state.pathParameters['tripId']} ${state.uri.query}',
             ),
           ),
         ),
@@ -131,6 +131,7 @@ void main() {
     when(repository.watchMyTrips).thenAnswer(
       (_) => Stream.value(const [
         TripSummary(tripId: 'trip-1', name: 'okinawa-trip', role: 'owner'),
+        TripSummary(tripId: 'trip-2', name: 'tokyo-trip', role: 'owner'),
       ]),
     );
   });
@@ -291,7 +292,7 @@ void main() {
     );
     await tester.tap(find.text('10:00 到 21:00 之間沒有休息時間。'));
     await tester.pumpAndSettle();
-    expect(find.text('trip trip-1 day 1'), findsOneWidget);
+    expect(find.text('trip trip-1 day=1'), findsOneWidget);
   });
 
   testWidgets('有報告時建議排在請 Bot 處理之前；沒有報告時接在空狀態後面', (tester) async {
@@ -443,7 +444,7 @@ void main() {
     await tester.tap(find.text('Day 2 午餐空窗'));
     await tester.pumpAndSettle();
 
-    expect(find.text('trip trip-1 day 2'), findsOneWidget);
+    expect(find.text('trip trip-1 day=2'), findsOneWidget);
   });
 
   testWidgets('空行程顯示 guard', (tester) async {
@@ -767,7 +768,7 @@ void main() {
 
   for (final (role, destination) in [
     ('owner', 'edit trip-1 201'),
-    ('viewer', 'trip trip-1 day 2'),
+    ('viewer', 'trip trip-1 entry=201'),
   ]) {
     testWidgets('景點狀態寫出第幾天第幾站，$role 點了到「$destination」', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -817,5 +818,44 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('trip-health-retry')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('trip-health-error')), findsNothing);
+  });
+
+  testWidgets('景點狀態讀取失敗不影響報告，可以重試', (tester) async {
+    var fail = true;
+    when(
+      () => repository.fetchHealthReport('trip-1'),
+    ).thenAnswer((_) async => groupedReport);
+    when(() => repository.fetchPoiHealth('trip-1')).thenAnswer((_) async {
+      if (fail) throw Exception('offline');
+      return noPoiIssues;
+    });
+    await pumpScreen(tester);
+    expect(find.text('3 件事可以調整'), findsOneWidget);
+    expect(find.text('景點狀態看起來正常'), findsNothing);
+    fail = false;
+    final retry = find.byKey(const ValueKey('trip-health-poi-retry'));
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('景點狀態看起來正常'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trip-health-poi-error')), findsNothing);
+  });
+
+  testWidgets('沒有建議但景點狀態讀不到時，不說沒有問題', (tester) async {
+    when(() => repository.fetchHealthReport('trip-1')).thenAnswer(
+      (_) async => const TripHealthReport(
+        tripId: 'trip-1',
+        userId: 'user-1',
+        status: TripHealthStatus.completed,
+        createdAt: '2026-12-11 12:00:00',
+      ),
+    );
+    when(
+      () => repository.fetchPoiHealth('trip-1'),
+    ).thenAnswer((_) async => throw Exception('offline'));
+    await pumpScreen(tester);
+    expect(find.text('行程安排沒有建議'), findsOneWidget);
+    expect(find.text('看起來沒有問題'), findsNothing);
   });
 }

@@ -97,14 +97,19 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
         repository.fetchTrip(tripId),
         repository.fetchDays(tripId),
         repository.fetchHealthReport(tripId),
-        repository.fetchPoiHealth(tripId),
+        repository
+            .fetchPoiHealth(tripId)
+            .then<TripPoiHealthReport?>(
+              (report) => report,
+              onError: (Object _) => null,
+            ),
       ]);
       if (!_isCurrent(generation, tripId)) return;
       setState(() {
         _trip = results[0] as Trip;
         _days = results[1] as List<TripDay>;
         _report = results[2] as TripHealthReport?;
-        _poiHealth = results[3] as TripPoiHealthReport;
+        _poiHealth = results[3] as TripPoiHealthReport?;
       });
     } on Exception catch (error) {
       if (!_isCurrent(generation, tripId)) return;
@@ -144,16 +149,17 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
       );
       return;
     }
-    final day =
-        target.day ??
-        _days
-            .where((day) => day.timeline.any((entry) => entry.id == entryId))
-            .firstOrNull
-            ?.dayNum;
+    final hasEntry = _days.any(
+      (day) => day.timeline.any((entry) => entry.id == entryId),
+    );
     context.go(
       Uri(
         path: '/trips/${Uri.encodeComponent(widget.tripId)}',
-        queryParameters: day == null ? null : {'day': '$day'},
+        queryParameters: switch (target.day) {
+          _ when hasEntry => {'entry': '$entryId'},
+          final day? => {'day': '$day'},
+          null => null,
+        },
       ).toString(),
     );
   }
@@ -170,7 +176,7 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
         ?.where((trip) => trip.tripId == widget.tripId)
         .firstOrNull
         ?.role;
-    final canEdit = role != 'viewer';
+    final canEdit = role != null && role != 'viewer';
     final askBot = AskYourBotCard(
       command: '幫我健檢『$tripTitle』',
       description: '把這句話貼給你的 Bot，它會讀取行程、檢查時間衝突、距離與餐飲空窗，再把報告寫回這裡。',
@@ -256,7 +262,7 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
                               Center(child: _PoiCounts(report: poiHealth)),
                             const SizedBox(height: TpSpacing.s6),
                           ],
-                          if (_entryCount == 0)
+                          if (_entryCount == 0 && report == null)
                             const TpStateView(
                               key: ValueKey('trip-health-empty-trip'),
                               kind: TpStateKind.empty,
@@ -268,7 +274,10 @@ class _TripHealthScreenState extends ConsumerState<TripHealthScreen> {
                               askBot,
                               const SizedBox(height: TpSpacing.s6),
                             ],
-                            if (_poiHealth case final poiHealth?)
+                            if (_poiHealth == null)
+                              _PoiHealthError(onRetry: _loading ? null : _load),
+                            if (_poiHealth case final poiHealth?
+                                when _entryCount > 0 || poiHealth.hasIssues)
                               _PoiHealthSection(
                                 report: poiHealth,
                                 days: _days,
@@ -423,13 +432,16 @@ class _SeverityTile extends StatelessWidget {
                   children: [
                     _SeverityIcon(severity: severity, inverted: selected),
                     Expanded(
-                      child: Text(
-                        '$count',
-                        textAlign: TextAlign.end,
-                        style: theme.textTheme.displaySmall?.copyWith(
-                          color: selected
-                              ? colors.onFill
-                              : theme.colorScheme.onSurface,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Text(
+                          '$count',
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            color: selected
+                                ? colors.onFill
+                                : theme.colorScheme.onSurface,
+                          ),
                         ),
                       ),
                     ),
@@ -579,6 +591,28 @@ class _PoiCounts extends StatelessWidget {
   );
 }
 
+class _PoiHealthError extends StatelessWidget {
+  const _PoiHealthError({required this.onRetry});
+
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: TpSpacing.s6),
+    child: TpInlineBanner(
+      key: const ValueKey('trip-health-poi-error'),
+      message: '無法讀取景點狀態；請稍後再試。',
+      action: TpButton(
+        key: const ValueKey('trip-health-poi-retry'),
+        label: '重試讀取景點狀態',
+        onPressed: onRetry,
+        size: TpButtonSize.inline,
+        role: TpButtonRole.secondary,
+      ),
+    ),
+  );
+}
+
 class _PoiHealthSection extends StatelessWidget {
   const _PoiHealthSection({
     required this.report,
@@ -701,7 +735,11 @@ class _NoFindings extends StatelessWidget {
         TpBrandHero(
           eyebrow: '檢查結果',
           eyebrowIcon: CupertinoIcons.waveform_path_ecg,
-          title: attention > 0 ? '$attention 個景點要留意' : '看起來沒有問題',
+          title: switch (poiHealth) {
+            null => '行程安排沒有建議',
+            _ when attention > 0 => '$attention 個景點要留意',
+            _ => '看起來沒有問題',
+          },
           subtitle: summary,
           action: poiHealth != null && attention > 0
               ? _PoiCounts(report: poiHealth)
