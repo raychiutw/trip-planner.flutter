@@ -1,12 +1,12 @@
 #!/bin/sh
-# 執行上傳(或匯出)指令:只有「連線逾時類」錯誤才等待重試,最多 3 次(間隔 base、2*base 秒,預設 60、120)。
+# 執行上傳(或匯出)指令:只有「連線逾時類」錯誤才等待重試,共 2 次(原本 1 次加重試 1 次),間隔 60 秒。
 # 做法照 purrdr.ios workflow 的 export_with_retry:用 if 判斷結束碼、不用 `||`、不用 continue-on-error。
 #
 # 用法:tool/upload-with-retry.sh <upload|check> -- <指令> [參數...]
 #   upload:商店回「重複上傳」(App Store ITMS-90189、Play 的 versionCode 已使用)視為已送達、成功。
 #   check :不認重複(只是匯出檢查用)。
-# 環境變數(測試用):UPLOAD_RETRY_BASE_DELAY(預設 60)、UPLOAD_RETRY_SLEEP(預設 sleep)。
-# 結束碼:0 成功(含重複上傳);1 失敗(其他錯誤、或逾時用完 3 次)。
+# 環境變數(測試用):UPLOAD_RETRY_DELAY(間隔秒數,預設 60)、UPLOAD_RETRY_SLEEP(預設 sleep)。
+# 結束碼:0 成功(含重複上傳);1 失敗(其他錯誤、或 2 次都逾時)。
 set -eu
 
 mode="${1:-}"
@@ -24,7 +24,7 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
-base="${UPLOAD_RETRY_BASE_DELAY:-60}"
+delay="${UPLOAD_RETRY_DELAY:-60}"
 sleeper="${UPLOAD_RETRY_SLEEP:-sleep}"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
@@ -50,15 +50,14 @@ while true; do
       exit 0
     fi
   fi
-  if [ "$attempt" -ge 3 ]; then
-    echo "::error::連線逾時,已重試 3 次仍失敗"
-    exit 1
-  fi
   if ! grep -qE "$retryable" "$log"; then
     echo "::error::失敗原因不是連線逾時,不重試"
     exit 1
   fi
-  delay=$((attempt * base))
+  if [ "$attempt" -ge 2 ]; then
+    echo "::error::連線逾時,共 2 次都失敗"
+    exit 1
+  fi
   echo "::warning::連線逾時(第 $attempt 次),$delay 秒後重試"
   "$sleeper" "$delay"
   attempt=$((attempt + 1))
