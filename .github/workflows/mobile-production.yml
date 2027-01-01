@@ -121,6 +121,9 @@ jobs:
   test:
     needs: [preflight, check]
     if: needs.check.outputs.tested != 'true'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/mobile.yml
 
   build-number:

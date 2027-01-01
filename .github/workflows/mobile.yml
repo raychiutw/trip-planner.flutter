@@ -4,6 +4,10 @@ name: Mobile CI
 #   mobile-beta.yml        合併進 master 自動出 Beta(連 stage,不建 Release)
 #   mobile-production.yml  只有維護者手動觸發(限 master、經 mobile-release 審核人)
 # 這支同時被兩者以 workflow_call 重用(PR 的 CI 沒跑過時才跑)。
+#
+# 合併進 master 後,內容(git tree)與「CI 已全部通過的 PR」完全相同時不再跑一次:兩個 job 照樣執行並回報結果,
+# 只是 tool/ci-tree-tested.sh 判斷相同後略過其餘步驟。只在 master 的 push 判斷;PR 與被 Beta／正式版呼叫時一律完整跑,
+# 直接 push、內容不同、查不到或 API 失敗也完整跑。條件由 tool/workflow_guard.rb 守門。
 on:
   pull_request:
     branches: [master]
@@ -22,11 +26,24 @@ jobs:
     name: Analyze and test
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
+      - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
+        id: reuse
+        if: github.event_name == 'push' && github.workflow == 'Mobile CI'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"
+
       - name: Lint GitHub Actions workflows
+        if: steps.reuse.outputs.tested != 'true'
         uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
         with:
           version: 1.7.12
@@ -34,6 +51,7 @@ jobs:
           pyflakes: false
 
       - name: Set up Flutter
+        if: steps.reuse.outputs.tested != 'true'
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -41,22 +59,27 @@ jobs:
           cache: true
 
       - name: Get dependencies
+        if: steps.reuse.outputs.tested != 'true'
         run: flutter pub get
 
       - name: Check formatting
+        if: steps.reuse.outputs.tested != 'true'
         run: >-
           git ls-files -z '*.dart'
           | xargs -0 dart format --output=none --set-exit-if-changed
 
       - name: Analyze
+        if: steps.reuse.outputs.tested != 'true'
         run: flutter analyze --no-fatal-infos
 
       - name: 安裝 PDF 內容驗證工具
+        if: steps.reuse.outputs.tested != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y poppler-utils
 
       - name: Run test suite
+        if: steps.reuse.outputs.tested != 'true'
         # 跑整個 test/ 目錄。先前只挑三個檔，1643 條裡絕大多數從未在 CI 執行 ——
         # PR #151 因此帶著一支紅測試合進 master（改了 `buildEntryUri` 的行為，
         # 但另一支測試把舊行為鎖成契約）。整套約多花 3~4 分鐘，換掉一個假的
@@ -64,6 +87,7 @@ jobs:
         run: flutter test -j 4
 
       - name: 以 Beta 的 --dart-define 再跑一次環境設定測試
+        if: steps.reuse.outputs.tested != 'true'
         # 一般 flutter test 驗預設值是 production;這裡驗 beta-defines 帶進去後環境、api、OAuth 都是 beta 的。
         run: |
           set -euo pipefail
@@ -75,11 +99,24 @@ jobs:
     name: Release guards
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
+      - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
+        id: reuse
+        if: github.event_name == 'push' && github.workflow == 'Mobile CI'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"
+
       - name: 發版相關腳本與 workflow 守門(含 mutation)
+        if: steps.reuse.outputs.tested != 'true'
         run: |
           set -euo pipefail
           for t in tool/tests/*-test.sh; do

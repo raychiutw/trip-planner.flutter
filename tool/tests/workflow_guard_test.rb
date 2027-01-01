@@ -235,8 +235,34 @@ mutate('ci', '拿掉 workflow_call', "  workflow_call:\n", '')
 mutate('ci', '拿掉 release-guards job', 'release-guards:', 'other-guards:')
 mutate('ci', '拿掉 beta-defines 測試', 'sh tool/app_environment.sh beta-defines', 'true')
 mutate('ci', 'job 名稱改掉(repo ruleset 的必要檢查)', 'name: Analyze and test', 'name: Test')
-mutate('ci', 'CI 加 environment', "    timeout-minutes: 15\n    steps:\n      - name: Check out source\n        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0\n\n      - name: 發版", "    timeout-minutes: 15\n    environment: mobile-beta\n    steps:\n      - name: Check out source\n        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0\n\n      - name: 發版")
+mutate('ci', 'CI 加 environment', "    timeout-minutes: 15\n", "    timeout-minutes: 15\n    environment: mobile-beta\n")
 mutate('ci', 'CI 不跑 guard 測試', 'tool/tests/*-test.sh', 'x')
+# --- 合併後不重跑相同 tree:只有 push 到 master 才判斷,判斷錯或查不到都要完整跑 ---
+REUSE_IF = "        if: github.event_name == 'push' && github.workflow == 'Mobile CI'\n"
+SKIP_IF = "        if: steps.reuse.outputs.tested != 'true'\n"
+# 兩個 job 各自改壞一次(nth:第幾個 job)
+%w[ci release-guards].each_with_index do |job, nth|
+  in_job = lambda do |text, from, to|
+    i = nth.zero? ? 0 : text.index("  release-guards:\n")
+    j = text.index(from, i)
+    j ? text[0...j] + to + text[(j + from.length)..] : text
+  end
+  mutate('ci', "#{job} 在 PR 也判斷是否略過") { |t| in_job.(t, REUSE_IF, "        if: github.workflow == 'Mobile CI'\n") }
+  mutate('ci', "#{job} 被 Beta 與正式版呼叫時也判斷是否略過") { |t| in_job.(t, REUSE_IF, "        if: github.event_name == 'push'\n") }
+  mutate('ci', "#{job} 判斷步驟沒有條件") { |t| in_job.(t, REUSE_IF, '') }
+  mutate('ci', "#{job} 判斷不經腳本,一律當作已驗證") { |t| in_job.(t, 'sh tool/ci-tree-tested.sh "$REPO" "$SHA"', 'echo tested=true') }
+  mutate('ci', "#{job} 判斷腳本之後再補寫 tested=true") { |t| in_job.(t, '"$SHA" >> "$GITHUB_OUTPUT"', %("$SHA" >> "$GITHUB_OUTPUT"; echo tested=true >> "$GITHUB_OUTPUT")) }
+  mutate('ci', "#{job} 判斷的不是這次的 commit") { |t| in_job.(t, 'SHA: ${{ github.sha }}', 'SHA: ${{ github.event.before }}') }
+  mutate('ci', "#{job} 的步驟沒有接上判斷結果") { |t| in_job.(t, SKIP_IF, '') }
+  mutate('ci', "#{job} 的步驟在查不到結果時略過") { |t| in_job.(t, SKIP_IF, "        if: steps.reuse.outputs.tested == 'false'\n") }
+  mutate('ci', "#{job} 缺少讀 CI 紀錄的權限") { |t| in_job.(t, "      actions: read\n", '') }
+  mutate('ci', "#{job} 整個 job 加條件(必要檢查會變成略過)") { |t| in_job.(t, "    runs-on: ubuntu-24.04\n", "    if: github.event_name != 'push'\n    runs-on: ubuntu-24.04\n") }
+end
+mutate('ci', '判斷結果被後面的同名輸出步驟蓋掉', "      - name: Get dependencies\n", "      - name: 蓋掉\n        id: reuse\n#{SKIP_IF}        run: echo tested=true >> \"$GITHUB_OUTPUT\"\n\n      - name: Get dependencies\n")
+# 被呼叫的 CI 要求 actions: read,呼叫端沒給的話整個 workflow 啟動就失敗
+%w[beta production].each do |k|
+  mutate(k, 'test 沒把 actions: read 給 CI', "      actions: read\n    uses: ./.github/workflows/mobile.yml\n", "    uses: ./.github/workflows/mobile.yml\n")
+end
 
 
 # --- 共用守門必須擋的繞過寫法(beta 與正式都測) ---
