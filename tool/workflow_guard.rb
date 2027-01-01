@@ -127,6 +127,9 @@ end
 
 # ---------- 共用的子檢查 ----------
 
+# mobile.yml 的 job 要讀 commit 與 CI 紀錄(tool/ci-tree-tested.sh)
+CI_PERMISSIONS = { 'contents' => 'read', 'actions' => 'read' }.freeze
+
 def check_pr_ci_reuse(jobs, err_prefix)
   check = jobs['check'] || {}
   text = runs_of(check).join("\n")
@@ -136,6 +139,7 @@ def check_pr_ci_reuse(jobs, err_prefix)
   test = jobs['test'] || {}
   need(test['uses'] == './.github/workflows/mobile.yml', "#{err_prefix}test 要重用 ./.github/workflows/mobile.yml")
   need(test['if'].to_s.include?("needs.check.outputs.tested != 'true'"), "#{err_prefix}CI 未通過時才跑 test")
+  need(test['permissions'] == CI_PERMISSIONS, "#{err_prefix}test 的 permissions 必須剛好是 contents: read 與 actions: read(被呼叫的 mobile.yml 需要,少給會讓整個 workflow 啟動失敗)")
 end
 
 def check_flutter_builds(job, jid, flavor, name_var)
@@ -292,6 +296,25 @@ end
 
 # ---------- ci ----------
 
+# 合併後不重跑相同 tree:job 本身一定會跑(必要檢查的名稱不會消失),只在步驟層略過。
+# 判斷步驟只在 master 的 push 執行;PR 與被 Beta／正式版呼叫(github.workflow 是呼叫端的名稱)時不判斷,一律完整跑。
+# 其餘步驟的條件是「不等於 true」,所以判斷沒執行或沒有輸出都會照常跑。
+def check_ci_reuse(job, jid)
+  need(!job.key?('if') && !job.key?('needs'), "jobs.#{jid}:job 不可有 if 或 needs(必要檢查不能被略過)")
+  need(job['permissions'] == CI_PERMISSIONS, "jobs.#{jid}:permissions 必須剛好是 contents: read 與 actions: read")
+  checkout, reuse, *rest = steps_of(job)
+  need(checkout.to_h['uses'].to_s.start_with?('actions/checkout@') && !checkout.to_h.key?('if'), "jobs.#{jid}:第一步必須是沒有條件的 checkout")
+  reuse = reuse.to_h
+  need(reuse['id'] == 'reuse', "jobs.#{jid}:第二步必須是 id: reuse 的判斷步驟")
+  need(reuse['if'] == "github.event_name == 'push' && github.workflow == 'Mobile CI'", "jobs.#{jid}:只有 master 的 push 才可判斷是否略過")
+  need(reuse['run'] && cmd(reuse).strip == 'sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"', "jobs.#{jid}:是否略過只能由 tool/ci-tree-tested.sh 決定")
+  need(reuse['env'] == { 'GH_TOKEN' => '${{ github.token }}', 'REPO' => '${{ github.repository }}', 'SHA' => '${{ github.sha }}' }, "jobs.#{jid}:判斷的必須是這次 push 的 commit(github.sha)")
+  rest.each do |s|
+    need(s['if'] == "steps.reuse.outputs.tested != 'true'", "jobs.#{jid}:步驟「#{s['name']}」的條件必須是 steps.reuse.outputs.tested != 'true'")
+    need(s['id'] != 'reuse', "jobs.#{jid}:判斷步驟只能有一個")
+  end
+end
+
 def check_ci(on, jobs)
   need(on.is_a?(Hash) && on.keys.sort == %w[pull_request push workflow_call], 'CI 的觸發必須剛好是 pull_request、push、workflow_call')
   need(on.dig('pull_request', 'branches') == ['master'], 'CI 的 pull_request 只看 master')
@@ -299,6 +322,7 @@ def check_ci(on, jobs)
   need(jobs.keys.sort == %w[ci release-guards], 'CI 的 job 必須剛好是 ci、release-guards')
   jobs.each { |jid, job| err("jobs.#{jid}:CI 不可使用 environment") if job.key?('environment') }
   need((jobs.dig('ci', 'name')) == 'Analyze and test', 'ci job 名稱必須維持 Analyze and test(repo ruleset 的必要檢查)')
+  %w[ci release-guards].each { |jid| check_ci_reuse(jobs[jid] || {}, jid) }
   text = runs_of(jobs['ci'] || {}).join("\n")
   need(text.include?('flutter analyze') && text.include?('flutter test'), 'ci 要跑 flutter analyze 與 flutter test')
   need(text.include?('tool/app_environment.sh beta-defines'), 'ci 要以 beta-defines 再跑一次環境設定測試')

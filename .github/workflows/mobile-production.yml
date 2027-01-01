@@ -121,6 +121,9 @@ jobs:
   test:
     needs: [preflight, check]
     if: needs.check.outputs.tested != 'true'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/mobile.yml
 
   build-number:
@@ -400,7 +403,7 @@ jobs:
           umask 077
           printf '%s\n' "$ASC_PRIVATE_KEY" > "$key_path"
 
-          # 向 Apple 連線逾時最多重試 3 次(間隔 60、120 秒);上傳時 Apple 回「重複」視為已送達。規則與測試在 tool/upload-with-retry.sh。
+          # 向 Apple 連線逾時重試 1 次(共 2 次,間隔 60 秒);上傳時 Apple 回「重複」視為已送達。規則與測試在 tool/upload-with-retry.sh。
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key_path" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 
           # 上傳前先匯出一份 ipa 檢查簽章後的 entitlements:Associated Domains 與 bundle id 對不上就不上傳。

@@ -8,7 +8,7 @@ require_file "$script"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-export UPLOAD_RETRY_BASE_DELAY=0
+export UPLOAD_RETRY_DELAY=0
 
 # 假指令:依序讀 $work/script 每行的「輸出|結束碼」,每呼叫一次消耗一行,並計次到 $work/count。
 cat > "$work/fake.sh" <<'FAKE'
@@ -34,11 +34,14 @@ calls() { cat "$work/count" 2>/dev/null || echo 0; }
 eq "成功:只呼叫一次、結束碼 0" "$(run upload 'ok|0')" 0
 eq "成功:呼叫次數 1" "$(calls)" 1
 
-eq "逾時兩次後成功:結束碼 0" "$(run upload 'The request timed out.|1' 'The network connection was lost.|1' 'ok|0')" 0
-eq "逾時兩次後成功:呼叫 3 次" "$(calls)" 3
+eq "逾時一次後成功:結束碼 0" "$(run upload 'The network connection was lost.|1' 'ok|0')" 0
+eq "逾時一次後成功:呼叫 2 次" "$(calls)" 2
 
-eq "逾時三次:放棄、結束碼 1" "$(run upload 'The request timed out.|1' 'The request timed out.|1' 'The request timed out.|1' 'ok|0')" 1
-eq "逾時三次:只呼叫 3 次(不超過上限)" "$(calls)" 3
+eq "逾時兩次:放棄、結束碼 1" "$(run upload 'The request timed out.|1' 'The request timed out.|1' 'ok|0')" 1
+eq "逾時兩次:只呼叫 2 次(不超過上限)" "$(calls)" 2
+
+sh "$script" upload -- sh -c 'test -f "$1" && { echo "invalid signature"; exit 1; }; : > "$1"; echo "The request timed out."; exit 1' _ "$work/first" > "$work/out" 2>&1
+if grep -q '失敗原因不是連線逾時' "$work/out"; then pass "重試後遇到其他錯誤:照實回報原因"; else bad "重試後遇到其他錯誤:照實回報原因"; fi
 
 eq "其他錯誤:立即失敗" "$(run upload 'invalid signature|1' 'ok|0')" 1
 eq "其他錯誤:只呼叫 1 次(不重試)" "$(calls)" 1
@@ -82,16 +85,16 @@ for sample in \
   eq "不重試樣本:$sample" "$r:$(calls)" "1:1"
 done
 
-# 延遲遞增:呼叫 sleep 的秒數是 base * attempt(1、2)
+# 間隔:不設 UPLOAD_RETRY_DELAY 時只等一次、60 秒
 cat > "$work/sleep" <<'S'
 #!/bin/sh
 echo "$1" >> "$WORK/sleeps"
 S
 chmod +x "$work/sleep"
 rm -f "$work/sleeps"; : > "$work/script"; rm -f "$work/count"
-printf '%s\n' 'The request timed out.|1' 'The request timed out.|1' 'ok|0' > "$work/script"
-UPLOAD_RETRY_BASE_DELAY=60 UPLOAD_RETRY_SLEEP="$work/sleep" sh "$script" upload -- "$work/fake.sh" >/dev/null 2>&1
-eq "重試間隔 60、120 秒" "$(tr '\n' ' ' < "$work/sleeps")" "60 120 "
+printf '%s\n' 'The request timed out.|1' 'ok|0' > "$work/script"
+env -u UPLOAD_RETRY_DELAY UPLOAD_RETRY_SLEEP="$work/sleep" sh "$script" upload -- "$work/fake.sh" >/dev/null 2>&1
+eq "重試間隔 60 秒" "$(tr '\n' ' ' < "$work/sleeps")" "60 "
 
 # 參數錯誤
 expect_fail "沒有指令:失敗" sh "$script" upload --

@@ -15,8 +15,9 @@ status: accepted
 - **版本號只增不減，測過的 Beta 版號就是正式版號**（2026-12-20 owner 決定，#691，同 purrdr.ios#1429）：Beta 版號 = max(tag 算法, `VERSION`)；正式版不另取號，必須等於「同一個 commit 的 Beta 版號」且該 commit 的 Beta 已成功上傳（`tool/production-preflight.sh` 守門），只是不帶 beta 字樣。正式版打 `v<版本>` tag 後，下一個 Beta 從 tag+1 起算，所以兩條序列都不會倒退。build 號兩顆 App 各自計算。
 - **Play 軌道**（2026-12-20 owner 決定）：Beta 只上 internal；正式版上傳 internal 後，同一個 build 推到封閉測試 `alpha`（外部測試人員，像 TestFlight 外部群組），不碰 production 軌道。
 - **iOS 手動簽章**（2026-12-20 由雲端簽章改回，owner 決定）：原本用 API key 雲端簽章、不保管 p12 與 profile，但雲端簽章要 Admin 角色的 API key，現有 key 不是，正式版與 Beta 都卡在 `Cloud signing permission error`。改回 #687 之前驗證過的做法：匯出前把 `APPLE_DISTRIBUTION_CERTIFICATE_P12` 匯入這次 run 專用的 keychain，再以 `tool/download-profile.rb` 下載既有的 App Store 描述檔（只需讀取權限，不建立也不修改），`ios/ExportOptions.plist` 用名稱指定：正式「Tripline App Store CI」、Beta「Tripline Beta App Store CI」。代價是憑證與描述檔過期要人工更新；新增 capability 時描述檔也要重新產生。
-- **產物沿用**：archive／aab 存成 artifact，Re-run 不重編；匯出與上傳逾時自動重試（iOS）。iOS 匯出與 Play 上傳都經 `tool/upload-with-retry.sh`（只有逾時類錯誤重試最多 3 次，重複上傳視為成功，不用 `continue-on-error`）；Play 改用 fastlane supply 以便包進同一支腳本。上傳不等 Apple 處理完（沿用 ADR-0002 補充的 `wait-for-processing: false` 決定，#685）。
+- **產物沿用**：archive／aab 存成 artifact，Re-run 不重編；匯出與上傳逾時自動重試（iOS）。iOS 匯出與 Play 上傳都經 `tool/upload-with-retry.sh`（只有逾時類錯誤重試，共 2 次、間隔 60 秒（2027-01-02 由 3 次減為 2 次，減少佔用 runner），重複上傳視為成功，不用 `continue-on-error`）；Play 改用 fastlane supply 以便包進同一支腳本。上傳不等 Apple 處理完（沿用 ADR-0002 補充的 `wait-for-processing: false` 決定，#685）。
 - **守門**：workflow 以 YAML 語法樹檢查（不容錯、鎖 commit、機密只在步驟層 env、concurrency；專屬必要項），每條規則有 mutation 測試；正式 artifact 掃描不含 stage 網址與 Beta 識別。
+- **合併後不重跑相同內容的 CI**（2027-01-02）：master 的 push 若 tree 與 CI 已全部通過的 PR 完全相同，`mobile.yml` 在步驟層略過（`tool/ci-tree-tested.sh`），必要檢查仍會回報；查不到或不確定一律完整跑。只影響 master 的 CI，不影響 Beta 與正式版部署前的 CI 判斷。
 
 ## 理由
 

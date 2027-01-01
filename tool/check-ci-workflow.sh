@@ -4,5 +4,5 @@
 set -eu
 cd "$(dirname "$0")/.."
 file="${1:-.github/workflows/mobile.yml}"
-ruby tool/workflow-guards.rb "$file" --ci
+ruby tool/workflow-guards.rb "$file" --ci --allowed-if tool/workflow-allowed-if/ci.tsv
 exec ruby tool/workflow_guard.rb ci "$file"
