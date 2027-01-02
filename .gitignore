@@ -43,7 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-.gstack/
 .worktrees/
 
 # Local Google Maps key configuration
