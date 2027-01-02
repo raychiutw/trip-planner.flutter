@@ -310,23 +310,45 @@ def check_ci_reuse(job, jid)
   need(reuse['run'] && cmd(reuse).strip == 'sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"', "jobs.#{jid}:是否略過只能由 tool/ci-tree-tested.sh 決定")
   need(reuse['env'] == { 'GH_TOKEN' => '${{ github.token }}', 'REPO' => '${{ github.repository }}', 'SHA' => '${{ github.sha }}' }, "jobs.#{jid}:判斷的必須是這次 push 的 commit(github.sha)")
   rest.each do |s|
-    need(s['if'] == "steps.reuse.outputs.tested != 'true'", "jobs.#{jid}:步驟「#{s['name']}」的條件必須是 steps.reuse.outputs.tested != 'true'")
+    expected = CI_SKIP_IF
+    expected += " && steps.guards.outputs.needed != 'false'" if release_guards?(s)
+    need(s['if'] == expected, "jobs.#{jid}:步驟「#{s['name']}」的條件必須是 #{expected}")
     need(s['id'] != 'reuse', "jobs.#{jid}:判斷步驟只能有一個")
   end
+end
+
+CI_SKIP_IF = "steps.reuse.outputs.tested != 'true'"
+
+def release_guards?(step) = cmd(step).include?('tool/tests/*-test.sh')
+
+# 發版守門與測試同一個 job 依序跑;PR 沒動 tool/ 與 .github/ 才略過,判斷沒執行或沒有輸出都會照常跑。
+# app 環境檢查讀的是 lib/、ios/、android/,不在上面的判斷範圍內,所以每次都要跑。
+def check_release_guards(job)
+  steps = steps_of(job)
+  need(steps.first.to_h.dig('with', 'fetch-depth') == 2, 'ci 的 checkout 要 fetch-depth: 2(release-guards-needed.sh 要與 master 比對)')
+  guards = steps.select { |s| release_guards?(s) }
+  need(guards.length == 1, 'ci 要跑 tool/tests/*-test.sh(剛好一個步驟)')
+  judges = steps.select { |s| s['id'] == 'guards' }
+  judge = judges.first.to_h
+  need(judges.length == 1, 'ci 要剛好有一個 id: guards 的判斷步驟')
+  need(judge['run'] && cmd(judge).strip == 'sh tool/release-guards-needed.sh "$EVENT" >> "$GITHUB_OUTPUT"', '要不要跑發版守門只能由 tool/release-guards-needed.sh 決定')
+  need(judge['env'] == { 'EVENT' => '${{ github.event_name }}' }, '發版守門的判斷必須用這次的事件名稱')
+  need(judges.any? && guards.any? && steps.index(judge) < steps.index(guards.first), '發版守門的判斷要排在守門之前')
+  need(steps.any? { |s| cmd(s).strip == 'sh tool/tests/app-environment-test.sh' }, 'ci 每次都要跑 tool/tests/app-environment-test.sh')
 end
 
 def check_ci(on, jobs)
   need(on.is_a?(Hash) && on.keys.sort == %w[pull_request push workflow_call], 'CI 的觸發必須剛好是 pull_request、push、workflow_call')
   need(on.dig('pull_request', 'branches') == ['master'], 'CI 的 pull_request 只看 master')
   need(on.dig('push', 'branches') == ['master'], 'CI 的 push 只看 master')
-  need(jobs.keys.sort == %w[ci release-guards], 'CI 的 job 必須剛好是 ci、release-guards')
+  need(jobs.keys == %w[ci], 'CI 的 job 必須剛好是 ci(不另佔 runner)')
   jobs.each { |jid, job| err("jobs.#{jid}:CI 不可使用 environment") if job.key?('environment') }
   need((jobs.dig('ci', 'name')) == 'Analyze and test', 'ci job 名稱必須維持 Analyze and test(repo ruleset 的必要檢查)')
-  %w[ci release-guards].each { |jid| check_ci_reuse(jobs[jid] || {}, jid) }
+  check_ci_reuse(jobs['ci'] || {}, 'ci')
+  check_release_guards(jobs['ci'] || {})
   text = runs_of(jobs['ci'] || {}).join("\n")
   need(text.include?('flutter analyze') && text.include?('flutter test'), 'ci 要跑 flutter analyze 與 flutter test')
   need(text.include?('tool/app_environment.sh beta-defines'), 'ci 要以 beta-defines 再跑一次環境設定測試')
-  need(runs_of(jobs['release-guards'] || {}).join("\n").include?('tool/tests/*-test.sh'), 'release-guards 要跑 tool/tests/*-test.sh')
 end
 
 # ---------- beta ----------

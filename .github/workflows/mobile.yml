@@ -5,9 +5,12 @@ name: Mobile CI
 #   mobile-production.yml  只有維護者手動觸發(限 master、經 mobile-release 審核人)
 # 這支同時被兩者以 workflow_call 重用(PR 的 CI 沒跑過時才跑)。
 #
-# 合併進 master 後,內容(git tree)與「CI 已全部通過的 PR」完全相同時不再跑一次:兩個 job 照樣執行並回報結果,
+# 合併進 master 後,內容(git tree)與「CI 已全部通過的 PR」完全相同時不再跑一次:job 照樣執行並回報結果,
 # 只是 tool/ci-tree-tested.sh 判斷相同後略過其餘步驟。只在 master 的 push 判斷;PR 與被 Beta／正式版呼叫時一律完整跑,
 # 直接 push、內容不同、查不到或 API 失敗也完整跑。條件由 tool/workflow_guard.rb 守門。
+#
+# 發版相關腳本與 workflow 的守門(含 mutation)與測試在同一台 runner 依序跑。PR 沒動 tool/ 與 .github/ 時略過
+# (tool/release-guards-needed.sh 判斷,判斷不出來就跑);其中 app 環境檢查讀的是 lib/、ios/、android/,所以每次都跑。
 on:
   pull_request:
     branches: [master]
@@ -37,6 +40,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # PR 的試合併加上它的兩個 parent:release-guards-needed.sh 要與 master 比對
+          fetch-depth: 2
 
       - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
         id: reuse
@@ -46,6 +52,26 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: App 環境預設值與 Beta 身分檢查
+        if: steps.reuse.outputs.tested != 'true'
+        run: sh tool/tests/app-environment-test.sh
+
+      - name: tool/ 或 .github/ 有變更嗎
+        id: guards
+        if: steps.reuse.outputs.tested != 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+        run: sh tool/release-guards-needed.sh "$EVENT" >> "$GITHUB_OUTPUT"
+
+      - name: 發版相關腳本與 workflow 守門(含 mutation)
+        if: steps.reuse.outputs.tested != 'true' && steps.guards.outputs.needed != 'false'
+        run: |
+          set -euo pipefail
+          for t in tool/tests/*-test.sh; do
+            echo "== $t"
+            sh "$t"
+          done
 
       - name: Lint GitHub Actions workflows
         if: steps.reuse.outputs.tested != 'true'
@@ -99,32 +125,3 @@ jobs:
           defines=()
           while IFS= read -r define; do defines+=("$define"); done < <(sh tool/app_environment.sh beta-defines)
           flutter test "${defines[@]}" test/app/environment_defines_test.dart test/app/app_environment_test.dart
-
-  release-guards:
-    name: Release guards
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
-        id: reuse
-        if: github.event_name == 'push' && github.workflow == 'Mobile CI'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"
-
-      - name: 發版相關腳本與 workflow 守門(含 mutation)
-        if: steps.reuse.outputs.tested != 'true'
-        run: |
-          set -euo pipefail
-          for t in tool/tests/*-test.sh; do
-            echo "== $t"
-            sh "$t"
-          done

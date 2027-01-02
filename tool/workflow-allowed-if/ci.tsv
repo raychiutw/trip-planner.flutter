@@ -1,5 +1,8 @@
 # 理由<TAB>位置<TAB>完整條件(workflow-guards.rb --allowed-if;新增 if 要先在這裡列入並寫理由)
 只有合併後(master 的 push)才判斷內容是否已驗證過	ci/內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)	github.event_name == 'push' && github.workflow == 'Mobile CI'
+內容與 CI 已通過的 PR 相同時略過	ci/App 環境預設值與 Beta 身分檢查	steps.reuse.outputs.tested != 'true'
+內容與 CI 已通過的 PR 相同時略過	ci/tool/ 或 .github/ 有變更嗎	steps.reuse.outputs.tested != 'true'
+同上,且 PR 沒動 tool/ 與 .github/ 時略過(判斷不出來就跑)	ci/發版相關腳本與 workflow 守門(含 mutation)	steps.reuse.outputs.tested != 'true' && steps.guards.outputs.needed != 'false'
 內容與 CI 已通過的 PR 相同時略過	ci/Lint GitHub Actions workflows	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/Set up Flutter	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/Get dependencies	steps.reuse.outputs.tested != 'true'
@@ -8,5 +11,3 @@
 內容與 CI 已通過的 PR 相同時略過	ci/安裝 PDF 內容驗證工具	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/Run test suite	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/以 Beta 的 --dart-define 再跑一次環境設定測試	steps.reuse.outputs.tested != 'true'
-只有合併後(master 的 push)才判斷內容是否已驗證過	release-guards/內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)	github.event_name == 'push' && github.workflow == 'Mobile CI'
-內容與 CI 已通過的 PR 相同時略過	release-guards/發版相關腳本與 workflow 守門(含 mutation)	steps.reuse.outputs.tested != 'true'
