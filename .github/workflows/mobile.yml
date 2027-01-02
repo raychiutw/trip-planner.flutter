@@ -110,6 +110,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y poppler-utils
 
+      # 只提醒,不擋合併:副本落後正式版或連不到正式環境都只發 warning
+      - name: API 契約副本是否過期
+        if: steps.reuse.outputs.tested != 'true'
+        timeout-minutes: 1
+        run: sh tool/check-api-contract.sh operations test/fixtures/api-operations.json
+
       - name: Run test suite
         if: steps.reuse.outputs.tested != 'true'
         # 跑整個 test/ 目錄,不挑檔案:先前只挑三個檔,PR #151 因此帶著一支紅測試合進 master。

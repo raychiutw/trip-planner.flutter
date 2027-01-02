@@ -337,6 +337,15 @@ def check_release_guards(job)
   need(steps.any? { |s| cmd(s).strip == 'sh tool/tests/app-environment-test.sh' }, 'ci 每次都要跑 tool/tests/app-environment-test.sh')
 end
 
+# API 契約副本的過期提醒:只發 warning、不擋合併,所以步驟被拿掉或改壞時不會有人發現,由這裡守住。
+API_CONTRACT_CHECK = 'sh tool/check-api-contract.sh operations test/fixtures/api-operations.json'
+
+def check_api_contract(job)
+  found = steps_of(job).select { |s| cmd(s).strip == API_CONTRACT_CHECK }
+  need(found.length == 1, "ci 要剛好有一個步驟執行 #{API_CONTRACT_CHECK}")
+  need(found.all? { |s| s['timeout-minutes'] == 1 }, 'API 契約的過期提醒要有 timeout-minutes: 1')
+end
+
 def check_ci(on, jobs)
   need(on.is_a?(Hash) && on.keys.sort == %w[pull_request push workflow_call], 'CI 的觸發必須剛好是 pull_request、push、workflow_call')
   need(on.dig('pull_request', 'branches') == ['master'], 'CI 的 pull_request 只看 master')
@@ -346,6 +355,7 @@ def check_ci(on, jobs)
   need((jobs.dig('ci', 'name')) == 'Analyze and test', 'ci job 名稱必須維持 Analyze and test(repo ruleset 的必要檢查)')
   check_ci_reuse(jobs['ci'] || {}, 'ci')
   check_release_guards(jobs['ci'] || {})
+  check_api_contract(jobs['ci'] || {})
   text = runs_of(jobs['ci'] || {}).join("\n")
   need(text.include?('flutter analyze'), 'ci 要跑 flutter analyze')
   need(steps_of(jobs['ci'] || {}).any? { |s| cmd(s).strip.match?(/\Ash tool\/run-tests\.sh -j \d+\z/) }, 'ci 要以 tool/run-tests.sh 跑整套測試(只能帶 -j)')
