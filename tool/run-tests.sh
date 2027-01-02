@@ -3,7 +3,7 @@
 # 用法:tool/run-tests.sh [flutter test 的選項...]
 #
 # 入口檔每次重新產生在 build/merged_test、跑完就刪,不入庫,所以不會與測試檔不同步。
-# 開始前另外以 find 列出所有 *_test.dart,與「入口檔 import 的＋單獨跑的」逐一核對,少一個或重複都直接失敗。
+# 開始前另外以 find 列出所有 *_test.dart,與「入口檔 import 而且以 group 呼叫的＋單獨跑的」逐一核對,少一個或重複都直接失敗。
 set -eu
 cd "$(dirname "$0")/.."
 entries=build/merged_test
@@ -15,7 +15,12 @@ targets="$(ruby tool/merge-test-entries.rb "$entries")"
 expected="$(find test -name '*_test.dart' | LC_ALL=C sort)"
 listed="$({
   printf '%s\n' "$targets" | { grep '^test/' || true; }
-  cat "$entries"/*.dart | sed -n "s#^import '\.\./\.\./\(test/.*\)' as .*#\1#p"
+  # 每個 `group('<檔案>', tN.main)` 換成同一個入口檔裡 tN 實際 import 的檔案;只 import 沒呼叫的不算
+  awk -F"'" '
+    FNR == 1 { split("", imported) }
+    /^import .* as t[0-9]+;$/ { alias = $3; gsub(/ as |;/, "", alias); path = $2; sub(/^\.\.\/\.\.\//, "", path); imported[alias] = path }
+    /^  group\(.*, t[0-9]+\.main\);$/ { alias = $3; gsub(/, |\.main\);/, "", alias); print imported[alias] }
+  ' "$entries"/*.dart
 } | LC_ALL=C sort)"
 if [ "$listed" != "$expected" ]; then
   echo "測試檔與要跑的清單不一致(漏掉或重複):" >&2

@@ -43,7 +43,10 @@ g checkout pr
 eq "HEAD 不是兩個 parent 的試合併:要跑" "$(judge pull_request)" "needed=true:0"
 pr lib/a.dart; mv "$work/repo" "$work/full"; git clone -q --depth 1 "file://$work/full" "$work/repo" 2>/dev/null
 eq "歷史只取到一層、看不到 parent:要跑" "$(judge pull_request)" "needed=true:0"
-rm -rf "$work/full" "$work/repo"; mkdir "$work/repo"
+rm -rf "$work/full"
+pr lib/a.dart; rm -rf "$work/repo/.git/objects/$(git -C "$work/repo" rev-parse 'HEAD^1^{tree}' | cut -c1-2)"
+eq "master 的內容讀不到、無法比對:要跑" "$(judge pull_request)" "needed=true:0"
+rm -rf "$work/repo"; mkdir "$work/repo"
 eq "不是 git repo:要跑" "$(judge pull_request)" "needed=true:0"
 
 # mutation:把判斷逐條改壞,上面的案例必須轉紅。
@@ -57,6 +60,7 @@ if [ -z "${RELEASE_GUARDS_NEEDED_SCRIPT:-}" ]; then
   m "不看 .github/" 's# \.github##'
   m "不看 tool/" 's#-- tool #-- #'
   m "跟 PR head 比,不是跟 master 比" 's/HEAD^1/HEAD^2/'
+  m "比對失敗當作沒有變更" 's/needed "無法與 master 比對"/changed=""/'
   m "有變更也說不必跑" 's/^if \[ -n "$changed" \]/if false/'
 fi
 

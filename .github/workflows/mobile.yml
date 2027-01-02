@@ -10,7 +10,8 @@ name: Mobile CI
 # 直接 push、內容不同、查不到或 API 失敗也完整跑。條件由 tool/workflow_guard.rb 守門。
 #
 # 發版相關腳本與 workflow 的守門(含 mutation)與測試在同一台 runner 依序跑。PR 沒動 tool/ 與 .github/ 時略過
-# (tool/release-guards-needed.sh 判斷,判斷不出來就跑);其中 app 環境檢查讀的是 lib/、ios/、android/,所以每次都跑。
+# (tool/release-guards-needed.sh 判斷,判斷不出來就跑);其中 app 環境檢查讀的是 lib/、ios/、android/,所以每次都跑
+# (production-preflight-test.sh 也讀這些檔案,但只用來跑同一個 check-release)。
 on:
   pull_request:
     branches: [master]

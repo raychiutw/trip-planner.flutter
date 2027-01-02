@@ -11,7 +11,8 @@ event="${1-}"
 needed() { echo "跑發版守門:$1" >&2; echo "needed=true"; exit 0; }
 
 if [ "$event" != pull_request ]; then needed "不是 PR(${event:-沒有事件名稱})"; fi
-if ! parents="$(git rev-list --no-walk --parents HEAD | awk '{print NF - 1}')"; then needed "讀不到 HEAD"; fi
+if ! commits="$(git rev-list --no-walk --parents HEAD)"; then needed "讀不到 HEAD"; fi
+parents="$(printf '%s' "$commits" | awk '{print NF - 1}')"
 if [ "$parents" != 2 ]; then needed "HEAD 不是 PR 的試合併"; fi
 if ! changed="$(git diff --name-only --no-renames HEAD^1 HEAD -- tool .github)"; then needed "無法與 master 比對"; fi
 if [ -n "$changed" ]; then needed "有變更 $(printf '%s' "$changed" | head -1)"; fi

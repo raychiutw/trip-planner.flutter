@@ -45,7 +45,7 @@ eq "測試名稱帶原始檔路徑" "$(grep -c "group('test/models/a_test.dart',
 eq "跑完不留入口檔" "$(ls "$work/app/build/merged_test" 2>/dev/null)" ""
 
 reset; export FLUTTER_EXIT=7; run; eq "測試失敗時結束碼照傳" "$?" "7"; unset FLUTTER_EXIT
-reset; mkdir -p "$work/app/build/merged_test"; echo "import '../../test/models/a_test.dart' as t0;" > "$work/app/build/merged_test/old_test.dart"
+reset; mkdir -p "$work/app/build/merged_test"; printf '%s\n' "import '../../test/models/a_test.dart' as t0;" "  group('test/models/a_test.dart', t0.main);" > "$work/app/build/merged_test/old_test.dart"
 expect_ok "上次留下的入口檔不會混進來" run
 
 # 不能合併的照原樣單獨跑
@@ -56,9 +56,9 @@ alone() { # alone <名稱> <內容>
 alone "直接載入字型" "void main() { FontLoader('X'); }"
 alone "main 是 async" "Future<void> main() async {}"
 alone "main 有參數" "void main(List<String> args) {}"
-alone "檔案層級的 @Timeout" "@Timeout(Duration(minutes: 2))
+for a in Timeout Tags TestOn Skip Retry OnPlatform; do alone "檔案層級的 @$a" "@$a(x)
 library;
-void main() {}"
+void main() {}"; done
 reset; put test/support/fonts.dart "void load() => FontLoader('X');"; put test/support/mid.dart "export 'fonts.dart';"
 put test/models/s_test.dart "import '../support/mid.dart';
 void main() {}"; run
@@ -71,7 +71,9 @@ reset; sedi "s#^files = .*#files = Dir.glob('test/**/a_test.dart')#" "$work/app/
 expect_fail_msg "產生程式漏掉測試檔:失敗" "test/features/map/d_test.dart" run_shown
 eq "漏掉時不會開始跑測試" "$(ls "$SEEN")" ""
 reset; sedi "s#^files = .*#files = Dir.glob('test/**/*_test.dart') * 2#" "$work/app/tool/merge-test-entries.rb"
-expect_fail "產生程式重複登記:失敗" run
+expect_fail_msg "產生程式重複登記:失敗" "測試檔與要跑的清單不一致" run_shown
+reset; sedi "s#^  calls = tests\.#  calls = tests.first(1).#" "$work/app/tool/merge-test-entries.rb"
+expect_fail_msg "有 import 但沒有呼叫:失敗" "test/models/deep/b_test.dart" run_shown
 
 # mutation:把規則逐條改壞,上面的案例必須轉紅。
 if [ -z "${RUN_TESTS_DIR:-}" ]; then
@@ -81,6 +83,7 @@ if [ -z "${RUN_TESTS_DIR:-}" ]; then
     expect_fail "mutation:$1" env RUN_TESTS_DIR="$work/mut" sh tool/tests/run-tests-test.sh
   }
   m "不核對漏登記" run-tests.sh 's/^if \[ "$listed" != "$expected" \]/if false/'
+  m "核對時不看 group 呼叫" run-tests.sh 's/^    \/^  group.*/    END { for (a in imported) print imported[a] }/'
   m "不看字型" merge-test-entries.rb 's/FontLoader/NoSuchLoader/'
   m "不追 helper 的 import" merge-test-entries.rb 's/^  deps = .*/  deps = []/'
   m "不看檔案層級註記" merge-test-entries.rb 's/^FILE_ANNOTATION = .*/FILE_ANNOTATION = \/(?!)\//'

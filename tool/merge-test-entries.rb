@@ -12,6 +12,8 @@
 require 'fileutils'
 require 'pathname'
 
+Encoding.default_external = Encoding::UTF_8 # 測試檔含中文,不受執行環境的 locale 影響
+
 FILE_ANNOTATION = /^@(Timeout|Tags|TestOn|Skip|Retry|OnPlatform)\b/
 PLAIN_MAIN = /^void main\(\) (\{|=>)/
 
