@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # 來源:raychiutw/purrdr.ios `scripts/workflow-guards.rb` @ f9c1fe33,四個 repo 共用同一份實作。
-# 本 repo 與來源的唯一差異:新增 `--ci`(只給沒有 concurrency 的 CI workflow 代替 --group;
-# 有 concurrency 的 workflow 用 --ci 會失敗,發版 workflow 漏帶 --group 一律失敗)。其餘逐字相同。
+# 本 repo 與來源的唯一差異:新增 `--ci`(只給 CI workflow 代替 --group;concurrency 只能是 CI_CONCURRENCY 那一種寫法,
+# 發版 workflow 的固定 group 用 --ci 會失敗、漏帶 --group 一律失敗),job 層的 concurrency 兩種模式都擋。其餘逐字相同。
 # 發版 workflow 的四條結構式不變式(#1391);由 check-beta-workflow.sh、check-production-workflow.sh 呼叫。
 # 用法:ruby scripts/workflow-guards.rb <workflow> --group <concurrency group> [--tolerated <tsv>] [--tolerate-step <完整步驟名稱>]... [--allowed-if <tsv>]
 #       ruby scripts/workflow-guards.rb <workflow> --print-commands
@@ -22,7 +22,7 @@
 #      `--print-commands-json` 輸出同一份資料的結構:{"jobs":{"<job id>":[{"index","name","if","commands"}…]}}
 #      (index 是步驟序號;name、if、沒有 run 的 commands 是 null),由語法樹直接產生、不插任何字串標記,
 #      需要「哪一步是哪個指令」的呼叫端讀它(#1396);`--print-commands` 由同一份結構串接而來。
-#   4. concurrency:最上層 group 等於指定值、cancel-in-progress 是布林 false;job 層不得另設。
+#   4. concurrency:最上層 group 等於指定值、cancel-in-progress 是布林 false(--ci 見 CI_CONCURRENCY);job 層不得另設。
 require "yaml"
 
 path = ARGV.shift or abort "用法:workflow-guards.rb <workflow> --group G [--tolerated tsv] [--tolerate-step 名稱]..."
@@ -45,7 +45,7 @@ until ARGV.empty?
   else abort "不認得的參數 #{opt}"
   end
 end
-abort "必須指定 --group(只有 CI workflow 可用 --ci 省略)" unless group || ci_mode || print_commands || print_json
+abort "必須指定 --group(只有 CI workflow 可用 --ci 代替)" unless group || ci_mode || print_commands || print_json
 
 # 去掉 shell 註解後的指令文字。逐字元掃整段 run(引號狀態跨行保留):
 # 只有不在引號內、未跳脫、且位在字首(行首、空白或 ; | & ( 之後)的 # 才是註解;`$#`、`${#x}`、`"a # b"`、`\#` 都不是。
@@ -158,18 +158,22 @@ check_if = lambda do |node, where|
   end
 end
 
-# ---- 4. concurrency(--ci 只給沒有 concurrency 的 workflow)
+# ---- 4. concurrency
+# --ci:只取消同一個 PR 被新推送蓋過的 run。其他事件(push master、被 Beta／正式版呼叫)沒有 PR 編號,
+# 以 run_id 各自一組,既不取消別人、也不會被取消。整段寫死,任何變化都要改這裡。
+CI_CONCURRENCY = {
+  "group" => "mobile-ci-${{ github.event.pull_request.number || github.run_id }}",
+  "cancel-in-progress" => "${{ github.event_name == 'pull_request' }}"
+}.freeze
 c = doc["concurrency"]
 if ci_mode && !group
-  err.("有 concurrency 的 workflow 必須帶 --group,不可用 --ci") if c
+  err.("--ci 的 concurrency 必須剛好是 #{CI_CONCURRENCY}(目前:#{c.inspect});發版 workflow 要帶 --group") unless c == CI_CONCURRENCY
+elsif !c.is_a?(Hash) then err.("最上層沒有 concurrency")
 else
-  if !c.is_a?(Hash) then err.("最上層沒有 concurrency")
-  else
-    err.("concurrency group 必須是 #{group}(目前:#{c["group"].inspect})") unless c["group"] == group
-    err.("concurrency cancel-in-progress 必須是布林 false(目前:#{c["cancel-in-progress"].inspect})") unless c["cancel-in-progress"] == false
-  end
-  jobs.each { |name, job| err.("job #{name} 不可以另設 concurrency") if job.key?("concurrency") }
+  err.("concurrency group 必須是 #{group}(目前:#{c["group"].inspect})") unless c["group"] == group
+  err.("concurrency cancel-in-progress 必須是布林 false(目前:#{c["cancel-in-progress"].inspect})") unless c["cancel-in-progress"] == false
 end
+jobs.each { |name, job| err.("job #{name} 不可以另設 concurrency") if job.key?("concurrency") }
 
 # git 切換 commit 的判斷:取每個指令位置的 git,略過全域選項(-C <dir>、-c k=v、--git-dir/--work-tree/--namespace 等
 # 帶值的,以及 --opt=val、其他單獨旗標)後取子指令;checkout／switch／reset 一律是,restore 只在帶 --source 時是。

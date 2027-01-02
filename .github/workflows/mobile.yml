@@ -21,6 +21,11 @@ permissions:
 env:
   FLUTTER_VERSION: '3.50.4'
 
+# 只取消同一個 PR 被新推送蓋過的 run。master 的 push 與被 Beta／正式版呼叫時沒有 PR 編號,以 run_id 各自一組,不會被取消。
+concurrency:
+  group: mobile-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   ci:
     name: Analyze and test

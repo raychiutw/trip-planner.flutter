@@ -152,6 +152,7 @@ end
   mutate(k, 'flutter build 沒帶 flavor', ' --flavor beta', '') if k == 'beta'
   mutate(k, 'flutter build 沒帶 flavor', 'flutter build ipa --release --no-codesign --flavor production', 'flutter build ipa --release --no-codesign') if k == 'production'
   mutate(k, 'concurrency 取消進行中的上傳', 'cancel-in-progress: false', 'cancel-in-progress: true')
+  mutate(k, 'concurrency 換成 CI 的取消寫法', 'cancel-in-progress: false', "cancel-in-progress: ${{ github.event_name == 'pull_request' }}")
   mutate(k, 'concurrency group 與別的 workflow 共用', "group: mobile-#{k}", 'group: mobile')
   mutate(k, 'iOS 改用 p12 簽章步驟', "      - name: Get dependencies\n        run: flutter pub get\n", "      - name: Get dependencies\n        run: flutter pub get\n") { |t| t } if false
 end
@@ -237,6 +238,18 @@ mutate('ci', '拿掉 beta-defines 測試', 'sh tool/app_environment.sh beta-defi
 mutate('ci', 'job 名稱改掉(repo ruleset 的必要檢查)', 'name: Analyze and test', 'name: Test')
 mutate('ci', 'CI 加 environment', "    timeout-minutes: 15\n", "    timeout-minutes: 15\n    environment: mobile-beta\n")
 mutate('ci', 'CI 不跑 guard 測試', 'tool/tests/*-test.sh', 'x')
+# --- 取消過期執行:只取消同一個 PR 被新推送蓋過的 run;master 與被 Beta／正式版呼叫時每次執行各自一組、不取消 ---
+CI_GROUP = '  group: mobile-ci-${{ github.event.pull_request.number || github.run_id }}'
+CI_CANCEL = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+mutate('ci', '拿掉 concurrency(過期的 run 不會取消)', "concurrency:\n#{CI_GROUP}\n#{CI_CANCEL}\n", '')
+mutate('ci', '一律取消(master 與發版呼叫的 CI 也會被取消)', CI_CANCEL, '  cancel-in-progress: true')
+mutate('ci', '不取消過期的 run', CI_CANCEL, '  cancel-in-progress: false')
+mutate('ci', 'push 也取消', CI_CANCEL, "  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}")
+mutate('ci', '以分支分組(master 排隊中的 run 會被後一次蓋掉)', CI_GROUP, '  group: mobile-ci-${{ github.ref }}')
+mutate('ci', '固定分組(不同 PR 互相取消)', CI_GROUP, '  group: mobile-ci')
+mutate('ci', '以 workflow 名稱分組(被呼叫時與呼叫端同組而互相取消)', CI_GROUP, '  group: ${{ github.workflow }}')
+mutate('ci', '與 Beta 同組', CI_GROUP, '  group: mobile-beta')
+mutate('ci', 'job 層另設 concurrency', "    timeout-minutes: 25\n", "    timeout-minutes: 25\n    concurrency: mobile-beta\n")
 # --- 合併後不重跑相同 tree:只有 push 到 master 才判斷,判斷錯或查不到都要完整跑 ---
 REUSE_IF = "        if: github.event_name == 'push' && github.workflow == 'Mobile CI'\n"
 SKIP_IF = "        if: steps.reuse.outputs.tested != 'true'\n"
