@@ -3,29 +3,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('feature screens use shared app bar and root scaffold primitives', () {
-    const standaloneLandingPages = {'lib/features/auth/welcome_screen.dart'};
-    final offenders = <String>[];
-    for (final entity in Directory('lib/features').listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final normalizedPath = entity.path.replaceAll('\\', '/');
-      if (standaloneLandingPages.contains(normalizedPath)) continue;
-      final source = entity.readAsStringSync();
-      if (RegExp(
-        r'\b(?:AppBar|SliverAppBar|GlassAppBar)\s*\(',
-      ).hasMatch(source)) {
-        offenders.add(entity.path);
-      }
-    }
-
-    expect(
-      offenders,
-      isEmpty,
-      reason:
-          'Root/detail title geometry must come from TpRootScaffold or TpAppBar.',
-    );
-  });
-
   test('標題列、搜尋欄與對話框只從共用元件建立', () {
     const owners = {
       'AppBar': <String>{},
@@ -55,21 +32,6 @@ void main() {
     }
 
     expect(offenders, isEmpty, reason: offenders.join('\n'));
-  });
-
-  test('legacy root scaffold and feature-owned map app bar cannot return', () {
-    expect(File('lib/ui/tp_root_scroll_scaffold.dart').existsSync(), isFalse);
-
-    final offenders = <String>[];
-    for (final entity in Directory('lib/features').listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final source = entity.readAsStringSync();
-      if (source.contains('TpRootScrollScaffold') ||
-          source.contains('_MapRootAppBar')) {
-        offenders.add(entity.path);
-      }
-    }
-    expect(offenders, isEmpty);
   });
 
   test('features use only semantic app sheet wrappers', () {
@@ -155,6 +117,8 @@ void main() {
   });
 
   test('removed compatibility symbols cannot return', () {
+    expect(File('lib/ui/tp_root_scroll_scaffold.dart').existsSync(), isFalse);
+
     const removed = [
       'TpRootScrollScaffold',
       '_MapRootAppBar',
