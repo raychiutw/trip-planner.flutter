@@ -126,7 +126,7 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // App 鎖(local_auth)的 BiometricPrompt 需要 AppCompat 主題資源。
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     // 純轉換（DPoP 金鑰的 DER／座標）的 JVM 單元測試。
     testImplementation("junit:junit:4.13.2")
 }
