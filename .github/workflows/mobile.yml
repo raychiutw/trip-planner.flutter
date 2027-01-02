@@ -31,7 +31,7 @@ jobs:
       actions: read
     steps:
       - name: Check out source
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
         id: reuse
@@ -44,7 +44,7 @@ jobs:
 
       - name: Lint GitHub Actions workflows
         if: steps.reuse.outputs.tested != 'true'
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
         with:
           version: 1.7.12
           shellcheck: true
@@ -52,7 +52,7 @@ jobs:
 
       - name: Set up Flutter
         if: steps.reuse.outputs.tested != 'true'
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -104,7 +104,7 @@ jobs:
       actions: read
     steps:
       - name: Check out source
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
         id: reuse

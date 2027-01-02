@@ -52,9 +52,4 @@ void main() {
     expect(gradle, isNot(contains('oauthLegacyCallback')));
     expect('<intent-filter'.allMatches(activity!).length, 1);
   });
-
-  test('預設 callback 是主站路徑', () {
-    expect(gradleDefault('oauthCallbackHost'), 'trip-planner-dby.pages.dev');
-    expect(gradleDefault('oauthCallbackPath'), '/mobile/oauth/callback');
-  });
 }

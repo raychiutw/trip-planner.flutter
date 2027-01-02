@@ -101,7 +101,7 @@ end
   mutate(k, 'secret 搬到不該用它的步驟', "      - name: 寫入 iOS 建置機密\n        if: steps.reuse.outputs.reused != 'true'\n        env:\n          GOOGLE_MAPS_IOS_API_KEY: ${{ secrets.GOOGLE_MAPS_IOS_API_KEY }}\n", "      - name: 寫入 iOS 建置機密\n        if: steps.reuse.outputs.reused != 'true'\n        env:\n          GOOGLE_MAPS_IOS_API_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}\n")
   mutate(k, 'secrets: inherit', "  test:\n    needs", "  test:\n    secrets: inherit\n    needs") if k == 'beta'
   # --- 其他通用 ---
-  mutate(k, 'action 沒有釘 SHA', 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0', 'actions/checkout@v7')
+  mutate(k, 'action 沒有釘 SHA', 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', 'actions/checkout@v7')
   mutate(k, '拿掉 job 的 timeout', "    timeout-minutes: 75\n", '')
   mutate(k, '頂層 permissions 寫入', "permissions:\n  contents: read\n\nenv:", "permissions:\n  contents: write\n\nenv:")
   mutate(k, '上傳不經重試腳本', 'sh tool/upload-with-retry.sh upload -- xcodebuild', 'xcodebuild')

@@ -115,6 +115,11 @@ class ResponseCacheRow extends DataClass
 
   /// ISO8601 字串而非 drift 的 DateTimeColumn —— 後者預設存 unix 秒，會把毫秒
   /// 截掉，TTL 判斷跟著失準。sembast 版也是存字串，行為對齊。
+  ///
+  /// **一律正規化為 UTC 後再寫入**：`enforceCapacity` 在 SQL 裡是拿這個欄位做
+  /// 字典序排序，而本地時間的 `toIso8601String()` 沒有 `Z` 尾綴、UTC 的有 ——
+  /// 格式混用會讓字典序不等於時間序，導致淘汰掉錯的那筆。全部 UTC 後格式一致，
+  /// 字典序即時間序。
   final String cachedAt;
   const ResponseCacheRow({
     required this.key,
@@ -950,7 +955,16 @@ class $$ResponseCacheRowsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ResponseCacheRowsTable, ResponseCacheRow>(table),
+                  BaseReferences<
+                    _$CacheDatabase,
+                    $ResponseCacheRowsTable,
+                    ResponseCacheRow
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -1121,7 +1135,16 @@ class $$MutationQueueRowsTableTableManager
                 payload: payload,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$MutationQueueRowsTable, MutationQueueRow>(table),
+                  BaseReferences<
+                    _$CacheDatabase,
+                    $MutationQueueRowsTable,
+                    MutationQueueRow
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -1283,7 +1306,16 @@ class $$ConflictRowsTableTableManager
                 payload: payload,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ConflictRowsTable, ConflictRow>(table),
+                  BaseReferences<
+                    _$CacheDatabase,
+                    $ConflictRowsTable,
+                    ConflictRow
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
