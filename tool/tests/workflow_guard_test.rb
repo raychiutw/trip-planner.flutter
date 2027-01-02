@@ -282,6 +282,14 @@ mutate('ci', 'checkout 只取一層(看不到 master,每次都會跑守門)', " 
 mutate('ci', '別的步驟也跟著守門一起略過', "#{SKIP_IF}        run: flutter pub get\n", "#{GUARD_IF}        run: flutter pub get\n")
 mutate('ci', '拿掉每次都跑的 app 環境檢查', 'run: sh tool/tests/app-environment-test.sh', 'run: true')
 mutate('ci', 'app 環境檢查也跟著守門一起略過', "#{SKIP_IF}        run: sh tool/tests/app-environment-test.sh\n", "#{GUARD_IF}        run: sh tool/tests/app-environment-test.sh\n")
+
+# API 契約副本的過期提醒:不擋合併,但步驟本身不可消失、不可改成別的比對方式
+CONTRACT_RUN = "run: sh tool/check-api-contract.sh operations test/fixtures/api-operations.json\n"
+mutate('ci', '拿掉 API 契約的過期提醒', CONTRACT_RUN, "run: true\n")
+mutate('ci', 'API 契約改用看不到方法的比對', CONTRACT_RUN, CONTRACT_RUN.sub('operations', 'paths'))
+mutate('ci', 'API 契約比對別的副本', CONTRACT_RUN, CONTRACT_RUN.sub('api-operations.json', 'other.json'))
+mutate('ci', 'API 契約的提醒沒有時限', "        timeout-minutes: 1\n        #{CONTRACT_RUN}", "        #{CONTRACT_RUN}")
+mutate('ci', 'API 契約的提醒跟著守門一起略過') { |t| t.sub(/(      - name: API 契約[^\n]*\n)#{Regexp.escape(SKIP_IF)}/) { "#{$1}#{GUARD_IF}" } }
 # 被呼叫的 CI 要求 actions: read,呼叫端沒給的話整個 workflow 啟動就失敗
 %w[beta production].each do |k|
   mutate(k, 'test 沒把 actions: read 給 CI', "      actions: read\n    uses: ./.github/workflows/mobile.yml\n", "    uses: ./.github/workflows/mobile.yml\n")

@@ -9,5 +9,6 @@
 內容與 CI 已通過的 PR 相同時略過	ci/Check formatting	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/Analyze	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/安裝 PDF 內容驗證工具	steps.reuse.outputs.tested != 'true'
+內容與 CI 已通過的 PR 相同時略過	ci/API 契約副本是否過期	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/Run test suite	steps.reuse.outputs.tested != 'true'
 內容與 CI 已通過的 PR 相同時略過	ci/以 Beta 的 --dart-define 再跑一次環境設定測試	steps.reuse.outputs.tested != 'true'

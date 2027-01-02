@@ -78,6 +78,8 @@ dev_dependencies:
   http_mock_adapter: ^0.6.1
   drift_dev: ^2.36.0
   build_runner: ^2.17.2
+  # test/helpers/api_call_scanner.dart 解析 lib/ 的 API 呼叫；版本隨 drift_dev／build_runner 解析
+  analyzer: ^14.8.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
