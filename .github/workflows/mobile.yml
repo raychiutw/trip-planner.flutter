@@ -5,9 +5,13 @@ name: Mobile CI
 #   mobile-production.yml  只有維護者手動觸發(限 master、經 mobile-release 審核人)
 # 這支同時被兩者以 workflow_call 重用(PR 的 CI 沒跑過時才跑)。
 #
-# 合併進 master 後,內容(git tree)與「CI 已全部通過的 PR」完全相同時不再跑一次:兩個 job 照樣執行並回報結果,
+# 合併進 master 後,內容(git tree)與「CI 已全部通過的 PR」完全相同時不再跑一次:job 照樣執行並回報結果,
 # 只是 tool/ci-tree-tested.sh 判斷相同後略過其餘步驟。只在 master 的 push 判斷;PR 與被 Beta／正式版呼叫時一律完整跑,
 # 直接 push、內容不同、查不到或 API 失敗也完整跑。條件由 tool/workflow_guard.rb 守門。
+#
+# 發版相關腳本與 workflow 的守門(含 mutation)與測試在同一台 runner 依序跑。PR 沒動 tool/ 與 .github/ 時略過
+# (tool/release-guards-needed.sh 判斷,判斷不出來就跑);其中 app 環境檢查讀的是 lib/、ios/、android/,所以每次都跑
+# (production-preflight-test.sh 也讀這些檔案,但只用來跑同一個 check-release)。
 on:
   pull_request:
     branches: [master]
@@ -21,6 +25,11 @@ permissions:
 env:
   FLUTTER_VERSION: '3.50.4'
 
+# 只取消同一個 PR 被新推送蓋過的 run。master 的 push 與被 Beta／正式版呼叫時沒有 PR 編號,以 run_id 各自一組,不會被取消。
+concurrency:
+  group: mobile-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   ci:
     name: Analyze and test
@@ -32,6 +41,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # PR 的試合併加上它的兩個 parent:release-guards-needed.sh 要與 master 比對
+          fetch-depth: 2
 
       - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
         id: reuse
@@ -41,6 +53,26 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: App 環境預設值與 Beta 身分檢查
+        if: steps.reuse.outputs.tested != 'true'
+        run: sh tool/tests/app-environment-test.sh
+
+      - name: tool/ 或 .github/ 有變更嗎
+        id: guards
+        if: steps.reuse.outputs.tested != 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+        run: sh tool/release-guards-needed.sh "$EVENT" >> "$GITHUB_OUTPUT"
+
+      - name: 發版相關腳本與 workflow 守門(含 mutation)
+        if: steps.reuse.outputs.tested != 'true' && steps.guards.outputs.needed != 'false'
+        run: |
+          set -euo pipefail
+          for t in tool/tests/*-test.sh; do
+            echo "== $t"
+            sh "$t"
+          done
 
       - name: Lint GitHub Actions workflows
         if: steps.reuse.outputs.tested != 'true'
@@ -80,11 +112,9 @@ jobs:
 
       - name: Run test suite
         if: steps.reuse.outputs.tested != 'true'
-        # 跑整個 test/ 目錄。先前只挑三個檔，1643 條裡絕大多數從未在 CI 執行 ——
-        # PR #151 因此帶著一支紅測試合進 master（改了 `buildEntryUri` 的行為，
-        # 但另一支測試把舊行為鎖成契約）。整套約多花 3~4 分鐘，換掉一個假的
-        # 綠燈是划算的。
-        run: flutter test -j 4
+        # 跑整個 test/ 目錄,不挑檔案:先前只挑三個檔,PR #151 因此帶著一支紅測試合進 master。
+        # run-tests.sh 先把測試檔合併成少數入口檔,減少重複編譯;測試本身一個都沒少(開跑前會核對清單)。
+        run: sh tool/run-tests.sh -j 4
 
       - name: 以 Beta 的 --dart-define 再跑一次環境設定測試
         if: steps.reuse.outputs.tested != 'true'
@@ -94,32 +124,3 @@ jobs:
           defines=()
           while IFS= read -r define; do defines+=("$define"); done < <(sh tool/app_environment.sh beta-defines)
           flutter test "${defines[@]}" test/app/environment_defines_test.dart test/app/app_environment_test.dart
-
-  release-guards:
-    name: Release guards
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 內容與 CI 已通過的 PR 相同嗎(只在合併後判斷)
-        id: reuse
-        if: github.event_name == 'push' && github.workflow == 'Mobile CI'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: sh tool/ci-tree-tested.sh "$REPO" "$SHA" >> "$GITHUB_OUTPUT"
-
-      - name: 發版相關腳本與 workflow 守門(含 mutation)
-        if: steps.reuse.outputs.tested != 'true'
-        run: |
-          set -euo pipefail
-          for t in tool/tests/*-test.sh; do
-            echo "== $t"
-            sh "$t"
-          done

@@ -152,6 +152,7 @@ end
   mutate(k, 'flutter build 沒帶 flavor', ' --flavor beta', '') if k == 'beta'
   mutate(k, 'flutter build 沒帶 flavor', 'flutter build ipa --release --no-codesign --flavor production', 'flutter build ipa --release --no-codesign') if k == 'production'
   mutate(k, 'concurrency 取消進行中的上傳', 'cancel-in-progress: false', 'cancel-in-progress: true')
+  mutate(k, 'concurrency 換成 CI 的取消寫法', 'cancel-in-progress: false', "cancel-in-progress: ${{ github.event_name == 'pull_request' }}")
   mutate(k, 'concurrency group 與別的 workflow 共用', "group: mobile-#{k}", 'group: mobile')
   mutate(k, 'iOS 改用 p12 簽章步驟', "      - name: Get dependencies\n        run: flutter pub get\n", "      - name: Get dependencies\n        run: flutter pub get\n") { |t| t } if false
 end
@@ -232,33 +233,55 @@ mutate(prod, '舊的 auto-release.yml 還在', 'name: Mobile Production', 'name:
 # --- CI 專屬 ---
 mutate('ci', '加 workflow_dispatch', "  workflow_call:\n", "  workflow_call:\n  workflow_dispatch:\n")
 mutate('ci', '拿掉 workflow_call', "  workflow_call:\n", '')
-mutate('ci', '拿掉 release-guards job', 'release-guards:', 'other-guards:')
+mutate('ci', '守門拆回另一個 job(多佔一台 runner)') { |t| t + "\n  release-guards:\n    name: Release guards\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    steps:\n      - run: true\n" }
 mutate('ci', '拿掉 beta-defines 測試', 'sh tool/app_environment.sh beta-defines', 'true')
+mutate('ci', '不跑整套測試(只剩 beta-defines 那兩個檔)', "run: sh tool/run-tests.sh -j 4\n", "run: true\n")
+mutate('ci', '整套測試只跑一部分', "run: sh tool/run-tests.sh -j 4\n", "run: sh tool/run-tests.sh -j 4 --name x\n")
 mutate('ci', 'job 名稱改掉(repo ruleset 的必要檢查)', 'name: Analyze and test', 'name: Test')
-mutate('ci', 'CI 加 environment', "    timeout-minutes: 15\n", "    timeout-minutes: 15\n    environment: mobile-beta\n")
+mutate('ci', 'CI 加 environment', "    timeout-minutes: 25\n", "    timeout-minutes: 25\n    environment: mobile-beta\n")
 mutate('ci', 'CI 不跑 guard 測試', 'tool/tests/*-test.sh', 'x')
+# --- 取消過期執行:只取消同一個 PR 被新推送蓋過的 run;master 與被 Beta／正式版呼叫時每次執行各自一組、不取消 ---
+CI_GROUP = '  group: mobile-ci-${{ github.event.pull_request.number || github.run_id }}'
+CI_CANCEL = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+mutate('ci', '拿掉 concurrency(過期的 run 不會取消)', "concurrency:\n#{CI_GROUP}\n#{CI_CANCEL}\n", '')
+mutate('ci', '一律取消(master 與發版呼叫的 CI 也會被取消)', CI_CANCEL, '  cancel-in-progress: true')
+mutate('ci', '不取消過期的 run', CI_CANCEL, '  cancel-in-progress: false')
+mutate('ci', 'push 也取消', CI_CANCEL, "  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}")
+mutate('ci', '以分支分組(master 排隊中的 run 會被後一次蓋掉)', CI_GROUP, '  group: mobile-ci-${{ github.ref }}')
+mutate('ci', '固定分組(不同 PR 互相取消)', CI_GROUP, '  group: mobile-ci')
+mutate('ci', '以 workflow 名稱分組(被呼叫時與呼叫端同組而互相取消)', CI_GROUP, '  group: ${{ github.workflow }}')
+mutate('ci', '與 Beta 同組', CI_GROUP, '  group: mobile-beta')
+mutate('ci', 'job 層另設 concurrency', "    timeout-minutes: 25\n", "    timeout-minutes: 25\n    concurrency: mobile-beta\n")
 # --- 合併後不重跑相同 tree:只有 push 到 master 才判斷,判斷錯或查不到都要完整跑 ---
 REUSE_IF = "        if: github.event_name == 'push' && github.workflow == 'Mobile CI'\n"
 SKIP_IF = "        if: steps.reuse.outputs.tested != 'true'\n"
-# 兩個 job 各自改壞一次(nth:第幾個 job)
-%w[ci release-guards].each_with_index do |job, nth|
-  in_job = lambda do |text, from, to|
-    i = nth.zero? ? 0 : text.index("  release-guards:\n")
-    j = text.index(from, i)
-    j ? text[0...j] + to + text[(j + from.length)..] : text
-  end
-  mutate('ci', "#{job} 在 PR 也判斷是否略過") { |t| in_job.(t, REUSE_IF, "        if: github.workflow == 'Mobile CI'\n") }
-  mutate('ci', "#{job} 被 Beta 與正式版呼叫時也判斷是否略過") { |t| in_job.(t, REUSE_IF, "        if: github.event_name == 'push'\n") }
-  mutate('ci', "#{job} 判斷步驟沒有條件") { |t| in_job.(t, REUSE_IF, '') }
-  mutate('ci', "#{job} 判斷不經腳本,一律當作已驗證") { |t| in_job.(t, 'sh tool/ci-tree-tested.sh "$REPO" "$SHA"', 'echo tested=true') }
-  mutate('ci', "#{job} 判斷腳本之後再補寫 tested=true") { |t| in_job.(t, '"$SHA" >> "$GITHUB_OUTPUT"', %("$SHA" >> "$GITHUB_OUTPUT"; echo tested=true >> "$GITHUB_OUTPUT")) }
-  mutate('ci', "#{job} 判斷的不是這次的 commit") { |t| in_job.(t, 'SHA: ${{ github.sha }}', 'SHA: ${{ github.event.before }}') }
-  mutate('ci', "#{job} 的步驟沒有接上判斷結果") { |t| in_job.(t, SKIP_IF, '') }
-  mutate('ci', "#{job} 的步驟在查不到結果時略過") { |t| in_job.(t, SKIP_IF, "        if: steps.reuse.outputs.tested == 'false'\n") }
-  mutate('ci', "#{job} 缺少讀 CI 紀錄的權限") { |t| in_job.(t, "      actions: read\n", '') }
-  mutate('ci', "#{job} 整個 job 加條件(必要檢查會變成略過)") { |t| in_job.(t, "    runs-on: ubuntu-24.04\n", "    if: github.event_name != 'push'\n    runs-on: ubuntu-24.04\n") }
-end
+mutate('ci', "ci 在 PR 也判斷是否略過") { |t| t.sub(REUSE_IF, "        if: github.workflow == 'Mobile CI'\n") }
+mutate('ci', "ci 被 Beta 與正式版呼叫時也判斷是否略過") { |t| t.sub(REUSE_IF, "        if: github.event_name == 'push'\n") }
+mutate('ci', "ci 判斷步驟沒有條件") { |t| t.sub(REUSE_IF, '') }
+mutate('ci', "ci 判斷不經腳本,一律當作已驗證") { |t| t.sub('sh tool/ci-tree-tested.sh "$REPO" "$SHA"', 'echo tested=true') }
+mutate('ci', "ci 判斷腳本之後再補寫 tested=true") { |t| t.sub('"$SHA" >> "$GITHUB_OUTPUT"', %("$SHA" >> "$GITHUB_OUTPUT"; echo tested=true >> "$GITHUB_OUTPUT")) }
+mutate('ci', "ci 判斷的不是這次的 commit") { |t| t.sub('SHA: ${{ github.sha }}', 'SHA: ${{ github.event.before }}') }
+mutate('ci', "ci 的步驟沒有接上判斷結果") { |t| t.sub(SKIP_IF, '') }
+mutate('ci', "ci 的步驟在查不到結果時略過") { |t| t.sub(SKIP_IF, "        if: steps.reuse.outputs.tested == 'false'\n") }
+mutate('ci', "ci 缺少讀 CI 紀錄的權限") { |t| t.sub("      actions: read\n", '') }
+mutate('ci', "ci 整個 job 加條件(必要檢查會變成略過)") { |t| t.sub("    runs-on: ubuntu-24.04\n", "    if: github.event_name != 'push'\n    runs-on: ubuntu-24.04\n") }
 mutate('ci', '判斷結果被後面的同名輸出步驟蓋掉', "      - name: Get dependencies\n", "      - name: 蓋掉\n        id: reuse\n#{SKIP_IF}        run: echo tested=true >> \"$GITHUB_OUTPUT\"\n\n      - name: Get dependencies\n")
+# --- 發版守門只在 tool/ 或 .github/ 有變更時跑,判斷不出來就跑 ---
+GUARD_IF = "        if: steps.reuse.outputs.tested != 'true' && steps.guards.outputs.needed != 'false'\n"
+mutate('ci', '守門判斷沒有輸出時略過', GUARD_IF, GUARD_IF.sub("!= 'false'", "== 'true'"))
+mutate('ci', '守門永遠不跑', GUARD_IF, GUARD_IF.sub("!= 'false'", "!= 'false' && false"))
+mutate('ci', '守門判斷不經腳本,一律不跑', 'sh tool/release-guards-needed.sh "$EVENT"', 'echo needed=false')
+mutate('ci', '守門判斷腳本之後再補寫 needed=false', '"$EVENT" >> "$GITHUB_OUTPUT"', %("$EVENT" >> "$GITHUB_OUTPUT"; echo needed=false >> "$GITHUB_OUTPUT"))
+mutate('ci', '守門判斷的事件名稱寫死成 PR', 'EVENT: ${{ github.event_name }}', 'EVENT: pull_request')
+mutate('ci', '守門判斷被後面的同名輸出步驟蓋掉', "      - name: Get dependencies\n", "      - name: 蓋掉\n        id: guards\n#{SKIP_IF}        run: echo needed=false >> \"$GITHUB_OUTPUT\"\n\n      - name: Get dependencies\n")
+mutate('ci', '守門判斷排在守門之後(沒有輸出)') do |t|
+  step = t[/      - name: tool\/ 或 \.github\/ 有變更嗎\n.*?\n\n/m]
+  step ? t.sub(step, '').sub("      - name: Get dependencies\n", "#{step}      - name: Get dependencies\n") : t
+end
+mutate('ci', 'checkout 只取一層(看不到 master,每次都會跑守門)', "          fetch-depth: 2\n", "          fetch-depth: 1\n")
+mutate('ci', '別的步驟也跟著守門一起略過', "#{SKIP_IF}        run: flutter pub get\n", "#{GUARD_IF}        run: flutter pub get\n")
+mutate('ci', '拿掉每次都跑的 app 環境檢查', 'run: sh tool/tests/app-environment-test.sh', 'run: true')
+mutate('ci', 'app 環境檢查也跟著守門一起略過', "#{SKIP_IF}        run: sh tool/tests/app-environment-test.sh\n", "#{GUARD_IF}        run: sh tool/tests/app-environment-test.sh\n")
 # 被呼叫的 CI 要求 actions: read,呼叫端沒給的話整個 workflow 啟動就失敗
 %w[beta production].each do |k|
   mutate(k, 'test 沒把 actions: read 給 CI', "      actions: read\n    uses: ./.github/workflows/mobile.yml\n", "    uses: ./.github/workflows/mobile.yml\n")

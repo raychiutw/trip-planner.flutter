@@ -558,8 +558,8 @@ Android adaptive 的前景與 monochrome 圖層用 `tool/gen_android_adaptive_ic
 與 CI（`.github/workflows/mobile.yml`）一致，逐項對得上：
 
 - 格式：`git ls-files -z '*.dart' | xargs -0 dart format --output=none --set-exit-if-changed`。**不要簡寫成 `dart format .`** —— 會撞到 `build/` 的 Gradle 產物。
-- `flutter analyze --no-fatal-infos` 零 error／warning（`:59`）
-- `flutter test` 全綠 —— 跑**整個** `test/`，不挑檔（`:67`）
+- `flutter analyze --no-fatal-infos` 零 error／warning
+- `flutter test` 全綠 —— 跑**整個** `test/`，不挑檔（CI 用 `tool/run-tests.sh` 合併入口檔後再跑，測試一個不少）
 - HIG 十態矩陣：`test/flows/hig_regression_matrix_test.dart` 的 Light／Dark ×（一般字級、2× 字級、Reduce Motion、Increased Contrast、Reduce Transparency），於 390×844 驗證幾何與行為。**新增 chrome 元件要進這支測試。**
 - 共用外觀：`test/flows/hig_scene_look*_test.dart` 對所有 mock 場景（手機，以及 iPad 834 與 1194 寬）逐一檢查色彩、按鈕尺寸、標題列、搜尋欄、紅字，以及捲到底不被分頁列蓋住，每個場景都跑淺色、深色、提高對比、降低透明度與最大字級；同一支也以淺色檢查 44pt 點擊區（`test/support/tap_target_audit.dart`）。**新增畫面要加進 `higScenes()` 或 `higPadScenes()`。**
 - 畫面證據集：`test/flows/app_owned_release_flow_artifacts_test.dart` 產出 14 畫面 × 10 態 = 140 張 PNG 到 `build/test-artifacts/app-owned`，供人眼比對。**repo 裡沒有 golden 基準檔**（無 `matchesGoldenFile`），所以 golden regression 不是必過項；新增 root 畫面要進 `expected` 集合。
