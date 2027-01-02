@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,78 @@ import 'package:tripline/app/app_form_page.dart';
 class _MockShareRepo extends Mock implements ShareRepository {}
 
 const _shares = [TripShare(id: 1, label: '給爸媽', viewCount: 2)];
+
+/// `https://trip-planner-dby.pages.dev/s/tokqr`、容錯等級 M 的標準 QR 點陣（`#` 深色、`.` 淺色），
+/// 以 macOS 的 CIDetector 解碼回原網址確認過。
+const _tokqrModules = <String>[
+  '#######..#.#.####.##..#######',
+  '#.....#....#####......#.....#',
+  '#.###.#..#.#..#####.#.#.###.#',
+  '#.###.#..##...###.##..#.###.#',
+  '#.###.#.....##.###....#.###.#',
+  '#.....#.###..#.##..#..#.....#',
+  '#######.#.#.#.#.#.#.#.#######',
+  '..........#.#....##.#........',
+  '#..#.##.#.##.####.##.#.#.....',
+  '.#...#.###.#.........###.#..#',
+  '##..####.#.......#.####.####.',
+  '..##...###.###..#...#.....##.',
+  '#.....#..###.#...#...###.#.##',
+  '###..#...##..#...####........',
+  '#######.....##...##.#.#.#####',
+  '##..#.....##.#####.###.###.#.',
+  '#.#..##..###.....#.###.....#.',
+  '.....#..##.#.#..#....###.#..#',
+  '#.....#..#.##.#.#.#.##.....##',
+  '..#.##.###....##.#######...##',
+  '#.#...#.#.#.###.#..######.#..',
+  '........##.#.##.##.##...#.###',
+  '#######...#.#.#..#..#.#.#..#.',
+  '#.....#.#.#.###.#.#.#...#####',
+  '#.###.#..##...####..#####....',
+  '#.###.#.####....##..#.#.####.',
+  '#.###.#...#..##..#.##...###.#',
+  '#.....#...#.#.#..#####.#...#.',
+  '#######.#.#..##.##..##.##..#.',
+];
+
+/// QR 四周各留幾格空白。
+const _qrQuietZone = 1;
+
+/// 把 [paint] 畫成圖，取每一格中心的像素：深色記 `#`，淺色記 `.`。
+Future<List<String>> _readQrModules(
+  WidgetTester tester,
+  Finder paint,
+  int modules,
+) async {
+  final size = tester.getSize(paint);
+  final painter = tester.widget<CustomPaint>(paint).painter!;
+  final pixels = await tester.runAsync(() async {
+    final recorder = ui.PictureRecorder();
+    painter.paint(Canvas(recorder), size);
+    final image = await recorder.endRecording().toImage(
+      size.width.round(),
+      size.height.round(),
+    );
+    final bytes = await image.toByteData();
+    image.dispose();
+    return bytes!;
+  });
+  final cell = size.width / (modules + _qrQuietZone * 2);
+  int center(int module) => ((module + _qrQuietZone + 0.5) * cell).floor();
+  return [
+    for (var row = 0; row < modules; row++)
+      [
+        for (var col = 0; col < modules; col++)
+          pixels!.getUint8(
+                    (center(row) * size.width.round() + center(col)) * 4,
+                  ) <
+                  128
+              ? '#'
+              : '.',
+      ].join(),
+  ];
+}
 
 void main() {
   late _MockShareRepo repo;
@@ -440,6 +513,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('share-qr-code')), findsOneWidget);
+
+    // 掃得到的內容與容錯等級都在點陣裡：讀實際畫出來的像素，逐格比對。
+    final paint = find.descendant(
+      of: find.byKey(const ValueKey('share-qr-code')),
+      matching: find.byType(CustomPaint),
+    );
+    expect(
+      await _readQrModules(tester, paint, _tokqrModules.length),
+      _tokqrModules,
+    );
   });
 
   testWidgets('建立 → 可用系統分享完整 URL，並帶出按鈕位置', (tester) async {
