@@ -62,4 +62,5 @@ entries = groups.map do |name, tests|
   DART
   path
 end
-puts entries + alone
+# 單獨跑的先:最慢的 flows/hig_scene_look* 都在裡面,排最後會只剩一個行程在跑。
+puts alone + entries

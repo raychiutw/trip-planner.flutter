@@ -72,6 +72,8 @@ expect_fail_msg "產生程式漏掉測試檔:失敗" "test/features/map/d_test.d
 eq "漏掉時不會開始跑測試" "$(ls "$SEEN")" ""
 reset; sedi "s#^files = .*#files = Dir.glob('test/**/*_test.dart') * 2#" "$work/app/tool/merge-test-entries.rb"
 expect_fail_msg "產生程式重複登記:失敗" "測試檔與要跑的清單不一致" run_shown
+reset; sedi "s#^puts .*#puts alone + entries.first(1)#" "$work/app/tool/merge-test-entries.rb"
+expect_fail_msg "入口檔產生了卻沒交給 flutter test:失敗" "測試檔與要跑的清單不一致" run_shown
 reset; sedi "s#^  calls = tests\.#  calls = tests.first(1).#" "$work/app/tool/merge-test-entries.rb"
 expect_fail_msg "有 import 但沒有呼叫:失敗" "test/models/deep/b_test.dart" run_shown
 
@@ -88,7 +90,7 @@ if [ -z "${RUN_TESTS_DIR:-}" ]; then
   m "不追 helper 的 import" merge-test-entries.rb 's/^  deps = .*/  deps = []/'
   m "不看檔案層級註記" merge-test-entries.rb 's/^FILE_ANNOTATION = .*/FILE_ANNOTATION = \/(?!)\//'
   m "不看 main 的形式" merge-test-entries.rb 's/^PLAIN_MAIN = .*/PLAIN_MAIN = \/\//'
-  m "不清掉上次的入口檔" run-tests.sh 's/^rm -rf "$entries"/true/'
+  m "核對所有產生的入口檔而不是實際要跑的" run-tests.sh 's#/dev/null $(printf.*#"$entries"/*.dart#'
 fi
 
 [ "$fail" = 0 ] || { echo "有測試失敗"; exit 1; }
