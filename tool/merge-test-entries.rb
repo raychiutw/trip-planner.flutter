@@ -46,8 +46,11 @@ groups = merged.group_by do |f|
   parts.first(parts.first == 'features' ? 2 : 1).join('_')
 end
 
+# 慢的先跑,不然最後會只剩一兩個行程在跑。flows 檔案不大但每個測試都走完整流程,排最前;其餘以檔案大小估計。
+ordered = groups.sort_by { |name, tests| [name == 'flows' ? 0 : 1, -tests.sum { |f| File.size(f) }, name] }
+
 FileUtils.mkdir_p(out)
-entries = groups.map do |name, tests|
+entries = ordered.map do |name, tests|
   path = File.join(out, "#{name.empty? ? 'root' : name}_test.dart")
   imports = tests.each_with_index.map { |f, i| "import '#{Pathname(f).relative_path_from(Pathname(out))}' as t#{i};" }
   calls = tests.each_with_index.map { |f, i| "  group('#{f}', t#{i}.main);" }
@@ -62,5 +65,5 @@ entries = groups.map do |name, tests|
   DART
   path
 end
-# 單獨跑的先:最慢的 flows/hig_scene_look* 都在裡面,排最後會只剩一個行程在跑。
+# 單獨跑的排最前:最慢的 flows/hig_scene_look* 都在裡面。
 puts alone + entries

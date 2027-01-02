@@ -136,8 +136,12 @@ void main() {
   });
 
   group('時鐘校正', () {
-    // 伺服器比手機快 10 分鐘。
-    final serverNow = DateTime.now().toUtc().add(const Duration(minutes: 10));
+    // 伺服器比手機快 10 分鐘。每個測試開始時才取:宣告與執行可能隔好幾分鐘(CI 合併入口檔時共用行程)。
+    late DateTime serverNow;
+    setUp(() {
+      serverNow = DateTime.now().toUtc().add(const Duration(minutes: 10));
+    });
+
     String httpDate(DateTime t) => HttpDate.format(t);
 
     test('400 invalid_dpop_proof → 用 Date 校正後重送一次，之後的請求沿用偏移', () async {

@@ -27,8 +27,8 @@ void main() {
   late DpopClock clock;
   late OAuthRepository repo;
   final key = SoftwareProofKey.generate();
-  // 伺服器比手機快 10 分鐘。
-  final serverNow = DateTime.now().toUtc().add(const Duration(minutes: 10));
+  // 伺服器比手機快 10 分鐘。每個測試開始時才取:宣告與執行可能隔好幾分鐘(CI 合併入口檔時共用行程)。
+  late DateTime serverNow;
 
   Response<dynamic> tooSkewed(RequestOptions o) => Response(
     requestOptions: o,
@@ -46,6 +46,7 @@ void main() {
   );
 
   setUp(() {
+    serverNow = DateTime.now().toUtc().add(const Duration(minutes: 10));
     sent = [];
     clock = DpopClock();
     final dio = Dio();

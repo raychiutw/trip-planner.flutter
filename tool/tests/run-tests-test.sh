@@ -44,6 +44,10 @@ eq "同目錄併成一個入口檔,features 依子目錄分開" "$(grep -c '^bui
 eq "測試名稱帶原始檔路徑" "$(grep -c "group('test/models/a_test.dart', " "$SEEN/entries")" "1"
 eq "跑完不留入口檔" "$(ls "$work/app/build/merged_test" 2>/dev/null)" ""
 
+reset; put test/flows/e_test.dart "$plain"; put test/ui/s_test.dart "void main() { FontLoader('X'); }"
+put test/theme/big_test.dart "$plain // $(printf '%0200d' 0)"; run
+eq "慢的先跑:單獨跑的、flows,再依檔案大小" "$(sed -n '2,4p' "$SEEN/args" | tr '\n' ' ')" "test/ui/s_test.dart build/merged_test/flows_test.dart build/merged_test/theme_test.dart "
+
 reset; export FLUTTER_EXIT=7; run; eq "測試失敗時結束碼照傳" "$?" "7"; unset FLUTTER_EXIT
 reset; mkdir -p "$work/app/build/merged_test"; printf '%s\n' "import '../../test/models/a_test.dart' as t0;" "  group('test/models/a_test.dart', t0.main);" > "$work/app/build/merged_test/old_test.dart"
 expect_ok "上次留下的入口檔不會混進來" run
@@ -86,6 +90,7 @@ if [ -z "${RUN_TESTS_DIR:-}" ]; then
   }
   m "不核對漏登記" run-tests.sh 's/^if \[ "$listed" != "$expected" \]/if false/'
   m "核對時不看 group 呼叫" run-tests.sh 's/^    \/^  group.*/    END { for (a in imported) print imported[a] }/'
+  m "不依快慢排序" merge-test-entries.rb 's/^ordered = .*/ordered = groups.sort.reverse/'
   m "不看字型" merge-test-entries.rb 's/FontLoader/NoSuchLoader/'
   m "不追 helper 的 import" merge-test-entries.rb 's/^  deps = .*/  deps = []/'
   m "不看檔案層級註記" merge-test-entries.rb 's/^FILE_ANNOTATION = .*/FILE_ANNOTATION = \/(?!)\//'
