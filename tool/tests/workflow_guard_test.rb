@@ -235,6 +235,8 @@ mutate('ci', '加 workflow_dispatch', "  workflow_call:\n", "  workflow_call:\n 
 mutate('ci', '拿掉 workflow_call', "  workflow_call:\n", '')
 mutate('ci', '守門拆回另一個 job(多佔一台 runner)') { |t| t + "\n  release-guards:\n    name: Release guards\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    steps:\n      - run: true\n" }
 mutate('ci', '拿掉 beta-defines 測試', 'sh tool/app_environment.sh beta-defines', 'true')
+mutate('ci', '不跑整套測試(只剩 beta-defines 那兩個檔)', "run: sh tool/run-tests.sh -j 4\n", "run: true\n")
+mutate('ci', '整套測試只跑一部分', "run: sh tool/run-tests.sh -j 4\n", "run: sh tool/run-tests.sh -j 4 --name x\n")
 mutate('ci', 'job 名稱改掉(repo ruleset 的必要檢查)', 'name: Analyze and test', 'name: Test')
 mutate('ci', 'CI 加 environment', "    timeout-minutes: 25\n", "    timeout-minutes: 25\n    environment: mobile-beta\n")
 mutate('ci', 'CI 不跑 guard 測試', 'tool/tests/*-test.sh', 'x')

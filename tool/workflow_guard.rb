@@ -347,7 +347,8 @@ def check_ci(on, jobs)
   check_ci_reuse(jobs['ci'] || {}, 'ci')
   check_release_guards(jobs['ci'] || {})
   text = runs_of(jobs['ci'] || {}).join("\n")
-  need(text.include?('flutter analyze') && text.include?('flutter test'), 'ci 要跑 flutter analyze 與 flutter test')
+  need(text.include?('flutter analyze'), 'ci 要跑 flutter analyze')
+  need(steps_of(jobs['ci'] || {}).any? { |s| cmd(s).strip.match?(/\Ash tool\/run-tests\.sh -j \d+\z/) }, 'ci 要以 tool/run-tests.sh 跑整套測試(只能帶 -j)')
   need(text.include?('tool/app_environment.sh beta-defines'), 'ci 要以 beta-defines 再跑一次環境設定測試')
 end
 

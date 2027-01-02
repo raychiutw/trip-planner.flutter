@@ -384,6 +384,7 @@ features/ → ui/ → app/ → api/ → models/ → theme/
     | xargs -0 dart format --output=none --set-exit-if-changed
   ```
 - 完成定義：`flutter analyze --no-fatal-infos` 零 error/warning + `flutter test`（跑整個 `test/`）全綠。
+- CI 用 `sh tool/run-tests.sh -j 4` 跑同一套測試：同目錄的測試檔合併成一個入口檔、**共用一個行程**，少掉重複編譯。所以測試改了行程層級的狀態（static、channel mock、`debug*` 變數）要在 `tearDown`／`addTearDown` 還原；載入字型（`FontLoader`）無法還原，`tool/merge-test-entries.rb` 會自動讓那些檔案單獨跑。本機單獨跑會過、只有 CI 紅時，先用這支重現。
 
 > **注意三則常見誤述**（舊文件與早期 `CLAUDE.md`／`AGENTS.md` 都寫過，以本節為準）：
 > 1. 「資料 provider 是 `FutureProvider`,override 用 `overrideWith((ref) async => ...)`」—— 實際上 `myTripsProvider`、`tripDetailProvider`、`tripDaysProvider`、`tripNotesProvider` 都已改為 `StreamProvider`，override 必須回 `Stream`。
